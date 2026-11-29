@@ -2,6 +2,12 @@ name: Day 1
 
 on:
   workflow_dispatch:
+    inputs:
+      creative_claw_bumper_url:
+        description: "Optional approved Creative Claw MP4 HTTPS URL; leave blank for the existing Day 1 render"
+        required: false
+        type: string
+        default: ""
   pull_request:
     paths:
       - "1_final_day1.py"
@@ -23,6 +29,8 @@ on:
       - "vortex/day1_brief.py"
       - "vortex/day1_brief.html"
       - "vortex/day1_media.py"
+      - "vortex/day1_claw_layer.py"
+      - "tests/test_day1_claw_layer.py"
       - "tests/test_day1_brief*.py"
       - "vortex/youtube_studio_package.py"
       - "tests/test_day1_live_editorial.py"
@@ -143,6 +151,7 @@ jobs:
       VORTEX_DAY1_REVIEW_GW: ${{ needs.fpl-preflight.outputs.review }}
       VORTEX_DAY1_PREVIEW_GW: ${{ needs.fpl-preflight.outputs.preview }}
       VORTEX_DAY1_PREVIEW_DEADLINE: ${{ needs.fpl-preflight.outputs.deadline }}
+      DAY1_CLAW_BUMPER_URL: ${{ inputs.creative_claw_bumper_url }}
       DAY1_ASSET_FOLDER_ID: 1h3Loznr5RnsMyh-kUd-zMxEgOf98uFSt
       DAY1_ASSET_DIR: /content/drive/MyDrive/FPL_VORTEX/Assets
       GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
@@ -213,6 +222,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_day1_review_contract.py' -v
           python -m unittest discover -s tests -p 'test_day1_editorial.py' -v
           python -m unittest discover -s tests -p 'test_day1_agenda.py' -v
+          python -m unittest discover -s tests -p 'test_day1_claw_layer.py' -v
           python -m unittest discover -s tests -p 'test_day1_brief.py' -v
           python -m unittest discover -s tests -p 'test_day1_intro_voice_gate.py' -v
           python -m unittest discover -s tests -p 'test_day1_editorial_integration.py' -v
@@ -650,6 +660,10 @@ jobs:
       - name: Add opening and confirmed music mix
         shell: bash
         run: python -m vortex.day1_media
+
+      - name: Apply optional Creative Claw motion-graphics layer
+        shell: bash
+        run: python -m vortex.day1_claw_layer
 
       - name: Verify all five scenes in the final MP4 and build YouTube chapters
         shell: bash
