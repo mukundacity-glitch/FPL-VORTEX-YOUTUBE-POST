@@ -89,6 +89,13 @@ class LiveValueTests(unittest.TestCase):
             "next_gameweek": 0.60, "available_horizon_average": 0.40,
         })
         self.assertIn("not an official FPL forecast", diagnostics["prediction_type"])
+        self.assertEqual(board["selectionChanges"]["mode"], "fully_optimised")
+        self.assertEqual(board["selectionChanges"]["added"], [])
+        self.assertEqual(board["selectionChanges"]["omitted"], [])
+        self.assertIsNone(board["preferredCost"])
+        narration = " ".join(line for _, line in narration_parts(board))
+        self.assertIn("research estimate, not a promise", narration)
+        self.assertIn("available 5-Gameweek outlook", narration)
 
     def test_injury_budget_formation_and_five_weeks(self):
         board = make_live_value_board(snapshot=snapshot())
