@@ -23,7 +23,14 @@ CURATED = Path(__file__).with_name("allaboutfpl_verified_opinions.json")
 
 
 def _fetch(url):
-    req = Request(url, headers={"User-Agent": "FPL-VORTEX-EditorialResearch/1.0"})
+    if url == OFFICIAL:
+        # The public FPL API can reject bot-style User-Agents from hosted runners.
+        # Reuse the same browser-compatible headers as the Day 1 production preflight.
+        from .day1_preflight import FPL_REQUEST_HEADERS
+        headers = FPL_REQUEST_HEADERS
+    else:
+        headers = {"User-Agent": "FPL-VORTEX-EditorialResearch/1.0"}
+    req = Request(url, headers=headers)
     with urlopen(req, timeout=15) as resp:
         body = resp.read(2_000_001)
     if len(body) > 2_000_000:
