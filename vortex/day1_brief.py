@@ -104,7 +104,9 @@ def build_brief(snapshot, *, next_gw, now=None, forecasts=None,
     # The history row usually repeats it, but the two feeds can propagate at
     # different times. Match the settlement validator's source precedence so
     # a valid net score is not rejected merely because history omitted the cost.
-    cost = entry_history.get("event_transfers_cost") or current.get("event_transfers_cost")
+    cost_from_picks = entry_history.get("event_transfers_cost")
+    cost_source = "picks" if cost_from_picks else "history"
+    cost = cost_from_picks or current.get("event_transfers_cost")
     cost = int(cost) if cost is not None else None
     net = gross - cost if gross is not None and cost is not None else None
     recorded = current.get("points")
@@ -135,7 +137,7 @@ def build_brief(snapshot, *, next_gw, now=None, forecasts=None,
         "Gameweek rank": official(current.get("rank"), "history"),
         "Captain points (applied)": official(captain_points, "live", methodology="official-applied-multipliers-v1"),
         "Bench points (raw)": official(bench_points, "live", methodology="original-bench-raw-points-v1"),
-        "Transfer cost": official(cost, "history"),
+        "Transfer cost": official(cost, cost_source),
     }
     # Derived values inherit the least fresh of ALL their input sources.
     for key in ("Before deductions", "After deductions", "Captain points (applied)", "Bench points (raw)"):
