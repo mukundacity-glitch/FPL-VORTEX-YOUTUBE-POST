@@ -158,7 +158,7 @@ async def render_voice(parts, work):
     pieces, times, elapsed = [], [], 0.0
     for index, (player_id, text) in enumerate(parts):
         target = work / f"voice-{index:02d}.mp3"
-        voice = edge_tts.Communicate(text, voice="en-GB-RyanNeural", rate="+0%")
+        voice = edge_tts.Communicate(text, voice="en-GB-RyanNeural", rate="+6%", pitch="-2Hz")
         await voice.save(str(target))
         seconds = duration(target)
         pieces.append(target)
