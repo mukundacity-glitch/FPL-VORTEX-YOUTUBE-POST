@@ -392,10 +392,14 @@ def make_live_value_board(*, session=None, snapshot=None):
                        "xGI/90, injury availability, observed minutes and fixture FDR. "
                        f"Constrained 15-player MILP, £{budget:g}m, 3 per club, two playing keepers.")
     preferred_rows = [p for p in all_players if p["id"] in preferred]
-    board["preferredCost"] = round(sum(p["now_cost"] for p in preferred_rows) / 10, 1) if not unresolved else None
+    board["preferredCost"] = (
+        round(sum(p["now_cost"] for p in preferred_rows) / 10, 1)
+        if preferred and not unresolved else None
+    )
     board["selectionChanges"] = {
+        "mode": "preferred_core" if preferred else "fully_optimised",
         "omitted": [p["web_name"] for p in preferred_rows if p["id"] not in selected_ids],
-        "added": [p["web_name"] for p in selected if p["id"] not in preferred],
+        "added": [p["web_name"] for p in selected if preferred and p["id"] not in preferred],
         "unresolved": unresolved,
     }
     market_by_id = {p["id"]: p for p in selected}
