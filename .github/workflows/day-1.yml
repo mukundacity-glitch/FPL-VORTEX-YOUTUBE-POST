@@ -23,7 +23,7 @@ on:
       - "vortex/day1_brief.py"
       - "vortex/day1_brief.html"
       - "vortex/day1_media.py"
-       - "tests/test_day1_brief*.py"
+      - "tests/test_day1_brief*.py"
       - "vortex/youtube_studio_package.py"
       - "tests/test_day1_live_editorial.py"
       - "tests/test_day1_editorial*.py"
