@@ -359,7 +359,7 @@ def _compact_player_script(p: dict[str, Any], ctx: dict[str, Any], *,
             f'{points} {unit} for {name} over the Gameweek.',
             f'{name} came away with {points} {unit} in the end.',
             f'That leaves {name} on {points} {unit} for the week.',
-            f'For {name}, the final return was {points} {unit}.',
+            f'The final return from {name} was {points} {unit}.',
         ], variation)
     elif state in ('LIVE', 'PARTIAL') and minutes is not None and minutes > 0 and points is not None:
         first = pick([
@@ -395,7 +395,7 @@ def _compact_player_script(p: dict[str, Any], ctx: dict[str, Any], *,
             f'Looking ahead, it is {next_fixture} for {name}.',
         ], variation + 1)
     else:
-        second = f'We have not got a confirmed next fixture for {name}, so leave that comparison open.'
+        second = f'There is no verified next fixture for {name}, so leave that comparison open.'
     return first + ' ' + second
 
 
@@ -449,12 +449,12 @@ def _spotlight_commentary(player: dict[str, Any], ctx: dict[str, Any]) -> str:
         )
     if xpts is not None and xmins is not None:
         clauses.append(
-            f'The Vortex model has {name} at around {round(xmins)} minutes and '
+            f'Our existing Vortex model has {name} at around {round(xmins)} minutes and '
             f'{xpts:.1f} expected points. Useful evidence, but still a forecast.'
         )
     elif xpts is not None:
         clauses.append(
-            f'The Vortex forecast for {name} is {xpts:.1f} expected points. '
+            f'Our existing Vortex model has {name} at {xpts:.1f} expected points. '
             'We do not have a verified minutes estimate alongside it.'
         )
     elif not clauses:
@@ -534,13 +534,13 @@ def build_editorial_review(
                        if flagged_count == 1
                        else 'starters carry official availability flags')
             opener = (
-                f'Right, let us start with the team news from Gameweek {review_gw}. '
+                f'Gameweek {review_gw} review. Right, let us start with the team news. '
                 f'{flagged_count} {subject}, so the bench could be important this week. '
                 'Before we move anyone, let us see how much cover we already have.'
             )
         else:
             opener = (
-                f'Right, that is Gameweek {review_gw} reviewed. One quiet return does not '
+                f'Gameweek {review_gw} review. Right, one quiet return does not '
                 'mean we need to rush into a transfer. Let us look at the minutes, the '
                 'team news and the fixtures before making that call.'
             )
@@ -640,7 +640,7 @@ def build_editorial_review(
                 'attacking threat and the official defensive-contribution threshold.'
             ),
             'editorial_routes': (
-                'So, what are our options? We can roll if the eleven and the bench look '
+                'There are three sensible routes here. We can roll if the eleven and the bench look '
                 'healthy. We can use a free transfer to fix a real minutes or availability '
                 'problem. Or we can take a hit, but only when the likely gain is worth '
                 'those four points. There is no need to move just because a fixture looks good.'
