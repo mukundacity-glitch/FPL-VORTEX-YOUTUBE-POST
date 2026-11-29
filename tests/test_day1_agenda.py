@@ -81,6 +81,32 @@ class Day1AgendaTests(unittest.TestCase):
         self.assertIn("A &amp; B", html)
         self.assertIn('class="agenda-card agenda-1"', html)
 
+    def test_agenda_is_accessible_and_scales_for_4k(self):
+        cards = build_intro_agenda(
+            ["00_intro", "gw_review"], next_gw=12, review_gw=11,
+            review_status="FINAL", review_segments=review_segments(),
+        )
+        html = render_intro_agenda(cards)
+
+        self.assertEqual(html.count('role="group"'), 5)
+        self.assertEqual(html.count('role="heading" aria-level="2"'), 5)
+        self.assertEqual(html.count('class="agendaNum" aria-hidden="true"'), 5)
+        for index in range(1, 6):
+            title_id = f"vx-day1-agenda-title-{index}"
+            subtitle_id = f"vx-day1-agenda-sub-{index}"
+            self.assertEqual(html.count(f'id="{title_id}"'), 1)
+            self.assertEqual(html.count(f'id="{subtitle_id}"'), 1)
+            self.assertIn(
+                f'aria-labelledby="{title_id} {subtitle_id}"',
+                html,
+            )
+
+        self.assertIn("font-size:clamp(26px,2.7vw,96px)!important", html)
+        self.assertIn("font-size:clamp(15px,1.4vw,48px)!important", html)
+        self.assertIn("font-size:clamp(24px,2.3vw,72px)!important", html)
+        self.assertIn(".agendaWrap .agendaCopy{min-width:0;flex:1 1 auto}", html)
+        self.assertIn("text-wrap:balance", html)
+
     def test_existing_source_binds_intro_visuals_speech_and_timing(self):
         source = (ROOT / "1_final_day1.py").read_text(encoding="utf-8")
         self.assertIn("VX_INTRO_AGENDA = build_intro_agenda(", source)

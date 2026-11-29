@@ -113,17 +113,23 @@ PREMIUM_AGENDA_CSS = """
 }
 .agendaWrap .agendaNum {
   color:#aa8029!important;font-weight:900!important;
+  font-size:clamp(24px,2.3vw,72px)!important;
+  line-height:1!important;flex:0 0 auto;
   font-variant-numeric:tabular-nums;
 }
 .agendaWrap .agenda-card:nth-child(even) .agendaNum{color:#168ea7!important}
+.agendaWrap .agendaCopy{min-width:0;flex:1 1 auto}
 .agendaWrap .agenda-title {
   color:#152337!important;text-shadow:none!important;
-  font-size:52px!important;letter-spacing:.45px!important;
-  font-weight:950!important;
+  font-size:clamp(26px,2.7vw,96px)!important;
+  line-height:1.06!important;letter-spacing:.45px!important;
+  font-weight:950!important;overflow-wrap:anywhere;text-wrap:balance;
 }
 .agendaWrap .agenda-sub {
   color:#557083!important;font-weight:850!important;
-  font-size:27px!important;letter-spacing:1.15px!important;
+  font-size:clamp(15px,1.4vw,48px)!important;
+  line-height:1.25!important;letter-spacing:1.15px!important;
+  overflow-wrap:anywhere;
 }
 .agendaWrap .agendaAccent {
   background:linear-gradient(180deg,#17a6bf,#cfad59)!important;
@@ -138,10 +144,10 @@ def render_intro_agenda(cards):
         title = escape(card["title"], quote=True)
         subtitle = escape(card["subtitle"], quote=True)
         rows.append(
-            f'<div class="agenda-card agenda-{i}" data-agenda="{escape(card["key"], quote=True)}">'
-            f'<div class="agendaNum">{i:02d}</div><div class="agendaCopy">'
-            f'<div class="agenda-title" data-vx-type="{title}">{title}</div>'
-            f'<div class="agenda-sub">{subtitle}</div></div>'
+            f'<div class="agenda-card agenda-{i}" data-agenda="{escape(card["key"], quote=True)}" role="group" aria-labelledby="vx-day1-agenda-title-{i} vx-day1-agenda-sub-{i}">'
+            f'<div class="agendaNum" aria-hidden="true">{i:02d}</div><div class="agendaCopy">'
+            f'<div id="vx-day1-agenda-title-{i}" class="agenda-title" role="heading" aria-level="2" data-vx-type="{title}">{title}</div>'
+            f'<div id="vx-day1-agenda-sub-{i}" class="agenda-sub">{subtitle}</div></div>'
             '<div class="agendaAccent" aria-hidden="true"></div></div>'
         )
     return PREMIUM_AGENDA_CSS + "\n" + "\n".join(rows)
