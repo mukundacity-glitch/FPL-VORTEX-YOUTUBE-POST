@@ -89,6 +89,16 @@ class Day1PreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(NotReady, "No upcoming official Gameweek"):
             self.check()
 
+    def test_public_fpl_request_uses_browser_compatible_headers(self):
+        with patch("vortex.day1_preflight._fetch_json", return_value={"events": []}) as fetch:
+            self.assertEqual(fetch_json("/bootstrap-static/"), {"events": []})
+        request = fetch.call_args.args[0]
+        self.assertIn("Mozilla/5.0", request.get_header("User-agent"))
+        self.assertEqual(request.get_header("Origin"), "https://fantasy.premierleague.com")
+        self.assertEqual(request.get_header("Referer"), "https://fantasy.premierleague.com/")
+        self.assertEqual(request.get_header("Sec-fetch-mode"), "cors")
+        self.assertIn("/bootstrap-static/", request.full_url)
+
     def test_retry_respects_retry_after_then_handles_server_failure(self):
         headers = Message()
         headers["Retry-After"] = "7"
