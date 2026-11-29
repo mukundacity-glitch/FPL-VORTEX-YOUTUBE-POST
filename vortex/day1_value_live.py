@@ -26,9 +26,6 @@ from .day1_preflight import (
 from .football_identity import full_club_name
 
 API = "https://fantasy.premierleague.com/api"
-USER_AGENT = "FPL-VORTEX-Day1-ValueBoard/1.0"
-
-
 def fetch_json(url: str, session=None) -> Any:
     if session is None:
         return fetch_official_json(url.removeprefix(API))
