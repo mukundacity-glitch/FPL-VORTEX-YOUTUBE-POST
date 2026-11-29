@@ -53,7 +53,9 @@ class Day1SoftDurationTests(unittest.TestCase):
         self.assertIn("if not spotlight:\n        return first", self.editorial)
         self.assertIn("spotlight=int(p['id']) in spotlight_ids", self.editorial)
         self.assertIn("xpts, xmins = _model(player)", self.editorial)
-        self.assertIn("Vortex model estimates", self.editorial)
+        self.assertIn("Our existing Vortex model has", self.editorial)
+        self.assertIn("xpts, xmins = _model(player)", self.editorial)
+        self.assertIn("Useful evidence, but still a forecast.", self.editorial)
 
 
 if __name__ == "__main__":
