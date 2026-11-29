@@ -640,10 +640,9 @@ def build_editorial_review(
                 'attacking threat and the official defensive-contribution threshold.'
             ),
             'editorial_routes': (
-                'There are three sensible routes here. We can roll if the eleven and the bench look '
-                'healthy. We can use a free transfer to fix a real minutes or availability '
-                'problem. Or we can take a hit, but only when the likely gain is worth '
-                'those four points. There is no need to move just because a fixture looks good.'
+                'Three routes here: roll if the eleven and bench look sound, use a free transfer '
+                'to fix a genuine minutes or availability problem, or take a hit only when the '
+                'likely gain is worth four points. There is no need to move just because a fixture looks good.'
             ),
             'editorial_tradeoff': (
                 'It comes down to a secure starter versus a little more upside. The Vortex '
