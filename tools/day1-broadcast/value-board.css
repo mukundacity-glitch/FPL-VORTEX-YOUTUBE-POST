@@ -134,13 +134,16 @@
   color:#fff; font-variant-numeric:tabular-nums;
 }
 .vb-trend-track {
-  display:flex; align-items:flex-end; justify-content:center;
-  width:100%; height:58px; max-width:38px; overflow:hidden;
-  border-radius:7px 7px 2px 2px; background:#d9eaff20;
+  position:relative; display:block; width:100%; height:58px; max-width:38px;
+  overflow:hidden; border-radius:7px; background:#d9eaff20;
+}
+.vb-trend-track::after {
+  content:''; position:absolute; left:0; right:0; top:29px; height:1px;
+  background:#d9eaff78;
 }
 .vb-trend-track i {
-  display:block; width:100%; max-height:56px; min-height:5px;
-  border-radius:6px 6px 2px 2px;
+  position:absolute; left:0; right:0; display:block; width:100%;
+  min-height:3px; border-radius:3px;
   background:linear-gradient(180deg,#ffe86d 0%,#48d8f0 100%);
   box-shadow:0 0 12px #48d8f044;
 }
