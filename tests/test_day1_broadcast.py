@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 from vortex.day1_broadcast import scene_manifest
 
@@ -11,6 +12,21 @@ class Day1BroadcastTests(unittest.TestCase):
             (38.5, 180, 85.5, 240),
         )
     ]
+
+    def test_value_board_explains_recent_form_and_projects_the_full_horizon(self):
+        root = Path(__file__).resolve().parents[1]
+        component = (root / "tools/day1-broadcast/ValueBoard.jsx").read_text(encoding="utf-8")
+        value_css = (root / "tools/day1-broadcast/value-board.css").read_text(encoding="utf-8")
+        rails = (root / "tools/day1-broadcast/index.jsx").read_text(encoding="utf-8")
+        self.assertIn("RECENT POINTS", component)
+        self.assertIn("PROJECTED xPts", component)
+        self.assertIn("elapsed={seconds - cue.start}", component)
+        self.assertIn("modelSignal", component)
+        self.assertIn("expectedMinutesNextGW", component)
+        self.assertIn(".vb-hero-trends", value_css)
+        self.assertIn("Bank left", rails)
+        self.assertIn("forecastHorizonWeeks", rails)
+        self.assertIn("fiveGwXpts", rails)
 
     def test_current_labels_and_media_durations(self):
         for review in (10, 24):
