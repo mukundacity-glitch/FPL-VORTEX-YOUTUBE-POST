@@ -94,10 +94,11 @@ def _official_season_identity(preview_gw: int) -> tuple[str, datetime]:
     event identification is unavailable instead of guessing a season.
     """
     from urllib.request import Request, urlopen
+    from .day1_preflight import FPL_REQUEST_HEADERS
 
     request = Request(
         "https://fantasy.premierleague.com/api/bootstrap-static/",
-        headers={"User-Agent": "FPL-VORTEX-Day1/1.0"},
+        headers=FPL_REQUEST_HEADERS,
     )
     with urlopen(request, timeout=20) as response:
         bootstrap = json.load(response)
