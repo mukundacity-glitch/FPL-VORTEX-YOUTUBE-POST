@@ -65,7 +65,7 @@ class EditorialTests(unittest.TestCase):
         self.assertTrue(all('For Example ' not in item['text'] for item in other_players))
         self.assertIn(1, meta['spotlight_player_ids'], 'official availability is a decision priority')
         joined = ' '.join(item['text'] for item in scripts)
-        self.assertIn('Expected points are forecasts, not guaranteed returns', joined)
+        self.assertIn('The points forecast is a guide, not a promise', joined)
         self.assertIn('Gameweek 11 review', joined)
         self.assertIn('existing Vortex model', joined)
         self.assertIn('Three routes', joined)
