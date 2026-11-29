@@ -69,6 +69,7 @@ class EditorialTests(unittest.TestCase):
         self.assertIn('Gameweek 11 review', joined)
         self.assertIn('existing Vortex model', joined)
         self.assertIn('Three routes', joined)
+        self.assertIn('Gameweek 11 review. Right,', joined)
         self.assertIn('An Example Team', joined)
         self.assertEqual(len(segments), 23)
 
@@ -137,7 +138,11 @@ class EditorialTests(unittest.TestCase):
         p=review_voice_profile('analysis')
         self.assertEqual(set(p),{'rate','pitch','volume'})
         self.assertNotEqual(review_voice_profile('intro'),review_voice_profile('warning'))
-        self.assertEqual(p['rate'],'-3%')
+        self.assertEqual(p['rate'],'+6%')
+        self.assertEqual(review_voice_profile('intro')['rate'], '+8%')
+        self.assertEqual(review_voice_profile('key_stat')['rate'], '+7%')
+        self.assertEqual(review_voice_profile('warning')['rate'], '+3%')
+        self.assertEqual(review_voice_profile('outro')['rate'], '+3%')
 
     def test_captions_follow_word_boundaries(self):
         one=dict(id='a',t0=0.,t1=3.,duration=3.,words=[
@@ -251,13 +256,31 @@ class VarietyTests(unittest.TestCase):
         scripts,_=build_editorial_review(segments,roster[:11],roster[11:],ctx,review_gw=11,next_gw=12,review_status='FINAL')
         self.assertTrue(scripts[0]['text'].startswith('Gameweek 11: the points count'))
 
+    def test_compact_player_beats_use_varied_conversational_wording(self):
+        segments, roster, ctx = evidence()
+        with patch.dict(os.environ, {"VORTEX_DAY1_COMPACT": "1"}):
+            scripts, _ = build_editorial_review(
+                segments, roster[:11], roster[11:], ctx,
+                review_gw=11, next_gw=12, review_status='FINAL',
+            )
+        players = [item['text'] for item in scripts if item.get('player_id') is not None]
+        non_spotlight = [
+            item['text'] for item in scripts
+            if item.get('player_id') is not None and not item.get('spotlight')
+        ]
+        self.assertGreaterEqual(len({text.split()[0] for text in non_spotlight}), 4)
+        self.assertNotIn('returned', ' '.join(non_spotlight).lower())
+        self.assertTrue(any('We got' in text or 'brought in' in text or 'finished the week' in text
+                            for text in players))
+        self.assertIn('Do not force it', ' '.join(item['text'] for item in scripts))
+
     def test_voice_varies_between_players_but_keeps_safe_bounds(self):
         profiles={tuple(review_voice_profile('analysis',v).items()) for v in range(1,16)}
         self.assertGreater(len(profiles),3)
         for v in range(0,40):
             p=review_voice_profile('analysis',v)
-            self.assertTrue(-8<=int(p['rate'].rstrip('%'))<=3)
-            self.assertTrue(-5<=int(p['pitch'].removesuffix('Hz'))<=0)
+            self.assertTrue(4<=int(p['rate'].rstrip('%'))<=8)
+            self.assertTrue(-3<=int(p['pitch'].removesuffix('Hz'))<=-1)
         self.assertEqual(review_voice_profile('analysis'),review_voice_profile('analysis',0))
         self.assertEqual(review_voice_profile('outro',7),review_voice_profile('outro'))
 
