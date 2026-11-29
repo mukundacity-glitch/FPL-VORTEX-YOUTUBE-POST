@@ -20,7 +20,9 @@ import numpy as np
 import requests
 
 from .day1_value_board import SQUAD_BUDGET, build_value_board, gameweek_horizon
-from .day1_preflight import fetch_json as fetch_official_json, verify_run_gameweeks
+from .day1_preflight import (
+    FPL_REQUEST_HEADERS, fetch_json as fetch_official_json, verify_run_gameweeks,
+)
 from .football_identity import full_club_name
 
 API = "https://fantasy.premierleague.com/api"
@@ -30,7 +32,7 @@ USER_AGENT = "FPL-VORTEX-Day1-ValueBoard/1.0"
 def fetch_json(url: str, session=None) -> Any:
     if session is None:
         return fetch_official_json(url.removeprefix(API))
-    response = session.get(url, timeout=30, headers={"User-Agent": USER_AGENT})
+    response = session.get(url, timeout=30, headers=FPL_REQUEST_HEADERS)
     response.raise_for_status()
     return response.json()
 
