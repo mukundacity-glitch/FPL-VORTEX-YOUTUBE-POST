@@ -1,10 +1,11 @@
 """No-network editorial source guards: never recycle a prior GW's advice."""
 from __future__ import annotations
 from datetime import datetime, timedelta, timezone
+from io import BytesIO
 import unittest
 from unittest.mock import patch
 
-from vortex.expert_editorial import source_brief, _url, _gameweek
+from vortex.expert_editorial import source_brief, _url, _gameweek, _fetch, OFFICIAL
 
 NOW = datetime(2026, 11, 6, 12, tzinfo=timezone.utc)
 URL = "https://allaboutfpl.com/2026/11/fpl-gw10-team-selection-drafts-transfer-plans-and-watchlist/"
@@ -46,6 +47,14 @@ class VerifiedCommunityEditorialTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _gameweek({"events": [{"id": 10, "is_next": True},
                                   {"id": 11, "is_next": True}]})
+
+    def test_official_bootstrap_uses_shared_browser_compatible_headers(self):
+        with patch("vortex.expert_editorial.urlopen", return_value=BytesIO(b'{"events": []}')) as opened:
+            self.assertEqual(_fetch(OFFICIAL), b'{"events": []}')
+        request = opened.call_args.args[0]
+        self.assertIn("Mozilla/5.0", request.get_header("User-agent"))
+        self.assertEqual(request.get_header("Origin"), "https://fantasy.premierleague.com")
+        self.assertEqual(request.get_header("Referer"), "https://fantasy.premierleague.com/")
 
     def test_source_unavailable_never_falls_back_to_static_opinions(self):
         with patch("vortex.expert_editorial._fetch", side_effect=OSError("offline")):
