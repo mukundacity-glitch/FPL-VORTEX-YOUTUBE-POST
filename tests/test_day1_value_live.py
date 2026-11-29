@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 
 from vortex.day1_value_live import (_hero_stats, _optimise, _resolve_picks, _selection_scores,
-                                    make_live_value_board, select_next_gw)
+                                    fetch_json, make_live_value_board, select_next_gw)
+from vortex.day1_preflight import FPL_REQUEST_HEADERS
 from vortex.day1_value_render import narration_parts
 
 import numpy as np
@@ -96,6 +97,25 @@ class LiveValueTests(unittest.TestCase):
         narration = " ".join(line for _, line in narration_parts(board))
         self.assertIn("research estimate, not a promise", narration)
         self.assertIn("available 5-Gameweek outlook", narration)
+
+    def test_value_board_session_shares_public_fpl_headers(self):
+        class FakeResponse:
+            def raise_for_status(self):
+                return None
+            def json(self):
+                return {"ok": True}
+
+        class FakeSession:
+            def __init__(self):
+                self.kwargs = None
+            def get(self, url, **kwargs):
+                self.kwargs = kwargs
+                return FakeResponse()
+
+        session = FakeSession()
+        self.assertEqual(fetch_json("https://fantasy.premierleague.com/api/bootstrap-static/",
+                                    session=session), {"ok": True})
+        self.assertEqual(session.kwargs["headers"], FPL_REQUEST_HEADERS)
 
     def test_injury_budget_formation_and_five_weeks(self):
         board = make_live_value_board(snapshot=snapshot())
