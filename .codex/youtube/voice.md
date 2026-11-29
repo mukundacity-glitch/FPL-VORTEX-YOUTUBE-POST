@@ -4,10 +4,11 @@
 Fantasy Premier League managers seeking accurate gameweek analysis, understandable projections, injury context, fixtures, player value and actionable decisions.
 
 ## Voice and delivery
-British English; confident, concise, energetic and evidence-led rather than sensational.
-Existing narration uses Microsoft Edge TTS en-GB-RyanNeural.
+British English; confident, warm, conversational and evidence-led, like a knowledgeable FPL presenter talking to one manager rather than reading a report.
+Keep Microsoft Edge TTS en-GB-RyanNeural; use the tested conversational profile (analysis +6%, key statistic +7%, warning/outro +3%, intro +8%, with the established pitch settings in the Day 1 voice helper).
+Use natural contractions where they sound right, varied sentence openings, short spoken clauses and purposeful pauses. Do not force every player into the same "returned X points" sentence pattern.
 Use full club names in speech (for example, "Brighton and Hove Albion").
-One point per beat and no repeated claims or duplicate narration.
+Keep each beat focused on one useful point; never sacrifice verified facts, attribution or uncertainty for personality.
 
 ## Format
 Preserve the existing five-scene Day 1 structure: Gameweek Brief; Gameweek Review; Players & Fixtures; Numbers & Market Outlook; Value Board.
