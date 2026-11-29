@@ -11,10 +11,30 @@ const positions = [
 const revealEasing = Easing.out(Easing.cubic);
 const positionName = {GK:'Goalkeeper', DEF:'Defender', MID:'Midfielder', FWD:'Forward'};
 
-function HeroCard({player, opacity, lift}) {
+function TrendBars({title, rows, mode, progress}) {
+  const values = rows.map(row => Math.max(0, Number(row.value) || 0));
+  const max = Math.max(1, ...values);
+  return <section className="vb-trend-group" aria-label={title}>
+    <strong>{title}</strong>
+    {rows.length ? <div className="vb-trend-bars">
+      {rows.map((row, index) => {
+        const value = Math.max(0, Number(row.value) || 0);
+        const height = Math.max(5, 56 * (value / max) * progress);
+        const label = mode === 'actual' ? Math.round(value) : value.toFixed(1);
+        return <div className="vb-trend-item" key={row.gameweek + '-' + index}
+          aria-label={'Gameweek ' + row.gameweek + ': ' + label + ' ' + (mode === 'actual' ? 'actual points' : 'projected points')}>
+          <div className="vb-trend-track"><i style={{height}}/></div>
+          <b>{label}</b><small>GW{row.gameweek}</small>
+        </div>;
+      })}
+    </div> : <p className="vb-no-trend">No verified recent match sample</p>}
+  </section>;
+}
+
+function HeroCard({player, opacity, lift, elapsed}) {
   const stat = player.heroStats || {};
   const actions = [['Defensive actions / 90', stat.defensiveActions90],
-    ['Matches reaching DefCon', stat.defconAppearances ? `${stat.defconHits} / ${stat.defconAppearances}` : null]];
+    ['Matches reaching DefCon', stat.defconAppearances ? stat.defconHits + ' / ' + stat.defconAppearances : null]];
   const stats = [
     ...(player.position === 'DEF' ? actions : []),
     ...(player.position === 'GK' ? [['Saves / 90', stat.saves90]] : [
@@ -23,16 +43,33 @@ function HeroCard({player, opacity, lift}) {
     ]),
     ['Minutes per start', stat.minutesPerStart],
   ].filter(([, value]) => value !== null && value !== undefined);
-  return <article className="vb-hero" style={{opacity, transform: `translateY(${lift}px)`}} aria-label={player.name}>
+  const projected = Object.entries(player.weekly || {})
+    .map(([gameweek, value]) => ({gameweek:Number(gameweek), value:Number(value)}))
+    .sort((a,b) => a.gameweek-b.gameweek);
+  const recent = (player.recentForm || [])
+    .map(item => ({gameweek:Number(item.gameweek), value:Number(item.points)}))
+    .sort((a,b) => a.gameweek-b.gameweek);
+  const trendProgress = interpolate(elapsed, [0, .55], [0, 1],
+    {easing: revealEasing, extrapolateLeft:'clamp', extrapolateRight:'clamp'});
+  return <article className="vb-hero" style={{opacity, transform: 'translateY(' + lift + 'px)'}} aria-label={player.name}>
     {player.portrait && <Img className="vb-hero-photo" src={staticFile(player.portrait.slice(1))} alt=""/>}
     <header className="vb-hero-title">
       {player.clubLogo && <Img src={staticFile(player.clubLogo.slice(1))} alt=""/>}
       <div><h2>{player.name}</h2><p>{player.clubSpeechName || player.clubShortName} · {positionName[player.position]}</p></div>
     </header>
     <div className="vb-hero-stats">
-      <div className="vb-hero-price"><b>£{player.price.toFixed(1)}m</b><b>{player.nextGwXpts.toFixed(2)} xPts</b>
+      <div className="vb-hero-price"><b>£{player.price.toFixed(1)}m</b><b>{player.nextGwXpts.toFixed(1)} xPts</b>
         {player.ownership != null && <b>{player.ownership.toFixed(1)}% owned</b>}</div>
+      <div className="vb-hero-quality">
+        <span>DATA SIGNAL <b>{player.modelSignal || 'LIMITED'}</b></span>
+        <span>EXPECTED MINUTES <b>{player.expectedMinutesNextGW == null ? '—' : Math.round(player.expectedMinutesNextGW)}</b></span>
+        <span>xPts / £m <b>{player.xPtsPerMillion == null ? '—' : Number(player.xPtsPerMillion).toFixed(2)}</b></span>
+      </div>
       <dl>{stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{typeof value === 'number' && !Number.isInteger(value) ? value.toFixed(2) : value}</dd></div>)}</dl>
+      <div className="vb-hero-trends">
+        <TrendBars title="RECENT POINTS" rows={recent} mode="actual" progress={trendProgress}/>
+        <TrendBars title="PROJECTED xPts" rows={projected} mode="model" progress={trendProgress}/>
+      </div>
     </div>
     {player.fixtures?.length > 0 && <ul className="vb-hero-fixtures" aria-label="Upcoming fixtures">
       {player.fixtures.slice(0, 6).map(fixture => <li key={fixture.id} data-fdr={fixture.fdr || undefined}>
@@ -95,6 +132,6 @@ export default function ValueBoard({board}) {
         </div>
       </section>;
     })}
-    {featured && <HeroCard player={featured} opacity={fade} lift={(1 - fade) * 12}/>}
+    {featured && <HeroCard player={featured} opacity={fade} lift={(1 - fade) * 12} elapsed={seconds - cue.start}/>}
   </main>;
 }
