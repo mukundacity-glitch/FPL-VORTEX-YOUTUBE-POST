@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import unittest
 
 from vortex.day1_notebook_runtime import (
@@ -18,9 +19,12 @@ class Day1NotebookRuntimeTests(unittest.TestCase):
         patched = patch_day1_fpl_session(original)
         self.assertNotIn(LEGACY_SESSION, patched)
         self.assertEqual(patched.count(BROWSER_SESSION), 1)
+        marker = re.compile(
+            r"(?m)(?=^# ={20,}\\n# [^\\n]*\\bCELL\\s+\\d+[A-Za-z]?\\b[^\\n]*\\n)"
+        )
+        cells = [part for part in marker.split(original) if part.strip()]
         self.assertEqual(
-            original.count("# CELL "),
-            33,
+            len(cells), 33,
             "Runtime patch must not alter the protected 33-cell source file",
         )
         self.assertEqual(path.read_text(encoding="utf-8"), original)
