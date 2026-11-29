@@ -12,18 +12,19 @@ const revealEasing = Easing.out(Easing.cubic);
 const positionName = {GK:'Goalkeeper', DEF:'Defender', MID:'Midfielder', FWD:'Forward'};
 
 function TrendBars({title, rows, mode, progress}) {
-  const values = rows.map(row => Math.max(0, Number(row.value) || 0));
-  const max = Math.max(1, ...values);
+  const values = rows.map(row => Number(row.value) || 0);
+  const max = Math.max(1, ...values.map(value => Math.abs(value)));
   return <section className="vb-trend-group" aria-label={title}>
     <strong>{title}</strong>
     {rows.length ? <div className="vb-trend-bars">
       {rows.map((row, index) => {
-        const value = Math.max(0, Number(row.value) || 0);
-        const height = Math.max(5, 56 * (value / max) * progress);
+        const value = Number(row.value) || 0;
+        const height = Math.max(3, 27 * (Math.abs(value) / max) * progress);
+        const top = value >= 0 ? 29 - height : 29;
         const label = mode === 'actual' ? Math.round(value) : value.toFixed(1);
         return <div className="vb-trend-item" key={row.gameweek + '-' + index}
           aria-label={'Gameweek ' + row.gameweek + ': ' + label + ' ' + (mode === 'actual' ? 'actual points' : 'projected points')}>
-          <div className="vb-trend-track"><i style={{height}}/></div>
+          <div className="vb-trend-track"><i style={{height, top}}/></div>
           <b>{label}</b><small>GW{row.gameweek}</small>
         </div>;
       })}
@@ -61,7 +62,7 @@ function HeroCard({player, opacity, lift, elapsed}) {
       <div className="vb-hero-price"><b>£{player.price.toFixed(1)}m</b><b>{player.nextGwXpts.toFixed(1)} xPts</b>
         {player.ownership != null && <b>{player.ownership.toFixed(1)}% owned</b>}</div>
       <div className="vb-hero-quality">
-        <span>DATA SIGNAL <b>{player.modelSignal || 'LIMITED'}</b></span>
+        <span>SAMPLE COVERAGE <b>{player.modelSignal || 'LIMITED'}</b></span>
         <span>EXPECTED MINUTES <b>{player.expectedMinutesNextGW == null ? '—' : Math.round(player.expectedMinutesNextGW)}</b></span>
         <span>xPts / £m <b>{player.xPtsPerMillion == null ? '—' : Number(player.xPtsPerMillion).toFixed(2)}</b></span>
       </div>
