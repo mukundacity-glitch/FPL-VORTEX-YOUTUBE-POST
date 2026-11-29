@@ -68,8 +68,11 @@ class Day1SeasonDedupeTests(unittest.TestCase):
             {"id": 12, "deadline_time": "2026-11-06T11:00:00Z"},
             {"id": 13, "deadline_time": "2026-11-20T18:00:00Z"},
         ]}).encode("utf-8"))
-        with patch("urllib.request.urlopen", return_value=response):
+        with patch("urllib.request.urlopen", return_value=response) as opened:
             season, since = _official_season_identity(12)
+        request = opened.call_args.args[0]
+        self.assertIn("Mozilla/5.0", request.get_header("User-agent"))
+        self.assertEqual(request.get_header("Origin"), "https://fantasy.premierleague.com")
         self.assertEqual(season, "2026-2027")
         self.assertEqual(since, datetime(2026, 7, 1, tzinfo=timezone.utc))
 
