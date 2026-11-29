@@ -1,6 +1,9 @@
+import json
 import unittest
+from pathlib import Path
 
-from vortex.day1_value_live import _hero_stats, _optimise, _resolve_picks, make_live_value_board, select_next_gw
+from vortex.day1_value_live import (_hero_stats, _optimise, _resolve_picks, _selection_scores,
+                                    make_live_value_board, select_next_gw)
 from vortex.day1_value_render import narration_parts
 
 import numpy as np
@@ -43,6 +46,50 @@ def snapshot():
 
 
 class LiveValueTests(unittest.TestCase):
+    def test_selection_objective_normalises_horizon_and_prioritises_next_week(self):
+        scores = _selection_scores([25.0, 20.0], [4.0, 7.0], horizon_weeks=5)
+        np.testing.assert_allclose(scores, [4.4, 5.8])
+        # A shorter remaining season is averaged over its actual horizon too.
+        short = _selection_scores([12.0], [4.0], horizon_weeks=2)
+        np.testing.assert_allclose(short, [4.8])
+        with self.assertRaisesRegex(ValueError, "horizon"):
+            _selection_scores([10.0], [2.0], horizon_weeks=0)
+
+    def test_value_squad_has_no_fixed_player_shortlist_and_uses_official_budget(self):
+        path = Path(__file__).resolve().parents[1] / "vortex" / "day1_value_picks.json"
+        preferences = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(preferences["budget"], 100)
+        for position in ("goalkeepers", "defenders", "midfielders", "forwards"):
+            self.assertEqual(preferences[position], [])
+        self.assertEqual(preferences["alternatives"], {})
+
+    def test_selected_players_expose_recent_form_minutes_and_model_coverage(self):
+        snap = snapshot()
+        history = [
+            {"round": gw, "minutes": 0 if gw == 8 else 90,
+             "starts": 0 if gw == 8 else 1, "total_points": gw % 6,
+             "defensive_contribution": 10 if gw != 8 else 0}
+            for gw in range(6, 11)
+        ]
+        snap["recent"] = {
+            player["id"]: history for player in snap["bootstrap"]["elements"]
+        }
+        board = make_live_value_board(snapshot=snap)
+        selected = board["starters"] + board["bench"]
+        self.assertEqual(len(selected), 15)
+        for player in selected:
+            self.assertEqual(player["historySampleSize"], 5)
+            self.assertEqual(len(player["recentForm"]), 5)
+            self.assertEqual(player["expectedMinutesNextGW"], 72.0)
+            self.assertEqual(player["modelSignal"], "STRONG")
+            self.assertGreaterEqual(player["xPtsPerMillion"], 0)
+        diagnostics = board["modelDiagnostics"]
+        self.assertEqual(diagnostics["selected_history_coverage"], 1.0)
+        self.assertEqual(diagnostics["selection_weights"], {
+            "next_gameweek": 0.60, "available_horizon_average": 0.40,
+        })
+        self.assertIn("not an official FPL forecast", diagnostics["prediction_type"])
+
     def test_injury_budget_formation_and_five_weeks(self):
         board = make_live_value_board(snapshot=snapshot())
         self.assertEqual(board["nextGameweek"], 11)
