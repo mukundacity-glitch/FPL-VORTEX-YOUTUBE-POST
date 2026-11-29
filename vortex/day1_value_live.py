@@ -78,6 +78,41 @@ def _recent_minutes(player, recent):
     return 0.0
 
 
+def _recent_window(history, gameweek):
+    """Return the latest five official player-history rounds before the target GW."""
+    lower = max(1, int(gameweek) - 5)
+    rows = []
+    for match in history or []:
+        round_id = int(fnum(match.get("round"), -1))
+        if lower <= round_id < int(gameweek):
+            rows.append(match)
+    return sorted(rows, key=lambda row: int(fnum(row.get("round"), -1)))[-5:]
+
+
+def _model_signal(history, gameweek, minutes_average):
+    """Describe evidence coverage; this is not a calibrated probability."""
+    rows = _recent_window(history, gameweek)
+    starts = sum(int(fnum(row.get("starts"))) == 1 for row in rows)
+    if len(rows) >= 4 and starts >= 3 and minutes_average >= 70:
+        return "STRONG"
+    if len(rows) >= 3 and starts >= 2 and minutes_average >= 60:
+        return "MODERATE"
+    return "LIMITED"
+
+
+def _selection_scores(horizon_points, next_scores, *, horizon_weeks):
+    """Blend next-GW return with the per-week average over the available horizon."""
+    if type(horizon_weeks) is not int or horizon_weeks < 1:
+        raise ValueError("Forecast horizon must contain at least one official Gameweek")
+    horizon = np.asarray(horizon_points, dtype=float)
+    next_gw = np.asarray(next_scores, dtype=float)
+    if horizon.shape != next_gw.shape or not np.all(np.isfinite(horizon)) or not np.all(np.isfinite(next_gw)):
+        raise ValueError("Squad selection requires finite, aligned Gameweek forecasts")
+    # This avoids favouring a five-week total over a one-week forecast just
+    # because the total contains more observations. Current GW remains primary.
+    return 0.60 * next_gw + 0.40 * (horizon / horizon_weeks)
+
+
 def _model_points(player, opponent_rating, minutes_avg, next_gw=False):
     # No model should present unverified minutes or availability as certainty.
     readiness = _status_factor(player)
@@ -198,19 +233,20 @@ def _hero_stats(player, history, gameweek):
     }
 
 
-def _optimise(players, cost, points, next_scores, minutes, *, budget, preferred, options):
+def _optimise(players, cost, points, next_scores, minutes, *, budget, preferred, options, horizon_weeks=5):
     n = len(players)
     if n < 15:
         raise ValueError("Fewer than 15 eligible players")
     owned = np.array([max(0, min(100, fnum(p.get("selected_by_percent")))) for p in players])
-    # Ownership and net transfer activity serve as minor tie-breakers, never
-    # a replacement for minutes, injury probability and xPts.
+    # Ownership and net transfer activity are minor tie-breakers, never a
+    # replacement for availability, minutes or modelled expected points.
     net = np.array([fnum(p.get("transfers_in_event")) - fnum(p.get("transfers_out_event")) for p in players])
     market = np.clip(net / 100000.0, -1.0, 1.0)
-    objective = np.asarray(points)*.83 + np.asarray(next_scores)*.12 + owned*.001 + market*.03
-    # Preserve the requested keepers, defenders and forwards before considering
-    # sideways moves. With equal retention, reward minutes and projected returns.
-    objective = 80 * objective / max(1, objective.max()) + np.minimum(minutes, 90) / 9
+    forecast_score = _selection_scores(points, next_scores, horizon_weeks=horizon_weeks)
+    objective = forecast_score + owned*.001 + market*.03
+    # The next Gameweek is primary, with the average of the available horizon
+    # preventing short-term punts from dominating the five-week plan.
+    objective = 80 * objective / max(1.0, float(objective.max())) + np.minimum(minutes, 90) / 9
     cost_by_id = {p["id"]: cost[i] for i, p in enumerate(players)}
     for i, player in enumerate(players):
         player_id = player["id"]
@@ -279,6 +315,7 @@ def make_live_value_board(*, session=None, snapshot=None):
             recent_club_matches[match["team_h"]] += 1
             recent_club_matches[match["team_a"]] += 1
 
+    forecast_weeks = tuple(gameweek_horizon(gw))
     for player in all_players:
         if player.get("element_type") not in (1, 2, 3, 4):
             continue
@@ -305,7 +342,7 @@ def make_live_value_board(*, session=None, snapshot=None):
             if avg < 60 or _status_factor(player) < 1 or not established:
                 continue
         series = []
-        for index, week in enumerate(gameweek_horizon(gw)):
+        for index, week in enumerate(forecast_weeks):
             actual_fixtures = [(fid, rating) for fid, rating in
                                _week_ratings(fixtures, player["team"], week) if fid is not None]
             match_scores = [_model_points(player, rating if rating is not None else 3.0,
@@ -326,8 +363,11 @@ def make_live_value_board(*, session=None, snapshot=None):
         totals.append(sum(series))
         next_points.append(series[0])
         recent_minutes.append(avg)
-    selected = _optimise(valid, price, totals, next_points, np.asarray(recent_minutes),
-                         budget=budget, preferred=preferred, options=options)
+    selected = _optimise(
+        valid, price, totals, next_points, np.asarray(recent_minutes),
+        budget=budget, preferred=preferred, options=options,
+        horizon_weeks=len(forecast_weeks),
+    )
     selected_ids = {p["id"] for p in selected}
     selected_forecast = [row for row in forecast if row["player_id"] in selected_ids]
     enriched = []
@@ -367,15 +407,63 @@ def make_live_value_board(*, session=None, snapshot=None):
             opponent_id = tile["opponentId"]
             tile["opponentSpeechName"] = full_club_name({**team_map[opponent_id], "code": next(t["code"] for t in raw_teams if t["id"] == opponent_id)}, speech=True)
         row["ownership"] = fnum(raw.get("selected_by_percent"), None)
-        row["heroStats"] = _hero_stats(raw, recent.get(row["id"], []), gw)
+        player_history = recent.get(row["id"], [])
+        recent_rows = _recent_window(player_history, gw)
+        minutes_average = _recent_minutes(raw, player_history)
+        row["heroStats"] = _hero_stats(raw, player_history, gw)
         row["netTransfers"] = int(fnum(raw.get("transfers_in_event")) - fnum(raw.get("transfers_out_event")))
-        row["minutesPerAppearance"] = round(_recent_minutes(raw, recent.get(row["id"], [])), 1)
+        row["minutesPerAppearance"] = round(minutes_average, 1)
+        row["expectedMinutesNextGW"] = round(minutes_average * _status_factor(raw), 1)
+        row["recentForm"] = [
+            {
+                "gameweek": int(fnum(match.get("round"))),
+                "points": int(fnum(match.get("total_points"))),
+                "minutes": int(fnum(match.get("minutes"))),
+            }
+            for match in recent_rows
+            if match.get("total_points") is not None and match.get("minutes") is not None
+        ]
+        row["historySampleSize"] = len(recent_rows)
+        row["recentStarts"] = sum(int(fnum(match.get("starts"))) == 1 for match in recent_rows)
+        row["modelSignal"] = _model_signal(player_history, gw, minutes_average)
+        row["xPtsPerMillion"] = round(
+            row["nextGwXpts"] / max(float(row["price"]), 0.1), 2
+        )
         row["availability"] = raw.get("status") or "unknown"
     board["marketTrends"] = [
         {"playerId": p["id"], "ownership": fnum(p.get("selected_by_percent")),
          "transfersIn": p.get("transfers_in_event"), "transfersOut": p.get("transfers_out_event")}
         for p in selected
     ]
+    selected_history_count = sum(bool(_recent_window(recent.get(p["id"], []), gw))
+                                 for p in selected)
+    board["modelDiagnostics"] = {
+        "prediction_type": "VORTEX research estimate, not an official FPL forecast",
+        "source_endpoints": [
+            "bootstrap-static", "fixtures", "element-summary/{player_id}",
+        ],
+        "history_window_gameweeks": [max(1, gw - 5), gw - 1],
+        "history_covered_selected_players": selected_history_count,
+        "selected_players": len(selected),
+        "selected_history_coverage": round(selected_history_count / max(1, len(selected)), 3),
+        "selection_weights": {
+            "next_gameweek": 0.60,
+            "available_horizon_average": 0.40,
+        },
+        "available_horizon_gameweeks": len(forecast_weeks),
+        "limitations": [
+            "Future Gameweek projections are estimates from observed form, minutes, availability and fixture difficulty.",
+            "Ownership and transfer activity are tie-breakers, not evidence of future points.",
+            "A strong data signal describes recent sample coverage, not a probability of return.",
+        ],
+    }
+    board["modelLabel"] = "VORTEX research xPts · official form / minutes / availability / fixture FDR"
+    board["method"] = (
+        "Weighted historic PPG/form, immediate-GW FPL ep_next blend, xGI/90, "
+        "official availability, recent minutes and official fixture difficulty. "
+        "Squad selection balances 60% next-GW xPts with 40% average xPts across "
+        f"the {len(forecast_weeks)}-GW available horizon; £{budget:g}m, 3 per club."
+    )
     return board
 
 
