@@ -52,6 +52,17 @@ class BriefFacts(unittest.TestCase):
         self.assertEqual(board["Bench points (raw)"]["value"],3)
         self.assertTrue(all(x["freshnessStatus"]=="fresh" for x in board.values()))
 
+    def test_transfer_cost_uses_official_picks_history_fallback(self):
+        data=snapshot()
+        data["history"]["current"][-1].pop("event_transfers_cost")
+        data["history"]["current"][-1]["points"]=12
+        data["picks"]["entry_history"].update(points=12,event_transfers_cost=4)
+        board=self.build(data)["scoreboard"]
+        self.assertEqual(board["Official GW points"]["value"],12)
+        self.assertEqual(board["Before deductions"]["value"],16)
+        self.assertEqual(board["After deductions"]["value"],12)
+        self.assertEqual(board["Transfer cost"]["value"],None)
+
     def test_mismatched_presenter_score_is_rejected(self):
         data=snapshot();data["history"]["current"][-1]["points"]=99
         with self.assertRaisesRegex(ValueError,"disagree"):
