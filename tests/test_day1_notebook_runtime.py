@@ -20,7 +20,7 @@ class Day1NotebookRuntimeTests(unittest.TestCase):
         self.assertNotIn(LEGACY_SESSION, patched)
         self.assertEqual(patched.count(BROWSER_SESSION), 1)
         marker = re.compile(
-            r"(?m)(?=^# ={20,}\\n# [^\\n]*\\bCELL\\s+\\d+[A-Za-z]?\\b[^\\n]*\\n)"
+            r"(?m)(?=^# ={20,}\n# [^\n]*\bCELL\s+\d+[A-Za-z]?\b[^\n]*\n)"
         )
         cells = [part for part in marker.split(original) if part.strip()]
         self.assertEqual(
