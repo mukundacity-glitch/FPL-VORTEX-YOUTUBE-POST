@@ -82,6 +82,17 @@ The existing **Day 1** workflow preserves all 33 original source cells and fifte
 - **No new scheduler or automatic public YouTube publication was added.** Start the existing manual `Day 1` action after verifying the FPL event; its in-run content updates from live sources.
 - Inspect the implementation and release evidence in [Day 1 audit](docs/DAY1_SEVEN_MINUTE_AUDIT.md). A real MP4 preview exists only after the production workflow has rendered it, not simply because source or tests were updated.
 
+### Optional Creative Claw motion bumper (Day 1 only)
+
+The manual **Day 1** workflow has an optional `creative_claw_bumper_url` input.
+After approving a reusable visual-only MP4 in Creative Claw, paste its permanent
+HTTPS URL into that field. The layer overlays up to eight seconds of the opening
+picture only; it does not add runtime, replace the existing Ryan narration, or
+re-encode the original audio stream. Leave the field blank to keep the existing
+render unchanged. The workflow validates the supplied media before continuing
+and records its checksums and result in `DATA/day1_creative_claw.json`.
+A rejected or malformed supplied asset stops before YouTube packaging/upload.
+
 ### Run Day 1 manually
 
 1. Open the repository **Actions** tab.
