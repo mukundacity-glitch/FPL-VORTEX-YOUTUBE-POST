@@ -526,6 +526,11 @@ jobs:
               )
 
           source = source_bytes.decode("utf-8")
+          # Keep the protected 33-cell notebook intact; patch its public FPL
+          # session in memory to use the same browser-style headers as preflight.
+          from vortex.day1_notebook_runtime import patch_day1_fpl_session
+          source = patch_day1_fpl_session(source)
+
           marker = re.compile(
               r"(?m)(?=^# ={20,}\n# [^\n]*\bCELL\s+\d+[A-Za-z]?\b[^\n]*\n)"
           )
