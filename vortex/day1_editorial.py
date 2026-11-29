@@ -334,13 +334,15 @@ def _candidate_data(official_players: list[dict[str, Any]], model_rows: dict[int
 
 
 def _compact_player_script(p: dict[str, Any], ctx: dict[str, Any], *,
-                           next_gw: int, spotlight: bool = True) -> str:
-    """Keep every original player-card reveal, without narrating every stat.
+                           next_gw: int, spotlight: bool = True,
+                           pick: _Variety | None = None, variation: int = 0) -> str:
+    """Write a short spoken beat with natural phrasing and verified match state.
 
-    The 11 non-spotlight cards receive their actual result in one natural beat.
-    Only the dynamic evidence-ranked spotlight players receive an additional
-    fixture/risk comparison. This shortens CONTENT, not Ryan's speaking rate.
+    Every player remains in the existing reveal order. A shared deterministic
+    phrase selector varies sentence shape without introducing random scripts.
+    Only evidence-ranked spotlights receive a second decision-focused beat.
     """
+    pick = pick or _Variety()
     name = str(ctx.get('full_name') or p.get('name') or '').strip()
     if not name:
         raise ValueError('A reviewed player has no verified spoken identity')
@@ -350,25 +352,50 @@ def _compact_player_script(p: dict[str, Any], ctx: dict[str, Any], *,
     minutes = _integer(stats.get('minutes'))
     unit = 'point' if points == 1 else 'points'
     if state == 'FINAL' and minutes is not None and minutes > 0 and points is not None:
-        first = f'{name} returned {points} {unit} in the completed Gameweek.'
+        first = pick([
+            f'{name} finished the week with {points} {unit}.',
+            f'{name} brought in {points} {unit} last week.',
+            f'We got {points} {unit} from {name}.',
+            f'{points} {unit} for {name} over the Gameweek.',
+            f'{name} came away with {points} {unit} in the end.',
+            f'That leaves {name} on {points} {unit} for the week.',
+            f'For {name}, the final return was {points} {unit}.',
+        ], variation)
     elif state in ('LIVE', 'PARTIAL') and minutes is not None and minutes > 0 and points is not None:
-        first = f'{name} is on {points} {unit} so far; the result is not final.'
+        first = pick([
+            f'{name} is on {points} {unit} so far, but that match is not finished.',
+            f'There are {points} {unit} on the board for {name}; we still need the final whistle.',
+            f'{name} has brought in {points} {unit} so far. That score can still change.',
+        ], variation)
     elif state == 'FINAL' and minutes == 0:
-        first = f'{name} did not play in the completed match.'
+        first = pick([
+            f'{name} did not get on the pitch in the completed match.',
+            f'No minutes for {name} this time.',
+            f'{name} was unused in the completed fixture.',
+        ], variation)
     else:
-        first = f'{name} has no verified final return yet.'
-    # Cards already display price, fixtures and statistics. Do not redundantly
-    # read those fields for all fifteen players at the cost of natural pacing.
+        first = f'We have not got a verified final return for {name} yet.'
+
+    # The cards already carry price, fixtures and stats; narration should sound
+    # like a presenter, not a repeated reading of the same data fields.
     if not spotlight:
         return first
     flagged = str(ctx.get('status') or '').lower() not in ('', 'a')
     next_fixture = _fixture(p, next_gw)
     if flagged:
-        second = f'Team news is flagged for {name}; check availability before a move.'
+        second = pick([
+            f'The official flag is the concern with {name}; I would wait for team news before making a call.',
+            f'For {name}, availability comes first. Let us see what the next team update brings.',
+            f'Team news matters here. I would not make a move on {name} until that flag is clearer.',
+        ], variation + 1)
     elif next_fixture:
-        second = f'For {name}, next is {next_fixture}.'
+        second = pick([
+            f'Next up, {name} faces {next_fixture}.',
+            f'And the next test for {name} is {next_fixture}.',
+            f'Looking ahead, it is {next_fixture} for {name}.',
+        ], variation + 1)
     else:
-        second = f'The next fixture for {name} is not verified.'
+        second = f'We have not got a confirmed next fixture for {name}, so leave that comparison open.'
     return first + ' ' + second
 
 
@@ -403,7 +430,7 @@ def _decision_spotlight_ids(roster: list[dict[str, Any]],
 
 
 def _spotlight_commentary(player: dict[str, Any], ctx: dict[str, Any]) -> str:
-    """Extra insight belongs ONLY to a verified card whose player ID is in focus."""
+    """Add one conversational, source-backed reason to watch a featured player."""
     name = str(ctx.get('full_name') or player.get('name') or '').strip()
     minutes = _integer((ctx.get('stats') or {}).get('minutes'))
     status = str(ctx.get('status') or 'a').lower()
@@ -411,29 +438,29 @@ def _spotlight_commentary(player: dict[str, Any], ctx: dict[str, Any]) -> str:
     clauses: list[str] = []
     if status not in ('', 'a'):
         clauses.append(
-            f'The question on {name} is availability, not simply the last score. '
-            'Hold that decision until official team news is clearer.'
+            f'With {name}, the first question is whether he is available to start. '
+            'I would wait for the official team news before making that call.'
         )
     elif (str(player.get('review_state') or '').upper() == 'FINAL'
           and minutes is not None and minutes < 65):
         clauses.append(
-            f'That {minutes}-minute appearance makes the starting role worth checking '
-            f'before trusting {name} for the next fixture.'
+            f'The {minutes} minutes are worth watching. That is not yet the secure '
+            f'role we would want from {name} every week.'
         )
     if xpts is not None and xmins is not None:
         clauses.append(
-            f'For {name}, our existing Vortex model estimates {xpts:.1f} expected points '
-            f'over about {round(xmins)} minutes, with uncertainty in both figures.'
+            f'The Vortex model has {name} at around {round(xmins)} minutes and '
+            f'{xpts:.1f} expected points. Useful evidence, but still a forecast.'
         )
     elif xpts is not None:
         clauses.append(
-            f'For {name}, the existing Vortex model estimates {xpts:.1f} points, '
-            'but expected minutes were not verified.'
+            f'The Vortex forecast for {name} is {xpts:.1f} expected points. '
+            'We do not have a verified minutes estimate alongside it.'
         )
     elif not clauses:
         clauses.append(
-            f'For {name}, we do not have a verified model comparison. '
-            'A transfer cannot be justified by a missing forecast.'
+            f'We have not got a verified model comparison for {name}, so there is '
+            'not enough evidence to recommend a move.'
         )
     return ' '.join(clauses)
 
@@ -478,6 +505,7 @@ def build_editorial_review(
             _compact_player_script(
                 p, context[int(p['id'])], next_gw=next_gw,
                 spotlight=int(p['id']) in spotlight_ids,
+                pick=pick, variation=i,
             )
             if compact else
             _player_script(p, context[int(p['id'])], i, bench=i >= len(starters),
@@ -506,13 +534,15 @@ def build_editorial_review(
                        if flagged_count == 1
                        else 'starters carry official availability flags')
             opener = (
-                f'Gameweek {review_gw} review: {flagged_count} {subject}. '
-                'Is this a time to move or can we still roll?'
+                f'Right, let us start with the team news from Gameweek {review_gw}. '
+                f'{flagged_count} {subject}, so the bench could be important this week. '
+                'Before we move anyone, let us see how much cover we already have.'
             )
         else:
             opener = (
-                f'Gameweek {review_gw} review: is one quiet score enough to force a '
-                'transfer, or does the verified evidence say hold?'
+                f'Right, that is Gameweek {review_gw} reviewed. One quiet return does not '
+                'mean we need to rush into a transfer. Let us look at the minutes, the '
+                'team news and the fixtures before making that call.'
             )
     index['headline']['text'] = opener
     if 'bench_intro' in index:
@@ -534,11 +564,20 @@ def build_editorial_review(
                      and str(p.get('review_state')) == 'FINAL']
     note = ''
     if frame:
-        note = f"There {'is' if len(frame) == 1 else 'are'} {len(frame)} officially flagged starter{'s' if len(frame) != 1 else ''} in the latest selection. That is the first place to check the team news."
+        note = (
+            f"We have {len(frame)} starter{'s' if len(frame) != 1 else ''} carrying an official "
+            "availability flag. That is where I would start, because the bench may have a part to play."
+        )
     elif short_minutes:
-        note = f"There {'is' if len(short_minutes) == 1 else 'are'} {len(short_minutes)} starter{'s' if len(short_minutes) != 1 else ''} with fewer than sixty-five recorded minutes. Watch the role before making a change."
+        note = (
+            f"{len(short_minutes)} starter{'s' if len(short_minutes) != 1 else ''} played fewer than "
+            "sixty-five minutes. It is not an automatic sell, but I would want to understand the role."
+        )
     else:
-        note = 'There is no verified reason here to panic about the starting eleven just because of one quiet result. Start with the actual availability and likely minutes.'
+        note = (
+            "There is no need to rip up the starting eleven after one quiet Gameweek. "
+            "Let us check the minutes and the bench before reaching for a transfer."
+        )
     insert = [
         {'id':'editorial_squad_context',
          'text':note + ' The squad structure matters more than a surprising bench return.'},
@@ -596,34 +635,41 @@ def build_editorial_review(
     # scoreboard, never inserted into the 15-player animation sequence.
     if compact:
         short_text = {
-            'editorial_defence': 'For defenders, check likely starts and clean-sheet chances.',
+            'editorial_defence': (
+                'At the back, starts come first. Then we look at clean-sheet potential, '
+                'attacking threat and the official defensive-contribution threshold.'
+            ),
             'editorial_routes': (
-                'Three routes, and no automatic transfer. Roll only when the verified '
-                'eleven and bench are reliable. One free transfer can repair a proven '
-                'minutes or availability weakness. A minus four hit must earn back its '
-                'cost across realistic future starts, not just one attractive fixture.'
+                'So, what are our options? We can roll if the eleven and the bench look '
+                'healthy. We can use a free transfer to fix a real minutes or availability '
+                'problem. Or we can take a hit, but only when the likely gain is worth '
+                'those four points. There is no need to move just because a fixture looks good.'
             ),
             'editorial_tradeoff': (
-                'The key trade-off is starting security against projected upside. '
-                'Compare Vortex forecasts with official minutes and fixture context; '
-                'the forecast is not a promise and we have not verified your available bank.'
+                'It comes down to a secure starter versus a little more upside. The Vortex '
+                'forecast helps us compare them, but it cannot see your exact bank or every '
+                'detail of your squad. Check those before you make the move.'
             ),
             'editorial_verdict': (
-                'Here is the Vortex verdict: hold when your verified squad can cover '
-                'the next Gameweek. Act only if official news identifies a genuine '
-                'weakness and your exact transfer state makes the move feasible. '
-                'Expected points are forecasts, not guaranteed returns. '
-                'Thanks for watching FPL Vortex.'
+                'My call? Do not force it. Hold if your eleven can cover the week; move only '
+                'when the team news or the minutes show a genuine problem. The points forecast '
+                'is a guide, not a promise. That is the review. See you next Gameweek.'
             ),
         }
         if 'bench_intro' in index:
-            index['bench_intro']['text'] = 'The bench matters when starters are unavailable.'
+            index['bench_intro']['text'] = (
+                'Right, let us turn to the bench. Who can actually cover us if a starter misses out?'
+            )
         if 'metrics_intro' in index:
-            index['metrics_intro']['text'] = 'Now the captaincy and squad cover.'
+            index['metrics_intro']['text'] = (
+                'Now to captaincy and squad cover. Do the numbers back up what we saw on the pitch?'
+            )
         if 'review_close' in index:
             index['review_close']['text'] = (
-                'These are review picks, not a confirmed next-Gameweek team.'
-                + (' Some matches are unfinished; returns can change.' if provisional else '')
+                'These are the players we reviewed, not a confirmed team for next Gameweek. '
+                'Before any transfer, we still need your latest squad, selling prices, bank, '
+                'free transfers and the team news.'
+                + (' Some matches are unfinished, so these returns could still change.' if provisional else '')
             )
         for beat in insert:
             key = beat['id']
@@ -764,23 +810,27 @@ def validate_narration(segments: list[dict[str, Any]], *, player_ids: list[int],
 
 
 def review_voice_profile(mood: str, variation: int = 0) -> dict[str, str]:
-    # Edge Ryan supports rate, pitch and volume; not arbitrary SSML acting.
-    # Subtle changes between segments, not an exaggerated presenter voice.
+    """Conversational Ryan delivery, matching the proven Day 3 production profile.
+
+    Rate is set for natural long-form speech, not manipulated to hit a runtime.
+    A very small repeatable variation keeps adjacent player beats from sounding
+    identical while retaining the same voice, measured WordBoundary captions
+    and segment timing.
+    """
     profiles = {
-        'intro': ('+1%', '-2Hz'),
-        'analysis': ('-3%', '-2Hz'),
-        'key_stat': ('-1%', '-2Hz'),
-        'warning': ('-5%', '-2Hz'),
-        'outro': ('+0%', '-2Hz'),
+        'intro': ('+8%', '-2Hz'),
+        'analysis': ('+6%', '-2Hz'),
+        'key_stat': ('+7%', '+0Hz'),
+        'warning': ('+3%', '-2Hz'),
+        'outro': ('+3%', '-2Hz'),
     }
-    rate,pitch = profiles.get(mood,profiles['analysis'])
+    rate, pitch = profiles.get(mood, profiles['analysis'])
     if variation and mood == 'analysis':
-        # Small, repeatable changes so consecutive players do not share one
-        # flat delivery. Stays within Edge's supported rate/pitch controls.
-        r = int(rate.rstrip('%')) + (0, 2, -1, 3, -2)[variation % 5]
-        h = int(pitch.removesuffix('Hz')) + (0, 1, -1)[variation % 3]
-        rate, pitch = f'{r:+d}%', f'{h:+d}Hz'
-    return {'rate':rate,'pitch':pitch,'volume':'+0%'}
+        rate_delta = (0, 1, -1, 2, -2)[variation % 5]
+        pitch_delta = (0, 0, 1, -1, 0)[variation % 5]
+        rate = f'{int(rate.rstrip("%")) + rate_delta:+d}%'
+        pitch = f'{int(pitch.removesuffix("Hz")) + pitch_delta:+d}Hz'
+    return {'rate': rate, 'pitch': pitch, 'volume': '+0%'}
 
 
 def measured_audio_report(segments: list[dict[str, Any]], duration: float, *, target_seconds: int = 480) -> dict[str, Any]:
