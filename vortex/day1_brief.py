@@ -105,18 +105,47 @@ def build_brief(snapshot, *, next_gw, now=None, forecasts=None,
     # different times. Match the settlement validator's source precedence so
     # a valid net score is not rejected merely because history omitted the cost.
     cost_from_picks = entry_history.get("event_transfers_cost")
-    cost_source = "picks" if cost_from_picks else "history"
-    cost = cost_from_picks or current.get("event_transfers_cost")
-    cost = int(cost) if cost is not None else None
+    # Zero is a real, authoritative no-hit value; do not fall back to a stale
+    # history cost merely because zero is falsey.
+    if cost_from_picks is not None:
+        cost_source, cost_value = "picks", cost_from_picks
+    else:
+        cost_source, cost_value = "history", current.get("event_transfers_cost")
+    try:
+        cost = int(cost_value) if cost_value is not None else None
+    except (TypeError, ValueError):
+        cost = None
     net = gross - cost if gross is not None and cost is not None else None
-    recorded = current.get("points")
-    if recorded is not None and entry_history.get("points") is not None and recorded != entry_history["points"]:
-        raise ValueError("Presenter points disagree between picks and history")
+
+    recorded_raw = current.get("points")
+    picks_recorded_raw = entry_history.get("points")
+    try:
+        recorded = int(recorded_raw) if recorded_raw is not None else None
+    except (TypeError, ValueError):
+        recorded = None
+    try:
+        picks_recorded = int(picks_recorded_raw) if picks_recorded_raw is not None else None
+    except (TypeError, ValueError):
+        picks_recorded = None
+
+    # FPL endpoints are separate live snapshots and can briefly disagree while
+    # event totals settle. Keep the episode running, but never present conflicting
+    # score calculations as verified facts.
+    reconciliation_issues = []
+    if recorded_raw is not None and recorded is None:
+        reconciliation_issues.append("history_points_invalid")
+    if picks_recorded_raw is not None and picks_recorded is None:
+        reconciliation_issues.append("picks_points_invalid")
+    if recorded is not None and picks_recorded is not None and recorded != picks_recorded:
+        reconciliation_issues.append("history_and_picks_points_disagree")
     if recorded is not None and gross is not None and recorded not in {gross, net}:
-        raise ValueError(
-            "Presenter points do not reconcile with applied player points "
-            f"(recorded={recorded}, gross={gross}, transfer_cost={cost})"
-        )
+        reconciliation_issues.append("official_points_do_not_match_applied_player_points")
+    score_reconciliation_status = (
+        "UNVERIFIED" if reconciliation_issues else
+        "VERIFIED" if recorded is not None and gross is not None
+        and (recorded == gross or (net is not None and recorded == net)) else
+        "INCOMPLETE"
+    )
     old_rank, rank = previous.get("overall_rank"), current.get("overall_rank")
     # Official multipliers include vice-captain promotion and triple captain;
     # the originally selected captain flag alone is not the applied outcome.
@@ -139,6 +168,12 @@ def build_brief(snapshot, *, next_gw, now=None, forecasts=None,
         "Bench points (raw)": official(bench_points, "live", methodology="original-bench-raw-points-v1"),
         "Transfer cost": official(cost, cost_source),
     }
+    if reconciliation_issues:
+        for key in ("Official GW points", "Before deductions", "After deductions",
+                    "Captain points (applied)", "Bench points (raw)"):
+            scoreboard[key]["freshnessStatus"] = "not_verified"
+            scoreboard[key]["confidence"] = "unverified"
+            scoreboard[key]["reconciliationIssues"] = list(reconciliation_issues)
     # Derived values inherit the least fresh of ALL their input sources.
     for key in ("Before deductions", "After deductions", "Captain points (applied)", "Bench points (raw)"):
         item = scoreboard[key]
@@ -221,6 +256,15 @@ def build_brief(snapshot, *, next_gw, now=None, forecasts=None,
             projections[key]["freshnessStatus"] = "unavailable"
         projections[key]["missingLabel"] = missing
     return dict(version=VERSION, reviewGW=gw, nextGW=next_gw, status=status,
+                scoreReconciliation=dict(
+                    status=score_reconciliation_status,
+                    issues=reconciliation_issues,
+                    historyPoints=recorded,
+                    picksPoints=picks_recorded,
+                    calculatedGross=gross,
+                    transferCost=cost,
+                    calculatedNet=net,
+                ),
                 generatedAt=now.astimezone(EASTERN).isoformat(), scoreboard=scoreboard,
                 players=players, projections=projections, personalTeamAvailable=bool(current and picks),
                 modelDataAvailable=any(p["fields"]["xPts"]["freshnessStatus"] == "fresh" for p in players),
