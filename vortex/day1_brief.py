@@ -146,6 +146,10 @@ def build_brief(snapshot, *, next_gw, now=None, forecasts=None,
         and (recorded == gross or (net is not None and recorded == net)) else
         "INCOMPLETE"
     )
+    if reconciliation_issues:
+        # Event completion is not enough to call the presenter scoreboard final
+        # when its independent official score feeds disagree.
+        status = "PROVISIONAL"
     old_rank, rank = previous.get("overall_rank"), current.get("overall_rank")
     # Official multipliers include vice-captain promotion and triple captain;
     # the originally selected captain flag alone is not the applied outcome.
