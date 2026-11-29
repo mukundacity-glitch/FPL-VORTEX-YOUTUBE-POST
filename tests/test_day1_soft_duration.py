@@ -54,7 +54,6 @@ class Day1SoftDurationTests(unittest.TestCase):
         self.assertIn("spotlight=int(p['id']) in spotlight_ids", self.editorial)
         self.assertIn("xpts, xmins = _model(player)", self.editorial)
         self.assertIn("Our existing Vortex model has", self.editorial)
-        self.assertIn("xpts, xmins = _model(player)", self.editorial)
         self.assertIn("Useful evidence, but still a forecast.", self.editorial)
 
 
