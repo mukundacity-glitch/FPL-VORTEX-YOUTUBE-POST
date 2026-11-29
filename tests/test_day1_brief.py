@@ -64,10 +64,42 @@ class BriefFacts(unittest.TestCase):
         self.assertEqual(board["Transfer cost"]["value"],4)
         self.assertEqual(board["Transfer cost"]["source"],"Official FPL picks")
 
-    def test_mismatched_presenter_score_is_rejected(self):
+    def test_mismatched_presenter_score_is_provisional_and_unverified(self):
         data=snapshot();data["history"]["current"][-1]["points"]=99
-        with self.assertRaisesRegex(ValueError,"disagree"):
-            self.build(data)
+        brief=self.build(data)
+        board=brief["scoreboard"]
+        self.assertEqual(brief["status"],"PROVISIONAL")
+        self.assertEqual(brief["scoreReconciliation"]["status"],"UNVERIFIED")
+        self.assertIn("history_and_picks_points_disagree",
+                      brief["scoreReconciliation"]["issues"])
+        self.assertIn("official_points_do_not_match_applied_player_points",
+                      brief["scoreReconciliation"]["issues"])
+        self.assertEqual(board["Official GW points"]["value"],99)
+        self.assertEqual(board["Official GW points"]["freshnessStatus"],"not_verified")
+        self.assertEqual(board["Before deductions"]["value"],16)
+        self.assertEqual(board["Before deductions"]["freshnessStatus"],"not_verified")
+        self.assertEqual(board["After deductions"]["freshnessStatus"],"not_verified")
+        self.assertEqual(board["Captain points (applied)"]["freshnessStatus"],"not_verified")
+
+    def test_picks_and_history_score_disagreement_does_not_stop_the_brief(self):
+        data=snapshot()
+        data["history"]["current"][-1]["points"]=12
+        data["picks"]["entry_history"]["points"]=16
+        brief=self.build(data)
+        self.assertEqual(brief["scoreReconciliation"]["status"],"UNVERIFIED")
+        self.assertEqual(brief["scoreboard"]["Official GW points"]["value"],12)
+        self.assertEqual(brief["scoreboard"]["Official GW points"]["dataStatus"],"PROVISIONAL")
+        self.assertEqual(brief["scoreboard"]["After deductions"]["value"],12)
+        self.assertEqual(brief["scoreboard"]["After deductions"]["freshnessStatus"],"not_verified")
+
+    def test_authoritative_zero_transfer_cost_beats_stale_history_cost(self):
+        data=snapshot()
+        data["picks"]["entry_history"].update(points=16,event_transfers_cost=0)
+        data["history"]["current"][-1].update(points=16,event_transfers_cost=4)
+        board=self.build(data)["scoreboard"]
+        self.assertEqual(board["Transfer cost"]["value"],0)
+        self.assertEqual(board["Transfer cost"]["source"],"Official FPL picks")
+        self.assertEqual(board["After deductions"]["value"],16)
 
     def test_effective_vice_captain_promotion_and_triple_captain(self):
         data=snapshot()
