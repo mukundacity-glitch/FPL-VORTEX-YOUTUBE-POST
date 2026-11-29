@@ -73,6 +73,8 @@ on:
       - "vortex/expert_editorial.py"
       - "vortex/allaboutfpl_verified_opinions.json"
       - "vortex/day1_editorial.py"
+      - "vortex/day1_brief.py"
+      - "tests/test_day1_brief.py"
       - "day2/run_notebook.py"
       - "day3/run_notebook.py"
       - "tests/test_expert_editorial.py"
@@ -1007,6 +1009,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_day1_season_dedup.py' -v
       - name: Reject successful workflows without a private YouTube draft
         run: python -m unittest discover -s tests -p 'test_day1_upload_status.py' -v
+      - name: Verify Gameweek Brief points and transfer-cost provenance
+        run: python -m unittest discover -s tests -p 'test_day1_brief.py' -v
       - name: Guard current gameweek and attributable editorial source
         run: python -m unittest discover -s tests -p 'test_expert_editorial.py' -v
       - name: Compile unchanged media runner with external-editorial integration
