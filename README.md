@@ -50,6 +50,24 @@ Actions > **Day 1** > **Run workflow** and review the resulting MP4 artifact,
 only**, never automatically Public. This change does not delete original
 Scene 01–04 source logic, assets, or review content.
 
+### Day 1 Value Board — dynamic research and animated analysis
+
+The live Scene 05 squad is selected from the official FPL player pool each run;
+the default research squad has no fixed player-name shortlist and uses the
+£100m budget, legal 2/5/5/3 squad structure and three-per-club limit. Selection
+blends 60% next-Gameweek expected points with 40% average expected points over
+the actual remaining forecast horizon, so the final weeks are not penalised for
+having fewer fixtures ahead.
+
+The board adds a five-Gameweek recent-points versus projected-xPts comparison,
+expected minutes, xPts per £m and a descriptive data-coverage signal for each
+featured player. The header shows squad value, bank and the available-horizon
+projection. The British-English Ryan narration explains those figures and
+labels the model as a VORTEX research estimate, not an official FPL forecast
+or a guarantee. Its inputs are refreshed from official bootstrap, fixtures
+and player-history endpoints. A missing recent-history sample is shown as
+limited evidence rather than being invented.
+
 ## Day 1 and Day 2 video workflows
 
 Day 1 remains the existing implementation on `main`:
