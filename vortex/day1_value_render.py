@@ -108,16 +108,18 @@ def narration_parts(board, *, compact=False):
                     line = f"{name} leads the starting eleven's forecast at {points:.1f} points."
                 else:
                     line = f"{name} projects at {points:.1f} points."
-            elif position == "GK":
-                if index == 0:
-                    line = f"{name} starts in goal, projected at {points:.1f} points."
-                else:
-                    line = f"{name} is the reserve goalkeeper, priced at {price(player['price'])}."
             elif player["id"] == captain["id"]:
                 line = (
                     f"{name} takes the armband, with the strongest starting-XI forecast "
                     f"at {points:.1f} points."
                 )
+                if position == "GK":
+                    line = f"{name} starts in goal and takes the armband, at {points:.1f} projected points."
+            elif position == "GK":
+                if index == 0:
+                    line = f"{name} starts in goal, projected at {points:.1f} points."
+                else:
+                    line = f"{name} is the reserve goalkeeper, priced at {price(player['price'])}."
             elif position == "DEF":
                 hits, games = stats.get("defconHits"), stats.get("defconAppearances")
                 if hits is not None and games:
