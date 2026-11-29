@@ -146,9 +146,9 @@ def narration_parts(board, *, compact=False):
             parts.append((player["id"], line))
     parts.append((
         None,
-        f"The five-Gameweek outlook is built from official prices, availability, minutes, "
-        f"fixtures and the Vortex research model. Check late team news before the deadline. "
-        f"I’ll see you for the next Gameweek."
+        f"The available {horizon}-Gameweek outlook is built from official prices, availability, "
+        f"minutes, fixtures and the Vortex research model. Check late team news before the "
+        f"deadline. I’ll see you for the next Gameweek."
     ))
     return parts
 
