@@ -100,13 +100,21 @@ def build_brief(snapshot, *, next_gw, now=None, forecasts=None,
     complete = bool(picks) and all(p.get("element") in stats and
         stats[p["element"]].get("total_points") is not None and p.get("multiplier") is not None for p in picks)
     gross = sum(stats[p["element"]]["total_points"] * p["multiplier"] for p in picks) if complete else None
-    cost = current.get("event_transfers_cost")
+    # The official picks endpoint includes event_transfers_cost in entry_history.
+    # The history row usually repeats it, but the two feeds can propagate at
+    # different times. Match the settlement validator's source precedence so
+    # a valid net score is not rejected merely because history omitted the cost.
+    cost = entry_history.get("event_transfers_cost") or current.get("event_transfers_cost")
+    cost = int(cost) if cost is not None else None
     net = gross - cost if gross is not None and cost is not None else None
     recorded = current.get("points")
     if recorded is not None and entry_history.get("points") is not None and recorded != entry_history["points"]:
         raise ValueError("Presenter points disagree between picks and history")
     if recorded is not None and gross is not None and recorded not in {gross, net}:
-        raise ValueError("Presenter points do not reconcile with applied player points")
+        raise ValueError(
+            "Presenter points do not reconcile with applied player points "
+            f"(recorded={recorded}, gross={gross}, transfer_cost={cost})"
+        )
     old_rank, rank = previous.get("overall_rank"), current.get("overall_rank")
     # Official multipliers include vice-captain promotion and triple captain;
     # the originally selected captain flag alone is not the applied outcome.
