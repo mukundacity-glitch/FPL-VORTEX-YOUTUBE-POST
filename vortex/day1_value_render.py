@@ -74,55 +74,83 @@ def narration_parts(board, *, compact=False):
     players = [*starters, *board["bench"]]
     captain = next(p for p in starters if p["captain"])
     gameweek = board["nextGameweek"]
-    parts = [(None, f"Here’s the recommended Gameweek {gameweek} squad, at {price(board['totalCost'])}.")]
+    horizon = max(1, int(board.get("forecastHorizonWeeks") or len(board.get("projections") or [])))
+    horizon_total = float(board.get("fiveGwXpts") or 0.0)
+    average_week = horizon_total / horizon
+    parts = [(
+        None,
+        f"Here’s the Vortex model squad for Gameweek {gameweek}, at {price(board['totalCost'])}. "
+        f"That leaves {price(board['bank'])} in the bank. Across the next {horizon} Gameweeks, "
+        f"the starting eleven and captain are forecast at {horizon_total:.1f} points, "
+        f"or {average_week:.1f} a week. Treat that as a research estimate, not a promise."
+    )]
     changes = board.get("selectionChanges", {})
     removed, added = changes.get("omitted", []), changes.get("added", [])
     if removed and added and board.get("preferredCost", 0) and board["preferredCost"] > board["budget"]:
-        parts.append((None, "To stay within budget, "
-                            f"the model adds {' and '.join(added)} and leaves out {' and '.join(removed)}."))
+        parts.append((
+            None,
+            "To stay inside the budget, the model selects "
+            f"{' and '.join(added)} and leaves out {' and '.join(removed)}."
+        ))
     for position in ("GK", "DEF", "MID", "FWD"):
         picks = [p for p in players if p["position"] == position]
         for index, player in enumerate(picks):
             name = _speaking_name(player)
             stats = player.get("heroStats", {})
-            points = player["nextGwXpts"]
-            if position == "GK":
+            points = float(player.get("nextGwXpts") or 0.0)
+            expected_minutes = player.get("expectedMinutesNextGW")
+            signal = str(player.get("modelSignal") or "LIMITED").upper()
+
+            if compact:
+                if position == "GK" and index == 0:
+                    line = f"{name} starts in goal, at {points:.1f} projected points."
+                elif player["id"] == captain["id"]:
+                    line = f"{name} leads the starting eleven's forecast at {points:.1f} points."
+                else:
+                    line = f"{name} projects at {points:.1f} points."
+            elif position == "GK":
                 if index == 0:
                     line = f"{name} starts in goal, projected at {points:.1f} points."
                 else:
-                    line = f"{name} is the playing reserve at {price(player['price'])}."
+                    line = f"{name} is the reserve goalkeeper, priced at {price(player['price'])}."
+            elif player["id"] == captain["id"]:
+                line = (
+                    f"{name} takes the armband, with the strongest starting-XI forecast "
+                    f"at {points:.1f} points."
+                )
             elif position == "DEF":
-                actions = stats.get("defensiveActions90")
                 hits, games = stats.get("defconHits"), stats.get("defconAppearances")
-                if hits is not None and games and not compact:
-                    patterns = (
-                        "{name} reached the mark in {hits} of {games} tracked appearances.",
-                        "For {name}, it was {hits} from {games}.",
-                        "{name} qualified {hits} times across {games} appearances.",
-                        "{name} hit ten actions in {hits} of {games}.",
-                        "{name} earned those points in {hits} of {games} tracked appearances.",
-                    )
-                    line = patterns[index].format(name=name, hits=hits, games=games)
-                elif actions is not None:
-                    line = f"{name} averages {actions:.1f} defensive actions per ninety."
+                if hits is not None and games:
+                    line = f"{name} reached ten defensive actions in {hits} of {games} tracked appearances."
+                elif stats.get("defensiveActions90") is not None:
+                    line = f"{name} averages {stats['defensiveActions90']:.1f} defensive actions per ninety."
                 else:
                     line = f"{name} projects at {points:.1f} points."
                 if index == 0:
-                    line = "Defenders earn two points for ten defensive actions in a match. " + line
-            elif player["id"] == captain["id"]:
-                line = f"{name} takes the armband, at {points:.1f} projected points."
+                    line = "For defenders, ten defensive actions in a match earn two FPL points. " + line
             else:
-                keys = ("xa90", "xg90") if position == "MID" else ("xg90", "goals90")
-                key = keys[index % 2]
-                amount = stats.get(key)
-                wording = {"xa90": "expected assists", "xg90": "expected goals", "goals90": "goals"}
-                line = (f"{name} averages {amount:.2f} {wording[key]} per ninety."
-                        if amount is not None and not compact else f"{name} projects at {points:.1f}.")
+                xg, xa = stats.get("xg90"), stats.get("xa90")
+                if xg is not None and xa is not None:
+                    line = f"{name} records {xg:.2f} expected goals and {xa:.2f} expected assists per ninety."
+                elif xg is not None:
+                    line = f"{name} records {xg:.2f} expected goals per ninety."
+                elif xa is not None:
+                    line = f"{name} records {xa:.2f} expected assists per ninety."
+                else:
+                    line = f"{name} projects at {points:.1f} points."
+            if not compact and expected_minutes is not None and signal != "STRONG":
+                line += (
+                    f" Recent data signal is {signal.lower()}, with around "
+                    f"{round(float(expected_minutes))} minutes modelled."
+                )
             parts.append((player["id"], line))
-    parts.append((None, "See you in the next video, where I will analyze transfer options "
-                        f"before the Gameweek {gameweek} deadline."))
+    parts.append((
+        None,
+        f"The five-Gameweek outlook is built from official prices, availability, minutes, "
+        f"fixtures and the Vortex research model. Check late team news before the deadline. "
+        f"I’ll see you for the next Gameweek."
+    ))
     return parts
-
 
 async def render_voice(parts, work):
     pieces, times, elapsed = [], [], 0.0
