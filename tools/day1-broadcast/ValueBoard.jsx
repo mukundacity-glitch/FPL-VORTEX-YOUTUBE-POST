@@ -11,9 +11,9 @@ const positions = [
 const revealEasing = Easing.out(Easing.cubic);
 const positionName = {GK:'Goalkeeper', DEF:'Defender', MID:'Midfielder', FWD:'Forward'};
 
-function TrendBars({title, rows, mode, progress}) {
+function TrendBars({title, rows, mode, progress, maxValue}) {
   const values = rows.map(row => Number(row.value) || 0);
-  const max = Math.max(1, ...values.map(value => Math.abs(value)));
+  const max = Math.max(1, Number(maxValue) || 0, ...values.map(value => Math.abs(value)));
   return <section className="vb-trend-group" aria-label={title}>
     <strong>{title}</strong>
     {rows.length ? <div className="vb-trend-bars">
@@ -50,6 +50,9 @@ function HeroCard({player, opacity, lift, elapsed}) {
   const recent = (player.recentForm || [])
     .map(item => ({gameweek:Number(item.gameweek), value:Number(item.points)}))
     .sort((a,b) => a.gameweek-b.gameweek);
+  const trendMax = Math.max(1,
+    ...recent.map(row => Math.abs(row.value)),
+    ...projected.map(row => Math.abs(row.value)));
   const trendProgress = interpolate(elapsed, [0, .55], [0, 1],
     {easing: revealEasing, extrapolateLeft:'clamp', extrapolateRight:'clamp'});
   return <article className="vb-hero" style={{opacity, transform: 'translateY(' + lift + 'px)'}} aria-label={player.name}>
@@ -68,8 +71,8 @@ function HeroCard({player, opacity, lift, elapsed}) {
       </div>
       <dl>{stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{typeof value === 'number' && !Number.isInteger(value) ? value.toFixed(2) : value}</dd></div>)}</dl>
       <div className="vb-hero-trends">
-        <TrendBars title="RECENT POINTS" rows={recent} mode="actual" progress={trendProgress}/>
-        <TrendBars title="PROJECTED xPts" rows={projected} mode="model" progress={trendProgress}/>
+        <TrendBars title="RECENT POINTS" rows={recent} mode="actual" progress={trendProgress} maxValue={trendMax}/>
+        <TrendBars title="PROJECTED xPts" rows={projected} mode="model" progress={trendProgress} maxValue={trendMax}/>
       </div>
     </div>
     {player.fixtures?.length > 0 && <ul className="vb-hero-fixtures" aria-label="Upcoming fixtures">
