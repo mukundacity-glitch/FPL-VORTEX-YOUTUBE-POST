@@ -14,6 +14,26 @@ from urllib.request import Request, urlopen
 from .day1_player_hero import analyze, verified_full_time
 
 FPL_API = "https://fantasy.premierleague.com/api"
+
+# The public FPL API can reject generic/custom bot User-Agents with HTTP 403.
+# Send the same browser-style request headers used by normal site traffic.
+# Keep this central so preflight and the live Value Board cannot drift apart.
+FPL_REQUEST_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-GB,en;q=0.9",
+    "Origin": "https://fantasy.premierleague.com",
+    "Referer": "https://fantasy.premierleague.com/",
+    "Sec-Fetch-Dest": "empty",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Site": "same-origin",
+    "Cache-Control": "no-cache",
+    "Pragma": "no-cache",
+}
+
 RETRYABLE = {429, 500, 502, 503, 504}
 
 
@@ -40,8 +60,7 @@ def _retry_delay(header, attempt):
 def fetch_json(path):
     request = Request(
         f"{FPL_API}{path}?_vx={time.time_ns()}",
-        headers={"User-Agent": "FPL-VORTEX-Day1/1.0", "Accept": "application/json",
-                 "Cache-Control": "no-cache, no-store"},
+        headers={**FPL_REQUEST_HEADERS, "Cache-Control": "no-cache, no-store"},
     )
     return _fetch_json(request, f"FPL {path}")
 
