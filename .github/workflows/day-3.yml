@@ -63,7 +63,7 @@ jobs:
           set -euo pipefail
           missing=()
           for name in YOUTUBE_OAUTH_CLIENT_ID YOUTUBE_OAUTH_CLIENT_SECRET YOUTUBE_OAUTH_REFRESH_TOKEN YOUTUBE_CHANNEL_ID; do
-            value="${!name-}"
+            value="$(printenv "$name" || true)"
             if [[ -z "${value//[[:space:]]/}" ]]; then
               missing+=("$name")
             fi
