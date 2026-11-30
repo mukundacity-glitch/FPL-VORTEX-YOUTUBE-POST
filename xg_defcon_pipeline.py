@@ -14,7 +14,6 @@ from typing import Any
 
 NOTEBOOK_ID = "1s_K8Cvdck5JrpoljjgQnWOtBXq49n9kR"
 NOTEBOOK_EXECUTABLE_SHA256 = "c26ab9d7cd406200962e4d01613b01e9530c43a4c31e5f4614649d80f7441318"
-LOGO_ID = "17RWQXfSOrrCpMt9JbXz6z1J94JSaPQ2Z"
 REPORTS = ("xG", "DEFCON", "GAME_STATE")
 
 PUBLIC_MEDIA_URLS = {
@@ -137,6 +136,18 @@ def download_public_media(root: Path) -> dict[str, str]:
             pending.unlink(missing_ok=True)
         digests[filename] = hashlib.sha256(destination.read_bytes()).hexdigest()
 
+    # Derive the exact FPL VORTEX header mark from the approved master art.
+    # The crop is copied pixel-for-pixel; neither logo is redrawn or recoloured.
+    logo_source = source / "template_a.png"
+    logo_destination = source / "brand-logo.png"
+    with Image.open(logo_source) as image:
+        if image.size != (1920, 1080):
+            raise RuntimeError(f"Unexpected master template size for logo crop: {image.size}")
+        logo = image.crop((15, 10, 460, 140))
+        if logo.width < 400 or logo.height < 100:
+            raise RuntimeError("FPL VORTEX logo crop is unexpectedly small")
+        logo.save(logo_destination, format="PNG", optimize=True)
+    digests["brand-logo.png"] = hashlib.sha256(logo_destination.read_bytes()).hexdigest()
     source_manifest = {
         "source_repository": "https://github.com/mukundacity-glitch/FPL-SHORTS-1",
         "aspect_ratio": "16:9",
@@ -197,12 +208,6 @@ def prepare() -> None:
     ], env=environment)
     verified_notebook(notebook)
     print("[XG-DEFCON] Notebook executable SHA256 verified; Colab outputs excluded.")
-    logo = source / "brand-logo.png"
-    run_command([
-        "rclone", "backend", "copyid", "xg-defcon-drive:", LOGO_ID, str(logo)
-    ], env=environment)
-    if not logo.is_file() or logo.stat().st_size < 100:
-        raise RuntimeError("Branded logo could not be restored from Google Drive")
     for asset_name in ("gamestate_match_cache", "fpl_event_data"):
         remote = f"xg-defcon-drive:FPL_xG_Mix/_assets/{asset_name}"
         local = output / "_assets" / asset_name
@@ -216,7 +221,7 @@ def prepare() -> None:
             print(f"[XG-DEFCON] Optional archive is unavailable: {asset_name}")
     download_public_media(root)
     config.unlink(missing_ok=True)
-    print("[XG-DEFCON] Pinned notebook and logo restored; video media now comes from FPL-SHORTS-1 and Creative Claw.")
+    print("[XG-DEFCON] Notebook restored; all graphics and the preserved FPL VORTEX logo now come from FPL-SHORTS-1, with audio from Creative Claw.")
 
 
 def read_report_metadata(root: Path) -> dict[str, Any]:
