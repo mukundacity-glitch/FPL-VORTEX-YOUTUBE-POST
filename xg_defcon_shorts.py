@@ -16,7 +16,7 @@ from xg_defcon_pipeline import REPORTS, read_report_metadata, root_path
 WIDTH = 1920
 HEIGHT = 1080
 FPS = 30
-CLIP_SECONDS = 7.0
+CLIP_SECONDS = 8.0
 INTRO_SECONDS = 8.0
 OUTRO_SECONDS = 8.0
 TRANSITION_SECONDS = 0.40
