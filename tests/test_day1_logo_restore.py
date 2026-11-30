@@ -51,7 +51,8 @@ class Day1LogoRecoveryTests(unittest.TestCase):
         self.assertGreater(width, 800)
         self.assertGreater(height, 200)
 
-    def test_existing_valid_logo_is_preserved(self):
+    def test_existing_logo_is_replaced_from_approved_master(self):
+        self.make_template()
         self.logo.parent.mkdir(parents=True)
         subprocess.run([
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
@@ -61,7 +62,14 @@ class Day1LogoRecoveryTests(unittest.TestCase):
         original = self.logo.read_bytes()
         outcome = self.command()
         self.assertEqual(outcome.returncode, 0, outcome.stderr)
-        self.assertEqual(self.logo.read_bytes(), original)
+        self.assertNotEqual(self.logo.read_bytes(), original)
+        dimensions = subprocess.check_output([
+            "ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=width,height", "-of", "csv=s=x:p=0", str(self.logo),
+        ], text=True).strip()
+        width, height = (int(value) for value in dimensions.split("x"))
+        self.assertGreater(width, 800)
+        self.assertGreater(height, 200)
 
     def test_missing_master_stops_without_creating_logo(self):
         outcome = self.command()
