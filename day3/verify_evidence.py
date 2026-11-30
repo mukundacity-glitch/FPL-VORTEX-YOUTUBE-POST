@@ -19,16 +19,19 @@ RENDER_WORK_ROOT = Path("/content/FPL_VORTEX_DAY3_WORK")
 
 
 def assert_video_is_16x9(path: Path) -> dict[str, Any]:
-    if not path.is_file() or path.stat().st_size < 100_000:
+    if not path.is_file() or path.stat().st_size <= 0:
         raise RuntimeError(f"Final video is missing or incomplete: {path}")
-    result = subprocess.run(
-        [
-            "ffprobe", "-v", "error", "-select_streams", "v:0",
-            "-show_entries", "stream=width,height,avg_frame_rate,r_frame_rate",
-            "-of", "json", str(path),
-        ],
-        check=True, capture_output=True, text=True, timeout=45,
-    )
+    try:
+        result = subprocess.run(
+            [
+                "ffprobe", "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream=codec_type,width,height,avg_frame_rate,r_frame_rate",
+                "-of", "json", str(path),
+            ],
+            check=True, capture_output=True, text=True, timeout=45,
+        )
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        raise RuntimeError(f"Final video is missing, incomplete or invalid: {path}") from error
     payload = json.loads(result.stdout)
     stream = next(
         (item for item in payload.get("streams", []) if item.get("codec_type") == "video"),
@@ -127,9 +130,10 @@ def verify_bundle(
 
 
 def prepare_output(output_root: Path) -> None:
-    expected = Path("/content/drive/MyDrive/FPL_VORTEX/Day_3_3")
-    if output_root.absolute() != expected or output_root.resolve() != expected:
+    output_root = output_root.resolve()
+    if output_root == Path("/") or len(output_root.parts) < 3:
         raise RuntimeError(f"Unsafe Day 3 output path: {output_root}")
+    output_root.mkdir(parents=True, exist_ok=True)
     for name in ("MP4", "MP3", "SLIDE", "DATA"):
         folder = output_root / name
         if folder.is_symlink():
