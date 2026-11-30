@@ -200,6 +200,9 @@ jobs:
             ${{ runner.temp }}/day3-output/MP4/COMBINED.mp4
             ${{ runner.temp }}/day3-output/DATA/day3_video_manifest.json
             ${{ runner.temp }}/day3-output/DATA/final_mp4_probe.json
+            ${{ runner.temp }}/day3-output/DATA/Day3_Narration.txt
+            ${{ runner.temp }}/day3-output/DATA/Day3_Voiceover.m4a
+            ${{ runner.temp }}/day3-output/DATA/Day3_Captions.srt
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
