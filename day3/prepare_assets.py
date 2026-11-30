@@ -1,38 +1,281 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import subprocess
+import tempfile
+import urllib.request
 from pathlib import Path
+from typing import Any
+
+from PIL import Image
+
+# These are the three approved 16:9 FPL VORTEX master templates in FPL-SHORTS-1.
+TEMPLATE_URLS = {
+    "A": "https://raw.githubusercontent.com/mukundacity-glitch/FPL-SHORTS-1/main/file_00000000086c81f9a74e655be7455c0c.png",
+    "B": "https://raw.githubusercontent.com/mukundacity-glitch/FPL-SHORTS-1/main/file_000000000bac81f99f529f38efcd282a.png",
+    "C": "https://raw.githubusercontent.com/mukundacity-glitch/FPL-SHORTS-1/main/file_00000000b91c81f988b5b91392830b48.png",
+}
+
+# FPL VORTEX music assets created in Creative Claw for this workflow.
+AUDIO_URLS = {
+    "opening.mp3": "https://cdn.creativeclaw.co/u/49ca4ab6/audio/9d005a6a-d0d9-43a2-8d29-1de37de99e81.mp3",
+    "outro.mp3": "https://cdn.creativeclaw.co/u/49ca4ab6/audio/fe539d51-2024-41e6-bdc2-221e92234201.mp3",
+    "Background_music.mp3": "https://cdn.creativeclaw.co/u/49ca4ab6/audio/56f496d2-86f2-4c8f-8e2f-4dba9c591c49.mp3",
+}
+
+# Reuse only the approved master artwork; never fabricate or redraw the logos.
+PNG_TEMPLATE_MAP = {
+    "1.png": "A",
+    "2.png": "B",
+    "3.png": "C",
+    "4.png": "A",
+    "5.png": "B",
+    "8.png": "C",
+    "9.png": "A",
+    "10.png": "B",
+}
+
+WIDTH = 3840
+HEIGHT = 2160
+FPS = 30
+OPENING_SECONDS = 8.0
+OUTRO_SECONDS = 8.0
+POPUP_SECONDS = 3.0
+TRANSITION_SECONDS = 4.0
 
 
-def prepare_assets(asset_dir: Path) -> None:
-    replacements: dict[str, str] = {}
-    for missing, source in (("6.png", "5.png"), ("7.png", "8.png")):
-        target = asset_dir / missing
-        if not target.is_file():
-            original = asset_dir / source
-            if not original.is_file():
-                raise FileNotFoundError(original)
-            shutil.copyfile(original, target)
-            replacements[missing] = source
-    transition = asset_dir / "trans.mp4"
-    if not transition.is_file():
-        temporary = transition.with_suffix(".pending.mp4")
+def _download(url: str, destination: Path, *, minimum_bytes: int = 1024) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    pending = destination.with_name(destination.name + ".pending")
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "FPL-VORTEX-GitHub-Actions/1.0"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=90) as response, pending.open("wb") as output:
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                output.write(chunk)
+        if not pending.is_file() or pending.stat().st_size < minimum_bytes:
+            raise RuntimeError(f"Downloaded asset is empty or truncated: {url}")
+        pending.replace(destination)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _download_template(label: str, url: str, asset_dir: Path) -> Path:
+    raw = asset_dir / "_templates" / f"template_{label.lower()}_source.png"
+    normalized = asset_dir / f"template_{label.lower()}.png"
+    _download(url, raw, minimum_bytes=10_000)
+    with Image.open(raw) as image:
+        image.verify()
+    with Image.open(raw) as image:
+        width, height = image.size
+        ratio_error = abs((width / height) - (16 / 9))
+        if width < 1280 or height < 720 or ratio_error > 0.003:
+            raise RuntimeError(
+                f"FPL-SHORTS-1 template {label} must be a usable 16:9 PNG; "
+                f"received {width}x{height}."
+            )
+        rendered = image.convert("RGB").resize(
+            (WIDTH, HEIGHT), Image.Resampling.LANCZOS
+        )
+        pending = normalized.with_name(normalized.name + ".pending")
         try:
-            subprocess.run([
-                "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-loop", "1", "-i", str(asset_dir / "1.png"),
-                "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "4", "-vf", "scale=3840:2160,setsar=1",
-                "-r", "24", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-threads", "4", "-pix_fmt", "yuv420p",
-                "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(temporary),
-            ], check=True)
-            temporary.replace(transition)
+            rendered.save(pending, format="PNG", optimize=True)
+            with Image.open(pending) as check:
+                check.verify()
+            pending.replace(normalized)
+        finally:
+            pending.unlink(missing_ok=True)
+    return normalized
+
+
+def _copy_template_images(templates: dict[str, Path], asset_dir: Path) -> dict[str, str]:
+    mapping: dict[str, str] = {}
+    for filename, label in PNG_TEMPLATE_MAP.items():
+        source = templates[label]
+        target = asset_dir / filename
+        temporary = target.with_name(target.name + ".pending")
+        try:
+            shutil.copyfile(source, temporary)
+            with Image.open(temporary) as image:
+                image.verify()
+            temporary.replace(target)
         finally:
             temporary.unlink(missing_ok=True)
-        replacements["trans.mp4"] = "four-second local transition from 1.png"
-    (asset_dir / "day3_asset_fallbacks.json").write_text(json.dumps(replacements, indent=2), encoding="utf-8")
-    print(f"Day 3 local asset fallbacks: {replacements or 'none needed'}")
+        mapping[filename] = f"FPL-SHORTS-1 template {label}"
+    # The existing notebook expects these two numbered positions as well.
+    for filename, source_name in (("6.png", "5.png"), ("7.png", "8.png")):
+        shutil.copyfile(asset_dir / source_name, asset_dir / filename)
+        mapping[filename] = f"copy of {source_name}"
+    for filename in (*PNG_TEMPLATE_MAP.keys(), "6.png", "7.png"):
+        with Image.open(asset_dir / filename) as image:
+            if image.size != (WIDTH, HEIGHT):
+                raise RuntimeError(
+                    f"{filename} is {image.width}x{image.height}, expected {WIDTH}x{HEIGHT}."
+                )
+    return mapping
+
+
+def _run_ffmpeg(arguments: list[str]) -> None:
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *arguments],
+        check=True,
+        timeout=600,
+    )
+
+
+def _render_ident(image: Path, audio: Path, destination: Path, duration: float, *, closing: bool) -> None:
+    fade_start = max(0.0, duration - 0.8)
+    zoom = (
+        "zoompan=z='min(zoom+0.00012,1.035)':"
+        "x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+        f"d=1:s={WIDTH}x{HEIGHT}:fps={FPS},format=yuv420p"
+    )
+    audio_filter = (
+        "aresample=48000,aformat=channel_layouts=stereo,"
+        "afade=t=in:st=0:d=0.20,"
+        f"afade=t=out:st={fade_start:.3f}:d=0.80,"
+        "alimiter=limit=0.97"
+    )
+    temporary = destination.with_name(destination.stem + ".pending.mp4")
+    try:
+        _run_ffmpeg([
+            "-loop", "1", "-framerate", str(FPS), "-i", str(image),
+            "-i", str(audio),
+            "-vf", zoom, "-af", audio_filter,
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-t", f"{duration:.3f}", "-r", str(FPS),
+            "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+            "-pix_fmt", "yuv420p", "-threads", "4",
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+            "-movflags", "+faststart", str(temporary),
+        ])
+        if not temporary.is_file() or temporary.stat().st_size < 100_000:
+            raise RuntimeError(f"{destination.name} was not rendered correctly.")
+        temporary.replace(destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _render_silent_still(image: Path, destination: Path, duration: float) -> None:
+    temporary = destination.with_name(destination.stem + ".pending.mp4")
+    try:
+        _run_ffmpeg([
+            "-loop", "1", "-framerate", str(FPS), "-i", str(image),
+            "-t", f"{duration:.3f}",
+            "-vf", f"scale={WIDTH}:{HEIGHT},setsar=1,format=yuv420p",
+            "-r", str(FPS), "-an",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
+            "-threads", "4", "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart", str(temporary),
+        ])
+        if not temporary.is_file() or temporary.stat().st_size < 50_000:
+            raise RuntimeError(f"{destination.name} was not rendered correctly.")
+        temporary.replace(destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def prepare_assets(asset_dir: Path) -> dict[str, Any]:
+    asset_dir = asset_dir.resolve()
+    asset_dir.mkdir(parents=True, exist_ok=True)
+
+    templates = {
+        label: _download_template(label, url, asset_dir)
+        for label, url in TEMPLATE_URLS.items()
+    }
+    downloaded_audio: dict[str, Path] = {}
+    for filename, url in AUDIO_URLS.items():
+        destination = asset_dir / filename
+        _download(url, destination, minimum_bytes=10_000)
+        downloaded_audio[filename] = destination
+
+    # Replace all old numeric PNGs from the Drive folder with the approved repository art.
+    image_mapping = _copy_template_images(templates, asset_dir)
+
+    _render_ident(
+        asset_dir / "1.png",
+        downloaded_audio["opening.mp3"],
+        asset_dir / "opening.mp4",
+        OPENING_SECONDS,
+        closing=False,
+    )
+    _render_ident(
+        asset_dir / "10.png",
+        downloaded_audio["outro.mp3"],
+        asset_dir / "outro.mp4",
+        OUTRO_SECONDS,
+        closing=True,
+    )
+    _render_silent_still(asset_dir / "8.png", asset_dir / "popup.mp4", POPUP_SECONDS)
+    _render_silent_still(asset_dir / "1.png", asset_dir / "trans.mp4", TRANSITION_SECONDS)
+
+    required = [
+        "opening.mp3", "outro.mp3", "Background_music.mp3",
+        "opening.mp4", "outro.mp4", "popup.mp4", "trans.mp4",
+        "1.png", "2.png", "3.png", "4.png", "5.png",
+        "6.png", "7.png", "8.png", "9.png", "10.png",
+    ]
+    missing = [filename for filename in required if not (asset_dir / filename).is_file()
+               or (asset_dir / filename).stat().st_size == 0]
+    if missing:
+        raise RuntimeError("Generated Day 3 assets are missing: " + ", ".join(missing))
+
+    manifest = {
+        "version": 2,
+        "source_repository": "https://github.com/mukundacity-glitch/FPL-SHORTS-1",
+        "aspect_ratio": "16:9",
+        "image_size": [WIDTH, HEIGHT],
+        "fps": FPS,
+        "images": image_mapping,
+        "template_sha256": {
+            label: _sha256(path) for label, path in templates.items()
+        },
+        "audio": {
+            filename: {
+                "source": url,
+                "sha256": _sha256(asset_dir / filename),
+            }
+            for filename, url in AUDIO_URLS.items()
+        },
+        "generated_video": {
+            "opening.mp4": {"duration_seconds": OPENING_SECONDS, "audio": "opening.mp3"},
+            "outro.mp4": {"duration_seconds": OUTRO_SECONDS, "audio": "outro.mp3"},
+            "popup.mp4": {"duration_seconds": POPUP_SECONDS, "audio": False},
+            "trans.mp4": {"duration_seconds": TRANSITION_SECONDS, "audio": False},
+        },
+        "all_required_assets_present": True,
+    }
+    manifest_path = asset_dir / "day3_asset_manifest.json"
+    pending_manifest = manifest_path.with_name(manifest_path.name + ".pending")
+    try:
+        pending_manifest.write_text(
+            json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        pending_manifest.replace(manifest_path)
+    finally:
+        pending_manifest.unlink(missing_ok=True)
+    print(
+        "[DAY 3] Restored branded 16:9 repository artwork and generated opening, "
+        "outro, popup, transition and music assets. No Drive media copy was used."
+    )
+    return manifest
 
 
 if __name__ == "__main__":
