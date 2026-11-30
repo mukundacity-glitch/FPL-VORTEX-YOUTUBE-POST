@@ -148,6 +148,7 @@ def _render_ident(image: Path, audio: Path, destination: Path, duration: float, 
     )
     audio_filter = (
         "aresample=48000,aformat=channel_layouts=stereo,"
+        f"apad=pad_dur={duration:.3f},atrim=duration={duration:.3f},"
         "afade=t=in:st=0:d=0.20,"
         f"afade=t=out:st={fade_start:.3f}:d=0.80,"
         "alimiter=limit=0.97"
