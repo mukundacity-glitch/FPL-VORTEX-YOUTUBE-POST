@@ -38,7 +38,9 @@ def assert_video_is_16x9(path: Path) -> dict[str, Any]:
         raise RuntimeError(f"Final video has no video stream: {path.name}")
     width, height = int(stream.get("width") or 0), int(stream.get("height") or 0)
     if width <= 0 or height <= 0 or abs((width / height) - (16 / 9)) > 0.003:
-        raise RuntimeError(            f"Day 3 final video must be horizontal 16:9; received {width}x{height}"        )
+        raise RuntimeError(
+            f"Day 3 final video must be horizontal 16:9; received {width}x{height}"
+        )
     frame_rate = str(stream.get("avg_frame_rate") or stream.get("r_frame_rate") or "")
     if frame_rate not in ("30/1", "30000/1001"):
         raise RuntimeError(f"Day 3 final video must be 30fps; received {frame_rate}")
