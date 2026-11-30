@@ -9,6 +9,7 @@ from unittest.mock import patch
 from PIL import Image
 
 from day3 import prepare_assets
+from day3.video_test_utils import write_valid_test_mp3
 
 
 class PrepareDay3AssetsTests(unittest.TestCase):
@@ -141,10 +142,11 @@ class PrepareDay3AssetsTests(unittest.TestCase):
                 "fixtures": [{"event": 13, "finished": False, "team_h": 1, "team_a": 2,
                               "team_h_difficulty": 2, "team_a_difficulty": 4}],
             }
-            output = assemble_video(
-                assets, Path(output_temp), plan="ROLL", data=data,
-                slide_seconds=0.15, intro_seconds=0.25, outro_seconds=0.25,
-            )
+            with patch("day3.assemble_video._synthesise_narration", side_effect=write_valid_test_mp3):
+                output = assemble_video(
+                    assets, Path(output_temp), plan="ROLL", data=data,
+                    slide_seconds=0.15, intro_seconds=0.25, outro_seconds=0.25,
+                )
             self.assertEqual(output.relative_to(Path(output_temp)).as_posix(), "MP4/COMBINED.mp4")
             self.assertGreater(output.stat().st_size, 0)
             from day3.verify_evidence import assert_video_is_16x9
@@ -154,6 +156,12 @@ class PrepareDay3AssetsTests(unittest.TestCase):
             self.assertEqual(manifest["height"], 1080)
             self.assertEqual(manifest["fps"], 30)
             self.assertGreater(manifest["bytes"], 0)
+            data_dir = Path(output_temp) / "DATA"
+            self.assertTrue((data_dir / "Day3_Narration.txt").stat().st_size > 0)
+            self.assertTrue((data_dir / "Day3_Voiceover.m4a").stat().st_size > 0)
+            self.assertTrue((data_dir / "Day3_Captions.srt").stat().st_size > 0)
+            self.assertEqual(manifest["voiceover"]["voice"], "en-GB-RyanNeural")
+            self.assertTrue(manifest["voiceover"]["captions_burned_in"])
 
     def test_every_required_template_name_comes_from_approved_three_asset_set(self) -> None:
         self.assertEqual(
