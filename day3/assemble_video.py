@@ -283,28 +283,53 @@ def build_narration_segments(slides: list[dict[str, Any]], gameweek: int) -> lis
     ]
 
 
-def _synthesise_narration(text: str, destination: Path) -> Path:
-    if not text.strip():
-        raise ValueError("Day 3 narration text cannot be empty.")
+def _configure_edge_transport():
     try:
         import edge_tts
+        from edge_tts import communicate as edge_communicate
+        from edge_tts import constants as edge_constants
     except ImportError as error:
         raise RuntimeError("Edge TTS is required to generate the British Day 3 voiceover.") from error
 
+    if edge_tts.__version__ != "7.2.8":
+        raise RuntimeError(
+            "Day 3 Edge transport requires the tested edge-tts 7.2.8 endpoint contract."
+        )
+
+    # The default Bing websocket endpoint returns HTTP 403 in GitHub-hosted runners.
+    # Day 2 already uses this Microsoft Edge speech service endpoint successfully.
+    endpoint = (
+        "wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1"
+        f"?Ocp-Apim-Subscription-Key={edge_constants.TRUSTED_CLIENT_TOKEN}"
+    )
+    edge_constants.WSS_URL = endpoint
+    edge_communicate.WSS_URL = endpoint
+    edge_constants.WSS_HEADERS["Sec-WebSocket-Protocol"] = "synthesize"
+    edge_communicate.WSS_HEADERS["Sec-WebSocket-Protocol"] = "synthesize"
+    return edge_tts
+
+
+def _synthesise_narration(text: str, destination: Path) -> Path:
+    if not text.strip():
+        raise ValueError("Day 3 narration text cannot be empty.")
     destination.parent.mkdir(parents=True, exist_ok=True)
 
     async def generate() -> None:
+        edge_tts = _configure_edge_transport()
         communication = edge_tts.Communicate(
             text,
             voice=VOICE_NAME,
             rate=VOICE_RATE,
             pitch=VOICE_PITCH,
+            connect_timeout=10,
+            receive_timeout=60,
         )
         await communication.save(str(destination))
 
     try:
         asyncio.run(generate())
     except Exception as error:
+        destination.unlink(missing_ok=True)
         raise RuntimeError(f"Day 3 British voiceover generation failed: {error}") from error
     if not destination.is_file() or destination.stat().st_size < 1_000:
         raise RuntimeError(f"Day 3 voiceover is missing or incomplete: {destination.name}")
