@@ -17,6 +17,17 @@ NOTEBOOK_EXECUTABLE_SHA256 = "c26ab9d7cd406200962e4d01613b01e9530c43a4c31e5f4614
 LOGO_ID = "17RWQXfSOrrCpMt9JbXz6z1J94JSaPQ2Z"
 REPORTS = ("xG", "DEFCON", "GAME_STATE")
 
+PUBLIC_MEDIA_URLS = {
+    "opening.mp3": "https://cdn.creativeclaw.co/u/49ca4ab6/audio/9d005a6a-d0d9-43a2-8d29-1de37de99e81.mp3",
+    "outro.mp3": "https://cdn.creativeclaw.co/u/49ca4ab6/audio/fe539d51-2024-41e6-bdc2-221e92234201.mp3",
+    "Background_music.mp3": "https://cdn.creativeclaw.co/u/49ca4ab6/audio/56f496d2-86f2-4c8f-8e2f-4dba9c591c49.mp3",
+}
+PUBLIC_TEMPLATE_URLS = {
+    "template_a.png": "https://raw.githubusercontent.com/mukundacity-glitch/FPL-SHORTS-1/main/file_00000000086c81f9a74e655be7455c0c.png",
+    "template_b.png": "https://raw.githubusercontent.com/mukundacity-glitch/FPL-SHORTS-1/main/file_000000000bac81f99f529f38efcd282a.png",
+    "template_c.png": "https://raw.githubusercontent.com/mukundacity-glitch/FPL-SHORTS-1/main/file_00000000b91c81f988b5b91392830b48.png",
+}
+
 
 def required_env(name: str) -> str:
     value = (os.environ.get(name) or "").strip()
@@ -68,6 +79,78 @@ def verified_notebook(path: Path) -> dict[str, Any]:
     return document
 
 
+def download_public_media(root: Path) -> dict[str, str]:
+    """Fetch approved FPL VORTEX audio and 16:9 artwork without reading Drive media."""
+    from PIL import Image
+
+    source = root / "source"
+    source.mkdir(parents=True, exist_ok=True)
+    digests: dict[str, str] = {}
+
+    for filename, url in PUBLIC_MEDIA_URLS.items():
+        destination = source / filename
+        pending = destination.with_name(destination.name + ".pending")
+        request = urllib.request.Request(
+            url, headers={"User-Agent": "FPL-VORTEX-GitHub-Actions/1.0"}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=90) as response, pending.open("wb") as output:
+                while True:
+                    chunk = response.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    output.write(chunk)
+            if not pending.is_file() or pending.stat().st_size < 10_000:
+                raise RuntimeError(f"Generated Creative Claw audio is empty: {filename}")
+            pending.replace(destination)
+        finally:
+            pending.unlink(missing_ok=True)
+        digests[filename] = hashlib.sha256(destination.read_bytes()).hexdigest()
+
+    for filename, url in PUBLIC_TEMPLATE_URLS.items():
+        destination = source / filename
+        pending = destination.with_name(destination.name + ".pending")
+        request = urllib.request.Request(
+            url, headers={"User-Agent": "FPL-VORTEX-GitHub-Actions/1.0"}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=90) as response, pending.open("wb") as output:
+                while True:
+                    chunk = response.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    output.write(chunk)
+            if not pending.is_file() or pending.stat().st_size < 10_000:
+                raise RuntimeError(f"FPL-SHORTS-1 artwork is empty: {filename}")
+            with Image.open(pending) as image:
+                image.verify()
+            with Image.open(pending) as image:
+                width, height = image.size
+                if width < 1280 or height < 720 or abs((width / height) - (16 / 9)) > 0.003:
+                    raise RuntimeError(
+                        f"{filename} must be 16:9; received {width}x{height}"
+                    )
+                image.convert("RGB").resize(
+                    (1920, 1080), Image.Resampling.LANCZOS
+                ).save(destination, format="PNG", optimize=True)
+        finally:
+            pending.unlink(missing_ok=True)
+        digests[filename] = hashlib.sha256(destination.read_bytes()).hexdigest()
+
+    source_manifest = {
+        "source_repository": "https://github.com/mukundacity-glitch/FPL-SHORTS-1",
+        "aspect_ratio": "16:9",
+        "image_size": [1920, 1080],
+        "fps": 30,
+        "sha256": digests,
+    }
+    (source / "public_media_manifest.json").write_text(
+        json.dumps(source_manifest, indent=2) + "\n", encoding="utf-8"
+    )
+    print("[XG-DEFCON] Creative Claw audio and FPL-SHORTS-1 16:9 artwork restored; no Drive media used.")
+    return digests
+
+
 def prepare() -> None:
     root = root_path()
     source = root / "source"
@@ -104,10 +187,7 @@ def prepare() -> None:
         "[xg-defcon-drive]", "type = drive",
         f"client_id = {client_id}", f"client_secret = {client_secret}",
         "scope = drive", "token = " + json.dumps(token, separators=(",", ":")),
-        "", "[xg-defcon-assets]", "type = drive",
-        f"client_id = {client_id}", f"client_secret = {client_secret}",
-        "scope = drive", "token = " + json.dumps(token, separators=(",", ":")),
-        "root_folder_id = 1h3Loznr5RnsMyh-kUd-zMxEgOf98uFSt", "",
+        "",
     ]), encoding="utf-8")
     config.chmod(0o600)
     environment = dict(os.environ, RCLONE_CONFIG=str(config))
@@ -134,30 +214,9 @@ def prepare() -> None:
             run_command(["rclone", "copy", remote, str(local), "--transfers", "4"], env=environment)
         else:
             print(f"[XG-DEFCON] Optional archive is unavailable: {asset_name}")
-    music_remote = "xg-defcon-assets:Background_music.mp3"
-    music_check = subprocess.run([
-        "rclone", "lsf", music_remote
-    ], env=environment, capture_output=True, text=True)
-    if music_check.returncode == 0:
-        run_command([
-            "rclone", "copyto", music_remote, str(source / "background.mp3")
-        ], env=environment)
-    # Load the established FPL VORTEX assets, without modifying any Google Drive files.
-    media_files = {
-        "opening.mp4": "1KlxpGOUrC-2-rNMZINuZWbfL05nQj0U-",
-        "outro.mp4": "1M4w9Adk1H9xsVLQHCIcf6HdUn4XOqPmg",
-        "background.mp3": "1Vmwc1Qlvx1Vi1DHJ3BEOzbqG8oOUusXW",
-    }
-    for filename, file_id in media_files.items():
-        destination = source / filename
-        run_command(
-            ["rclone", "backend", "copyid", "xg-defcon-drive:", file_id, str(destination)],
-            env=environment,
-        )
-        if not destination.is_file() or destination.stat().st_size < 1000:
-            raise RuntimeError(f"Required Google Drive media is missing: {filename}")
+    download_public_media(root)
     config.unlink(missing_ok=True)
-    print("[XG-DEFCON] Pinned notebook, logo, intro/outro and licensed music assets restored.")
+    print("[XG-DEFCON] Pinned notebook and logo restored; video media now comes from FPL-SHORTS-1 and Creative Claw.")
 
 
 def read_report_metadata(root: Path) -> dict[str, Any]:
