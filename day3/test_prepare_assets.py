@@ -105,7 +105,7 @@ class PrepareDay3AssetsTests(unittest.TestCase):
         self.assertIn("abs((width / height) - (16 / 9))", source)
         self.assertIn("Day 3 final video must be horizontal 16:9", source)
         self.assertIn("Day 3 final video must be 30fps", source)
-        self.assertIn("MP4 / \"COMBINED.mp4\"", renderer_source)
+        self.assertIn('output_root / "MP4" / "COMBINED.mp4"', renderer_source)
         self.assertIn("ffmpeg", renderer_source.lower())
         self.assertIn("day3_video_manifest.json", renderer_source)
 
