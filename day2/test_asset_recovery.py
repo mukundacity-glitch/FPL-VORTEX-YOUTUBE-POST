@@ -1,4 +1,4 @@
-"""Exercise Day 2's production logo command without Drive or YouTube access."""
+"""Exercise Day 2 logo recovery from the pinned 16:9 FPL-SHORTS-1 template."""
 from __future__ import annotations
 
 import os
@@ -7,7 +7,6 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/day-2.yml"
@@ -32,54 +31,54 @@ class Day2LogoRecoveryTests(unittest.TestCase):
         self.env = dict(os.environ, DAY2_ASSET_DIR=str(self.assets))
 
     def recover(self):
-        return subprocess.run(
-            ["bash", "-euo", "pipefail", "-c", recovery_command()],
-            cwd=ROOT, env=self.env, text=True, capture_output=True,
-        )
+        return subprocess.run(["bash", "-euo", "pipefail", "-c", recovery_command()],
+                              cwd=ROOT, env=self.env, text=True, capture_output=True)
 
-    def intro(self, seconds=8):
+    def template(self, width=3840, height=2160):
+        source = self.assets / "1.png"
         subprocess.run([
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-            "-f", "lavfi", "-i", f"color=c=green:s=1280x720:r=8:d={seconds}",
-            "-c:v", "mpeg4", str(self.assets / "opening.mp4"),
+            "-f", "lavfi", "-i", f"color=c=green:s={width}x{height}",
+            "-frames:v", "1", "-update", "1", str(source),
         ], check=True)
+        return source
 
-    def test_approved_opening_creates_the_exact_logo_path_used_by_notebook(self):
-        self.intro()
-        source = (self.assets / "opening.mp4").read_bytes()
+    def test_approved_master_creates_the_exact_logo_path_used_by_notebook(self):
+        source = self.template()
+        original = source.read_bytes()
         result = self.recover()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(self.logo.is_file())
-        self.assertEqual((self.assets / "opening.mp4").read_bytes(), source)
+        self.assertEqual(source.read_bytes(), original)
         codec = subprocess.check_output([
             "ffprobe", "-v", "error", "-select_streams", "v:0",
             "-show_entries", "stream=codec_name", "-of", "csv=p=0", str(self.logo),
         ], text=True).strip()
         self.assertEqual(codec, "png")
-        self.assertEqual({p.name for p in self.assets.iterdir()}, {"opening.mp4", "logo1.png"})
+        self.assertEqual({p.name for p in self.assets.iterdir()}, {"1.png", "logo1.png"})
 
-    def test_valid_existing_logo_is_preserved_without_opening(self):
+    def test_valid_existing_logo_is_preserved_without_master_art(self):
         subprocess.run([
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
             "-f", "lavfi", "-i", "color=c=blue:s=128x128",
-            "-frames:v", "1", str(self.logo),
+            "-frames:v", "1", "-update", "1", str(self.logo),
         ], check=True)
         original = self.logo.read_bytes()
         result = self.recover()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.logo.read_bytes(), original)
 
-    def test_corrupt_logo_is_replaced_from_approved_opening(self):
-        self.intro()
+    def test_corrupt_logo_is_replaced_from_approved_master_art(self):
+        self.template()
         self.logo.write_bytes(b"invalid png")
         result = self.recover()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(self.logo.read_bytes().startswith(b"\x89PNG"))
 
-    def test_missing_source_stops_before_rendering(self):
+    def test_missing_master_stops_before_creating_logo(self):
         result = self.recover()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("brand logo missing", result.stderr)
+        self.assertIn("master artwork is missing", result.stderr)
         self.assertFalse(self.logo.exists())
 
     def test_failed_recovery_preserves_old_file_and_cleans_temporary_files(self):
@@ -90,7 +89,7 @@ class Day2LogoRecoveryTests(unittest.TestCase):
         self.assertEqual({p.name for p in self.assets.iterdir()}, {"logo1.png"})
 
     def test_recovery_cannot_overwrite_day1_logo_from_inherited_environment(self):
-        self.intro()
+        self.template()
         day1_logo = self.assets.parent / "day1-logo.png"
         day1_logo.write_bytes(b"protected Day 1 logo")
         self.env["DAY1_LOGO_FILE"] = str(day1_logo)
@@ -99,21 +98,22 @@ class Day2LogoRecoveryTests(unittest.TestCase):
         self.assertEqual(day1_logo.read_bytes(), b"protected Day 1 logo")
         self.assertTrue(self.logo.is_file())
 
-    def test_short_intro_is_rejected_without_creating_logo(self):
-        self.intro(seconds=2)
+    def test_non_16_by_9_master_is_rejected(self):
+        self.template(width=1280, height=1280)
         result = self.recover()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("too short", result.stdout + result.stderr)
+        self.assertIn("must be 3840x2160", result.stderr)
         self.assertFalse(self.logo.exists())
 
 
 class Day2WorkflowTests(unittest.TestCase):
-    def test_restore_no_longer_depends_on_deleted_logo_id(self):
+    def test_media_and_logo_are_generated_before_notebook_execution(self):
         source = WORKFLOW.read_text(encoding="utf-8")
-        self.assertNotIn("1Lxt7hDn5VAVj3njo9n6H2ymXY_gd2vP8", source)
-        self.assertLess(source.index("test_asset_recovery.py"), source.index("python -m day2.drive_io restore"))
-        self.assertLess(source.index(recovery_command().splitlines()[0].strip()),
-                        source.index("Execute fresh Day 2 notebook"))
+        self.assertNotIn("day2-shared-assets", source)
+        self.assertIn("python -m day3.prepare_assets", source)
+        self.assertIn("bash day2/restore_logo.sh", source)
+        self.assertLess(source.index("day3.prepare_assets"), source.index("bash day2/restore_logo.sh"))
+        self.assertLess(source.index("bash day2/restore_logo.sh"), source.index("Execute fresh Day 2 notebook"))
 
 
 if __name__ == "__main__":
