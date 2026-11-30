@@ -339,7 +339,7 @@ def render_video() -> None:
     manifest_lines.append(f"file '{frame_files[-1].as_posix()}'")
     playlist = frames / "video.ffconcat"
     playlist.write_text("\n".join(manifest_lines) + "\n", encoding="utf-8")
-    video_path = root / "FPL_VORTEX_XG_DEFCON_GAME_STATE.mp4"
+    video_path = root / "FPL_VORTEX_XG_DEFCON_GAME_STATE_16x9.mp4"
     command = [
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         "-f", "concat", "-safe", "0", "-i", str(playlist),
@@ -399,23 +399,25 @@ def publish_public() -> None:
         raise RuntimeError("Authenticated YouTube channel does not match configured channel")
     gameweek = int(metas["xG"]["gameweek"])
     season = str(metas["xG"]["season"])
-    # Only the validated 9:16 Shorts renderer is permitted to publish.
-    manifest_path = root / "shorts_manifest.json"
+    # The public publisher accepts only the verified 16:9 narrated video package.
+    manifest_path = root / "video_manifest.json"
     if not manifest_path.is_file():
-        raise RuntimeError("Missing verified Shorts manifest; refusing legacy landscape publishing")
+        raise RuntimeError("Missing verified 16:9 video manifest; refusing upload")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if (
-        manifest.get("format") != "youtube_shorts"
-        or manifest.get("orientation") != "9:16"
-        or manifest.get("width") != 1080
-        or manifest.get("height") != 1920
-        or not (10 <= float(manifest.get("duration_seconds", 0)) < 59)
-        or manifest.get("voiceover") is not False
+        manifest.get("format") != "youtube_video"
+        or manifest.get("orientation") != "16:9"
+        or manifest.get("width") != 1920
+        or manifest.get("height") != 1080
+        or manifest.get("fps") != 30
+        or float(manifest.get("duration_seconds", 0)) < 20
+        or manifest.get("voiceover") is not True
+        or manifest.get("voice") != "en-GB-RyanNeural"
         or int(manifest.get("gameweek", 0)) != gameweek
         or str(manifest.get("season")) != season
     ):
-        raise RuntimeError("Shorts render manifest does not pass publishing requirements")
-    title = f"FPL GW{gameweek}: xG vs DEFCON & Game State | All 20 PL Clubs #Shorts"
+        raise RuntimeError("16:9 narration/video manifest does not pass publishing requirements")
+    title = f"FPL GW{gameweek}: xG, DEFCON & Game State | All 20 Premier League Clubs"
     if len(title) > 100:
         raise RuntimeError("YouTube title exceeds 100 characters")
     provisional = any(bool(meta.get("provisional")) for meta in metas.values())
@@ -426,7 +428,7 @@ def publish_public() -> None:
             if provisional else []
         ),
         "Which Premier League clubs lead in xG, DEFCON and time spent winning?",
-        "Animated 9:16 Shorts analysis of all 20 clubs using validated FPL and match data.",
+        "Animated 16:9 analysis of all 20 clubs using validated FPL and match data.",
         "",
     ]
     for report_name in REPORTS:
@@ -441,16 +443,16 @@ def publish_public() -> None:
     descriptions += [
         "Sources: Official FPL stats and verified FotMob game-state timelines.",
         "Descriptive statistics are not predictions.",
-        "Music, intro and outro: FPL VORTEX Google Drive media assets.",
-        "No voiceover. Rendered specifically for YouTube Shorts.",
+        "Music, opening and outro: Creative Claw audio generated for FPL VORTEX.",
+        "Narration: British-English Ryan voice; captions supplied as WebVTT.",
         "",
-        f"#Shorts #FPL #FPLGW{gameweek} #FantasyPremierLeague #PremierLeague #xG #DEFCON #FPLVORTEX",
+        f"#FPL #FPLGW{gameweek} #FantasyPremierLeague #PremierLeague #xG #DEFCON #FPLVORTEX",
     ]
     body = {
         "snippet": {
             "title": title,
             "description": "\n".join(descriptions),
-            "tags": ["YouTube Shorts", "FPL", f"FPL GW{gameweek}", "Fantasy Premier League",
+            "tags": ["FPL", f"FPL GW{gameweek}", "Fantasy Premier League",
                      "Premier League", "Expected Goals", "xG", "DEFCON", "Defensive Contributions",
                      "Game State", "FPL VORTEX"],
             "categoryId": "17",
