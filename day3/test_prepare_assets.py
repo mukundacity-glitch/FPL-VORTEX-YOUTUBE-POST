@@ -83,6 +83,15 @@ class PrepareDay3AssetsTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "must be a usable 16:9 PNG"):
                 prepare_assets._download_template("A", "https://example.invalid/square.png", self.root)
 
+    def test_day3_workflow_generates_media_without_drive_asset_remote(self) -> None:
+        workflow = (
+            Path(__file__).resolve().parents[1] / ".github" / "workflows" / "day-3.yml"
+        ).read_text(encoding="utf-8")
+        self.assertIn("python -m day3.prepare_assets", workflow)
+        self.assertNotIn("DAY1_ASSET_FOLDER_ID", workflow)
+        self.assertNotIn("[day1-assets]", workflow)
+        self.assertNotIn('rclone copy "day1-assets:', workflow)
+
     def test_every_required_template_name_comes_from_approved_three_asset_set(self) -> None:
         self.assertEqual(
             set(prepare_assets.PNG_TEMPLATE_MAP.values()),
