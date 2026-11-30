@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ from PIL import Image, ImageOps
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from day3.assemble_video import fetch_live_fpl_data, source_data_sha256
 from vortex.expert_editorial import source_credits
 
 
@@ -89,10 +91,119 @@ def _probe_video(video_path: Path) -> dict[str, Any]:
         "height": int(stream.get("height") or 0),
         "codec": str(stream.get("codec_name") or ""),
         "duration": float((payload.get("format") or {}).get("duration") or 0.0),
+        "frame_rate": str(stream.get("avg_frame_rate") or ""),
     }
 
 
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _parse_utc_timestamp(value: Any, label: str) -> datetime:
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError) as error:
+        raise RuntimeError(f"Day 3 manifest has an invalid {label} timestamp.") from error
+    if parsed.tzinfo is None:
+        raise RuntimeError(f"Day 3 manifest {label} timestamp must include a timezone.")
+    return parsed.astimezone(timezone.utc)
+
+
+def verify_render_bundle(
+    output_root: Path,
+    final_video: Path,
+    *,
+    live_data_loader=fetch_live_fpl_data,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Reject incomplete, modified, stale, or superseded renders before upload."""
+    data_dir = output_root / "DATA"
+    manifest_path = data_dir / "day3_video_manifest.json"
+    if not manifest_path.is_file() or manifest_path.stat().st_size <= 0:
+        raise RuntimeError("Day 3 render manifest is missing or empty.")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise RuntimeError("Day 3 render manifest is unreadable.") from error
+    if not isinstance(manifest, dict):
+        raise RuntimeError("Day 3 render manifest must be a JSON object.")
+
+    if (int(manifest.get("width") or 0), int(manifest.get("height") or 0)) != (1920, 1080):
+        raise RuntimeError("Day 3 manifest does not describe 1920x1080 landscape output.")
+    if int(manifest.get("fps") or 0) != 30:
+        raise RuntimeError("Day 3 manifest does not describe 30fps output.")
+    if not final_video.is_file() or final_video.stat().st_size <= 0:
+        raise RuntimeError("Day 3 final MP4 is missing or empty.")
+    if int(manifest.get("bytes") or 0) != final_video.stat().st_size:
+        raise RuntimeError("Day 3 final MP4 size does not match its render manifest.")
+    expected_video_hash = str(manifest.get("sha256") or "")
+    if not expected_video_hash or _sha256(final_video) != expected_video_hash:
+        raise RuntimeError("Day 3 final MP4 does not match the SHA-256 sealed in its manifest.")
+
+    voiceover = manifest.get("voiceover")
+    if not isinstance(voiceover, dict):
+        raise RuntimeError("Day 3 manifest is missing voiceover evidence.")
+    for name_key, digest_key in (
+        ("script", "script_sha256"),
+        ("audio", "audio_sha256"),
+        ("captions", "captions_sha256"),
+    ):
+        filename = voiceover.get(name_key)
+        expected_hash = str(voiceover.get(digest_key) or "")
+        if not isinstance(filename, str) or not filename or Path(filename).name != filename:
+            raise RuntimeError(f"Day 3 manifest has an unsafe or missing {name_key} filename.")
+        asset_path = data_dir / filename
+        if not asset_path.is_file() or asset_path.stat().st_size <= 0:
+            raise RuntimeError(f"Day 3 {name_key} asset is missing or empty: {filename}")
+        if not expected_hash or _sha256(asset_path) != expected_hash:
+            raise RuntimeError(f"Day 3 {name_key} asset does not match its manifest digest.")
+
+    captured_at = _parse_utc_timestamp(manifest.get("captured_at"), "capture")
+    now_utc = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    age = now_utc - captured_at
+    if age < timedelta(minutes=-5) or age > timedelta(hours=3):
+        raise RuntimeError(
+            "Day 3 FPL source snapshot is outside the three-hour upload freshness window; "
+            "rerun the Day 3 render."
+        )
+
+    gameweek = int(manifest.get("next_gameweek") or manifest.get("gameweek") or 0)
+    if not 1 <= gameweek <= 38:
+        raise RuntimeError("Day 3 manifest does not contain a valid planning Gameweek.")
+    deadline = _parse_utc_timestamp(manifest.get("deadline"), "deadline")
+
+    # A changed player, team, event, fixture, deadline, or Gameweek invalidates this draft.
+    current = live_data_loader()
+    current_gameweek = int(current.get("next_gameweek") or 0)
+    if current_gameweek != gameweek:
+        raise RuntimeError(
+            f"Day 3 planning Gameweek changed after rendering: "
+            f"rendered GW{gameweek}, current GW{current_gameweek}. Rerun Day 3."
+        )
+    current_deadline = _parse_utc_timestamp(current.get("deadline"), "current deadline")
+    if current_deadline != deadline:
+        raise RuntimeError("The official FPL deadline changed after rendering. Rerun Day 3.")
+    expected_source_hash = str(manifest.get("source_sha256") or "")
+    if not expected_source_hash or source_data_sha256(current) != expected_source_hash:
+        raise RuntimeError(
+            "Official FPL player, team, event, or fixture data changed after rendering. "
+            "Rerun Day 3 before uploading."
+        )
+    return manifest
+
+
 def _infer_gameweeks(output_root: Path, final_video: Path) -> tuple[int, int | None]:
+    manifest_path = output_root / "DATA" / "day3_video_manifest.json"
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        preview_gw = int(manifest.get("next_gameweek") or manifest.get("gameweek") or 0)
+        if 1 <= preview_gw <= 38:
+            return preview_gw, preview_gw - 1 if preview_gw > 1 else None
+
     for text in (final_video.name, str(final_video)):
         match = re.search(r"GW[_ -]?(\d{1,2})(?=[^0-9]|$)", text, flags=re.IGNORECASE)
         if match:
@@ -179,30 +290,32 @@ def _metadata(preview_gw: int, review_gw: int | None, plan: str, transfer_mode: 
     if plan == "TRANSFER":
         transfer_note = f" • {transfer_mode.title()} transfer selection"
 
-    title = f"FPL GW{preview_gw} Final Decisions: Transfers, Bench & Captain | FPL VORTEX"
+    title = f"FPL GW{preview_gw} Live Briefing: Picks, Fixtures & Availability | FPL VORTEX"
     if len(title) > 100:
         raise RuntimeError("Generated YouTube title exceeds 100 characters.")
 
     review_line = (
-        f"Includes the GW{review_gw} review and the complete GW{preview_gw} decision process."
+        f"Planning for GW{preview_gw}, following the completed GW{review_gw}."
         if review_gw
-        else f"Complete GW{preview_gw} decision process."
+        else f"Planning for Gameweek {preview_gw}."
     )
     description = "\n".join(
         [
-            f"FPL VORTEX Gameweek {preview_gw} final decision video.",
+            f"FPL VORTEX Gameweek {preview_gw} live data briefing.",
             review_line,
             "",
             f"Plan mode: {plan_text}{transfer_note}",
             "",
-            "Covered in this video:",
-            "• Projected goals and clean-sheet outlook",
-            "• Defensive contribution (DEFCON)",
-            "• Transfer Decision Desk",
-            "• Gameweek review and elite ownership trends",
-            "• Final benching and captaincy decisions",
+            "In this video:",
+            "• Official FPL next-round expected points and recent form",
+            "• Availability and chance-of-playing flags",
+            "• Upcoming fixtures and official fixture difficulty",
+            "• Transfer Decision Desk: compare minutes, role, fixture and price",
+            "• Lower-ownership differential watch",
+            "• Ownership and captaincy cross-checks",
             "",
-            "Model-led FPL analysis using current public data. Projections are not guarantees.",
+            "Player data is fetched from the public Fantasy Premier League API for this render. "
+            "Expected points and form are indicators, not guarantees or personalised advice.",
             "",
             f"#FPL #FantasyPremierLeague #FPLGW{preview_gw} #FPLVORTEX",
         ]
@@ -237,11 +350,8 @@ def _youtube_service():
         token=None,
         refresh_token=_required_env("YOUTUBE_OAUTH_REFRESH_TOKEN"),
         token_uri="https://oauth2.googleapis.com/token",
-        client_id=_oauth_value("YOUTUBE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_ID"),
-        client_secret=_oauth_value(
-            "YOUTUBE_OAUTH_CLIENT_SECRET",
-            "GOOGLE_OAUTH_CLIENT_SECRET",
-        ),
+        client_id=_required_env("YOUTUBE_OAUTH_CLIENT_ID"),
+        client_secret=_required_env("YOUTUBE_OAUTH_CLIENT_SECRET"),
         scopes=[YOUTUBE_UPLOAD_SCOPE, YOUTUBE_READ_SCOPE],
     )
     credentials.refresh(GoogleRequest())
@@ -344,12 +454,20 @@ def publish(output_root: Path, plan: str, transfer_mode: str) -> dict[str, Any]:
     output_root = output_root.resolve()
     final_video = _one_final_video(output_root)
     probe = _probe_video(final_video)
-    if (probe["width"], probe["height"]) != (3840, 2160):
+    if (probe["width"], probe["height"]) != (1920, 1080):
         raise RuntimeError(
-            "Day 3 GitHub workflow is FINAL-only and requires true 4K output; "
+            "Day 3 standalone renderer requires 1920x1080 landscape output; "
             f"found {probe['width']}x{probe['height']}."
         )
+    if probe["frame_rate"] not in {"30/1", "30000/1001"}:
+        raise RuntimeError(
+            "Day 3 final MP4 must be 30fps; "
+            f"found {probe['frame_rate']}."
+        )
 
+    manifest = verify_render_bundle(
+        output_root, final_video, live_data_loader=fetch_live_fpl_data,
+    )
     preview_gw, review_gw = _infer_gameweeks(output_root, final_video)
     thumbnail_path = _build_thumbnail(output_root, plan)
     metadata = _metadata(preview_gw, review_gw, plan, transfer_mode)
@@ -363,6 +481,9 @@ def publish(output_root: Path, plan: str, transfer_mode: str) -> dict[str, Any]:
         "video_file": str(final_video),
         "thumbnail_file": str(thumbnail_path),
         "video_probe": probe,
+        "render_manifest_sha256": _sha256(output_root / "DATA" / "day3_video_manifest.json"),
+        "render_source_sha256": manifest["source_sha256"],
+        "source_captured_at": manifest["captured_at"],
         "metadata": metadata,
         "privacy_status": "private",
         "automatic_publish": False,

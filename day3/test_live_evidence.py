@@ -19,6 +19,7 @@ from day3.live_evidence import (
     freeze_official_module, live_role, material_state, player_projection, save_snapshot, scoped_source_state,
 )
 from day3.verify_evidence import file_hash, verify_bundle
+from day3.video_test_utils import write_valid_test_mp4
 
 
 def sample_inputs() -> tuple[dict, list[dict], dict[int, dict], str]:
@@ -327,7 +328,7 @@ class EvidenceTests(unittest.TestCase):
             root = Path(directory)
             data = root / "DATA"; data.mkdir()
             video = root / "MP4"; video.mkdir()
-            (video / "COMBINED.mp4").write_bytes(b"verified-video")
+            write_valid_test_mp4(video / "COMBINED.mp4")
             scripts = {"Slide_03.txt": "Current researched script."}
             (data / "Slide_03.txt").write_text(scripts["Slide_03.txt"])
             snapshot_file = data / "day3_live_evidence.json"

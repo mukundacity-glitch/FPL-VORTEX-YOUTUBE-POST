@@ -13,6 +13,7 @@ from day3.frozen_fpl import FrozenFPL
 from day3.live_evidence import SourceChanged, assert_snapshot_current, build_evidence
 from day3.test_live_evidence import sample_inputs
 from day3.verify_evidence import finalize_evidence_bundle, verify_bundle, verify_with_recovery
+from day3.video_test_utils import write_valid_test_mp4
 
 
 class FrozenFPLTests(unittest.TestCase):
@@ -85,7 +86,7 @@ class PublishedVideoEvidenceTests(unittest.TestCase):
     def seal(self, root):
         for subdir in ("DATA", "MP4"):
             (root / subdir).mkdir()
-        (root / "MP4" / "COMBINED.mp4").write_bytes(b"test-video")
+        write_valid_test_mp4(root / "MP4" / "COMBINED.mp4")
         script = root / "DATA" / "plan.txt"
         script.write_text("Alex Same starts.", encoding="utf-8")
         finalize_evidence_bundle({

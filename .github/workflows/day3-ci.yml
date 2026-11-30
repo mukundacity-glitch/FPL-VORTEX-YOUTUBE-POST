@@ -1,0 +1,47 @@
+name: Day 3 CI
+
+on:
+  pull_request:
+    paths:
+      - "day3/**"
+      - ".github/workflows/day-3.yml"
+      - ".github/workflows/day3-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  day3-tests:
+    name: Day 3 regression suite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install --yes ffmpeg
+
+      - name: Install Day 3 test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r day3/requirements.txt
+
+      - name: Check FFmpeg and Python dependencies
+        run: |
+          ffmpeg -version
+          ffprobe -version
+          python -m pip check
+
+      - name: Run all Day 3 tests
+        run: python -m unittest discover -s day3 -p 'test_*.py' -v
