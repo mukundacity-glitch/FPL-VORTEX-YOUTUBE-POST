@@ -12,11 +12,10 @@ from typing import Any
 
 from PIL import Image
 
-# These are the three approved 16:9 FPL VORTEX master templates in FPL-SHORTS-1.
+# Only these verified landscape 16:9 master templates are used. Portrait artwork is excluded.
 TEMPLATE_URLS = {
     "A": "https://raw.githubusercontent.com/mukundacity-glitch/FPL-SHORTS-1/main/file_00000000086c81f9a74e655be7455c0c.png",
     "B": "https://raw.githubusercontent.com/mukundacity-glitch/FPL-SHORTS-1/main/file_000000000bac81f99f529f38efcd282a.png",
-    "C": "https://raw.githubusercontent.com/mukundacity-glitch/FPL-SHORTS-1/main/file_00000000b91c81f988b5b91392830b48.png",
 }
 
 # FPL VORTEX music assets created in Creative Claw for this workflow.
@@ -30,10 +29,10 @@ AUDIO_URLS = {
 PNG_TEMPLATE_MAP = {
     "1.png": "A",
     "2.png": "B",
-    "3.png": "C",
+    "3.png": "A",
     "4.png": "A",
     "5.png": "B",
-    "8.png": "C",
+    "8.png": "B",
     "9.png": "A",
     "10.png": "B",
 }
