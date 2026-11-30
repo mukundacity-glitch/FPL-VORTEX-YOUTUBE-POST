@@ -2936,7 +2936,6 @@ env:
   DAY3_NOTEBOOK_PATH: "/tmp/fpl-vortex-day3-final.ipynb"
   DAY3_OUTPUT_ROOT: "/content/drive/MyDrive/FPL_VORTEX/Day_3_3"
   DAY3_DRIVE_PATH: "FPL_VORTEX/Day_3_3"
-  DAY1_ASSET_FOLDER_ID: "1h3Loznr5RnsMyh-kUd-zMxEgOf98uFSt"
   DAY1_ASSET_DIR: "/content/drive/MyDrive/FPL_VORTEX/Assets"
   GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
   GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
@@ -3212,14 +3211,6 @@ jobs:
                       "scope = drive",
                       f"token = {token_json}",
                       "",
-                      "[day1-assets]",
-                      "type = drive",
-                      f"client_id = {client_id}",
-                      f"client_secret = {client_secret}",
-                      "scope = drive",
-                      f"token = {token_json}",
-                      f"root_folder_id = {os.environ['DAY1_ASSET_FOLDER_ID']}",
-                      "",
                   )
               ),
               encoding="utf-8",
@@ -3275,34 +3266,25 @@ jobs:
         shell: bash
         run: python -m day3.check_defcon_forecasts "$DAY3_NOTEBOOK_PATH"
 
-      - name: Restore and validate Day 3 production assets
+      - name: Generate and validate Day 3 production assets from FPL-SHORTS-1
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$DAY1_ASSET_DIR"
-          rclone copy "day1-assets:" "$DAY1_ASSET_DIR" \
-            --create-empty-src-dirs --transfers 4 --checkers 8
+          python -m day3.prepare_assets "$DAY1_ASSET_DIR"
 
+          required_assets=(opening.mp3 outro.mp3 Background_music.mp3 opening.mp4 outro.mp4 popup.mp4 trans.mp4 1.png 2.png 3.png 4.png 5.png 6.png 7.png 8.png 9.png 10.png)
           missing_assets=()
-          for asset_name in opening.mp4 outro.mp4 popup.mp4 Background_music.mp3 1.png 2.png 3.png 4.png 5.png 8.png 9.png 10.png; do
+          for asset_name in "${required_assets[@]}"; do
             if [[ ! -s "$DAY1_ASSET_DIR/$asset_name" ]]; then
               missing_assets+=("$asset_name")
             fi
           done
           if (( ${#missing_assets[@]} )); then
-            echo "::error::Required production assets missing from Drive: ${missing_assets[*]}"
-            echo "Restore the original files to https://drive.google.com/drive/folders/$DAY1_ASSET_FOLDER_ID" >&2
+            echo "::error::Generated 16:9 production assets missing: ${missing_assets[*]}"
             exit 1
           fi
-
-          python -m day3.prepare_assets "$DAY1_ASSET_DIR"
-          for asset_name in 6.png 7.png trans.mp4; do
-            if [[ ! -s "$DAY1_ASSET_DIR/$asset_name" ]]; then
-              echo "::error::Prepared production asset is missing: $asset_name"
-              exit 1
-            fi
-          done
-          echo "Day 3 production assets restored"
+          echo "Day 3 assets verified: repository PNG templates, Creative Claw MP3s and local 16:9 MP4s."
 
       - name: Restore Day 3 model state
         id: restore_state
