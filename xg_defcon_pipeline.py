@@ -298,80 +298,12 @@ def execute_notebook() -> None:
 
 
 def render_video() -> None:
-    from PIL import Image, ImageDraw, ImageFont
-    root = root_path()
-    metas = read_report_metadata(root)
-    frames = root / "frames"
-    frames.mkdir(parents=True, exist_ok=True)
-    season = str(metas["xG"]["season"])
-    gameweek = int(metas["xG"]["gameweek"])
-    try:
-        title_font = ImageFont.truetype("DejaVuSans-Bold.ttf", 42)
-        subtitle_font = ImageFont.truetype("DejaVuSans.ttf", 26)
-    except OSError:
-        title_font = ImageFont.load_default()
-        subtitle_font = ImageFont.load_default()
-    segments = [
-        ("xG", "EXPECTED GOALS: CLUB BY CLUB"),
-        ("DEFCON", "DEFCON: DEFENSIVE CONTRIBUTIONS"),
-        ("GAME_STATE", "GAME STATE: TIME WINNING / DRAWING / LOSING"),
-    ]
-    duration_per_frame = 9
-    manifest_lines = ["ffconcat version 1.0"]
-    frame_files: list[Path] = []
-    for section, heading in segments:
-        with Image.open(root / "output" / section / "1.png") as picture:
-            image = picture.convert("RGB")
-        resized_height = max(1, round(image.height * 1810 / image.width))
-        image = image.resize((1810, resized_height), Image.Resampling.LANCZOS)
-        usable_height = 820
-        for index, part in enumerate(("TOP", "MIDDLE", "BOTTOM")):
-            canvas = Image.new("RGB", (1920, 1080), "#09172F")
-            draw = ImageDraw.Draw(canvas)
-            draw.text((55, 27), f"FPL VORTEX   |   {heading}", fill="#FFFFFF", font=title_font)
-            draw.text((56, 87), f"PREMIER LEAGUE {season}   •   GW1–GW{gameweek}   •   {part} TEAMS",
-                      fill="#C5D9F3", font=subtitle_font)
-            scroll = int(max(0, resized_height - usable_height) * index / 2)
-            portion = image.crop((0, scroll, image.width, min(image.height, scroll + usable_height)))
-            canvas.paste(portion, (55, 140))
-            draw.line((55, 990, 1865, 990), fill="#2C9B9A", width=3)
-            draw.text((55, 1012), f"{section}  |  20 Premier League clubs  |  Official FPL data / validated sources",
-                      fill="#C5D9F3", font=subtitle_font)
-            frame_path = frames / f"{section.lower()}-{index}.png"
-            canvas.save(frame_path, optimize=True)
-            frame_files.append(frame_path)
-            manifest_lines.extend([f"file '{frame_path.as_posix()}'", f"duration {duration_per_frame}"])
-    manifest_lines.append(f"file '{frame_files[-1].as_posix()}'")
-    playlist = frames / "video.ffconcat"
-    playlist.write_text("\n".join(manifest_lines) + "\n", encoding="utf-8")
-    video_path = root / "FPL_VORTEX_XG_DEFCON_GAME_STATE_16x9.mp4"
-    command = [
-        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-        "-f", "concat", "-safe", "0", "-i", str(playlist),
-    ]
-    music = root / "source" / "background.mp3"
-    if music.is_file() and music.stat().st_size > 100:
-        command += ["-stream_loop", "-1", "-i", str(music),
-                    "-filter_complex", "[1:a]volume=0.11[a]",
-                    "-map", "0:v:0", "-map", "[a]"]
-    else:
-        command += ["-f", "lavfi", "-i",
-                    "anullsrc=channel_layout=stereo:sample_rate=48000",
-                    "-map", "0:v:0", "-map", "1:a:0"]
-    command += [
-        "-shortest", "-t", str(len(frame_files) * duration_per_frame),
-        "-vf", "fps=24", "-c:v", "libx264", "-preset", "medium",
-        "-crf", "19", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
-        str(video_path),
-    ]
-    run_command(command)
-    if not video_path.is_file() or video_path.stat().st_size < 100_000:
-        raise RuntimeError("Video rendering failed or produced an incomplete MP4")
-    run_command(["ffprobe", "-v", "error", "-show_entries",
-                 "format=duration", "-of", "default=noprint_wrappers=1", str(video_path)])
-    print(f"[XG-DEFCON] Rendered verified video: {video_path}")
-
+    # Keep the historical CLI entry point, but route it through the single
+    # current renderer so no legacy vertical/24fps path can be used by mistake.
+    renderer = Path(__file__).with_name("xg_defcon_shorts.py")
+    if not renderer.is_file():
+        raise RuntimeError(f"The approved 16:9 renderer is missing: {renderer}")
+    run_command([sys.executable, str(renderer)])
 
 def publish_public() -> None:
     from google.auth.transport.requests import Request as GoogleRequest
