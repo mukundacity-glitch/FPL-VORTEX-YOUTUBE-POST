@@ -430,7 +430,7 @@ def render() -> None:
         "DEFCON": "DEFENSIVE CONTRIBUTIONS  /  DEFCON",
         "GAME_STATE": "GAME STATE  /  WIN-DRAW-LOSS",
     }
-    video_position = 0.0
+    video_position = INTRO_SECONDS - TRANSITION_SECONDS
     for section in REPORTS:
         template = source / TEMPLATE_BY_REPORT[section]
         for part in range(SECTIONS_PER_REPORT):
@@ -479,8 +479,10 @@ def render() -> None:
 
     clips.append((outro_video, OUTRO_SECONDS))
     planned_duration = (
-        INTRO_SECONDS + len(REPORTS) * SECTIONS_PER_REPORT * (CLIP_SECONDS - TRANSITION_SECONDS)
+        INTRO_SECONDS
+        + len(REPORTS) * SECTIONS_PER_REPORT * CLIP_SECONDS
         + OUTRO_SECONDS
+        - (len(REPORTS) * SECTIONS_PER_REPORT + 1) * TRANSITION_SECONDS
     )
     destination = root / "FPL_VORTEX_XG_DEFCON_GAME_STATE_16x9.mp4"
     measured_length = assemble_video(
