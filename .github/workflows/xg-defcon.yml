@@ -51,7 +51,11 @@ jobs:
             "google-auth-httplib2>=0.2,<1"
           python -m playwright install --with-deps chromium
 
-      - name: Restore hash-pinned Colab notebook, logo and archived data
+      - name: Test horizontal 16:9 media and narration contract
+        shell: bash
+        run: python -m unittest discover -s tests -p 'test_xg_defcon_16x9.py' -v
+
+      - name: Restore hash-pinned notebook and archived data; generate approved 16:9 media
         shell: bash
         env:
           GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
