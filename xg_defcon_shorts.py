@@ -16,13 +16,13 @@ from xg_defcon_pipeline import REPORTS, read_report_metadata, root_path
 WIDTH = 1920
 HEIGHT = 1080
 FPS = 30
-CLIP_SECONDS = 6.5
+CLIP_SECONDS = 7.0
 INTRO_SECONDS = 8.0
 OUTRO_SECONDS = 8.0
 TRANSITION_SECONDS = 0.40
 SECTIONS_PER_REPORT = 3
 VOICE = "en-GB-RyanNeural"
-VOICE_RATE = "+10%"
+VOICE_RATE = "+6%"
 VOICE_PITCH = "-2Hz"
 TEMPLATE_BY_REPORT = {
     "xG": "template_a.png",
@@ -80,16 +80,16 @@ def narration_script(report: str, heading: str, insight: str, gameweek: int) -> 
     }[report]
     phrase = re.sub(r"\s+", " ", insight).strip().strip("•-–— ")
     words = phrase.split()
-    if len(words) > 13:
-        phrase = " ".join(words[:13]).rstrip(" ,;:.") + "."
+    if len(words) > 8:
+        phrase = " ".join(words[:8]).rstrip(" ,;:.") + "."
     script = (
         f"{lead} {phrase} "
-        f"These figures cover all twenty clubs through Gameweek {gameweek}."
+        f"That is the picture through Gameweek {gameweek}."
     )
-    # Keep voice clips comfortably inside each animated card, avoiding clipped speech.
+    # Keep the spoken beat natural and leave room for the card's visual reveal.
     tokens = script.split()
-    if len(tokens) > 22:
-        script = " ".join(tokens[:21]).rstrip(" ,;:.") + "."
+    if len(tokens) > 18:
+        script = " ".join(tokens[:17]).rstrip(" ,;:.") + "."
     return script
 
 
