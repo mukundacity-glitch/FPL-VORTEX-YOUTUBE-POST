@@ -89,13 +89,12 @@ jobs:
         shell: bash
         run: python -m day2.drive_io configure
 
-      - name: Restore isolated Day 2 inputs and shared media
+      - name: Restore isolated Day 2 inputs
         shell: bash
         run: |
           sudo mkdir -p /content/drive/MyDrive
           sudo chown -R "$(id -u):$(id -g)" /content
           python -m day2.drive_io restore
-          bash day2/restore_logo.sh
 
       - name: Install fresh Day 2 render dependencies
         shell: bash
@@ -136,6 +135,7 @@ jobs:
           assert manifest["aspect_ratio"] == "16:9" and manifest["fps"] == 30
           print("Day 2 media assets are present and verified 16:9.")
           PY
+          bash day2/restore_logo.sh
 
       - name: Collect next-Gameweek AllAboutFPL author recommendations
         shell: bash
