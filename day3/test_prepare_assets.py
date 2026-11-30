@@ -109,6 +109,9 @@ class PrepareDay3AssetsTests(unittest.TestCase):
         self.assertIn('output_root / "MP4" / "COMBINED.mp4"', renderer_source)
         self.assertIn("ffmpeg", renderer_source.lower())
         self.assertIn("day3_video_manifest.json", renderer_source)
+        self.assertIn("api.msedgeservices.com/tts/cognitiveservices/websocket/v1", renderer_source)
+        self.assertIn('edge_tts.__version__ != "7.2.8"', renderer_source)
+        self.assertIn('WSS_HEADERS["Sec-WebSocket-Protocol"] = "synthesize"', renderer_source)
 
         from day3.assemble_video import assemble_video
         from day3.video_test_utils import write_valid_test_mp4
