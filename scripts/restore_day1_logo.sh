@@ -11,10 +11,8 @@ is_valid_png() {
     [[ "$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "$1" | head -n 1)" == "png" ]]
 }
 
-if is_valid_png "$logo"; then
-  echo "Existing valid FPL VORTEX logo preserved: $logo"
-  exit 0
-fi
+# Always replace the runner's restored copy with the exact mark from the
+# approved FPL-SHORTS-1 master; no Drive logo copy is used as the source.
 
 if [[ ! -s "$template" ]]; then
   echo "Approved FPL-SHORTS-1 master artwork is missing: $template" >&2
