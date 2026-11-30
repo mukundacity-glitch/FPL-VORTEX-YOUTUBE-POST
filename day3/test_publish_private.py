@@ -79,7 +79,7 @@ class RenderBundleVerificationTests(unittest.TestCase):
         self.assertEqual(result["source_sha256"], source_data_sha256(self.live))
 
     def test_changed_mp4_digest_is_rejected(self):
-        self.video.write_bytes(b"modified video")
+        self.video.write_bytes(b"tampered-mp4-bytes")
         with self.assertRaisesRegex(RuntimeError, "SHA-256"):
             self.verify()
 
