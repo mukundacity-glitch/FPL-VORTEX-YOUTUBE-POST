@@ -94,6 +94,9 @@ class PrepareDay3AssetsTests(unittest.TestCase):
         self.assertNotIn("[day1-assets]", workflow)
         self.assertNotIn("GOOGLE_OAUTH_", workflow)
         self.assertNotIn("rclone", workflow.lower())
+        self.assertIn("Verify every Day 3 deliverable", workflow)
+        self.assertIn("Preserve YouTube upload receipt", workflow)
+        self.assertNotIn("YOUTUBE_OAUTH_CLIENT_SECRET:", workflow.split("steps:", 1)[0])
         self.assertNotIn("drive.google.com", workflow.lower())
         self.assertNotIn("DAY3_NOTEBOOK_ID", workflow)
         self.assertNotIn("DAY3_NOTEBOOK_PATH", workflow)
@@ -159,6 +162,12 @@ class PrepareDay3AssetsTests(unittest.TestCase):
             self.assertEqual(manifest["height"], 1080)
             self.assertEqual(manifest["fps"], 30)
             self.assertGreater(manifest["bytes"], 0)
+            self.assertEqual(len(manifest["source_sha256"]), 64)
+            import hashlib
+            self.assertEqual(
+                manifest["voiceover"]["audio_sha256"],
+                hashlib.sha256((data_dir / "Day3_Voiceover.m4a").read_bytes()).hexdigest(),
+            )
             data_dir = Path(output_temp) / "DATA"
             self.assertTrue((data_dir / "Day3_Narration.txt").stat().st_size > 0)
             self.assertTrue((data_dir / "Day3_Voiceover.m4a").stat().st_size > 0)

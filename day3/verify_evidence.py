@@ -16,6 +16,8 @@ from day3.video_evidence import video_scope
 
 
 RENDER_WORK_ROOT = Path("/content/FPL_VORTEX_DAY3_WORK")
+OUTPUT_OWNER_MARKER = ".fpl-vortex-day3-output"
+OUTPUT_OWNER_CONTENT = "FPL-VORTEX-DAY3-OUTPUT-V1\n"
 
 
 def assert_video_is_16x9(path: Path) -> dict[str, Any]:
@@ -130,14 +132,43 @@ def verify_bundle(
 
 
 def prepare_output(output_root: Path) -> None:
-    output_root = output_root.resolve()
-    if output_root == Path("/") or len(output_root.parts) < 3:
-        raise RuntimeError(f"Unsafe Day 3 output path: {output_root}")
-    output_root.mkdir(parents=True, exist_ok=True)
+    candidate = Path(output_root).expanduser()
+    absolute_root = Path(os.path.abspath(candidate))
+    if absolute_root == Path("/") or len(absolute_root.parts) < 3:
+        raise RuntimeError(f"Unsafe Day 3 output path: {absolute_root}")
+
+    # Check path components before resolving: a symlink must not redirect cleanup.
+    current = Path(absolute_root.anchor)
+    for part in absolute_root.parts[1:]:
+        current = current / part
+        if current.is_symlink():
+            raise RuntimeError(f"Unsafe Day 3 output path contains a symlink: {current}")
+    if absolute_root.exists() and not absolute_root.is_dir():
+        raise RuntimeError(f"Day 3 output root is not a directory: {absolute_root}")
+    absolute_root.mkdir(parents=True, exist_ok=True)
+
+    marker = absolute_root / OUTPUT_OWNER_MARKER
+    if marker.is_symlink():
+        raise RuntimeError(f"Unsafe Day 3 output ownership marker symlink: {marker}")
+    if marker.exists():
+        if not marker.is_file() or marker.read_text(encoding="utf-8") != OUTPUT_OWNER_CONTENT:
+            raise RuntimeError(f"Unrecognised Day 3 output ownership marker: {marker}")
+    else:
+        existing_items = list(absolute_root.iterdir())
+        if existing_items:
+            raise RuntimeError(
+                "Refusing to clear an existing Day 3 output directory without its ownership "
+                f"marker: {absolute_root}. Choose a dedicated empty directory or back up and "
+                "move existing files before initialising it."
+            )
+        marker.write_text(OUTPUT_OWNER_CONTENT, encoding="utf-8")
+
     for name in ("MP4", "MP3", "SLIDE", "DATA"):
-        folder = output_root / name
+        folder = absolute_root / name
         if folder.is_symlink():
             raise RuntimeError(f"Unsafe Day 3 output directory symlink: {folder}")
+        if folder.exists() and not folder.is_dir():
+            raise RuntimeError(f"Day 3 managed output path is not a directory: {folder}")
         folder.mkdir(parents=True, exist_ok=True)
         try:
             with tempfile.TemporaryFile(dir=folder):

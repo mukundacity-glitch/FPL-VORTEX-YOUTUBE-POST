@@ -73,6 +73,23 @@ def _number(value: Any, default: float = 0.0) -> float:
     return result if math.isfinite(result) else default
 
 
+def source_data_sha256(data: dict[str, Any]) -> str:
+    """Hash the exact official FPL snapshot used by the standalone render."""
+    source = {
+        "next_gameweek": int(data["next_gameweek"]),
+        "deadline": data.get("deadline"),
+        "events": data.get("events") or [],
+        "teams": data.get("teams") or [],
+        "element_types": data.get("element_types") or [],
+        "elements": data.get("elements") or [],
+        "fixtures": data.get("fixtures") or [],
+    }
+    encoded = json.dumps(
+        source, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
 def _team_lookup(data: dict[str, Any]) -> dict[int, str]:
     return {int(team["id"]): str(team.get("short_name") or team.get("name") or "Club")
             for team in data.get("teams", []) if team.get("id") is not None}
@@ -87,8 +104,7 @@ def _players(data: dict[str, Any]) -> list[dict[str, Any]]:
         status = str(row.get("status") or "a").lower()
         chance = row.get("chance_of_playing_next_round")
         chance_value = None if chance is None else _number(chance, -1)
-        if status in {"u", "s"} or chance_value == 0:
-            continue
+        # Retain the complete roster for the availability screen.
         player = {
             "id": int(row.get("id") or 0),
             "name": str(row.get("web_name") or row.get("second_name") or "Player"),
@@ -134,8 +150,16 @@ def _fixture_board(data: dict[str, Any]) -> list[str]:
 def build_slide_copy(data: dict[str, Any], plan: str, transfer_mode: str) -> list[dict[str, Any]]:
     gw = int(data["next_gameweek"])
     players = _players(data)
-    projected = sorted((p for p in players if p["ep"] >= 0), key=lambda p: (-p["ep"], -p["form"], p["name"]))
-    form_watch = sorted(players, key=lambda p: (-p["form"], -p["ownership"], p["name"]))
+    eligible = [
+        player for player in players
+        if player["status"] not in {"u", "s"}
+        and not (player["chance"] is not None and player["chance"] <= 0)
+    ]
+    projected = sorted(
+        (p for p in eligible if p["ep"] >= 0),
+        key=lambda p: (-p["ep"], -p["form"], p["name"]),
+    )
+    form_watch = sorted(eligible, key=lambda p: (-p["form"], -p["ownership"], p["name"]))
     leaders = projected[:5] if projected else form_watch[:5]
     projection_label = "Official FPL next-round estimate" if projected else "Recent-form watch (EP unavailable)"
     player_lines = [
@@ -164,7 +188,7 @@ def build_slide_copy(data: dict[str, Any], plan: str, transfer_mode: str) -> lis
         availability_lines = ["No reduced-availability flag was present in the public snapshot."]
 
     differentials = sorted(
-        (p for p in players if p["ownership"] < 10 and p["ep"] > 0),
+        (p for p in eligible if p["ownership"] < 10 and p["ep"] > 0),
         key=lambda p: (-p["ep"], p["ownership"], p["name"]),
     )[:5]
     differential_lines = [
@@ -185,15 +209,28 @@ def build_slide_copy(data: dict[str, Any], plan: str, transfer_mode: str) -> lis
 
     first = leaders[0] if leaders else None
     second = leaders[1] if len(leaders) > 1 else None
-    captain_lines = [
-        f"First projection to review: {first['name']} ({first['team']}) · "
-        f"{first['ep']:.1f} EP · {first['ownership']:.1f}% owned."
-        if first else "No verified projection leader is available.",
-        f"Second comparison: {second['name']} ({second['team']}) · "
-        f"{second['ep']:.1f} EP · {second['ownership']:.1f}% owned."
-        if second else "Compare minutes, role and fixture before choosing a captain.",
-        "EP is an official FPL estimate, not a promise of points or a model guarantee.",
-    ]
+    if projected:
+        captain_kicker = "START WITH PROJECTION, THEN CHECK THE CONTEXT"
+        captain_lines = [
+            f"First projection to review: {first['name']} ({first['team']}) · "
+            f"{first['ep']:.1f} EP · {first['ownership']:.1f}% owned."
+            if first else "No eligible projection leader is available.",
+            f"Second projection comparison: {second['name']} ({second['team']}) · "
+            f"{second['ep']:.1f} EP · {second['ownership']:.1f}% owned."
+            if second else "Compare minutes, role and fixture before choosing a captain.",
+            "Official FPL expected points are estimates, not guaranteed returns.",
+        ]
+    else:
+        captain_kicker = "RECENT FORM ONLY · NEXT-ROUND PROJECTIONS UNAVAILABLE"
+        captain_lines = [
+            f"Strongest recent-form comparison: {first['name']} ({first['team']}) · "
+            f"Form {first['form']:.1f} · {first['ownership']:.1f}% owned."
+            if first else "No eligible recent-form comparison is available.",
+            f"Next recent-form comparison: {second['name']} ({second['team']}) · "
+            f"Form {second['form']:.1f} · {second['ownership']:.1f}% owned."
+            if second else "Compare minutes, role and fixture before choosing a captain.",
+            "Recent form is historical context, not a next-round points projection.",
+        ]
 
     plan_label = "Transfer plan" if plan == "TRANSFER" else "Roll plan" if plan == "ROLL" else "No transfer plan"
     if plan == "TRANSFER":
@@ -211,7 +248,7 @@ def build_slide_copy(data: dict[str, Any], plan: str, transfer_mode: str) -> lis
         {"title": "FIXTURE CHECK", "kicker": "LOWER OFFICIAL FDR FIRST", "lines": fixture_lines},
         {"title": "DIFFERENTIAL RADAR", "kicker": "LOW OWNERSHIP + POSITIVE OFFICIAL EP", "lines": differential_lines},
         {"title": "OWNERSHIP WATCH", "kicker": "MOST-OWNED PLAYERS IN THE CURRENT SNAPSHOT", "lines": ownership_lines},
-        {"title": "CAPTAINCY CROSS-CHECK", "kicker": "START WITH PROJECTION, THEN CHECK THE CONTEXT",
+        {"title": "CAPTAINCY CROSS-CHECK", "kicker": captain_kicker,
          "lines": captain_lines},
         {"title": "THE TRANSFER DECISION DESK", "kicker": plan_label.upper(),
          "lines": ["Confirm expected minutes and current availability.",
@@ -272,7 +309,7 @@ def build_narration_segments(slides: list[dict[str, Any]], gameweek: int) -> lis
         "The ownership watch shows where managers are concentrated. "
         + " " .join(lines[6])
         + " High ownership can protect rank, while a lower-owned pick carries more risk.",
-        "For captaincy, start with the expected points comparison. "
+        "For captaincy, start with the strongest available comparison. "
         + " ".join(lines[7])
         + " Then check minutes, role, fixture and the latest availability news.",
         "At the Transfer Decision Desk, confirm expected minutes and current availability, "
@@ -707,6 +744,7 @@ def assemble_video(
         "deadline": live.get("deadline"),
         "captured_at": live.get("captured_at"),
         "source": live.get("source", "Official Fantasy Premier League public API"),
+        "source_sha256": source_data_sha256(live),
         "plan": plan,
         "transfer_mode": transfer_mode,
         "output": "MP4/COMBINED.mp4",
@@ -723,6 +761,7 @@ def assemble_video(
             "audio": "Day3_Voiceover.m4a",
             "captions_sha256": _sha256(data_dir / "Day3_Captions.srt"),
             "script_sha256": _sha256(narration_script),
+            "audio_sha256": _sha256(voiceover_path),
         },
     }
     (data_dir / "day3_video_manifest.json").write_text(
