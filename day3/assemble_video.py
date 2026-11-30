@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import hashlib
 import json
 import math
+import re
 import subprocess
 import tempfile
 import textwrap
@@ -17,6 +19,9 @@ from PIL import Image, ImageDraw, ImageFont
 WIDTH = 1920
 HEIGHT = 1080
 FPS = 30
+VOICE_NAME = "en-GB-RyanNeural"
+VOICE_RATE = "+4%"
+VOICE_PITCH = "-2Hz"
 FPL_API = "https://fantasy.premierleague.com/api"
 POSITIONS = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}
 
@@ -220,6 +225,142 @@ def build_slide_copy(data: dict[str, Any], plan: str, transfer_mode: str) -> lis
     return slides
 
 
+def _spoken_line(value: Any) -> str:
+    text = str(value)
+    substitutions = (
+        ("·", ", "),
+        ("—", ": "),
+        ("(H)", " at home"),
+        ("(A)", " away"),
+        (" v ", " versus "),
+        ("FDR", "fixture difficulty rating"),
+        ("EP ", "expected points "),
+        ("£", " pounds "),
+        ("%", " per cent"),
+        ("GK", "goalkeeper"),
+        ("DEF", "defender"),
+        ("MID", "midfielder"),
+        ("FWD", "forward"),
+    )
+    for old, new in substitutions:
+        text = text.replace(old, new)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def build_narration_segments(slides: list[dict[str, Any]], gameweek: int) -> list[str]:
+    if len(slides) != 10:
+        raise RuntimeError(f"Day 3 narration expects ten slides, received {len(slides)}")
+    lines = [[_spoken_line(line) for line in slide.get("lines", [])] for slide in slides]
+    return [
+        f"Welcome back to FPL VORTEX. This is your Gameweek {gameweek} briefing, "
+        "built from the latest official Fantasy Premier League data.",
+        f"Let's start with the Gameweek {gameweek} picture. "
+        + " ".join(lines[1])
+        + " Always check the official deadline before making your move.",
+        "Now to the official FPL expected points board. "
+        + " ".join(lines[2])
+        + " Treat expected points as estimates, not guaranteed returns.",
+        "Availability comes before any transfer. "
+        + " ".join(lines[3])
+        + " These are public-data flags, so recheck the latest team news before the deadline.",
+        "Next, the fixture check. "
+        + " ".join(lines[4])
+        + " Fixture difficulty is a guide, not a prediction of the score.",
+        "Here is the differential radar. "
+        + " ".join(lines[5])
+        + " Lower ownership can offer a route to rank gains, but only when the minutes and role make sense.",
+        "The ownership watch shows where managers are concentrated. "
+        + " " .join(lines[6])
+        + " High ownership can protect rank, while a lower-owned pick carries more risk.",
+        "For captaincy, start with the expected points comparison. "
+        + " ".join(lines[7])
+        + " Then check minutes, role, fixture and the latest availability news.",
+        "At the Transfer Decision Desk, confirm expected minutes and current availability, "
+        "compare the fixture and the player's role, check price and ownership, "
+        "and only move when the evidence improves your squad.",
+        f"That is your Gameweek {gameweek} FPL VORTEX briefing. "
+        "Research the data, check the team news and trust the process. Thanks for watching.",
+    ]
+
+
+def _synthesise_narration(text: str, destination: Path) -> Path:
+    if not text.strip():
+        raise ValueError("Day 3 narration text cannot be empty.")
+    try:
+        import edge_tts
+    except ImportError as error:
+        raise RuntimeError("Edge TTS is required to generate the British Day 3 voiceover.") from error
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+
+    async def generate() -> None:
+        communication = edge_tts.Communicate(
+            text,
+            voice=VOICE_NAME,
+            rate=VOICE_RATE,
+            pitch=VOICE_PITCH,
+        )
+        await communication.save(str(destination))
+
+    try:
+        asyncio.run(generate())
+    except Exception as error:
+        raise RuntimeError(f"Day 3 British voiceover generation failed: {error}") from error
+    if not destination.is_file() or destination.stat().st_size < 1_000:
+        raise RuntimeError(f"Day 3 voiceover is missing or incomplete: {destination.name}")
+    return destination
+
+
+def _caption_chunks(text: str, *, max_words: int = 8) -> list[str]:
+    words = str(text).split()
+    return [" ".join(words[index:index + max_words]) for index in range(0, len(words), max_words)]
+
+
+def _srt_time(seconds: float) -> str:
+    milliseconds = max(0, int(round(seconds * 1000)))
+    hours, remainder = divmod(milliseconds, 3_600_000)
+    minutes, remainder = divmod(remainder, 60_000)
+    whole_seconds, milliseconds = divmod(remainder, 1000)
+    return f"{hours:02d}:{minutes:02d}:{whole_seconds:02d},{milliseconds:03d}"
+
+
+def _write_captions(
+    narration: list[str],
+    speech_durations: list[float],
+    slide_durations: list[float],
+    *,
+    start_offset: float,
+    destination: Path,
+) -> None:
+    if not (len(narration) == len(speech_durations) == len(slide_durations)):
+        raise RuntimeError("Day 3 caption timing does not match the voiceover segments.")
+    entries: list[str] = []
+    cue_number = 1
+    slide_start = start_offset
+    for text, speech_duration, slide_duration in zip(narration, speech_durations, slide_durations):
+        chunks = _caption_chunks(text)
+        total_words = max(1, len(text.split()))
+        elapsed = 0.0
+        for chunk in chunks:
+            chunk_words = len(chunk.split())
+            chunk_duration = speech_duration * chunk_words / total_words
+            cue_start = slide_start + elapsed
+            cue_end = min(slide_start + speech_duration, cue_start + chunk_duration)
+            wrapped = "\n".join(textwrap.wrap(chunk, width=40)) or chunk
+            entries.append(
+                f"{cue_number}\n{_srt_time(cue_start)} --> {_srt_time(cue_end)}\n{wrapped}\n"
+            )
+            cue_number += 1
+            elapsed += chunk_duration
+        slide_start += slide_duration
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text("\n".join(entries), encoding="utf-8")
+
+
+def _escape_filter_path(path: Path) -> str:
+    return str(path.resolve()).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+
+
 def _font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     paths = (
         ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
@@ -412,19 +553,75 @@ def assemble_video(
         render_graphic(source_png, slide_path, slide, gameweek=gameweek)
         generated_slides.append(slide_path)
 
+    narration = build_narration_segments(slides, gameweek)
+    narration_script = data_dir / "Day3_Narration.txt"
+    narration_script.write_text("\n\n".join(narration) + "\n", encoding="utf-8")
+    narration_manifest = {
+        "voice": VOICE_NAME,
+        "rate": VOICE_RATE,
+        "pitch": VOICE_PITCH,
+        "language": "en-GB",
+        "captions": "Day3_Captions.srt",
+        "script": "Day3_Narration.txt",
+        "captions_burned_in": True,
+    }
+
     with tempfile.TemporaryDirectory(prefix="day3-ffmpeg-", dir=output_mp4.parent) as temp_name:
         temp = Path(temp_name)
         clips: list[Path] = []
+        padded_voice_segments: list[Path] = []
+        speech_durations: list[float] = []
+        slide_durations: list[float] = []
         opening = temp / "000-opening.mp4"
         closing = temp / "999-outro.mp4"
         _normalise_video_clip(asset_dir / "opening.mp4", opening, duration=intro_seconds)
         clips.append(opening)
-        for index, slide_path in enumerate(generated_slides, 1):
+
+        for index, (slide_path, spoken_text) in enumerate(zip(generated_slides, narration), 1):
+            raw_voice = temp / f"{index:03d}-voice.mp3"
+            _synthesise_narration(spoken_text, raw_voice)
+            speech_duration = _probe_duration(raw_voice)
+            visual_duration = max(slide_seconds, speech_duration + 0.25)
+            padded_voice = temp / f"{index:03d}-voice.m4a"
+            _run_ffmpeg([
+                "-i", str(raw_voice),
+                "-af", f"aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                       f"apad,atrim=duration={visual_duration:.3f}",
+                "-ar", "48000", "-ac", "2", "-c:a", "aac", "-b:a", "160k",
+                "-movflags", "+faststart", str(padded_voice),
+            ])
+            if not padded_voice.is_file() or padded_voice.stat().st_size <= 0:
+                raise RuntimeError(f"Day 3 voiceover segment {index} could not be padded.")
+            padded_voice_segments.append(padded_voice)
+            speech_durations.append(speech_duration)
+            slide_durations.append(visual_duration)
+
             clip = temp / f"{index:03d}-slide.mp4"
-            _render_still_clip(slide_path, clip, slide_seconds)
+            _render_still_clip(slide_path, clip, visual_duration)
             clips.append(clip)
+
         _normalise_video_clip(asset_dir / "outro.mp4", closing, duration=outro_seconds)
         clips.append(closing)
+
+        voice_concat_file = temp / "voice-concat.txt"
+        voice_concat_file.write_text(
+            "".join("file '" + str(path).replace("'", "'\\''") + "'\n"
+                    for path in padded_voice_segments),
+            encoding="utf-8",
+        )
+        voiceover_path = data_dir / "Day3_Voiceover.m4a"
+        _run_ffmpeg([
+            "-f", "concat", "-safe", "0", "-i", str(voice_concat_file),
+            "-vn", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
+            "-movflags", "+faststart", str(voiceover_path),
+        ])
+
+        intro_duration = _probe_duration(opening)
+        captions_path = data_dir / "Day3_Captions.srt"
+        _write_captions(
+            narration, speech_durations, slide_durations,
+            start_offset=intro_duration, destination=captions_path,
+        )
 
         concat_file = temp / "concat.txt"
         concat_file.write_text(
@@ -439,19 +636,31 @@ def assemble_video(
         duration = _probe_duration(joined)
         pending = output_mp4.with_name("COMBINED.pending.mp4")
         fade_start = max(0.0, duration - 1.25)
+        intro_delay_ms = int(round(intro_duration * 1000))
         filter_complex = (
-            "[0:a]aresample=48000,volume=0.92[ident];"
-            f"[1:a]aresample=48000,volume=0.18,atrim=duration={duration:.3f},"
+            "[0:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.58[ident];"
+            f"[1:a]aresample=48000,volume=0.14,atrim=duration={duration:.3f},"
             f"afade=t=out:st={fade_start:.3f}:d={max(0.1, duration-fade_start):.3f}[bed];"
-            "[ident][bed]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+            f"[2:a]aresample=48000,aformat=channel_layouts=stereo,"
+            f"adelay={intro_delay_ms}|{intro_delay_ms},"
+            f"apad=pad_dur={duration:.3f},atrim=duration={duration:.3f},volume=1.0[voice];"
+            "[ident][bed][voice]amix=inputs=3:duration=first:dropout_transition=0:normalize=0,"
             "alimiter=limit=0.96[a]"
+        )
+        subtitle_path = _escape_filter_path(captions_path)
+        subtitle_filter = (
+            f"subtitles=filename='{subtitle_path}':"
+            "force_style='FontName=DejaVu Sans,FontSize=22,PrimaryColour=&H00FFFFFF,"
+            "OutlineColour=&H90000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=46'"
         )
         try:
             _run_ffmpeg([
-                "-i", str(joined), "-stream_loop", "-1", "-i", str(asset_dir / "Background_music.mp3"),
+                "-i", str(joined),
+                "-stream_loop", "-1", "-i", str(asset_dir / "Background_music.mp3"),
+                "-i", str(voiceover_path),
                 "-filter_complex", filter_complex,
                 "-map", "0:v:0", "-map", "[a]", "-t", f"{duration:.3f}",
-                "-vf", f"fps={FPS},setsar=1,format=yuv420p",
+                "-vf", f"fps={FPS},setsar=1,format=yuv420p,{subtitle_filter}",
                 "-r", str(FPS), "-fps_mode", "cfr",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
                 "-threads", "4", "-pix_fmt", "yuv420p",
@@ -484,6 +693,12 @@ def assemble_video(
         "bytes": output_mp4.stat().st_size,
         "sha256": _sha256(output_mp4),
         "slides": [path.name for path in generated_slides],
+        "voiceover": {
+            **narration_manifest,
+            "audio": "Day3_Voiceover.m4a",
+            "captions_sha256": _sha256(data_dir / "Day3_Captions.srt"),
+            "script_sha256": _sha256(narration_script),
+        },
     }
     (data_dir / "day3_video_manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
