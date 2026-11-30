@@ -23,3 +23,18 @@ def write_valid_test_mp4(path: Path, *, duration: float = 1.0) -> Path:
     if not path.is_file() or path.stat().st_size <= 0:
         raise AssertionError(f"Test fixture MP4 was not generated: {path}")
     return path
+
+
+def write_valid_test_mp3(text: str, path: Path, *, duration: float = 0.7) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", f"sine=frequency=660:sample_rate=24000:duration={duration}",
+            "-c:a", "libmp3lame", "-q:a", "9", str(path),
+        ],
+        check=True, capture_output=True, text=True, timeout=90,
+    )
+    if not path.is_file() or path.stat().st_size <= 0:
+        raise AssertionError(f"Test fixture MP3 was not generated: {path}")
+    return path
