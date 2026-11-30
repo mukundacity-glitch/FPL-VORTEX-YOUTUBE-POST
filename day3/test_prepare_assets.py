@@ -92,6 +92,14 @@ class PrepareDay3AssetsTests(unittest.TestCase):
         self.assertNotIn("[day1-assets]", workflow)
         self.assertNotIn('rclone copy "day1-assets:', workflow)
 
+    def test_final_day3_mp4_is_gated_to_horizontal_16_by_9(self) -> None:
+        source = (Path(__file__).resolve().parent / "verify_evidence.py").read_text(encoding="utf-8")
+        self.assertIn("def assert_video_is_16x9", source)
+        self.assertIn("abs((width / height) - (16 / 9))", source)
+        self.assertIn("Day 3 final video must be horizontal 16:9", source)
+        self.assertIn("Day 3 final video must be 30fps", source)
+        self.assertGreaterEqual(source.count("assert_video_is_16x9("), 3)
+
     def test_every_required_template_name_comes_from_approved_three_asset_set(self) -> None:
         self.assertEqual(
             set(prepare_assets.PNG_TEMPLATE_MAP.values()),
