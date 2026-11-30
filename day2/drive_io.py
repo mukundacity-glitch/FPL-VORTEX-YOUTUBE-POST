@@ -71,7 +71,6 @@ def configure() -> Path:
         ).isoformat().replace("+00:00", "Z"),
     }
     cfg = read_json(CONFIG_PATH, "Day 2 config")
-    asset_folder_id = str(cfg["shared_assets"]["drive_folder_id"])
     temp = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "day2-rclone"
     temp.mkdir(parents=True, exist_ok=True)
     path = temp / "rclone.conf"
@@ -86,14 +85,7 @@ def configure() -> Path:
                 "scope = drive",
                 f"token = {token_json}",
                 "",
-                "[day2-shared-assets]",
-                "type = drive",
-                f"client_id = {client_id}",
-                f"client_secret = {client_secret}",
-                "scope = drive",
-                f"token = {token_json}",
-                f"root_folder_id = {asset_folder_id}",
-                "",
+
             )
         ),
         encoding="utf-8",
@@ -174,13 +166,9 @@ def restore() -> None:
 
     asset_dir = Path(os.environ.get("DAY2_ASSET_DIR", Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "day2-assets"))
     asset_dir.mkdir(parents=True, exist_ok=True)
-    for name in cfg["shared_assets"]["files"]:
-        _run("rclone", "copyto", f"day2-shared-assets:{name}", str(asset_dir / name))
-        if not (asset_dir / name).is_file() or (asset_dir / name).stat().st_size <= 0:
-            raise RuntimeError(f"Required shared asset is missing: {name}")
     print(f"[DAY 2] Isolated output root prepared: {output_root}")
     print(f"[DAY 2] Notebook restored: {notebook_local}")
-    print(f"[DAY 2] Shared Day 1 media assets restored read-only to runner: {asset_dir}")
+    print(f"[DAY 2] Media will be generated from FPL-SHORTS-1 and Creative Claw: {asset_dir}")
 
 
 def publish() -> None:
