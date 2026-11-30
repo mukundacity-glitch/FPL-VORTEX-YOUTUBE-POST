@@ -3,6 +3,9 @@ name: Day 3
 run-name: Day 3 • ${{ inputs.plan || 'ROLL' }}
 
 on:
+  push:
+    branches:
+      - fix/day3-ffmpeg-no-drive
   workflow_dispatch:
     inputs:
       render_only:
