@@ -1,155 +1,87 @@
 #!/usr/bin/env bash
-# Restore approved Day 1 media, accepting new Drive filenames without changing uploads.
+# Build canonical Day 1 media from the approved public artwork and Creative Claw audio.
+# This step deliberately does not restore or read media from any Google Drive folder.
 set -euo pipefail
 
-: "${DAY1_ASSET_DIR:?DAY1_ASSET_DIR must be set}"
-: "${DAY1_ASSET_FOLDER_ID:?DAY1_ASSET_FOLDER_ID must be set}"
-
-primary_remote="day1-assets:"
-backup_remote="${DAY1_ASSET_BACKUP_REMOTE:-vortex-drive:FPL_VORTEX_DATA/01_DAY1_MEDIA_BACKUP}"
-asset_names=(opening.mp4 Background_music.mp3 outro.mp3)
-
-copy_approved_assets() {
-  rclone copy "$1" "$2" \
-    --filter '+ /opening.mp4' \
-    --filter '+ /Background_music.mp3' \
-    --filter '+ /outro.mp3' \
-    --filter '+ /background.mp3' \
-    --filter '+ /Outro.mp4' \
-    --filter '- **' \
-    --transfers 3 --checkers 6
-}
-
-list_missing_assets() {
-  local name
-  for name in "${asset_names[@]}"; do
-    if [[ ! -s "${DAY1_ASSET_DIR}/${name}" ]]; then
-      printf '%s\n' "${name}"
-    fi
-  done
-}
-
-require_stream() {
-  local file="$1" stream="$2"
-  if [[ -z "$(ffprobe -v error -select_streams "${stream}" \
-      -show_entries stream=index -of csv=p=0 "${file}")" ]]; then
-    echo "Invalid Day 1 asset (missing ${stream} stream): ${file##*/}" >&2
-    exit 1
-  fi
-}
-
-
-# The Day 1 mixer loops short background music. It uses exactly six seconds
-# of outro audio and keeps the full opening image/video reveal.
-normalize_approved_assets() {
-  local input output temp duration
-  input="${DAY1_ASSET_DIR}/background.mp3"
-  output="${DAY1_ASSET_DIR}/Background_music.mp3"
-  if [[ ! -s "${output}" && -s "${input}" ]]; then
-    require_stream "${input}" 'a:0'
-    cp "${input}" "${output}"
-    echo "Day 1 normalized background.mp3 -> Background_music.mp3 (looped by mixer)"
-  fi
-
-  input="${DAY1_ASSET_DIR}/Outro.mp4"
-  output="${DAY1_ASSET_DIR}/outro.mp3"
-  if [[ ! -s "${output}" && -s "${input}" ]]; then
-    require_stream "${input}" 'v:0'
-    require_stream "${input}" 'a:0'
-    temp="${DAY1_ASSET_DIR}/.outro-converted.mp3"
-    rm -f "${temp}"
-    ffmpeg -hide_banner -loglevel error -y -i "${input}" -map 0:a:0 \
-      -t 6.0 -vn -c:a libmp3lame -b:a 192k -ar 48000 "${temp}"
-    mv "${temp}" "${output}"
-    echo "Day 1 extracted first 6.0 seconds of Outro.mp4 audio -> outro.mp3"
-  fi
-
-  input="${DAY1_ASSET_DIR}/opening.mp4"
-  if [[ -s "${input}" ]]; then
-    require_stream "${input}" 'v:0'
-    require_stream "${input}" 'a:0'
-    duration="$(ffprobe -v error -show_entries format=duration \
-      -of default=noprint_wrappers=1:nokey=1 "${input}")"
-    if python - "${duration}" <<'PY'
-import math
-import sys
-value = float(sys.argv[1])
-if not math.isfinite(value) or value <= 0.5:
-    raise SystemExit('Invalid Day 1 opening duration')
-raise SystemExit(0 if value > 8.0 else 1)
-PY
-    then
-      temp="${DAY1_ASSET_DIR}/.opening-trimmed.mp4"
-      rm -f "${temp}"
-      # Preserve the full WELCOME TO FPL VORTEX reveal visible near the end.
-      ffmpeg -hide_banner -loglevel error -y -i "${input}" -t 8.0 \
-        -map 0:v:0 -map 0:a:0 -c:v libx264 -preset veryfast -crf 18 \
-        -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart "${temp}"
-      mv "${temp}" "${input}"
-      echo "Day 1 trimmed opening to 8.0 seconds (full logo reveal preserved)"
-    fi
-  fi
-}
-
-mkdir -p "${DAY1_ASSET_DIR}"
-copy_approved_assets "${primary_remote}" "${DAY1_ASSET_DIR}"
-normalize_approved_assets
-mapfile -t missing < <(list_missing_assets)
-if (( ${#missing[@]} > 0 )); then
-  echo "Day 1 Drive asset folder ${DAY1_ASSET_FOLDER_ID} lacks: ${missing[*]}. Checking backup." >&2
-  if rclone lsf "${backup_remote}" --max-depth 1 >/dev/null 2>&1; then
-    copy_approved_assets "${backup_remote}" "${DAY1_ASSET_DIR}"
-    normalize_approved_assets
-  fi
-fi
-mapfile -t missing < <(list_missing_assets)
-if (( ${#missing[@]} > 0 )); then
-  echo "Required Day 1 original media unavailable in primary AND backup: ${missing[*]}." >&2
-  echo "Provide opening.mp4 plus Background_music.mp3 or background.mp3 and outro.mp3 or Outro.mp4 in Google Drive folder ${DAY1_ASSET_FOLDER_ID}." >&2
+: "$DAY1_ASSET_DIR"
+if [[ -z "$DAY1_ASSET_DIR" ]]; then
+  echo "DAY1_ASSET_DIR must be set" >&2
   exit 1
 fi
 
-require_stream "${DAY1_ASSET_DIR}/opening.mp4" 'v:0'
-require_stream "${DAY1_ASSET_DIR}/opening.mp4" 'a:0'
-require_stream "${DAY1_ASSET_DIR}/Background_music.mp3" 'a:0'
-require_stream "${DAY1_ASSET_DIR}/outro.mp3" 'a:0'
-python - "${DAY1_ASSET_DIR}" <<'PY'
-import hashlib
+mkdir -p "$DAY1_ASSET_DIR"
+python -m day3.prepare_assets "$DAY1_ASSET_DIR"
+
+python - "$DAY1_ASSET_DIR" <<'PY'
 import json
 import math
 import subprocess
 import sys
 from pathlib import Path
+from PIL import Image
 
 folder = Path(sys.argv[1])
+required = (
+    "opening.mp4", "outro.mp4", "popup.mp4", "trans.mp4",
+    "opening.mp3", "outro.mp3", "Background_music.mp3",
+    "1.png", "2.png", "3.png", "4.png", "5.png",
+    "6.png", "7.png", "8.png", "9.png", "10.png",
+)
+missing = [
+    name for name in required
+    if not (folder / name).is_file() or (folder / name).stat().st_size <= 0
+]
+if missing:
+    raise SystemExit("Generated Day 1 assets are missing: " + ", ".join(missing))
 
-def duration(filename):
-    output = subprocess.check_output(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-         "-of", "default=noprint_wrappers=1:nokey=1", str(folder / filename)],
+for index in range(1, 11):
+    name = str(index) + ".png"
+    with Image.open(folder / name) as image:
+        if image.size != (3840, 2160):
+            raise SystemExit(name + " is not 16:9 3840x2160: " + str(image.size))
+
+def probe(path):
+    data = subprocess.check_output(
+        ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)],
         text=True,
-    ).strip()
-    value = float(output)
-    if not math.isfinite(value):
-        raise ValueError(f"Invalid duration for {filename}")
+    )
+    return json.loads(data)
+
+def duration(payload, name):
+    value = float(payload.get("format", {}).get("duration", 0))
+    if not math.isfinite(value) or value <= 0:
+        raise SystemExit(name + " has an invalid duration")
     return value
 
-for name, minimum in (("opening.mp4", 0.5), ("Background_music.mp3", 0.5), ("outro.mp3", 5.98)):
-    if duration(name) <= minimum:
-        raise SystemExit(f"Invalid Day 1 asset duration: {name}")
+for name in ("opening.mp4", "outro.mp4", "popup.mp4", "trans.mp4"):
+    info = probe(folder / name)
+    video = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), None)
+    if video is None or (video.get("width"), video.get("height")) != (3840, 2160):
+        raise SystemExit(name + " is not 16:9 3840x2160")
+    if str(video.get("avg_frame_rate") or "") != "30/1":
+        raise SystemExit(name + " is not 30fps")
+    if name in ("opening.mp4", "outro.mp4") and not any(
+        s.get("codec_type") == "audio" for s in info.get("streams", [])
+    ):
+        raise SystemExit(name + " must contain its Creative Claw audio ident")
+    duration(info, name)
 
-hashes = {name: hashlib.sha256((folder / name).read_bytes()).hexdigest()
-          for name in ("opening.mp4", "Background_music.mp3", "outro.mp3")}
-if duration("opening.mp4") > 8.10:
-    raise SystemExit("Day 1 opening exceeds eight-second target")
-if hashes["Background_music.mp3"] == hashes["outro.mp3"]:
-    raise SystemExit("Day 1 background and outro music must not be identical")
-print("Verified Day 1 media SHA256: " + json.dumps(hashes, sort_keys=True))
-print("Day 1 lengths: opening={:.3f}s, background={:.3f}s (loops), outro={:.3f}s".format(
-    *(duration(name) for name in ("opening.mp4", "Background_music.mp3", "outro.mp3"))))
+for name in ("opening.mp3", "outro.mp3", "Background_music.mp3"):
+    info = probe(folder / name)
+    if not any(s.get("codec_type") == "audio" for s in info.get("streams", [])):
+        raise SystemExit(name + " has no audio stream")
+    measured = duration(info, name)
+    if name in ("opening.mp3", "outro.mp3") and measured < 7.0:
+        raise SystemExit(name + " is shorter than the eight-second ident target")
+    if name == "Background_music.mp3" and measured < 30.0:
+        raise SystemExit("Background music is too short for production mixing")
+
+manifest = json.loads((folder / "day3_asset_manifest.json").read_text(encoding="utf-8"))
+if manifest.get("aspect_ratio") != "16:9" or manifest.get("fps") != 30:
+    raise SystemExit("Day 1 media manifest does not confirm 16:9 at 30fps")
+if manifest.get("all_required_assets_present") is not True:
+    raise SystemExit("Day 1 media manifest did not pass required asset validation")
+print("[DAY 1 MEDIA] All assets verified: 16:9 artwork, 4K@30fps motion, Creative Claw MP3s.")
 PY
 
-# Seed/update backup only after validated canonical files pass integrity checks.
-rclone mkdir "${backup_remote}"
-copy_approved_assets "${DAY1_ASSET_DIR}" "${backup_remote}"
-echo "Day 1 media restored, duration-checked, and backed up: PASS"
+echo "Day 1 production assets generated from FPL-SHORTS-1 and Creative Claw: PASS"
