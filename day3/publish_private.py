@@ -207,6 +207,7 @@ def _metadata(preview_gw: int, review_gw: int | None, plan: str, transfer_mode: 
             "• Official FPL next-round expected points and recent form",
             "• Availability and chance-of-playing flags",
             "• Upcoming fixtures and official fixture difficulty",
+            "• Transfer Decision Desk: compare minutes, role, fixture and price",
             "• Lower-ownership differential watch",
             "• Ownership and captaincy cross-checks",
             "",
