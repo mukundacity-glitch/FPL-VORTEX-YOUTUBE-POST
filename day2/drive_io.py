@@ -70,7 +70,6 @@ def configure() -> Path:
             + timedelta(seconds=max(60, expires_in - 60))
         ).isoformat().replace("+00:00", "Z"),
     }
-    cfg = read_json(CONFIG_PATH, "Day 2 config")
     temp = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "day2-rclone"
     temp.mkdir(parents=True, exist_ok=True)
     path = temp / "rclone.conf"
