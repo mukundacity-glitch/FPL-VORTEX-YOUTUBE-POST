@@ -18,6 +18,34 @@ from day3.video_evidence import video_scope
 RENDER_WORK_ROOT = Path("/content/FPL_VORTEX_DAY3_WORK")
 
 
+def assert_video_is_16x9(path: Path) -> dict[str, Any]:
+    if not path.is_file() or path.stat().st_size < 100_000:
+        raise RuntimeError(f"Final video is missing or incomplete: {path}")
+    result = subprocess.run(
+        [
+            "ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=width,height,avg_frame_rate,r_frame_rate",
+            "-of", "json", str(path),
+        ],
+        check=True, capture_output=True, text=True, timeout=45,
+    )
+    payload = json.loads(result.stdout)
+    stream = next(
+        (item for item in payload.get("streams", []) if item.get("codec_type") == "video"),
+        None,
+    )
+    if not stream:
+        raise RuntimeError(f"Final video has no video stream: {path.name}")
+    width, height = int(stream.get("width") or 0), int(stream.get("height") or 0)
+    if width <= 0 or height <= 0 or abs((width / height) - (16 / 9)) > 0.003:
+        raise RuntimeError(            f"Day 3 final video must be horizontal 16:9; received {width}x{height}"        )
+    frame_rate = str(stream.get("avg_frame_rate") or stream.get("r_frame_rate") or "")
+    if frame_rate not in ("30/1", "30000/1001"):
+        raise RuntimeError(f"Day 3 final video must be 30fps; received {frame_rate}")
+    print(f"[DAY 3] Final MP4 format verified: {width}x{height}, 16:9, {frame_rate} fps")
+    return stream
+
+
 def file_hash(path: Path) -> str:
     hasher = hashlib.sha256()
     with path.open("rb") as source:
@@ -37,6 +65,7 @@ def finalize_evidence_bundle(namespace: dict[str, Any]) -> None:
     videos = list((output_root / "MP4").glob("*COMBINED*.mp4"))
     if len(videos) != 1:
         raise RuntimeError("Exactly one assembled video is required to seal current evidence")
+    assert_video_is_16x9(videos[0])
     if not snapshot.get("frozen_endpoint_hash"):
         raise RuntimeError("Official FPL inputs were never sealed before rendering")
     snapshot["video_scope"] = video_scope(namespace, scripts)
@@ -87,7 +116,9 @@ def verify_bundle(
     filename = evidence["video"]
     if Path(filename).name != filename or not filename.endswith(".mp4"):
         raise RuntimeError("Invalid final video path")
-    if file_hash(output_root / "MP4" / filename) != evidence["video_sha256"]:
+    final_video = output_root / "MP4" / filename
+    assert_video_is_16x9(final_video)
+    if file_hash(final_video) != evidence["video_sha256"]:
         raise RuntimeError("Final video does not match the sealed narration run")
     assert_snapshot_current(snapshot, loader)
     print("Day 3 upload evidence verified: current sources, matching scripts, matching final video")
