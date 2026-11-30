@@ -87,7 +87,7 @@ Day 2 is isolated from Day 1:
 - Actions artifacts: `day2-video-output-*` and `day2-video-log-*`
 - YouTube uploads are explicitly `private`; automatic Public, Unlisted, and scheduled publishing are disabled.
 
-The Day 2 workflow reads shared model inputs and the existing Day 1 media assets, but it never publishes to the Day 1 output path and never edits the Day 1 workflow or scripts. The Day 1 opening/music contract is reproduced in `day2/media.py`: opening first with its original audio, background music beginning at the Day 2 `slide_00` program start at the same `12/255` gain, and `outro.mp3` for the final 6 seconds. The Day 2 notebook keeps the canonical VORTEX logo/lion-head treatment and its Scene 7 subscribe CTA.
+The Day 2 workflow reads shared model inputs and generates its own local media assets from the same pinned FPL-SHORTS-1 templates and Creative Claw audio used by Day 1. It never publishes to the Day 1 output path and never edits the Day 1 workflow or scripts. The Day 1 opening/music mix contract is reproduced in `day2/media.py`: opening first with its original audio, background music beginning at the Day 2 `slide_00` program start at the same `12/255` gain, and the final 6 seconds of the generated outro track. The Day 2 notebook keeps the canonical VORTEX logo/lion-head treatment and its Scene 7 subscribe CTA.
 
 ### Day 1 decision-led 4K video — seven minutes preferred (natural voice)
 
