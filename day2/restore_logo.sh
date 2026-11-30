@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Recover Day 2's logo locally from the approved opening, preserving shared files.
+# Recover Day 2's logo from the approved FPL-SHORTS-1 16:9 master artwork.
 set -euo pipefail
 
 : "${DAY2_ASSET_DIR:?DAY2_ASSET_DIR must be set}"
