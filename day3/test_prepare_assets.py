@@ -163,11 +163,12 @@ class PrepareDay3AssetsTests(unittest.TestCase):
             self.assertEqual(manifest["voiceover"]["voice"], "en-GB-RyanNeural")
             self.assertTrue(manifest["voiceover"]["captions_burned_in"])
 
-    def test_every_required_template_name_comes_from_approved_three_asset_set(self) -> None:
+    def test_every_required_template_name_comes_from_verified_landscape_asset_set(self) -> None:
         self.assertEqual(
             set(prepare_assets.PNG_TEMPLATE_MAP.values()),
-            {"A", "B", "C"},
+            {"A", "B"},
         )
+        self.assertEqual(set(prepare_assets.TEMPLATE_URLS), {"A", "B"})
         self.assertEqual(
             set(prepare_assets.PNG_TEMPLATE_MAP),
             {"1.png", "2.png", "3.png", "4.png", "5.png", "8.png", "9.png", "10.png"},
