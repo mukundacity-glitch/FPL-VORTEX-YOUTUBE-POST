@@ -108,6 +108,35 @@ jobs:
             "edge-tts==7.2.8"
           python -m playwright install --with-deps chromium
 
+      - name: Generate shared 16:9 media from FPL-SHORTS-1 and Creative Claw
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m day3.prepare_assets "$DAY2_ASSET_DIR"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from PIL import Image
+
+          folder = Path(os.environ["DAY2_ASSET_DIR"])
+          required = ("opening.mp4", "outro.mp4", "popup.mp4", "trans.mp4",
+                      "opening.mp3", "outro.mp3", "Background_music.mp3",
+                      "1.png", "2.png", "3.png", "4.png", "5.png",
+                      "6.png", "7.png", "8.png", "9.png", "10.png")
+          missing = [name for name in required if not (folder / name).is_file() or (folder / name).stat().st_size == 0]
+          if missing:
+              raise SystemExit("Missing generated Day 2 media: " + ", ".join(missing))
+          for name in required:
+              if name.endswith(".png"):
+                  with Image.open(folder / name) as image:
+                      if image.size != (3840, 2160):
+                          raise SystemExit(f"{name} must be 16:9 3840x2160, received {image.size}")
+          manifest = json.loads((folder / "day3_asset_manifest.json").read_text())
+          assert manifest["aspect_ratio"] == "16:9" and manifest["fps"] == 30
+          print("Day 2 media assets are present and verified 16:9.")
+          PY
+
       - name: Collect next-Gameweek AllAboutFPL author recommendations
         shell: bash
         run: |
