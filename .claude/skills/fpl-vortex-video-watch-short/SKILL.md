@@ -21,7 +21,7 @@ description: Analyze a referenced FPL YouTube video using a timestamped transcri
 - **Deliver:** Real repo changes/commits/QA/MP4 link when exists; otherwise exact blocker. No more standalone 3-minute script or second workflow unless explicitly requested.
 
 ## Source and activation
-Accept a canonical YouTube URL, source video ID, timestamped transcript, frames, current FPL VORTEX Day 1 media/code and a duration goal. Target 5–7 minutes, horizontal 16:9 4K, with a SOFT preference for 420 seconds or less for the SINGLE existing Day 1 MP4. Keep valid longer videos; never increase TTS speed to force a length. Make a **45–60 second vertical 9:16 Short** only when requested. Do not copy another creator's script, branding or proprietary graphics.
+Accept a canonical YouTube URL, source video ID, timestamped transcript, frames, current FPL VORTEX Day 1 media/code and a duration goal. Target 5–7 minutes, horizontal 16:9 4K, with a SOFT preference for 420 seconds or less for the SINGLE existing Day 1 MP4. Keep valid longer videos; never increase TTS speed to force a length. Keep every deliverable for this repository horizontal 16:9; do not create vertical versions. Do not copy another creator's script, branding or proprietary graphics.
 
 ## Mandatory /watch gate
 1. Invoke `/watch` if installed, requesting the complete timestamped transcript plus actual sampled video frames (opening, FPL data comparison, recommendation, ending and visual transitions). Validate returned video ID.
