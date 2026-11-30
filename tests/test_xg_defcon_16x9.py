@@ -31,6 +31,10 @@ class XGDefcon16x9ContractTests(unittest.TestCase):
             self.assertNotIn("9:16", source)
             self.assertNotIn("1080x1920", source)
         self.assertNotIn("shorts_manifest.json", publisher)
+        self.assertIn('Path(__file__).with_name("xg_defcon_shorts.py")', publisher)
+        self.assertIn("run_command([sys.executable, str(renderer)])", publisher)
+        self.assertNotIn('"background.mp3"', publisher)
+        self.assertNotIn('"fps=24"', publisher)
 
     def test_all_brand_templates_and_logo_come_from_approved_repo(self):
         pipeline = self.read("xg_defcon_pipeline.py")
