@@ -30,6 +30,11 @@ on:
 permissions:
   contents: read
 
+# Queue renders and uploads so two dispatches cannot create competing drafts.
+concurrency:
+  group: day-3-publish
+  cancel-in-progress: false
+
 jobs:
   run-day-3:
     name: Build Day 3 MP4 (no Drive)
@@ -41,23 +46,28 @@ jobs:
       DAY3_TRANSFER_MODE: ${{ inputs.transfer_mode || 'AUTO' }}
       DAY3_ASSET_DIR: /tmp/day3-assets
       DAY3_OUTPUT_ROOT: /tmp/day3-output
-      YOUTUBE_OAUTH_CLIENT_ID: ${{ github.event_name == 'workflow_dispatch' && !inputs.render_only && secrets.YOUTUBE_OAUTH_CLIENT_ID || '' }}
-      YOUTUBE_OAUTH_CLIENT_SECRET: ${{ github.event_name == 'workflow_dispatch' && !inputs.render_only && secrets.YOUTUBE_OAUTH_CLIENT_SECRET || '' }}
-      YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ github.event_name == 'workflow_dispatch' && !inputs.render_only && secrets.YOUTUBE_OAUTH_REFRESH_TOKEN || '' }}
       YOUTUBE_CHANNEL_ID: ${{ github.event_name == 'workflow_dispatch' && !inputs.render_only && secrets.YOUTUBE_CHANNEL_ID || '' }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
+          cache-dependency-path: day3/requirements.txt
 
       - name: Check optional YouTube credentials
         if: ${{ github.event_name == 'workflow_dispatch' && !inputs.render_only }}
+        env:
+          YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
+          YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
+          YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
+          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
         shell: bash
         run: |
           set -euo pipefail
@@ -86,22 +96,7 @@ jobs:
         shell: bash
         run: |
           python -m pip install --upgrade pip
-          python -m pip install \
-            "requests>=2.32,<3" \
-            "pandas>=2.2,<3" \
-            "numpy>=2.0,<3" \
-            "pyarrow>=17,<21" \
-            "Pillow>=10.4,<12" \
-            "scipy>=1.14,<2" \
-            "matplotlib>=3.9,<4" \
-            "ipython>=8.27,<10" \
-            "ipywidgets>=8.1,<9" \
-            "edge-tts==7.2.8" \
-            "beautifulsoup4>=4.12,<5" \
-            "opencv-python-headless>=4.10,<5" \
-            "google-api-python-client>=2.147,<3" \
-            "google-auth>=2.35,<3" \
-            "google-auth-httplib2>=0.2,<1"
+          python -m pip install -r day3/requirements.txt
 
       - name: Preflight official FPL API and runtime
         shell: bash
@@ -182,14 +177,53 @@ jobs:
           print(f"Final MP4 verified: {path.stat().st_size:,} bytes; {width}x{height}; {rate} fps; {duration:.1f}s")
           PY
 
+      - name: Verify every Day 3 deliverable
+        shell: bash
+        run: |
+          set -euo pipefail
+          required_files=(
+            "$DAY3_OUTPUT_ROOT/MP4/COMBINED.mp4"
+            "$DAY3_OUTPUT_ROOT/DATA/day3_video_manifest.json"
+            "$DAY3_OUTPUT_ROOT/DATA/final_mp4_probe.json"
+            "$DAY3_OUTPUT_ROOT/DATA/Day3_Narration.txt"
+            "$DAY3_OUTPUT_ROOT/DATA/Day3_Voiceover.m4a"
+            "$DAY3_OUTPUT_ROOT/DATA/Day3_Captions.srt"
+          )
+          missing=()
+          for file in "${required_files[@]}"; do
+            if [[ ! -s "$file" ]]; then
+              missing+=("$file")
+            fi
+          done
+          if (( ${#missing[@]} )); then
+            printf '::error::Required Day 3 deliverables are missing or empty:\n'
+            printf ' - %s\n' "${missing[@]}"
+            exit 1
+          fi
+          echo "All six Day 3 deliverables are present and non-empty."
+
       - name: Upload private YouTube draft
         if: ${{ github.event_name == 'workflow_dispatch' && !inputs.render_only }}
+        env:
+          YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
+          YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
+          YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
+          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
         shell: bash
         run: |
           python day3/publish_private.py \
             --output-root "$DAY3_OUTPUT_ROOT" \
             --plan "$DAY3_PLAN" \
             --transfer-mode "$DAY3_TRANSFER_MODE"
+
+      - name: Preserve YouTube upload receipt
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && !inputs.render_only }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: day-3-youtube-receipt-${{ github.run_number }}
+          path: /tmp/day3-output/DATA/youtube_private_upload.json
+          if-no-files-found: ignore
+          retention-days: 90
 
       - name: Upload final MP4 artifact
         if: ${{ success() }}

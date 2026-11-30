@@ -166,7 +166,7 @@ class PrepareDay3AssetsTests(unittest.TestCase):
             import hashlib
             self.assertEqual(
                 manifest["voiceover"]["audio_sha256"],
-                hashlib.sha256((data_dir / "Day3_Voiceover.m4a").read_bytes()).hexdigest(),
+                hashlib.sha256(((Path(output_temp) / "DATA") / "Day3_Voiceover.m4a").read_bytes()).hexdigest(),
             )
             data_dir = Path(output_temp) / "DATA"
             self.assertTrue((data_dir / "Day3_Narration.txt").stat().st_size > 0)
