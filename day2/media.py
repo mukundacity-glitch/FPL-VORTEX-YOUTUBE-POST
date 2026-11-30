@@ -289,9 +289,23 @@ def _integrate_media_stream_copy(
 
     width = int(program_video.get("width") or 0)
     height = int(program_video.get("height") or 0)
+    opening_video = _stream(opening_probe, "video")
+    opening_width = int(opening_video.get("width") or 0)
+    opening_height = int(opening_video.get("height") or 0)
     fps = _fps(program_video)
     if width <= 0 or height <= 0:
         raise RuntimeError("Day 2 program resolution is invalid")
+    if abs((width / height) - (16 / 9)) > 0.003:
+        raise RuntimeError(
+            f"Day 2 program must be 16:9; received {width}x{height}"
+        )
+    if (
+        opening_height <= 0
+        or abs((opening_width / opening_height) - (16 / 9)) > 0.003
+    ):
+        raise RuntimeError(
+            f"Day 2 opening must be 16:9; received {opening_width}x{opening_height}"
+        )
 
     prep_root = Path(
         os.environ.get("RUNNER_TEMP", tempfile.gettempdir())
