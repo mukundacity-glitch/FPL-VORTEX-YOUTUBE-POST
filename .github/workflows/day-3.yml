@@ -39,8 +39,8 @@ jobs:
       PYTHONUNBUFFERED: "1"
       DAY3_PLAN: ${{ inputs.plan || 'ROLL' }}
       DAY3_TRANSFER_MODE: ${{ inputs.transfer_mode || 'AUTO' }}
-      DAY3_ASSET_DIR: ${{ runner.temp }}/day3-assets
-      DAY3_OUTPUT_ROOT: ${{ runner.temp }}/day3-output
+      DAY3_ASSET_DIR: /tmp/day3-assets
+      DAY3_OUTPUT_ROOT: /tmp/day3-output
       YOUTUBE_OAUTH_CLIENT_ID: ${{ !inputs.render_only && secrets.YOUTUBE_OAUTH_CLIENT_ID || '' }}
       YOUTUBE_OAUTH_CLIENT_SECRET: ${{ !inputs.render_only && secrets.YOUTUBE_OAUTH_CLIENT_SECRET || '' }}
       YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ !inputs.render_only && secrets.YOUTUBE_OAUTH_REFRESH_TOKEN || '' }}
