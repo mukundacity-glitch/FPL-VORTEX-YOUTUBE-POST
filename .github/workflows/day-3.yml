@@ -3,6 +3,9 @@ name: Day 3
 run-name: Day 3 • ${{ inputs.plan || 'ROLL' }}
 
 on:
+  push:
+    branches:
+      - fix/day3-ffmpeg-no-drive
   workflow_dispatch:
     inputs:
       render_only:
@@ -41,10 +44,10 @@ jobs:
       DAY3_TRANSFER_MODE: ${{ inputs.transfer_mode || 'AUTO' }}
       DAY3_ASSET_DIR: /tmp/day3-assets
       DAY3_OUTPUT_ROOT: /tmp/day3-output
-      YOUTUBE_OAUTH_CLIENT_ID: ${{ !inputs.render_only && secrets.YOUTUBE_OAUTH_CLIENT_ID || '' }}
-      YOUTUBE_OAUTH_CLIENT_SECRET: ${{ !inputs.render_only && secrets.YOUTUBE_OAUTH_CLIENT_SECRET || '' }}
-      YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ !inputs.render_only && secrets.YOUTUBE_OAUTH_REFRESH_TOKEN || '' }}
-      YOUTUBE_CHANNEL_ID: ${{ !inputs.render_only && secrets.YOUTUBE_CHANNEL_ID || '' }}
+      YOUTUBE_OAUTH_CLIENT_ID: ${{ github.event_name == 'workflow_dispatch' && !inputs.render_only && secrets.YOUTUBE_OAUTH_CLIENT_ID || '' }}
+      YOUTUBE_OAUTH_CLIENT_SECRET: ${{ github.event_name == 'workflow_dispatch' && !inputs.render_only && secrets.YOUTUBE_OAUTH_CLIENT_SECRET || '' }}
+      YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ github.event_name == 'workflow_dispatch' && !inputs.render_only && secrets.YOUTUBE_OAUTH_REFRESH_TOKEN || '' }}
+      YOUTUBE_CHANNEL_ID: ${{ github.event_name == 'workflow_dispatch' && !inputs.render_only && secrets.YOUTUBE_CHANNEL_ID || '' }}
 
     steps:
       - name: Checkout repository
@@ -57,7 +60,7 @@ jobs:
           cache: pip
 
       - name: Check optional YouTube credentials
-        if: ${{ !inputs.render_only }}
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.render_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -183,7 +186,7 @@ jobs:
           PY
 
       - name: Upload private YouTube draft
-        if: ${{ !inputs.render_only }}
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.render_only }}
         shell: bash
         run: |
           python day3/publish_private.py \
