@@ -206,7 +206,7 @@ def prepare_assets(asset_dir: Path) -> dict[str, Any]:
         _download(url, destination, minimum_bytes=10_000)
         downloaded_audio[filename] = destination
 
-    # Replace all old numeric PNGs from the Drive folder with the approved repository art.
+    # Replace any stale local numbered PNGs with the approved repository artwork.
     image_mapping = _copy_template_images(templates, asset_dir)
 
     _render_ident(
