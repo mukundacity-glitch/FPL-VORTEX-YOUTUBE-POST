@@ -89,10 +89,18 @@ def _probe_video(video_path: Path) -> dict[str, Any]:
         "height": int(stream.get("height") or 0),
         "codec": str(stream.get("codec_name") or ""),
         "duration": float((payload.get("format") or {}).get("duration") or 0.0),
+        "frame_rate": str(stream.get("avg_frame_rate") or ""),
     }
 
 
 def _infer_gameweeks(output_root: Path, final_video: Path) -> tuple[int, int | None]:
+    manifest_path = output_root / "DATA" / "day3_video_manifest.json"
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        preview_gw = int(manifest.get("next_gameweek") or manifest.get("gameweek") or 0)
+        if 1 <= preview_gw <= 38:
+            return preview_gw, preview_gw - 1 if preview_gw > 1 else None
+
     for text in (final_video.name, str(final_video)):
         match = re.search(r"GW[_ -]?(\d{1,2})(?=[^0-9]|$)", text, flags=re.IGNORECASE)
         if match:
@@ -179,30 +187,31 @@ def _metadata(preview_gw: int, review_gw: int | None, plan: str, transfer_mode: 
     if plan == "TRANSFER":
         transfer_note = f" • {transfer_mode.title()} transfer selection"
 
-    title = f"FPL GW{preview_gw} Final Decisions: Transfers, Bench & Captain | FPL VORTEX"
+    title = f"FPL GW{preview_gw} Live Briefing: Picks, Fixtures & Availability | FPL VORTEX"
     if len(title) > 100:
         raise RuntimeError("Generated YouTube title exceeds 100 characters.")
 
     review_line = (
-        f"Includes the GW{review_gw} review and the complete GW{preview_gw} decision process."
+        f"Planning for GW{preview_gw}, following the completed GW{review_gw}."
         if review_gw
-        else f"Complete GW{preview_gw} decision process."
+        else f"Planning for Gameweek {preview_gw}."
     )
     description = "\n".join(
         [
-            f"FPL VORTEX Gameweek {preview_gw} final decision video.",
+            f"FPL VORTEX Gameweek {preview_gw} live data briefing.",
             review_line,
             "",
             f"Plan mode: {plan_text}{transfer_note}",
             "",
-            "Covered in this video:",
-            "• Projected goals and clean-sheet outlook",
-            "• Defensive contribution (DEFCON)",
-            "• Transfer Decision Desk",
-            "• Gameweek review and elite ownership trends",
-            "• Final benching and captaincy decisions",
+            "In this video:",
+            "• Official FPL next-round expected points and recent form",
+            "• Availability and chance-of-playing flags",
+            "• Upcoming fixtures and official fixture difficulty",
+            "• Lower-ownership differential watch",
+            "• Ownership and captaincy cross-checks",
             "",
-            "Model-led FPL analysis using current public data. Projections are not guarantees.",
+            "Player data is fetched from the public Fantasy Premier League API for this render. "
+            "Expected points and form are indicators, not guarantees or personalised advice.",
             "",
             f"#FPL #FantasyPremierLeague #FPLGW{preview_gw} #FPLVORTEX",
         ]
@@ -237,11 +246,8 @@ def _youtube_service():
         token=None,
         refresh_token=_required_env("YOUTUBE_OAUTH_REFRESH_TOKEN"),
         token_uri="https://oauth2.googleapis.com/token",
-        client_id=_oauth_value("YOUTUBE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_ID"),
-        client_secret=_oauth_value(
-            "YOUTUBE_OAUTH_CLIENT_SECRET",
-            "GOOGLE_OAUTH_CLIENT_SECRET",
-        ),
+        client_id=_required_env("YOUTUBE_OAUTH_CLIENT_ID"),
+        client_secret=_required_env("YOUTUBE_OAUTH_CLIENT_SECRET"),
         scopes=[YOUTUBE_UPLOAD_SCOPE, YOUTUBE_READ_SCOPE],
     )
     credentials.refresh(GoogleRequest())
@@ -344,10 +350,15 @@ def publish(output_root: Path, plan: str, transfer_mode: str) -> dict[str, Any]:
     output_root = output_root.resolve()
     final_video = _one_final_video(output_root)
     probe = _probe_video(final_video)
-    if (probe["width"], probe["height"]) != (3840, 2160):
+    if (probe["width"], probe["height"]) != (1920, 1080):
         raise RuntimeError(
-            "Day 3 GitHub workflow is FINAL-only and requires true 4K output; "
+            "Day 3 standalone renderer requires 1920x1080 landscape output; "
             f"found {probe['width']}x{probe['height']}."
+        )
+    if probe["frame_rate"] not in {"30/1", "30000/1001"}:
+        raise RuntimeError(
+            "Day 3 final MP4 must be 30fps; "
+            f"found {probe['frame_rate']}."
         )
 
     preview_gw, review_gw = _infer_gameweeks(output_root, final_video)
