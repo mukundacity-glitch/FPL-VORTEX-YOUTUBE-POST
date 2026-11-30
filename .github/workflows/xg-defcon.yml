@@ -43,6 +43,7 @@ jobs:
             "requests>=2.32,<3" \
             "matplotlib>=3.9,<4" \
             "Pillow>=10.4,<13" \
+            "edge-tts==7.2.8" \
             "ipython>=8.27,<10" \
             "playwright==1.55.0" \
             "google-api-python-client>=2.147,<3" \
@@ -66,7 +67,7 @@ jobs:
           set -euo pipefail
           python xg_defcon_pipeline.py execute
 
-      - name: Animate vertical 9:16 YouTube Short with Drive intro outro and music
+      - name: Render 16:9 FPL analysis video with British narration and Creative Claw audio
         shell: bash
         run: |
           set -euo pipefail
@@ -93,9 +94,13 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
           path: |
-            ${{ env.XG_DEFCON_ROOT }}/FPL_VORTEX_XG_DEFCON_GAME_STATE.mp4
+            ${{ env.XG_DEFCON_ROOT }}/FPL_VORTEX_XG_DEFCON_GAME_STATE_16x9.mp4
             ${{ env.XG_DEFCON_ROOT }}/public_upload.json
-            ${{ env.XG_DEFCON_ROOT }}/shorts_manifest.json
+            ${{ env.XG_DEFCON_ROOT }}/video_manifest.json
+            ${{ env.XG_DEFCON_ROOT }}/video/captions.vtt
+            ${{ env.XG_DEFCON_ROOT }}/video/narration/*.txt
+            ${{ env.XG_DEFCON_ROOT }}/video/narration/*.mp3
+            ${{ env.XG_DEFCON_ROOT }}/source/public_media_manifest.json
             ${{ env.XG_DEFCON_ROOT }}/output/xG/1.png
             ${{ env.XG_DEFCON_ROOT }}/output/xG/1.txt
             ${{ env.XG_DEFCON_ROOT }}/output/DEFCON/1.png
