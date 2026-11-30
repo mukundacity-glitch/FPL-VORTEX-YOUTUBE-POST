@@ -96,7 +96,10 @@ class PrepareDay3AssetsTests(unittest.TestCase):
         self.assertNotIn("rclone", workflow.lower())
         self.assertIn("Verify every Day 3 deliverable", workflow)
         self.assertIn("Preserve YouTube upload receipt", workflow)
-        self.assertNotIn("YOUTUBE_OAUTH_CLIENT_SECRET:", workflow.split("steps:", 1)[0])
+        job_environment = workflow.split("steps:", 1)[0]
+        self.assertNotIn("YOUTUBE_OAUTH_CLIENT_SECRET:", job_environment)
+        self.assertNotIn("YOUTUBE_CHANNEL_ID:", job_environment)
+        self.assertEqual(workflow.count("YOUTUBE_OAUTH_CLIENT_SECRET:"), 2)
         self.assertNotIn("drive.google.com", workflow.lower())
         self.assertNotIn("DAY3_NOTEBOOK_ID", workflow)
         self.assertNotIn("DAY3_NOTEBOOK_PATH", workflow)

@@ -46,7 +46,6 @@ jobs:
       DAY3_TRANSFER_MODE: ${{ inputs.transfer_mode || 'AUTO' }}
       DAY3_ASSET_DIR: /tmp/day3-assets
       DAY3_OUTPUT_ROOT: /tmp/day3-output
-      YOUTUBE_CHANNEL_ID: ${{ github.event_name == 'workflow_dispatch' && !inputs.render_only && secrets.YOUTUBE_CHANNEL_ID || '' }}
 
     steps:
       - name: Checkout repository
