@@ -2,10 +2,24 @@ name: WC-FH
 run-name: WC- FH | ${{ inputs.chip }} | ${{ inputs.selection }} | Final
 
 on:
+  workflow_call:
+    inputs:
+      render_only:
+        type: boolean
+        default: true
+      task:
+        type: string
+        default: Render and upload
+      chip:
+        type: string
+        default: Both
+      selection:
+        type: string
+        default: Auto
   workflow_dispatch:
     inputs:
       render_only:
-        description: Render and verify in GitHub Actions without YouTube upload
+        description: Render and verify in GitHub Actions without Drive sync or YouTube upload
         type: boolean
         default: false
       task:
@@ -26,7 +40,7 @@ on:
           - Wildcard
           - Free Hit
       selection:
-        description: Auto optimizes live FPL estimates; Manual uses your player choices below
+        description: Auto optimizes the squad; Manual uses your player choices below
         type: choice
         required: true
         default: Auto
@@ -49,7 +63,6 @@ on:
         required: false
         default: ""
     # BEGIN PLAYER DROPDOWNS
-    # Archived dropdown labels; refresh the standalone live-cost picker before use.
     # Player/price snapshot: 2026-10-16T15:03:35.727298+00:00; refresh with wc_fh.catalog.
       gk_1:
         description: "GK 1 | Manual only; recommended picks first"
@@ -3125,51 +3138,119 @@ concurrency:
 
 env:
   PYTHONUNBUFFERED: "1"
+  MPLBACKEND: Agg
   WC_FH_TASK: ${{ inputs.task }}
   WC_FH_CHIP: ${{ inputs.chip }}
   WC_FH_SELECTION: ${{ inputs.selection }}
   WC_FH_INPUTS: ${{ toJSON(inputs) }}
-  WC_FH_OUTPUT_ROOT: /tmp/wc-fh/${{ github.run_id }}_${{ github.run_attempt }}
+  WC_FH_NOTEBOOK_PATH: /tmp/fpl-vortex-wc-fh.ipynb
+  WC_FH_OUTPUT_ROOT: /content/drive/MyDrive/FPL_VORTEX/WC_FH_GITHUB/runs/${{ github.run_id }}_${{ github.run_attempt }}
   FPL_MEDIA_ASSET_DIR: /tmp/wc-fh-assets
+  GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+  GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+  GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
+  YOUTUBE_OAUTH_CLIENT_ID: ${{ !inputs.render_only && secrets.YOUTUBE_OAUTH_CLIENT_ID || '' }}
+  YOUTUBE_OAUTH_CLIENT_SECRET: ${{ !inputs.render_only && secrets.YOUTUBE_OAUTH_CLIENT_SECRET || '' }}
+  YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ !inputs.render_only && secrets.YOUTUBE_OAUTH_REFRESH_TOKEN || '' }}
+  YOUTUBE_CHANNEL_ID: ${{ !inputs.render_only && secrets.YOUTUBE_CHANNEL_ID || '' }}
 
 jobs:
   wc-fh:
     name: ${{ inputs.chip }} / ${{ inputs.selection }} / Final 4K
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 360
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout repository
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
+
+      - name: Enforce render-only on review branches
+        if: ${{ github.ref != 'refs/heads/main' && !inputs.render_only }}
+        run: |
+          echo '::error::Review branches require render_only=true; no YouTube upload or Drive sync is permitted.'
+          exit 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes ffmpeg fonts-dejavu-core
-          python -m pip install -r wc_fh/requirements-standalone.txt
-          python -m pip check
-      - name: Validate controls and run regression checks
-        run: |
-          python -m wc_fh.controls
-          python -m unittest discover -s wc_fh -p 'test_*.py' -v
-      - name: Verify private YouTube credentials before rendering
-        if: inputs.task == 'Render and upload' && !inputs.render_only
+
+      - name: Validate manual controls
+        run: python -m wc_fh.controls
+
+      - name: Validate required secret settings
         env:
-          YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
-          YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
-          YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
-          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
+          WC_FH_CHECK_YOUTUBE: ${{ inputs.task == 'Render and upload' && !inputs.render_only }}
+        run: |
+          python - <<'PY'
+          import os
+          names = ["GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_OAUTH_REFRESH_TOKEN"]
+          if os.environ["WC_FH_CHECK_YOUTUBE"] == "true":
+              names += ["YOUTUBE_OAUTH_REFRESH_TOKEN", "YOUTUBE_CHANNEL_ID"]
+          missing = [name for name in names if not os.environ.get(name, "").strip()]
+          if missing:
+              raise SystemExit("Missing required GitHub secrets: " + ", ".join(missing))
+          PY
+
+      - name: Install system media tools
+        run: |
+          sudo mkdir -p /content/drive/MyDrive
+          sudo chown -R "$(id -u):$(id -g)" /content
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg rclone
+          ffmpeg -version
+          ffprobe -version
+          rclone version
+
+      - name: Set up Node for existing Remotion scenes
+        if: inputs.task == 'Render and upload'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Install isolated WC- FH dependencies
+        run: |
+          python -m pip install -r wc_fh/requirements.txt
+          python -m pip check
+
+      - name: Verify YouTube credentials and destination before rendering
+        if: inputs.task == 'Render and upload' && !inputs.render_only
         run: |
           python - <<'PY'
           from day3.publish_private import _verify_channel, _youtube_service
           _verify_channel(_youtube_service())
+          print("YouTube OAuth and configured channel verified.")
           PY
-      - name: Generate live squad picker and selected Final videos
-        run: python -m wc_fh.standalone
-      - name: Preserve Final 4K videos before upload
+
+      - name: Run WC- FH regression checks
+        run: python -m unittest discover -s wc_fh -p 'test_*.py' -v
+
+      - name: Install Chromium runtime
         if: inputs.task == 'Render and upload'
+        run: python -m playwright install --with-deps chromium
+
+      - name: Configure existing private Drive connection
+        id: configure_drive
+        run: python -m wc_fh.drive_io configure
+
+      - name: Restore current notebook, model cache and original media
+        id: restore
+        run: python -m wc_fh.drive_io restore
+
+      - name: Validate every production notebook cell
+        run: python -m wc_fh.run_notebook "$WC_FH_NOTEBOOK_PATH" --validate-only
+
+      - name: Generate the selected Final videos or refresh the player picker
+        id: render
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p "$WC_FH_OUTPUT_ROOT"
+          python -m wc_fh.run_notebook "$WC_FH_NOTEBOOK_PATH" 2>&1 | tee "$WC_FH_OUTPUT_ROOT/execution.log"
+
+      - name: Downloadable Final videos
+        if: ${{ success() && inputs.task == 'Render and upload' }}
         uses: actions/upload-artifact@v7
         with:
           name: wc-fh-final-${{ github.run_number }}
@@ -3177,15 +3258,16 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-      - name: Verify freshness and upload private YouTube drafts
-        if: inputs.task == 'Render and upload' && !inputs.render_only
-        env:
-          YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
-          YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
-          YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
-          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
-        run: python -m wc_fh.standalone --publish
-      - name: Preserve picker
+
+      - name: Save private YouTube videos with descriptions, SEO tags, hashtags and thumbnails
+        if: ${{ success() && inputs.task == 'Render and upload' && !inputs.render_only && github.ref == 'refs/heads/main' }}
+        run: python -m wc_fh.publish_private --output-root "$WC_FH_OUTPUT_ROOT"
+
+      - name: Save only WC- FH output to Drive
+        if: ${{ always() && !inputs.render_only && github.ref == 'refs/heads/main' && steps.restore.outcome == 'success' }}
+        run: python -m wc_fh.drive_io publish
+
+      - name: Downloadable live-cost squad picker and player list
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -3193,17 +3275,37 @@ jobs:
           path: ${{ env.WC_FH_OUTPUT_ROOT }}/picker
           if-no-files-found: warn
           retention-days: 30
-      - name: Preserve reports, thumbnails and scene evidence
+
+      - name: Metadata, squad cost and diagnostics
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: wc-fh-reports-${{ github.run_number }}
           path: |
-            ${{ env.WC_FH_OUTPUT_ROOT }}/data
-            ${{ env.WC_FH_OUTPUT_ROOT }}/analysis
+            ${{ env.WC_FH_OUTPUT_ROOT }}/data/selection*.json
+            ${{ env.WC_FH_OUTPUT_ROOT }}/data/selection*.md
             ${{ env.WC_FH_OUTPUT_ROOT }}/youtube
-            ${{ env.WC_FH_OUTPUT_ROOT }}/slides
-            ${{ env.WC_FH_OUTPUT_ROOT }}/delivery_manifest.json
             ${{ env.WC_FH_OUTPUT_ROOT }}/source.json
+            ${{ env.WC_FH_OUTPUT_ROOT }}/analysis/media_recovery.json
+            ${{ env.WC_FH_OUTPUT_ROOT }}/delivery_manifest.json
+            ${{ env.WC_FH_OUTPUT_ROOT }}/analysis/*media_audit.json
+            ${{ env.WC_FH_OUTPUT_ROOT }}/analysis/*scene_manifest.json
+            ${{ env.WC_FH_OUTPUT_ROOT }}/analysis/*visual_qa.json
+            ${{ env.WC_FH_OUTPUT_ROOT }}/analysis/latest_runtime_error.json
+            ${{ env.WC_FH_OUTPUT_ROOT }}/analysis/cell_execution_log.jsonl
+            ${{ env.WC_FH_OUTPUT_ROOT }}/runtime_error.txt
+            ${{ env.WC_FH_OUTPUT_ROOT }}/execution.log
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Downloadable audio and render diagnostics on failure
+        if: failure() && (steps.render.outcome == 'failure' || steps.render.outcome == 'success')
+        uses: actions/upload-artifact@v7
+        with:
+          name: wc-fh-render-debug-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.WC_FH_OUTPUT_ROOT }}/audio/**/*.mp3
+            ${{ runner.temp }}/wc-fh-work/slide3_measured_*.wav
+            ${{ runner.temp }}/wc-fh-work/**/vortex_remotion_*.log
+          if-no-files-found: ignore
+          retention-days: 7

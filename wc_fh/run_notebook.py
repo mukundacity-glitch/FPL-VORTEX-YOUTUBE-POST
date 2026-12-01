@@ -63,6 +63,16 @@ def patch_setup(source: str, controls: dict[str, Any]) -> str:
     return "".join(lines)
 
 
+def polish_narration_cue(text: str) -> str:
+    """Only trim stock filler; keep every number, player, fixture and decision."""
+    return (text.replace(" Here's how I look at it.", "")
+                .replace("Well, before you hit that button, there's something worth considering.",
+                         "Before using the chip, consider this.")
+                .replace("My calculations put ", "I project ")
+                .replace("Now, let's talk captaincy, because over six Gameweeks, getting these decisions right could make a huge difference.",
+                         "Captaincy matters across these six Gameweeks."))
+
+
 def free_hit_cue_text(scenes: list[dict[str, Any]]) -> dict[str, str]:
     """Use the same text for the saved script and for every timed audio cue."""
     texts = {}
@@ -80,6 +90,8 @@ def build_free_hit_scenes(
 ) -> list[dict[str, Any]]:
     scenes = build_manifest(contract)
     for scene in scenes:
+        for cue in scene['narration_timeline']:
+            cue['narration_text'] = polish_narration_cue(cue['narration_text'])
         if scene["visual_type"] == "fh_squad_plan":
             for cue in scene["narration_timeline"]:
                 if cue["type"] == "bench":
@@ -104,6 +116,8 @@ def sync_wildcard_captaincy(scenes: list[dict[str, Any]], script: list[dict[str,
     sections = [section for section in narration["sections"] if section["slide_id"] == scene_id]
     if len(segments) != 1 or len(sections) != 1:
         raise ValueError(f"{scene_id}: Wildcard captaincy is missing or duplicated in the script or narration sections")
+    for cue in scene["narration_timeline"]:
+        cue["narration_text"] = polish_narration_cue(cue["narration_text"])
     text = timed_narration(scene)
     scene["narration_text"] = segments[0]["text"] = sections[0]["narration"] = text
 

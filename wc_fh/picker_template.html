@@ -48,7 +48,7 @@ function validity() {
   const clubs = new Map();
   for(const id of ids) {const player=playersById.get(id);if(!player)return 'A selected player is absent from this catalog.';clubs.set(player.club_id,(clubs.get(player.club_id)||0)+1);}
   if([...clubs.values()].some(count=>count>3))return 'Choose at most three players from each club.';
-  if((chip==='Wildcard' || catalog.model_version) && totals(chip).cost>Math.round(catalog.budget_millions*10))return `Squad exceeds the current model budget of £${catalog.budget_millions.toFixed(1)}m. Reduce the cost before exporting.`;
+  if(chip==='Wildcard' && totals(chip).cost>Math.round(catalog.budget_millions*10))return `Squad exceeds the current model budget of £${catalog.budget_millions.toFixed(1)}m. Reduce the cost before exporting.`;
   return '';
 }
 function render() {
@@ -76,7 +76,7 @@ function render() {
         if(search && player.id!==selected && !`${player.name} ${player.club} ${player.id}`.toLocaleLowerCase().includes(search))continue;
         const star=recommended.has(player.id)?'★ ':'';
         const unavailable=player.status==='a'?'':` · status ${player.status}`;
-        const option=new Option(`${star}${player.name} · ${player.club} · ${money(player.price_tenths)} · ${(player.projected_by_chip ? !player.projected_by_chip[chip] : player.projected===false)?'not eligible/projected':player.scores[chip].toFixed(2)+' xPts'}${unavailable}`,String(player.id));
+        const option=new Option(`${star}${player.name} · ${player.club} · ${money(player.price_tenths)} · ${player.projected===false?'not projected':player.scores[chip].toFixed(2)+' xPts'}${unavailable}`,String(player.id));
         option.disabled=selections[chip].some((id,other)=>other!==slotIndex && id===player.id);
         select.add(option);
       }
