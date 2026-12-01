@@ -340,6 +340,42 @@ def _patch_benching_narration(source: str) -> str:
     return source
 
 
+def _patch_outro_narration(source: str) -> str:
+    """Trim the outro while preserving every spoken animation cue."""
+    replacements = (
+        ("Before the Gameweek {NEXT_GW} deadline, here is what actually matters.",
+         "Before the Gameweek {NEXT_GW} deadline, make these checks."),
+        ("Keep the decision grounded: secure minutes, then role, fixtures, and projected returns. "
+         "Ownership tells you the risk; it should not make the decision for you.",
+         "Keep the decision grounded. Check minutes first, then role, fixtures and projected returns. "
+         "Use ownership to weigh the risk."),
+        ("Before you go, this is only the current picture. Before the next deadline, I will be back with "
+         "updated projections, transfer moves, captaincy calls, and changes after the latest team news. "
+         "Subscribe to Fantasy Premier League Vortex so you do not miss it. Drop your transfer and "
+         "captaincy call in the comments, and follow Fantasy Premier League Vortex M on X for updates.",
+         "Before you go, subscribe for the team-news update. Share your transfer and captain in the "
+         "comments, and follow Fantasy Premier League Vortex M on X."),
+        ("Thank you for watching. Good luck in Gameweek {NEXT_GW}. I will see you before the next deadline.",
+         "Thank you for watching. Recheck your captain's minutes after the team news."),
+    )
+    for before, after in replacements:
+        source = _replace_once(source, re.escape(before), after, "Day 3 outro narration")
+    return source
+
+
+def _patch_intro_motion(source: str) -> str:
+    """Keep the agenda panels and tighten their cue-driven entrances."""
+    replacements = (
+        ('"at":round(float(left_header_at) + 0.12 * _i, 3),\n                    "dur":0.48,',
+         '"at":round(float(left_header_at) + 0.10 * _i, 3),\n                    "dur":0.40,'),
+        ('"sel":".mainHeading,.headingRule","at":0.0,"dur":0.42,"stagger":0.04,"fx":"zoom"',
+         '"sel":".mainHeading,.headingRule","at":0.0,"dur":0.34,"stagger":0.03,"fx":"fade"'),
+    )
+    for before, after in replacements:
+        source = _replace_once(source, re.escape(before), after, "Day 3 intro motion")
+    return source
+
+
 def _patch_outro_social_icon(source: str) -> str:
     replacements = {
         ".xIcon{font-size:64px;line-height:.82;color:#fff;font-weight:900}": ".xIcon{font-size:64px;line-height:1.2;color:#fff;font-weight:900}",
@@ -1131,6 +1167,7 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
         if cell_index == PITCH_RENDER_CELL_INDEX:
             source = _patch_pitch_reveal_audit(source)
         if cell_index == SHARED_NARRATION_CELL_INDEX:
+            source = _patch_outro_narration(source)
             source = _patch_benching_narration(source)
             source = patch_transfer_desk_audio_source(source)
         if cell_index == SCENE_DESIGN_CELL_INDEX:
@@ -1140,6 +1177,7 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = _patch_defcon_fixture_fit(source)
             source = patch_transfer_desk_source(source)
         if cell_index == SCENE_ANIMATION_CELL_INDEX:
+            source = _patch_intro_motion(source)
             source = _patch_defcon_card_motion(source)
             source = patch_transfer_desk_animation_source(source)
             source = patch_transfer_desk_frame_source(source)

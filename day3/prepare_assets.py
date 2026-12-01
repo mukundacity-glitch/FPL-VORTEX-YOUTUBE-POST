@@ -97,7 +97,7 @@ def prepare_assets(asset_dir: Path) -> None:
             _download(f"{AUDIO_ROOT}/{identifier}.mp3", digest, staging / filename)
         _backgrounds(artwork, staging)
 
-        _render(staging / "ident.png", staging / "opening.mp4", 8, staging / "opening.mp3")
+        _render(staging / "ident.png", staging / "opening.mp4", 2, staging / "opening.mp3")
         _render(staging / "ident.png", staging / "outro.mp4", 8, staging / "outro.mp3")
         _render(staging / "8.png", staging / "popup.mp4", 3)
         _render(staging / "1.png", staging / "trans.mp4", 4)

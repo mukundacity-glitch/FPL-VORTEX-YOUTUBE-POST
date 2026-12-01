@@ -668,6 +668,8 @@ class NotebookPreflightTests(unittest.TestCase):
             "_patch_control_cell",
             "_patch_narration_exports",
             "_patch_outro_social_icon",
+            "_patch_outro_narration",
+            "_patch_intro_motion",
             "_patch_tts_profile",
             "patch_narration_pacing_source",
             "patch_popup_audio_source",
