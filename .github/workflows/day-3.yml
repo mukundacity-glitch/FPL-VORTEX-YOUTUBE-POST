@@ -3304,6 +3304,36 @@ jobs:
           python -m vortex.expert_editorial --output "${brief}"
           echo "VORTEX_EDITORIAL_BRIEF=${brief}" >> "${GITHUB_ENV}"
 
+      - name: Enforce uppercase editorial type in ephemeral notebook renderer
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Production notebook remains unmodified; this is a presentation-only
+          # adapter in the Actions runner's temporary checkout. All original
+          # numbers, analysis, scripts, scenes and spoken words remain intact.
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("day3/run_notebook.py")
+          original = path.read_text(encoding="utf-8")
+          anchor = "        if PREVIEW_CELL_MARKER in source:\n"
+          if original.count(anchor) != 1:
+              raise SystemExit("Renderer uppercase-style insertion point changed")
+          style = (
+              "body, body * { text-transform: uppercase !important; }"
+              "</style>"
+          )
+          patch = (
+              '        # Visual-only uppercase text, after all existing notebook repairs.\n'
+              '        if "</style>" in source:\n'
+              '            source = source.replace("</style>", ' + repr(style) + ')\n'
+          )
+          updated = original.replace(anchor, patch + anchor, 1)
+          compile(updated, str(path), "exec")
+          path.write_text(updated, encoding="utf-8")
+          print("Uppercase presentation CSS adapter enabled in temporary renderer only.")
+          PY
+
       - name: Validate all patched notebook cells
         shell: bash
         run: python day3/run_notebook.py "$DAY3_NOTEBOOK_PATH" --validate-only
