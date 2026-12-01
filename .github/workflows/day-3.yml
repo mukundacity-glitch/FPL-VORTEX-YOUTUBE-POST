@@ -3584,7 +3584,7 @@ jobs:
           (root / "DATA" / "day3_premium_finish.json").write_text(json.dumps(manifest, indent=2) + "\n")
           tmp.replace(source)
           print("PREMIUM FINISH VERIFIED:", json.dumps(manifest, sort_keys=True))
-
+          PY
 
       - name: Stage final downloadable files
         id: stage_final
