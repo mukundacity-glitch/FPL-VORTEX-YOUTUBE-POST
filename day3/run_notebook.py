@@ -25,6 +25,7 @@ from day3.transfer_desk import (
 )
 from day3.remove_shortlists import purge_shortlist_artifacts, remove_shortlist_cell
 from day3.narration_pacing import patch_narration_pacing_source
+from day3.premium_presentation import patch_presentation
 from day3.popup_audio import patch_popup_audio_source
 from day3.evidence_pipeline import patch_evidence_pipeline
 from day3.frozen_fpl import FrozenFPL
@@ -1148,11 +1149,13 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
         if cell_index == ELITE_TOP10K_CELL_INDEX:
             source = _patch_elite_template_parser(source)
         if cell_index == 35:
-            source = patch_narration_pacing_source(source)
+            # Preserve the original long-form scene durations and 4s transitions.
+            # Do not shrink the original video using a speech-silence trim.
             source = _patch_transition_titles(source)
             source = patch_popup_audio_source(source)
         source = remove_shortlist_cell(cell_index, source)
         source = patch_evidence_pipeline(cell_index, source)
+        source = patch_presentation(cell_index, source)
         # Add dated independent-author comparison only to the existing
         # final-verdict speech. Never touch player-card art or motion.
         if cell_index == SHARED_NARRATION_CELL_INDEX and os.environ.get("VORTEX_EDITORIAL_BRIEF"):
