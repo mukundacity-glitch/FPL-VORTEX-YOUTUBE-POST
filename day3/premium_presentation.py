@@ -5,6 +5,8 @@ only to GitHub Actions' temporary in-memory code before scene execution.
 """
 from __future__ import annotations
 
+import base64
+
 PREMIUM_CSS = r"""
 /* FPL VORTEX | DAY 3 | PREMIUM BROADCAST FINISH */
 :root { --vortex-ice: #f5fbff; --vortex-teal: #70eadb; --vortex-navy: #081626; }
@@ -27,6 +29,16 @@ body::after { content:""; position: fixed; inset: 0; pointer-events: none;
 """.strip()
 
 
+# A data-URI stylesheet avoids literal CSS braces inside the original
+# notebook's Python f-strings. It renders offline in Chromium and leaves
+# every original script, number and animation timestamp untouched.
+PREMIUM_CSS_LINK = (
+    '<link rel="stylesheet" href="data:text/css;base64,'
+    + base64.b64encode(PREMIUM_CSS.encode("utf-8")).decode("ascii")
+    + '" />'
+)
+
+
 def patch_html_presentation(source: str) -> str:
     """Only style literal HTML closers; do not rewrite regex/Python code."""
     result = []
@@ -37,7 +49,7 @@ def patch_html_presentation(source: str) -> str:
             and ("Template(r" in line or "</style></head>" in line)
             and ".replace(" not in line
         ):
-            line = line.replace("</style>", PREMIUM_CSS + "\n</style>")
+            line = line.replace("</style>", "</style>" + PREMIUM_CSS_LINK)
         result.append(line)
     return "".join(result)
 
