@@ -7,7 +7,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from day3.assemble_video import source_data_sha256
+from day3.assemble_video import briefing_data_sha256, source_data_sha256
 from day3.publish_private import verify_render_bundle
 
 
@@ -125,6 +125,18 @@ class RenderBundleVerificationTests(unittest.TestCase):
                     self.live["elements"][0]["ep_next"] = "8.1"
                 with self.assertRaises(RuntimeError):
                     self.verify()
+
+    def test_briefing_digest_ignores_unpublished_api_fields_only(self):
+        self.manifest.update(plan="TRANSFER", transfer_mode="AUTO",
+                             briefing_sha256=briefing_data_sha256(self.live, "TRANSFER", "AUTO"))
+        self.write_manifest()
+        self.live["events"][0]["transfers_made"] = 100
+        self.live["elements"][0]["transfers_in_event"] = 500
+        self.live["captured_at"] = self.now.isoformat()
+        self.verify()
+        self.live["elements"][0]["ep_next"] = "8.1"
+        with self.assertRaisesRegex(RuntimeError, "briefing changed"):
+            self.verify()
 
     def test_capture_older_than_three_hours_is_rejected(self):
         self.manifest["captured_at"] = (self.now - timedelta(hours=4)).isoformat()

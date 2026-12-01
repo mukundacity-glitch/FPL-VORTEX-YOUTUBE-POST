@@ -201,6 +201,22 @@ jobs:
           fi
           echo "All six Day 3 deliverables are present and non-empty."
 
+      - name: Upload final MP4 artifact
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: day-3-final-gw-${{ github.run_number }}
+          path: |
+            /tmp/day3-output/MP4/COMBINED.mp4
+            /tmp/day3-output/DATA/day3_video_manifest.json
+            /tmp/day3-output/DATA/final_mp4_probe.json
+            /tmp/day3-output/DATA/Day3_Narration.txt
+            /tmp/day3-output/DATA/Day3_Voiceover.m4a
+            /tmp/day3-output/DATA/Day3_Captions.srt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
       - name: Upload private YouTube draft
         if: ${{ github.event_name == 'workflow_dispatch' && !inputs.render_only }}
         env:
@@ -223,22 +239,6 @@ jobs:
           path: /tmp/day3-output/DATA/youtube_private_upload.json
           if-no-files-found: ignore
           retention-days: 90
-
-      - name: Upload final MP4 artifact
-        if: ${{ success() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: day-3-final-gw-${{ github.run_number }}
-          path: |
-            /tmp/day3-output/MP4/COMBINED.mp4
-            /tmp/day3-output/DATA/day3_video_manifest.json
-            /tmp/day3-output/DATA/final_mp4_probe.json
-            /tmp/day3-output/DATA/Day3_Narration.txt
-            /tmp/day3-output/DATA/Day3_Voiceover.m4a
-            /tmp/day3-output/DATA/Day3_Captions.srt
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
 
       - name: Save failure diagnostics
         if: ${{ failure() }}
