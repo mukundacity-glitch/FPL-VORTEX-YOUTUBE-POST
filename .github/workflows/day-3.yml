@@ -5,10 +5,6 @@ run-name: Day 3 • ${{ inputs.plan || 'ROLL' }}
 on:
   workflow_dispatch:
     inputs:
-      render_only:
-        description: Render and verify in GitHub Actions without Drive sync or YouTube upload
-        type: boolean
-        default: false
       plan:
         description: "My Plan"
         required: true
@@ -2940,10 +2936,10 @@ env:
   GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
   GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
   GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
-  YOUTUBE_OAUTH_CLIENT_ID: ${{ !inputs.render_only && secrets.YOUTUBE_OAUTH_CLIENT_ID || '' }}
-  YOUTUBE_OAUTH_CLIENT_SECRET: ${{ !inputs.render_only && secrets.YOUTUBE_OAUTH_CLIENT_SECRET || '' }}
-  YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ !inputs.render_only && secrets.YOUTUBE_OAUTH_REFRESH_TOKEN || '' }}
-  YOUTUBE_CHANNEL_ID: ${{ !inputs.render_only && secrets.YOUTUBE_CHANNEL_ID || '' }}
+  YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
+  YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
+  YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
+  YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
   ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
 
 jobs:
@@ -2958,16 +2954,13 @@ jobs:
 
       - name: Check required Day 3 secrets
         shell: bash
-        env:
-          DAY3_RENDER_ONLY: ${{ inputs.render_only }}
         run: |
           set -euo pipefail
-          # Drive reads are required in both modes. YouTube can reuse the
-          # Drive OAuth client ID and secret. ODDS_API_KEY is optional.
-          required=(GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET GOOGLE_OAUTH_REFRESH_TOKEN)
-          if [[ "$DAY3_RENDER_ONLY" != "true" ]]; then
-            required+=(YOUTUBE_OAUTH_REFRESH_TOKEN YOUTUBE_CHANNEL_ID)
-          fi
+          # YouTube can reuse the Drive OAuth client ID and secret.
+          required=(
+            GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET GOOGLE_OAUTH_REFRESH_TOKEN
+            YOUTUBE_OAUTH_REFRESH_TOKEN YOUTUBE_CHANNEL_ID
+          )
           missing=()
           for name in "${required[@]}"; do
             value="${!name-}"
@@ -3082,8 +3075,6 @@ jobs:
 
       - name: Preflight Day 3 dependencies and API access
         shell: bash
-        env:
-          DAY3_RENDER_ONLY: ${{ inputs.render_only }}
         run: |
           set -euo pipefail
           for command in ffmpeg ffprobe rclone; do
@@ -3097,7 +3088,6 @@ jobs:
           python -m pip check
           python - <<'PY'
           import importlib
-          import os
 
           for module in (
               "requests", "pandas", "numpy", "pyarrow", "PIL", "scipy",
@@ -3119,12 +3109,11 @@ jobs:
           except (OSError, ValueError, AttributeError) as error:
               raise SystemExit(f"Official FPL API /bootstrap-static/ failed: {error}") from error
 
-          if os.environ["DAY3_RENDER_ONLY"] != "true":
-              from day3.publish_private import _verify_channel, _youtube_service
+          from day3.publish_private import _verify_channel, _youtube_service
 
-              with _youtube_service() as youtube:
-                  _verify_channel(youtube)
-              print("YouTube OAuth and channel verified by a read-only request.")
+          with _youtube_service() as youtube:
+              _verify_channel(youtube)
+          print("YouTube OAuth and channel verified by a read-only request.")
           PY
 
       - name: Test Day 3 runtime guards
@@ -3329,7 +3318,6 @@ jobs:
             --rerender-notebook "$DAY3_NOTEBOOK_PATH" 2>&1 | tee -a "$RUNNER_TEMP/day-3.log"
 
       - name: Upload one private YouTube draft with matching thumbnail
-        if: ${{ !inputs.render_only }}
         shell: bash
         run: |
           python day3/publish_private.py \
@@ -3349,7 +3337,7 @@ jobs:
           retention-days: 7
 
       - name: Sync Day 3 output and persistent model state back to Drive
-        if: ${{ always() && !inputs.render_only && steps.restore_state.outcome == 'success' && steps.run_notebook.outcome != 'skipped' }}
+        if: ${{ always() && steps.restore_state.outcome == 'success' && steps.run_notebook.outcome != 'skipped' }}
         shell: bash
         env:
           DAY3_EVIDENCE_OUTCOME: ${{ steps.verify_evidence.outcome }}
