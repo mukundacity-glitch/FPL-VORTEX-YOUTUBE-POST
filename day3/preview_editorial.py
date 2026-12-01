@@ -67,7 +67,7 @@ def preview_intro(snapshot, agenda, team_name, player_name):
     return " ".join(filter(None, (
         hook, "Welcome back to Fantasy Premier League Vortex.", recap,
         "We have already covered the form and minutes from the last round.",
-        f"For the decisions, we'll cover {agenda}.", late_news,
+        f"Now it is decision time. We'll go through {agenda}.", late_news,
     )))
 
 
