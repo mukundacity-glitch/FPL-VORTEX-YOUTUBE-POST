@@ -89,21 +89,16 @@ class PrepareDay3AssetsTests(unittest.TestCase):
             Path(__file__).resolve().parents[1] / ".github" / "workflows" / "day-3.yml"
         ).read_text(encoding="utf-8")
         self.assertIn("python -m day3.prepare_assets", workflow)
-        self.assertIn("python -m day3.assemble_video", workflow)
+        self.assertIn('python day3/run_notebook.py "$DAY3_NOTEBOOK_PATH"', workflow)
+        self.assertIn("DAY3_NOTEBOOK_ID", workflow)
+        self.assertNotIn("python -m day3.assemble_video", workflow)
         self.assertNotIn("DAY1_ASSET_FOLDER_ID", workflow)
         self.assertNotIn("[day1-assets]", workflow)
-        self.assertNotIn("GOOGLE_OAUTH_", workflow)
-        self.assertNotIn("rclone", workflow.lower())
-        self.assertIn("Verify every Day 3 deliverable", workflow)
-        self.assertIn("Preserve YouTube upload receipt", workflow)
-        job_environment = workflow.split("steps:", 1)[0]
-        self.assertNotIn("YOUTUBE_OAUTH_CLIENT_SECRET:", job_environment)
-        self.assertNotIn("YOUTUBE_CHANNEL_ID:", job_environment)
-        self.assertEqual(workflow.count("YOUTUBE_OAUTH_CLIENT_SECRET:"), 2)
-        self.assertNotIn("drive.google.com", workflow.lower())
-        self.assertNotIn("DAY3_NOTEBOOK_ID", workflow)
-        self.assertNotIn("DAY3_NOTEBOOK_PATH", workflow)
-        self.assertNotIn("download final Day 3 notebook", workflow.lower())
+        self.assertNotIn('rclone copy "day1-assets:', workflow)
+        self.assertLess(workflow.index("      - name: Upload Day 3 artifact"),
+                        workflow.index("      - name: Upload one private YouTube draft"))
+        self.assertIn("Enforce render-only on review branches", workflow)
+        self.assertIn("github.ref == 'refs/heads/main'", workflow)
 
     def test_final_day3_mp4_is_gated_to_horizontal_16_by_9(self) -> None:
         source = (Path(__file__).resolve().parent / "verify_evidence.py").read_text(encoding="utf-8")

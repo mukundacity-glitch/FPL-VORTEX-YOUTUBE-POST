@@ -25,10 +25,10 @@ CARD .pc-info-stack{
 CARD .pc-info-item{min-height:0!important;grid-template-columns:clamp(26px,4cqw,48px) minmax(0,1fr)!important;padding:clamp(6px,1cqw,14px)!important;gap:8px!important}
 CARD .pc-info-icon{width:100%!important;height:auto!important;aspect-ratio:1!important;font-size:clamp(24px,3cqw,38px)!important;display:grid!important;place-items:center!important}
 CARD .pc-info-label{font-size:clamp(22px,min(2.8cqw,3cqh),34px)!important;white-space:normal!important;overflow-wrap:anywhere!important;letter-spacing:0!important}
-CARD .pc-info-value{font-size:clamp(32px,min(4.6cqw,5cqh),56px)!important;line-height:1.2!important;margin:0!important;white-space:normal!important;overflow-wrap:anywhere!important;overflow:visible!important;text-overflow:clip!important}
+CARD .pc-info-value{font-variant-numeric:tabular-nums!important;font-weight:750!important;font-size:clamp(34px,min(4.7cqw,5.1cqh),58px)!important;line-height:1.2!important;margin:0!important;white-space:normal!important;overflow-wrap:anywhere!important;overflow:visible!important;text-overflow:clip!important}
 CARD .pc-identity{order:2!important;padding:10px clamp(78px,12cqw,145px) 10px 12px!important;min-height:0!important}
-CARD .pc-name-first{font-size:clamp(24px,3cqw,38px)!important;margin:0!important}
-CARD .pc-name-last{font-size:clamp(40px,6.8cqw,84px)!important;margin:0!important;white-space:normal!important;overflow-wrap:anywhere!important;overflow:visible!important;text-overflow:clip!important}
+CARD .pc-name-first{font-size:clamp(25px,3.1cqw,40px)!important;margin:0!important;color:#E2EBF8!important;font-weight:650!important}
+CARD .pc-name-last{color:#FFFFFF!important;font-weight:800!important;font-size:clamp(42px,7cqw,86px)!important;margin:0!important;white-space:normal!important;overflow-wrap:anywhere!important;overflow:visible!important;text-overflow:clip!important}
 CARD .pc-club-crest{width:clamp(64px,10cqw,120px)!important;height:clamp(64px,10cqw,120px)!important;right:12px!important}
 CARD .pc-stat-rows{
   order:3!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
@@ -42,13 +42,15 @@ CARD .pc-stat-row{
 }
 CARD .pc-stat-icon{width:auto!important;height:auto!important;font-size:clamp(24px,3cqw,38px)!important}
 CARD .pc-stat-label{
+  font-weight:650!important;
   font-family:var(--vx-dense,'Arial Narrow',Arial,sans-serif)!important;
   font-size:clamp(24px,min(3.4cqw,3.6cqh),42px)!important;line-height:1.2!important;
   white-space:normal!important;overflow-wrap:anywhere!important;overflow:visible!important;
   text-overflow:clip!important;letter-spacing:0!important;
 }
 CARD .pc-stat-value{
-  font-size:clamp(36px,min(5cqw,5.4cqh),64px)!important;line-height:1.2!important;
+  font-variant-numeric:tabular-nums!important;font-weight:750!important;
+  font-size:clamp(38px,min(5.1cqw,5.5cqh),66px)!important;line-height:1.2!important;
   white-space:normal!important;overflow-wrap:anywhere!important;overflow:visible!important;text-overflow:clip!important;
 }
 CARD .pc-fixture-row{

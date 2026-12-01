@@ -76,12 +76,12 @@ def transfer_player_line(record, name, club, fixture, evidence):
     identity = f"{name} from {club}"
     action = record["action"]
     if action == "BUY":
-        lead = f"{identity} has had {record['transfers_in']:,.0f} transfers in this Gameweek."
+        lead = f"{identity}: {record['transfers_in']:,.0f} transfers in this Gameweek."
     elif action == "SELL":
-        lead = f"{identity} has had {record['transfers_out']:,.0f} transfers out this Gameweek."
+        lead = f"{identity}: {record['transfers_out']:,.0f} transfers out this Gameweek."
     else:
         lead = (f"{identity} has averaged {record['recent_average_points']:.1f} points recently. "
-                f"We estimate {record['retained_percent_estimate']:.0f} percent of his owners have kept him so far.")
+                f"An estimated {record['retained_percent_estimate']:.0f} percent of his owners have kept him so far.")
 
     reason = evidence["availability_reason"]
     chance = evidence["availability"]
@@ -98,16 +98,16 @@ def transfer_player_line(record, name, club, fixture, evidence):
     if fixture.startswith("with no fixture"):
         return f"{lead} His club has a blank this Gameweek. Check whether your bench can cover it."
     if not record["has_projection"]:
-        return f"{lead} His club play {fixture} next. Our points estimate is missing, so I'd check the team news and your alternatives."
+        return f"{lead} His club play {fixture} next. We have no points estimate, so check team news and your alternatives."
     if action == "HOLD":
         return (f"{lead} His club play {fixture} next. I'd give him another week if your bench is covered "
                 "and you have a more urgent move elsewhere.")
     if action == "SELL":
         return (f"{lead} We project {record['xpts']:.1f} points this week. Before you sell, "
-                "compare what the replacement gives you over the next few Gameweeks.")
+                "compare the replacement over the next few Gameweeks.")
     if record["has_minutes"] and record["xmins"] < 60:
         return (f"{lead} He plays {fixture}, and we project {record['xmins']:.0f} minutes. "
-                "I'd want a clearer route to a start before making that transfer.")
+                "I'd want a clearer route to a start before buying.")
     if record["has_horizon"]:
         return (f"{lead} He plays {fixture} next, and we project {record['next_5_xpts']:.1f} points "
                 "across the next five Gameweeks. Compare that run with the player you'd sell.")
