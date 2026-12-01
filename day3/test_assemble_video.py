@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import unittest
+import tempfile
+from pathlib import Path
+from PIL import Image
 
-from day3.assemble_video import build_narration_segments, build_slide_copy, _players
+from day3.assemble_video import (build_narration_segments, build_slide_copy, _players,
+    _spoken_line, _measured_cues, _write_captions, render_graphic, _motion_filters, CARD_PANEL)
 
 
 def sample_data(*, projections: bool = True) -> dict:
@@ -72,6 +76,48 @@ class Day3EditorialTests(unittest.TestCase):
         self.assertIn("First projection to review", captaincy["lines"][0])
         self.assertIn("7.2 EP", captaincy["lines"][0])
         self.assertIn("expected points", build_narration_segments(slides, 13)[7].lower())
+
+
+    def test_speech_is_plan_specific_and_expands_units(self):
+        self.assertIn("10.2 million pounds", _spoken_line("£10.2m"))
+        self.assertEqual(_spoken_line("DEFENDER"), "DEFENDER")
+        data = sample_data()
+        roll = build_narration_segments(build_slide_copy(data, "ROLL", "AUTO"), 13)
+        transfer = build_narration_segments(build_slide_copy(data, "TRANSFER", "MANUAL"), 13)
+        self.assertIn("rolling", roll[8])
+        self.assertIn("making a transfer", transfer[8])
+        self.assertNotEqual(roll[8], transfer[8])
+        self.assertIn("50 per cent chance", transfer[2])
+
+    def test_measured_captions_only_when_words_match(self):
+        words = [{"text": "Hello", "offset": 1000000, "duration": 2000000},
+                 {"text": "world", "offset": 4000000, "duration": 2000000}]
+        self.assertEqual(_measured_cues("Hello world.", 1, words), [(0.1, 0.6, "Hello world.")])
+        self.assertEqual(_measured_cues("Hello again.", 1, words), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "captions.srt"
+            self.assertEqual(_write_captions(["Hello world.", "Another scene."], [1, 1], [1.2, 1.2],
+                start_offset=2, destination=path, word_timings=[words, []]), ["measured", "estimated"])
+            self.assertIn("00:00:02,100 --> 00:00:02,600", path.read_text())
+            self.assertIn("00:00:03,200", path.read_text())
+
+    def test_dense_cards_keep_master_edges_and_fit_all_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, dst = Path(tmp) / "source.png", Path(tmp) / "result.png"
+            Image.new("RGB", (1920, 1080), (115, 42, 100)).save(src)
+            data = sample_data()
+            for player in data["elements"]:
+                player["news"] = "Late fitness assessment and further information expected after the manager briefing. " * 4
+            data["elements"].append({**data["elements"][1], "id": 77, "web_name": "Another doubtful player"})
+            for index, slide in enumerate(build_slide_copy(data, "TRANSFER", "AUTO"), 1):
+                render_graphic(src, dst, slide, gameweek=13, scene_index=index)
+                with Image.open(dst) as result:
+                    self.assertEqual(result.size, (1920, 1080))
+                    for point in ((20, 20), (1900, 20), (30, 1060), (1900, 1060)):
+                        self.assertEqual(result.getpixel(point), (115, 42, 100))
+                    self.assertNotEqual(result.getpixel((200, 400)), (115, 42, 100))
+        self.assertEqual(_motion_filters(10, 1).count("drawbox="), 24)
+        self.assertNotIn("zoompan", _motion_filters(10, 1))
 
 
 if __name__ == "__main__":

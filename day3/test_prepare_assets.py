@@ -177,6 +177,9 @@ class PrepareDay3AssetsTests(unittest.TestCase):
             self.assertTrue((data_dir / "Day3_Captions.srt").stat().st_size > 0)
             self.assertEqual(manifest["voiceover"]["voice"], "en-GB-RyanNeural")
             self.assertTrue(manifest["voiceover"]["captions_burned_in"])
+            self.assertEqual(manifest["voiceover"]["caption_timing_by_scene"], ["estimated"] * 10)
+            self.assertFalse(manifest["voiceover"]["paid_voice_generation"])
+            self.assertEqual(len(manifest["motion"]["scene_duration_seconds"]), 10)
 
     def test_every_required_template_name_comes_from_verified_landscape_asset_set(self) -> None:
         self.assertEqual(
