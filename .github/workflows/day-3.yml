@@ -3395,6 +3395,197 @@ jobs:
           python -m day3.verify_evidence --output-root "$DAY3_OUTPUT_ROOT" \
             --rerender-notebook "$DAY3_NOTEBOOK_PATH" 2>&1 | tee -a "$RUNNER_TEMP/day-3.log"
 
+      - name: Premium player portraits and club-crest broadcast finish
+        if: ${{ success() && steps.verify_evidence.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install "CairoSVG>=2.7,<3"
+          from __future__ import annotations
+          import hashlib
+          import io
+          import json
+          import os
+          import subprocess
+          import urllib.request
+          from pathlib import Path
+
+          import cairosvg
+          from PIL import Image, ImageDraw, ImageFont
+
+          root = Path(os.environ["DAY3_OUTPUT_ROOT"])
+          videos = list((root / "MP4").glob("*COMBINED*.mp4"))
+          if len(videos) != 1 or not videos[0].is_file():
+              raise SystemExit("Expected one verified original COMBINED video")
+          source = videos[0]
+          snapshot = json.loads((root / "DATA" / "day3_live_evidence.json").read_text())
+          players = list(snapshot["players"].values())
+          teams = snapshot["teams"]
+          def safe_number(value):
+              try:
+                  return float(value or 0)
+              except (TypeError, ValueError):
+                  return 0.0
+          players.sort(key=lambda p: (-safe_number(p.get("p60_rate")), -safe_number(p.get("recent_mean")), int(p["player_id"])))
+          selected, represented = [], set()
+          for p in players:
+              if p.get("availability_reason") not in ("AVAILABLE", "DOUBTFUL"):
+                  continue
+              team_id = str(p["team_id"])
+              if team_id in represented:
+                  continue
+              selected.append(p)
+              represented.add(team_id)
+              if len(selected) == 3:
+                  break
+          if len(selected) != 3:
+              raise SystemExit("Need three verified players from distinct clubs for premium opening")
+          probe = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(source)], text=True))
+          video = next(s for s in probe["streams"] if s["codec_type"] == "video")
+          if not any(s["codec_type"] == "audio" for s in probe["streams"]):
+              raise SystemExit("Original Day 3 MP4 has no narration audio")
+          W, H = int(video["width"]), int(video["height"])
+          if W < 1920 or H < 1080:
+              raise SystemExit("Original Day 3 video unexpectedly smaller than Full HD")
+          rate = video.get("avg_frame_rate", "30/1")
+          duration = float(probe["format"]["duration"])
+          if duration < 15:
+              raise SystemExit("Original Day 3 render unexpectedly short")
+          scale = W / 1920
+          def px(v):
+              return round(v * scale)
+          work = Path(os.environ["RUNNER_TEMP"]) / "day3-premium"
+          work.mkdir(parents=True, exist_ok=True)
+          def fetch(url):
+              req = urllib.request.Request(url, headers={"User-Agent": "FPL-VORTEX-Premium/1.0"})
+              with urllib.request.urlopen(req, timeout=25) as response:
+                  data = response.read(4_000_000)
+              if len(data) < 800:
+                  raise ValueError("Empty image")
+              return data
+          def portrait(code):
+              base = "https://resources.premierleague.com"
+              for url in (
+                  f"{base}/premierleague25/photos/players/250x250/{code}.png",
+                  f"{base}/premierleague25/photos/players/110x140/{code}.png",
+                  f"{base}/premierleague/photos/players/250x250/p{code}.png",
+              ):
+                  try:
+                      image = Image.open(io.BytesIO(fetch(url))).convert("RGBA")
+                      if image.width >= 80 and image.height >= 90:
+                          return image
+                  except (OSError, ValueError):
+                      pass
+              raise RuntimeError(f"Player image not available for official code {code}")
+          def crest(code):
+              base = "https://resources.premierleague.com"
+              for url in (
+                  f"{base}/premierleague25/badges/{code}.svg",
+                  f"{base}/premierleague25/badges-alt/{code}.svg",
+              ):
+                  try:
+                      raw = fetch(url)
+                      if b"<svg" not in raw[:1000]:
+                          continue
+                      png = cairosvg.svg2png(bytestring=raw, output_width=px(112), output_height=px(112))
+                      return Image.open(io.BytesIO(png)).convert("RGBA")
+                  except (OSError, ValueError):
+                      pass
+              raise RuntimeError(f"Official team badge unavailable for club code {code}")
+          canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+          panel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+          d = ImageDraw.Draw(panel)
+          # The title overlay is shown for the first 5.6 seconds only. Nothing in the analysis is edited.
+          d.rounded_rectangle((px(55), px(64), px(1865), px(955)), radius=px(32), fill=(4, 13, 29, 244), outline=(75, 240, 223, 175), width=max(2, px(3)))
+          d.rectangle((px(87), px(94), px(99), px(410)), fill=(84, 235, 212, 255))
+          d.rounded_rectangle((px(110), px(650), px(1810), px(895)), radius=px(22), fill=(14, 35, 57, 240))
+          d.rectangle((px(112), px(914), px(1809), px(920)), fill=(84, 235, 212, 180))
+          canvas.alpha_composite(panel)
+          draw = ImageDraw.Draw(canvas)
+          font_candidates = (
+              "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+          )
+          def font(size):
+              for path in font_candidates:
+                  if Path(path).is_file():
+                      return ImageFont.truetype(path, px(size))
+              return ImageFont.load_default()
+          draw.text((px(135), px(132)), "FPL VORTEX", fill="#63F4DD", font=font(96))
+          draw.text((px(140), px(255)), "DAY 3", fill="#FFFFFF", font=font(153))
+          draw.text((px(150), px(448)), "THE DECISION DESK", fill="#E0F3FA", font=font(49))
+          draw.text((px(160), px(690)), "PLAYER RADAR  /  OFFICIAL FPL PROFILES", fill="#64E5DC", font=font(31))
+          for index, player in enumerate(selected):
+              x = px(160 + index * 555)
+              club = teams[str(player["team_id"])]
+              photo = portrait(int(player["player_code"]))
+              photo.thumbnail((px(230), px(254)), Image.Resampling.LANCZOS)
+              if photo.width < px(180):
+                  new_height = round(photo.height * px(200) / photo.width)
+                  photo = photo.resize((px(200), new_height), Image.Resampling.LANCZOS)
+              canvas.alpha_composite(photo, (x, px(365)))
+              badge = crest(int(club["code"]))
+              canvas.alpha_composite(badge, (x + px(210), px(545)))
+              name = str(player["name"]).upper()
+              while len(name) > 23:
+                  name = name[:-1]
+              if name != str(player["name"]).upper():
+                  name = name.rstrip() + "..."
+              draw.text((x, px(750)), name, fill="#FFFFFF", font=font(30))
+              club_name = str(club["short_name"] if club.get("short_name") else club["name"]).upper()
+              draw.text((x, px(806)), club_name, fill="#9ECDD3", font=font(24))
+          draw.text((px(145), px(936)), "STAY WITH THE ORIGINAL ANALYSIS  /  CHECK VERIFIED TEAM NEWS", fill="#75BFC6", font=font(21))
+          slate = work / "day3_premium_onair.png"
+          canvas.save(slate)
+          music = Path(os.environ["DAY1_ASSET_DIR"]) / "Background_music.mp3"
+          tmp = work / "COMBINED.premium.pending.mp4"
+          # Preserve the notebook's script, scene order, models and exact voice timings.
+          # A five-second visual ident + subtle instrumental sit over the existing introduction.
+          fade = "[1:v]format=rgba,fade=t=in:st=0:d=0.6:alpha=1,fade=t=out:st=4.8:d=0.8:alpha=1[matte];"
+          video_filter = "[0:v][matte]overlay=x='-0.012*W*(1-min(t/5.6,1))':y=0:format=auto:shortest=1,format=yuv420p[v]"
+          audio_filter = "[0:a]highpass=f=65,acompressor=threshold=-18dB:ratio=1.5:attack=18:release=250[voice]"
+          cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source), "-loop", "1", "-framerate", "30", "-i", str(slate)]
+          if music.is_file() and music.stat().st_size > 2000:
+              cmd += ["-stream_loop", "-1", "-i", str(music)]
+              audio_filter += ";[2:a]volume=0.023,afade=t=in:st=0:d=0.7,afade=t=out:st=4.6:d=1,atrim=duration=5.6[bed];[voice][bed]amix=inputs=2:duration=first:dropout_transition=0,alimiter=limit=0.95[a]"
+          else:
+              audio_filter += ";[voice]alimiter=limit=0.95[a]"
+          cmd += ["-filter_complex", fade + video_filter + ";" + audio_filter,
+                  "-map", "[v]", "-map", "[a]",
+                  "-c:v", "libx264", "-preset", "faster", "-crf", "19",
+                  "-r", rate, "-pix_fmt", "yuv420p",
+                  "-c:a", "aac", "-b:a", "192k",
+                  "-movflags", "+faststart", str(tmp)]
+          subprocess.run(cmd, check=True, timeout=9000)
+          updated = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(tmp)], text=True))
+          output_v = next(s for s in updated["streams"] if s["codec_type"] == "video")
+          output_dur = float(updated["format"]["duration"])
+          if (int(output_v["width"]), int(output_v["height"])) != (W, H) or abs(output_dur - duration) > 0.3:
+              raise SystemExit("Premium export lost original resolution or duration")
+          if not any(s["codec_type"] == "audio" for s in updated["streams"]):
+              raise SystemExit("Premium export lost narration audio")
+          def digest_file(path):
+              h = hashlib.sha256()
+              with path.open("rb") as f:
+                  for block in iter(lambda: f.read(1024 * 1024), b""):
+                      h.update(block)
+              return h.hexdigest()
+          before_hash = digest_file(source)
+          after_hash = digest_file(tmp)
+          manifest = {
+              "stage": "after-original-notebook-evidence-verification",
+              "original_sha256": before_hash,
+              "enhanced_sha256": after_hash,
+              "original_duration_seconds": duration,
+              "enhanced_duration_seconds": output_dur,
+              "player_ids": [int(p["player_id"]) for p in selected],
+              "notes": "Five-second all-caps branded overlay, verified official player photos and club badges, gentle visual fades, low instrumental intro, light narration compression; original script and analysis untouched.",
+          }
+          (root / "DATA" / "day3_premium_finish.json").write_text(json.dumps(manifest, indent=2) + "\n")
+          tmp.replace(source)
+          print("PREMIUM FINISH VERIFIED:", json.dumps(manifest, sort_keys=True))
+
+
       - name: Stage final downloadable files
         id: stage_final
         if: ${{ success() && steps.verify_evidence.outcome == 'success' }}
