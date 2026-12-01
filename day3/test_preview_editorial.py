@@ -28,6 +28,10 @@ class PreviewEditorialTests(unittest.TestCase):
         self.assertIn("Club Beta beat Club Alpha 4 to 1", spoken)
         self.assertIn("Alex Same at 75% to play", spoken)
         self.assertIn("the transfer desk and captaincy", spoken)
+        # Cell 18 requires this exact spoken anchor before the agenda.
+        self.assertEqual(spoken.count("Now it is decision time"), 1)
+        self.assertIn("Now it is decision time. We\'ll go through the transfer desk and captaincy.", spoken)
+        self.assertLess(spoken.index("Now it is decision time"), spoken.index("the transfer desk and captaincy"))
 
         bootstrap["events"][0]["data_checked"] = False
         snapshot["players"][11]["news_added"] = (datetime.fromisoformat(cutoff) - timedelta(days=8)).isoformat()
