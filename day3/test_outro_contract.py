@@ -51,7 +51,8 @@ class OutroContractTests(unittest.TestCase):
 
     def test_optional_note_cannot_break_timed_outro(self):
         for note in ("His first choice is to roll.", "The model favours a transfer.",
-                     "An alternative. " * 150, "", "Final takeaway: hold."):
+                     "An alternative. " * 150, "", "Final takeaway: hold.",
+                     "On captaincy, a writer prefers a different player."):
             with self.subTest(note=note[:60]):
                 result = runner._with_outro_editorial(self.script, note)
                 self.assertEqual(result, self.script)
