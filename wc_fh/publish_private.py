@@ -35,8 +35,6 @@ def metadata(chip: str, gameweek: int, selection: dict[str, Any],
         raise ValueError("The WC/FH YouTube title exceeds 100 characters.")
     strategy = ("A six-Gameweek Wildcard squad, fixture analysis and sustainable transfer plan."
                 if chip == "Wildcard" else "A one-Gameweek Free Hit squad built for the starting XI and captaincy.")
-    if audit.get("media_effects_version") == "standalone-progress-v1":
-        strategy = ("Fixture-adjusted future estimates and official FPL next-round estimates; £100m purchase-price benchmark." if chip == "Wildcard" else "One-round official FPL estimates; £100m purchase-price benchmark.")
     lines = [f"FPL Gameweek {gameweek} {chip} team selection, best picks and captaincy from FPL VORTEX.",
              strategy, "", f"Selection: {selection['selection']}",
              f"Total squad cost: £{selection['total_cost_millions']:.1f}m at current official FPL prices.",
@@ -96,16 +94,7 @@ def build_package(root: Path, key: str | None = None) -> dict[str, Any]:
     if (probe["width"], probe["height"]) != (3840, 2160) or probe["duration"] <= 0:
         raise ValueError("WC- FH upload requires a valid 3840×2160 Final video.")
     audit = json.loads((root / "analysis" / f"{key}_media_audit.json").read_text())
-    if audit.get("media_effects_version") == "standalone-progress-v1":
-        if (audit.get("background_music_volume") != 0.08 or not audit.get("decoded_video")
-                or probe.get("frame_rate") not in {"24/1", "24000/1001"}):
-            raise ValueError("Standalone 4K broadcast verification failed.")
-        from .render_qa import verify_exported_visuals
-        from .broadcast import file_digest
-        if audit.get("video_sha256") != file_digest(video):
-            raise ValueError("Final video differs from the verified render.")
-        verify_exported_visuals(root, {key: delivery})
-    elif (audit.get("media_effects_version") != "body-music-footer-v7"
+    if (audit.get("media_effects_version") != "body-music-footer-v7"
             or audit.get("background_music_volume") != 0.08
             or not audit.get("popup_times") or audit.get("footer_popup", {}).get("audio") != "muted"):
         raise ValueError("The combined movie is missing its required 8% background music/footer effects.")

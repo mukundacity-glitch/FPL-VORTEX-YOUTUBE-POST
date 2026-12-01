@@ -329,7 +329,7 @@ def configure_outputs():
         exec(patched, namespace)
         self.assertEqual(namespace["VX_VIDEO_MODE"], "Final")
         self.assertEqual(namespace["VX_FINAL_FPS"], 24)
-        self.assertEqual(namespace["VX_BACKGROUND_MUSIC_VOLUME"], 0.08)
+        self.assertEqual(namespace["VX_BACKGROUND_MUSIC_VOLUME"], 0.03)
         self.assertNotIn("old output path", patched)
 
 
@@ -441,6 +441,53 @@ class PublishingTests(IsolatedTestCase):
                 for key in manifest:
                     self.assertTrue((root / "youtube" / key / "upload.json").is_file())
 
+
+
+class OriginalOutroRecoveryTests(unittest.TestCase):
+    def test_existing_outro_is_never_replaced(self):
+        from wc_fh.drive_io import recover_missing_outro
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            clip = root / "outro.mp4"
+            clip.write_bytes(b"original")
+            with patch("wc_fh.drive_io.run") as command:
+                self.assertIsNone(recover_missing_outro(root))
+                command.assert_not_called()
+            self.assertEqual(clip.read_bytes(), b"original")
+
+    def test_shared_original_is_preferred_and_other_media_is_untouched(self):
+        from wc_fh.drive_io import recover_missing_outro
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            opening = root / "opening.mp4"
+            opening.write_bytes(b"original opening")
+            def command(*args, **kwargs):
+                if args[:2] == ("rclone", "copyto"):
+                    Path(args[-1]).write_bytes(b"recovered original")
+                return SimpleNamespace(returncode=0, stdout="h264", stderr="")
+            with patch("wc_fh.drive_io.run", side_effect=command), \
+                 patch("wc_fh.drive_io._render_outro") as fallback:
+                result = recover_missing_outro(root)
+            fallback.assert_not_called()
+            self.assertEqual((root / "outro.mp4").read_bytes(), b"recovered original")
+            self.assertEqual(opening.read_bytes(), b"original opening")
+            self.assertIn("FPL_VORTEX/Assets", result["source"])
+
+    def test_missing_shared_outro_uses_only_approved_ident(self):
+        from wc_fh.drive_io import recover_missing_outro
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def command(*args, **kwargs):
+                return SimpleNamespace(returncode=4 if args[0] == "rclone" else 0,
+                                       stdout="aac", stderr="")
+            def render(staging, target):
+                target.write_bytes(b"approved rendered ident")
+            with patch("wc_fh.drive_io.run", side_effect=command), \
+                 patch("wc_fh.drive_io._render_outro", side_effect=render) as renderer:
+                result = recover_missing_outro(root)
+            renderer.assert_called_once()
+            self.assertIn("regenerated ident", result["source"])
+            self.assertEqual((root / "outro.mp4").read_bytes(), b"approved rendered ident")
 
 if __name__ == "__main__":
     unittest.main()
