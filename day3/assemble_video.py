@@ -16,6 +16,8 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
 
+from vortex.football_identity import full_club_name
+
 WIDTH = 1920
 HEIGHT = 1080
 FPS = 30
@@ -91,8 +93,17 @@ def source_data_sha256(data: dict[str, Any]) -> str:
 
 
 def _team_lookup(data: dict[str, Any]) -> dict[int, str]:
-    return {int(team["id"]): str(team.get("short_name") or team.get("name") or "Club")
-            for team in data.get("teams", []) if team.get("id") is not None}
+    result = {}
+    for team in data.get("teams", []):
+        if team.get("id") is None:
+            continue
+        canonical = str(team.get("name") or team.get("short_name") or "Club")
+        try:
+            name = full_club_name(team, canonical, speech=True)
+        except ValueError:
+            name = canonical
+        result[int(team["id"])] = name
+    return result
 
 
 def _players(data: dict[str, Any]) -> list[dict[str, Any]]:
@@ -166,6 +177,8 @@ def build_slide_copy(data: dict[str, Any], plan: str, transfer_mode: str) -> lis
         f"{rank}. {p['name']} · {p['team']} · {p['position']} · £{p['price']:.1f}m · "
         f"{'EP ' + format(p['ep'], '.1f') if p['ep'] >= 0 else 'Form ' + format(p['form'], '.1f')} · "
         f"{p['ownership']:.1f}% owned"
+        + (f" · {p['chance']:.0f}% chance" if p["chance"] is not None and 0 <= p["chance"] < 100
+           else " · Availability flag" if p["status"] != "a" else "")
         for rank, p in enumerate(leaders, 1)
     ] or ["No player projection was available in the official snapshot."]
 
@@ -178,11 +191,15 @@ def build_slide_copy(data: dict[str, Any], plan: str, transfer_mode: str) -> lis
     ))
     availability_lines = []
     for player in availability[:5]:
-        status_text = "status " + player["status"].upper()
+        status_text = {
+            "a": "Available flag", "d": "Doubtful", "i": "Injured",
+            "s": "Suspended", "u": "Unavailable", "n": "Not in squad",
+        }.get(player["status"], "Status " + player["status"].upper())
         if player["chance"] is not None and player["chance"] >= 0:
             status_text += f" · {player['chance']:.0f}% chance"
         if player["news"]:
-            status_text += " · " + player["news"]
+            # A clearly marked excerpt protects the six-row card and speech pace.
+            status_text += " · " + textwrap.shorten(player["news"], width=150, placeholder="…")
         availability_lines.append(f"{player['name']} ({player['team']}) — {status_text}")
     if not availability_lines:
         availability_lines = ["No reduced-availability flag was present in the public snapshot."]
@@ -235,6 +252,20 @@ def build_slide_copy(data: dict[str, Any], plan: str, transfer_mode: str) -> lis
     plan_label = "Transfer plan" if plan == "TRANSFER" else "Roll plan" if plan == "ROLL" else "No transfer plan"
     if plan == "TRANSFER":
         plan_label += f" · {transfer_mode.lower()} mode"
+    plan_lines = {
+        "TRANSFER": ["Review the projected gain against the cost of a move.",
+                     "Confirm expected minutes, availability and fixture.",
+                     "Check your own squad budget and free transfers.",
+                     "A transfer hit needs a stronger case than a free move.",
+                     "These are general comparisons, not a personalised squad selection."],
+        "ROLL": ["Keep the free transfer if your current squad is viable.",
+                 "Review injury flags and likely minutes before the deadline.",
+                 "Compare the benefit of moving now with future flexibility.",
+                 "Do not roll purely because a projection looks close."],
+        "NEITHER": ["No transfer action is selected for this briefing.",
+                    "Review captaincy, availability and your starting eleven.",
+                    "Check the official deadline and any late team news."],
+    }
     slides = [
         {"title": f"GAMEWEEK {gw}", "kicker": "DAY 3 · THE FINAL DECISION BRIEFING",
          "lines": ["FPL VORTEX", "Live public data · player projections · availability · fixtures"]},
@@ -251,11 +282,7 @@ def build_slide_copy(data: dict[str, Any], plan: str, transfer_mode: str) -> lis
         {"title": "CAPTAINCY CROSS-CHECK", "kicker": captain_kicker,
          "lines": captain_lines},
         {"title": "THE TRANSFER DECISION DESK", "kicker": plan_label.upper(),
-         "lines": ["Confirm expected minutes and current availability.",
-                   "Compare the fixture and the player's role.",
-                   "Check price, ownership and the next deadline.",
-                   "Make a move only when the evidence improves your squad.",
-                   "Do not treat one projection as a guaranteed return."]},
+         "lines": plan_lines[plan]},
         {"title": "MAKE THE NEXT MOVE COUNT", "kicker": f"FPL VORTEX · GAMEWEEK {gw}",
          "lines": ["Research the data. Check the team news. Trust the process.", "Thanks for watching."]},
     ]
@@ -277,58 +304,89 @@ def _spoken_line(value: Any) -> str:
     text = str(value)
     text = re.sub(r"£(\d+(?:\.\d+)?)m\b", r"\1 million pounds", text)
     text = re.sub(r"\b(\d+(?:\.\d+)?) EP\b", r"\1 expected points", text)
-    substitutions = (
-        ("·", ", "),
-        ("—", ": "),
-        ("(H)", " at home"),
-        ("(A)", " away"),
-        (" v ", " versus "),
-        ("FDR", "fixture difficulty rating"),
-        ("EP ", "expected points "),
-        ("£", " pounds "),
-        ("%", " per cent"),
-        ("GK", "goalkeeper"),
-        ("DEF", "defender"),
-        ("MID", "midfielder"),
-        ("FWD", "forward"),
-    )
-    for old, new in substitutions:
+    for old, new in (("·", ", "), ("—", ": "), ("(H)", " at home"),
+                     ("(A)", " away"), (" v ", " versus "), ("%", " per cent")):
         text = text.replace(old, new)
+    terms = {"FDR": "fixture difficulty rating", "EP": "expected points",
+             "GK": "goalkeeper", "DEF": "defender", "MID": "midfielder", "FWD": "forward"}
+    text = re.sub(r"\b(FDR|EP|GK|DEF|MID|FWD)\b", lambda match: terms[match.group(0)], text)
+    text = text.replace("£", " pounds ").replace("&", " and ")
     return re.sub(r"\s+", " ", text).strip()
+
+
+def _sentence(text: str) -> str:
+    text = text.strip()
+    return text if text.endswith((".", "!", "?", "…")) else text + "."
+
+
+def _spoken_rows(rows: list[str], *, limit: int = 3) -> str:
+    return " ".join(_sentence(row) for row in rows[:limit])
+
+
+def _player_comparison(row: str) -> str:
+    """Read the evidence conversationally without introducing new claims."""
+    parts = [part.strip() for part in row.split("·")]
+    if len(parts) < 6:
+        return _sentence(_spoken_line(row))
+    name = re.sub(r"^\d+\.\s*", "", parts[0])
+    club, position, price, estimate, ownership = parts[1:6]
+    metric = _spoken_line(estimate)
+    if metric.startswith("expected points "):
+        metric = metric.removeprefix("expected points ") + " expected points"
+    elif metric.startswith("Form "):
+        metric = "a recent form rating of " + metric.removeprefix("Form ")
+    result = (f"{name} of {club} costs {_spoken_line(price)}, with {metric}. "
+              f"Ownership is {_spoken_line(ownership).removesuffix(' owned')}.")
+    if len(parts) > 6:
+        result += " " + _sentence("Availability check: " + _spoken_line(parts[6]))
+    return result
 
 
 def build_narration_segments(slides: list[dict[str, Any]], gameweek: int) -> list[str]:
     if len(slides) != 10:
         raise RuntimeError(f"Day 3 narration expects ten slides, received {len(slides)}")
     lines = [[_spoken_line(line) for line in slide.get("lines", [])] for slide in slides]
+    projection = "estimate" in str(slides[2].get("kicker", "")).lower()
+    board = " ".join(_player_comparison(row) for row in slides[2]["lines"][:3])
+    remaining = " The other names are on your screen." if len(lines[2]) > 3 else ""
+    metric_context = ("Expected points are a starting point, not a guaranteed return." if projection
+                      else "These are recent-form numbers, not forecasts for the next round.")
+    decision = str(slides[8].get("kicker", "")).upper()
+    if decision.startswith("TRANSFER"):
+        decision_intro = ("If you're making a transfer, start with the problem you're trying to solve. "
+                          "A move needs to improve your own squad, not just win a ranking table.")
+    elif decision.startswith("ROLL"):
+        decision_intro = ("Thinking about rolling? The value of a free transfer is flexibility, "
+                          "provided your current eleven is in good shape.")
+    else:
+        decision_intro = "No transfer action is selected today. Focus on the starting eleven and captaincy."
     return [
-        f"Gameweek {gameweek}: is your next transfer worth it, or is keeping your options open the smarter play? "
-        "Here is the FPL VORTEX decision briefing, built on the official Fantasy Premier League data.",
-        f"Let's start with the Gameweek {gameweek} picture. "
-        + " ".join(line for line in lines[1] if not line.startswith("Snapshot captured:")) ,
-        "Start with the strongest players on the board, then weigh up the risk. "
-        + " ".join(lines[2])
-        + " Treat expected points as estimates, not guaranteed returns.",
-        "Availability comes before any transfer. "
-        + " ".join(lines[3])
-        + " These are public-data flags, so recheck the latest team news before the deadline.",
-        "Next, the fixture check. "
-        + " ".join(lines[4])
-        + " Fixture difficulty is a guide, not a prediction of the score.",
-        "Here is the differential radar. "
-        + " ".join(lines[5])
-        + " Lower ownership can offer a route to rank gains, but only when the minutes and role make sense.",
-        "The ownership watch shows where managers are concentrated. "
-        + " " .join(lines[6])
-        + " High ownership can protect rank, while a lower-owned pick carries more risk.",
+        f"One decision can change your Gameweek {gameweek}. "
+        "Do you fix a weakness now, or keep your options open? "
+        "Welcome to FPL VORTEX. Here's the evidence to help you decide.",
+        f"First, the Gameweek {gameweek} picture. "
+        + _spoken_rows([row for row in lines[1] if row.startswith("Fixtures")], limit=1)
+        + " Keep the official deadline in mind, because late team news can change your plan.",
+        "Here's where the numbers get interesting. " + board + remaining + " " + metric_context,
+        "Before spending a transfer, check who might actually play. "
+        + _spoken_rows(lines[3], limit=3)
+        + (" The remaining flags are on screen." if len(lines[3]) > 3 else "")
+        + " A flag is not a confirmed team sheet. Wait for the latest club updates if you can.",
+        "Now look at the fixtures. " + _spoken_rows(lines[4], limit=3)
+        + (" See the other fixtures on screen." if len(lines[4]) > 3 else "")
+        + " A lower difficulty rating can help narrow the search. It doesn't predict the score.",
+        "Chasing rank? Here's the differential radar. " + _spoken_rows(lines[5], limit=3)
+        + (" The other candidates are on screen." if len(lines[5]) > 3 else "")
+        + " Low ownership isn't enough by itself. Look for a reliable role and minutes.",
+        "The ownership board shows how concentrated the field is. " + _spoken_rows(lines[6], limit=3)
+        + (" The rest of the board is on screen." if len(lines[6]) > 3 else "")
+        + " Ownership is context for risk, not a reason to copy everyone else.",
         "For captaincy, start with the strongest available comparison. "
-        + " ".join(lines[7])
-        + " Then check minutes, role, fixture and the latest availability news.",
-        "At the Transfer Decision Desk, confirm expected minutes and current availability, "
-        "compare the fixture and the player's role, check price and ownership, "
-        "and only move when the evidence improves your squad.",
-        f"That is your Gameweek {gameweek} FPL VORTEX briefing. "
-        "Research the data, check the team news and trust the process. Thanks for watching.",
+        + _spoken_rows(lines[7]) + " Check likely minutes and the latest availability before locking it in.",
+        decision_intro + " " + _spoken_rows(lines[8], limit=4),
+        f"That's the Gameweek {gameweek} decision desk. "
+        "Make the move that improves your own squad. Check the team news before the deadline, "
+        "and trust the process. Thanks for watching FPL VORTEX.",
     ]
 
 
@@ -370,24 +428,73 @@ def _synthesise_narration(text: str, destination: Path) -> Path:
             voice=VOICE_NAME,
             rate=VOICE_RATE,
             pitch=VOICE_PITCH,
+            boundary="WordBoundary",
             connect_timeout=10,
             receive_timeout=60,
         )
-        await communication.save(str(destination))
+        words = []
+        with destination.open("wb") as audio:
+            async for chunk in communication.stream():
+                if chunk["type"] == "audio":
+                    audio.write(chunk["data"])
+                elif chunk["type"] == "WordBoundary":
+                    words.append({key: chunk[key] for key in ("text", "offset", "duration")})
+        destination.with_suffix(".timing.json").write_text(json.dumps(words), encoding="utf-8")
 
     try:
         asyncio.run(generate())
     except Exception as error:
         destination.unlink(missing_ok=True)
+        destination.with_suffix(".timing.json").unlink(missing_ok=True)
         raise RuntimeError(f"Day 3 British voiceover generation failed: {error}") from error
     if not destination.is_file() or destination.stat().st_size < 1_000:
         raise RuntimeError(f"Day 3 voiceover is missing or incomplete: {destination.name}")
     return destination
 
 
-def _caption_chunks(text: str, *, max_words: int = 8) -> list[str]:
-    words = str(text).split()
-    return [" ".join(words[index:index + max_words]) for index in range(0, len(words), max_words)]
+def _caption_chunks(text: str, *, max_words: int = 7) -> list[str]:
+    chunks, words = [], []
+    for word in str(text).split():
+        words.append(word)
+        if len(words) >= max_words or word.endswith((".", "?", "!", "…")):
+            chunks.append(" ".join(words))
+            words = []
+    if words:
+        chunks.append(" ".join(words))
+    return chunks
+
+
+def _measured_cues(text: str, duration: float, words: list[dict]) -> list[tuple[float, float, str]]:
+    """Use measured speech offsets only when every scripted token matches."""
+    script = text.split()
+    normalize = lambda value: re.sub(r"[\W_]+", "", str(value).casefold())
+    if len(script) != len(words) or any(
+        normalize(token) != normalize(word.get("text")) for token, word in zip(script, words)
+    ):
+        return []
+    try:
+        spans = [(float(word["offset"]) / 10_000_000,
+                  (float(word["offset"]) + float(word["duration"])) / 10_000_000)
+                 for word in words]
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return []
+    if any(not (math.isfinite(begin) and math.isfinite(end) and 0 <= begin < end <= duration + 0.15)
+           for begin, end in spans):
+        return []
+    if any(a[0] > b[0] for a, b in zip(spans, spans[1:])):
+        return []
+    cues, index = [], 0
+    for chunk in _caption_chunks(text):
+        count = len(chunk.split())
+        end = min(duration, spans[index + count - 1][1])
+        if index + count < len(spans):
+            end = min(end + 0.12, spans[index + count][0])
+        begin = spans[index][0]
+        if end <= begin:
+            return []
+        cues.append((begin, end, chunk))
+        index += count
+    return cues
 
 
 def _srt_time(seconds: float) -> str:
@@ -405,30 +512,35 @@ def _write_captions(
     *,
     start_offset: float,
     destination: Path,
-) -> None:
+    word_timings: list[list[dict]] | None = None,
+) -> list[str]:
     if not (len(narration) == len(speech_durations) == len(slide_durations)):
         raise RuntimeError("Day 3 caption timing does not match the voiceover segments.")
     entries: list[str] = []
+    modes = []
     cue_number = 1
     slide_start = start_offset
-    for text, speech_duration, slide_duration in zip(narration, speech_durations, slide_durations):
-        chunks = _caption_chunks(text)
-        total_words = max(1, len(text.split()))
-        elapsed = 0.0
-        for chunk in chunks:
-            chunk_words = len(chunk.split())
-            chunk_duration = speech_duration * chunk_words / total_words
-            cue_start = slide_start + elapsed
-            cue_end = min(slide_start + speech_duration, cue_start + chunk_duration)
+    for index, (text, speech_duration, slide_duration) in enumerate(zip(narration, speech_durations, slide_durations)):
+        words = word_timings[index] if word_timings and index < len(word_timings) else []
+        cues = _measured_cues(text, speech_duration, words)
+        modes.append("measured" if cues else "estimated")
+        if not cues:
+            chunks = _caption_chunks(text)
+            total_words = max(1, len(text.split()))
+            elapsed = 0.0
+            for chunk in chunks:
+                chunk_duration = speech_duration * len(chunk.split()) / total_words
+                cues.append((elapsed, min(speech_duration, elapsed + chunk_duration), chunk))
+                elapsed += chunk_duration
+        for begin, end, chunk in cues:
             wrapped = "\n".join(textwrap.wrap(chunk, width=40)) or chunk
-            entries.append(
-                f"{cue_number}\n{_srt_time(cue_start)} --> {_srt_time(cue_end)}\n{wrapped}\n"
-            )
+            entries.append(f"{cue_number}\n{_srt_time(slide_start + begin)} --> "
+                           f"{_srt_time(slide_start + end)}\n{wrapped}\n")
             cue_number += 1
-            elapsed += chunk_duration
         slide_start += slide_duration
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text("\n".join(entries), encoding="utf-8")
+    return modes
 
 
 def _escape_filter_path(path: Path) -> str:
@@ -466,46 +578,65 @@ def _wrap_pixels(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont
     return lines or [""]
 
 
+# Inset only: the approved corner branding, outer frame and footer remain still.
+CARD_PANEL = (105, 255, 1815, 895)
+PROGRESS_BOX = (165, 866, 1755, 874)
+SCENE_ACCENTS = ((153, 215, 197), (169, 202, 231), (225, 197, 132),
+                 (231, 173, 183), (153, 215, 197), (205, 181, 230),
+                 (169, 202, 231), (225, 197, 132), (153, 215, 197), (205, 181, 230))
+
+
+def _fit_card_rows(draw, rows: list[str]):
+    for size in range(34, 19, -1):
+        fnt = _font(size)
+        wrapped = [_wrap_pixels(draw, row, fnt, 1460) for row in rows]
+        step = size + 9
+        heights = [max(50, len(row) * step + 16) for row in wrapped]
+        if sum(heights) + max(0, len(rows) - 1) * 7 <= 408 and all(
+            draw.textlength(line, font=fnt) <= 1460 for row in wrapped for line in row
+        ):
+            return fnt, wrapped, heights, step
+    raise RuntimeError("Day 3 graphic copy exceeds the safe card area; refusing a truncated graphic.")
+
+
 def render_graphic(background_path: Path, destination: Path, slide: dict[str, Any],
-                   *, gameweek: int) -> None:
+                   *, gameweek: int, scene_index: int = 1) -> None:
     with Image.open(background_path) as source:
         background = source.convert("RGB").resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
     canvas = background.convert("RGBA")
     overlay = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
-
-    # The source master artwork and logos remain untouched. All copy lives in a
-    # centred lower-third panel, clear of the approved top-corner brand marks.
-    panel = (105, 255, 1815, 955)
-    draw.rounded_rectangle(panel, radius=34, fill=(4, 13, 27, 226),
-                           outline=(34, 213, 190, 230), width=3)
-    draw.rounded_rectangle((105, 255, 124, 955), radius=8, fill=(34, 213, 190, 245))
-    title_font = _font(62, bold=True)
-    kicker_font = _font(24, bold=True)
-    body_font = _font(31, bold=False)
-    footer_font = _font(18, bold=True)
-
+    accent = SCENE_ACCENTS[(scene_index - 1) % len(SCENE_ACCENTS)]
+    draw.rounded_rectangle(CARD_PANEL, radius=30, fill=(8, 15, 26, 247),
+                           outline=(*accent, 255), width=2)
+    draw.rounded_rectangle((105, 255, 114, 895), radius=5, fill=(*accent, 255))
     kicker = str(slide.get("kicker") or f"FPL VORTEX · GAMEWEEK {gameweek}").upper()
-    draw.text((165, 300), kicker[:95], font=kicker_font, fill=(76, 229, 207, 255))
     title = str(slide.get("title") or "FPL VORTEX")
-    draw.text((160, 355), title, font=title_font, fill=(255, 255, 255, 255),
-              stroke_width=1, stroke_fill=(5, 10, 18, 255))
-
-    y = 455
-    for index, line in enumerate(slide.get("lines") or []):
-        color = (255, 255, 255, 255) if index == 0 else (215, 226, 238, 255)
-        for segment in _wrap_pixels(draw, str(line), body_font, 1510):
-            if y > 850:
-                break
-            draw.ellipse((165, y + 12, 177, y + 24), fill=(255, 190, 74, 255))
-            draw.text((198, y), segment, font=body_font, fill=color)
-            y += 44
-        y += 6
-        if y > 850:
-            break
-
-    footer = "OFFICIAL FPL PUBLIC DATA  ·  PROJECTIONS ARE NOT GUARANTEES"
-    draw.text((165, 900), footer, font=footer_font, fill=(143, 164, 185, 255))
+    for text, y, max_width, font_size, colour in (
+        (kicker, 280, 1330, 25, accent),
+        (title, 333, 1570, 56, (248, 250, 252)),
+    ):
+        size = font_size
+        while size > 20 and draw.textlength(text, font=_font(size, bold=True)) > max_width:
+            size -= 1
+        fnt = _font(size, bold=True)
+        if draw.textlength(text, font=fnt) > max_width:
+            raise RuntimeError("Day 3 heading exceeds the safe card area")
+        draw.text((165, y), text, font=fnt, fill=(*colour, 255))
+    draw.text((1755, 280), f"{scene_index:02d} / 10", anchor="ra",
+              font=_font(24, bold=True), fill=(*accent, 255))
+    draw.line((165, 408, 1755, 408), fill=(57, 71, 88, 255), width=2)
+    rows = [str(line) for line in slide.get("lines") or []]
+    fnt, wrapped, heights, step = _fit_card_rows(draw, rows)
+    y = 426
+    for index, (lines, row_height) in enumerate(zip(wrapped, heights)):
+        draw.rounded_rectangle((165, y, 1755, y + row_height), radius=12,
+                               fill=(23, 33, 47, 255) if index % 2 == 0 else (18, 27, 40, 255))
+        draw.rounded_rectangle((165, y + 7, 171, y + row_height - 7), radius=3, fill=(*accent, 255))
+        for offset, line in enumerate(lines):
+            draw.text((193, y + 8 + offset * step), line, font=fnt, fill=(238, 244, 250, 255))
+        y += row_height + 7
+    draw.rounded_rectangle(PROGRESS_BOX, radius=4, fill=(48, 60, 73, 255))
     canvas = Image.alpha_composite(canvas, overlay).convert("RGB")
     destination.parent.mkdir(parents=True, exist_ok=True)
     pending = destination.with_name(destination.stem + ".pending.png")
@@ -545,16 +676,30 @@ def _normalise_video_clip(source: Path, destination: Path, *, duration: float | 
     _run_ffmpeg(arguments)
 
 
-def _render_still_clip(source: Path, destination: Path, duration: float) -> None:
+def _motion_filters(duration: float, scene_index: int) -> str:
+    """A stepped, time-driven scene rail, with no global zoom or logo crop."""
+    x1, y1, x2, y2 = PROGRESS_BOX
+    accent = SCENE_ACCENTS[(scene_index - 1) % len(SCENE_ACCENTS)]
+    colour = "0x%02x%02x%02x" % accent
+    segments = 24
+    filters = []
+    for index in range(segments):
+        left = x1 + (x2 - x1) * index // segments
+        right = x1 + (x2 - x1) * (index + 1) // segments
+        threshold = duration * index / segments
+        filters.append(f"drawbox=x={left}:y={y1}:w={right-left}:h={y2-y1}:"
+                       f"color={colour}:t=fill:enable='gte(t,{threshold:.6f})'")
+    return ",".join(filters)
+
+
+def _render_still_clip(source: Path, destination: Path, duration: float, *, scene_index: int = 1) -> None:
     _run_ffmpeg([
         "-loop", "1", "-framerate", str(FPS), "-i", str(source),
         "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
         "-t", f"{duration:.3f}",
         "-vf", f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=decrease,"
                f"pad={WIDTH}:{HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=black,"
-               f"zoompan=z='min(zoom+0.00018,1.035)':"
-               f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
-               f"d=1:s={WIDTH}x{HEIGHT}:fps={FPS},setsar=1,format=yuv420p",
+               f"fps={FPS},setsar=1,{_motion_filters(duration, scene_index)},format=yuv420p",
         "-map", "0:v:0", "-map", "1:a:0",
         "-r", str(FPS), "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
         "-g", str(FPS * 2), "-keyint_min", str(FPS * 2), "-sc_threshold", "0",
@@ -624,7 +769,7 @@ def assemble_video(
     for index, slide in enumerate(slides, 1):
         source_png = asset_dir / f"{index}.png"
         slide_path = slide_dir / f"day3_{index:02d}_gw{gameweek}.png"
-        render_graphic(source_png, slide_path, slide, gameweek=gameweek)
+        render_graphic(source_png, slide_path, slide, gameweek=gameweek, scene_index=index)
         generated_slides.append(slide_path)
 
     narration = build_narration_segments(slides, gameweek)
@@ -638,6 +783,8 @@ def assemble_video(
         "captions": "Day3_Captions.srt",
         "script": "Day3_Narration.txt",
         "captions_burned_in": True,
+        "provider": "edge-tts",
+        "paid_voice_generation": False,
     }
 
     with tempfile.TemporaryDirectory(prefix="day3-ffmpeg-", dir=output_mp4.parent) as temp_name:
@@ -645,6 +792,7 @@ def assemble_video(
         clips: list[Path] = []
         padded_voice_segments: list[Path] = []
         speech_durations: list[float] = []
+        word_timings: list[list[dict]] = []
         slide_durations: list[float] = []
         opening = temp / "000-opening.mp4"
         closing = temp / "999-outro.mp4"
@@ -655,7 +803,9 @@ def assemble_video(
             raw_voice = temp / f"{index:03d}-voice.mp3"
             _synthesise_narration(spoken_text, raw_voice)
             speech_duration = _probe_duration(raw_voice)
-            visual_duration = max(slide_seconds, speech_duration + 0.25)
+            timing_path = raw_voice.with_suffix(".timing.json")
+            word_timings.append(json.loads(timing_path.read_text(encoding="utf-8")) if timing_path.is_file() else [])
+            visual_duration = math.ceil(max(slide_seconds, speech_duration + 0.35) * FPS) / FPS
             padded_voice = temp / f"{index:03d}-voice.m4a"
             _run_ffmpeg([
                 "-i", str(raw_voice),
@@ -671,7 +821,7 @@ def assemble_video(
             slide_durations.append(visual_duration)
 
             clip = temp / f"{index:03d}-slide.mp4"
-            _render_still_clip(slide_path, clip, visual_duration)
+            _render_still_clip(slide_path, clip, visual_duration, scene_index=index)
             clips.append(clip)
 
         _normalise_video_clip(asset_dir / "outro.mp4", closing, duration=outro_seconds)
@@ -692,9 +842,9 @@ def assemble_video(
 
         intro_duration = _probe_duration(opening)
         captions_path = data_dir / "Day3_Captions.srt"
-        _write_captions(
+        narration_manifest["caption_timing_by_scene"] = _write_captions(
             narration, speech_durations, slide_durations,
-            start_offset=intro_duration, destination=captions_path,
+            start_offset=intro_duration, destination=captions_path, word_timings=word_timings,
         )
 
         concat_file = temp / "concat.txt"
@@ -713,7 +863,7 @@ def assemble_video(
         intro_delay_ms = int(round(intro_duration * 1000))
         filter_complex = (
             "[0:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.58[ident];"
-            f"[1:a]aresample=48000,volume=0.14,atrim=duration={duration:.3f},"
+            f"[1:a]aresample=48000,volume=0.085,atrim=duration={duration:.3f},"
             f"afade=t=out:st={fade_start:.3f}:d={max(0.1, duration-fade_start):.3f}[bed];"
             f"[2:a]aresample=48000,aformat=channel_layouts=stereo,"
             f"adelay={intro_delay_ms}|{intro_delay_ms},"
@@ -769,6 +919,8 @@ def assemble_video(
         "bytes": output_mp4.stat().st_size,
         "sha256": _sha256(output_mp4),
         "slides": [path.name for path in generated_slides],
+        "motion": {"style": "fixed-brand scene progress", "scene_count": len(generated_slides),
+                   "scene_duration_seconds": [round(value, 3) for value in slide_durations]},
         "voiceover": {
             **narration_manifest,
             "audio": "Day3_Voiceover.m4a",
