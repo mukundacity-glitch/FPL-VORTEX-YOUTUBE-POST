@@ -560,6 +560,22 @@ def narrate(name, team, defender=True, multiple=False):
             runner._patch_benching_narration(self.source.replace("clean-sheet chance", "defensive outlook"))
 
 
+class PlayerClubContextTests(unittest.TestCase):
+    def test_club_names_are_dynamic_idempotent_and_ambiguities_are_not_guessed(self) -> None:
+        players = [
+            ("Fernandes", "midfielder", "Club United"),
+            ("Club", "forward", "Rovers"),
+            ("Same", "forward", "Club United"),
+            ("Same", "forward", "Rovers"),
+        ]
+        text = "Fernandes starts. Fernandes has the edge over Same. Club United play Rovers."
+        expected = "Fernandes from Club United starts. Fernandes has the edge over Same. Club United play Rovers."
+        self.assertEqual(runner.player_club_context(text, players, ["Club United", "Rovers"]), expected)
+        self.assertEqual(runner.player_club_context(expected, players, ["Club United", "Rovers"]), expected)
+        self.assertEqual(runner.player_club_context("Fernandes starts.", players[:1], []),
+                         "Fernandes from Club United starts.")
+
+
 class PlayerSpeechAliasTests(unittest.TestCase):
     def test_official_initial_forms_include_spaced_and_compact_aliases(self) -> None:
         source = """if True:
@@ -706,6 +722,9 @@ class NotebookPreflightTests(unittest.TestCase):
         self.notebook_path = self.root / "notebook.ipynb"
         self.patch_stack = ExitStack()
         self.addCleanup(self.patch_stack.close)
+        self.patch_stack.enter_context(
+            patch.object(runner, "_patch_player_club_cues", side_effect=lambda source, **_: source)
+        )
         for function_name in (
             "_patch_control_cell",
             "_patch_narration_exports",
@@ -721,6 +740,8 @@ class NotebookPreflightTests(unittest.TestCase):
             "_patch_player_card_sample",
             "_patch_narration_tone",
             "_patch_narration_name_aliases",
+            "_patch_player_club_context",
+            "_patch_player_club_delivery",
             "_patch_pitch_card_entrance",
             "_patch_pitch_reveal_audit",
             "_patch_benching_narration",

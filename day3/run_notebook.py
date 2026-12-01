@@ -738,6 +738,94 @@ MOODS = {
     return source
 
 
+def player_club_context(text: str, players, clubs) -> str:
+    """Introduce each unambiguous player once, using the current FPL club."""
+    club_by_name: dict[str, set[str]] = {}
+    for name, _, club in players:
+        if name and club:
+            club_by_name.setdefault(name, set()).add(club)
+    protected_clubs = {club for club in clubs if club}
+    aliases = set(club_by_name) | protected_clubs
+    if not aliases:
+        return text
+    names = "|".join(re.escape(name) for name in sorted(aliases, key=lambda name: (-len(name), name)))
+    mentions = re.compile(r"(?<![\w’'-])(?:" + names + r")(?![\w’-])")
+    introduced = set()
+
+    def qualify(match: re.Match[str]) -> str:
+        name = match.group()
+        options = club_by_name.get(name, set())
+        if name in protected_clubs or len(options) != 1 or name in introduced:
+            return name
+        club = next(iter(options))
+        trailing = text[match.end():]
+        if re.match(r"['’]s\b", trailing):
+            return name
+        introduced.add(name)
+        if re.match(r"(?:, (?:goalkeeper|defender|midfielder|forward))? from\s+", trailing):
+            return name
+        return f"{name} from {club}"
+
+    return mentions.sub(qualify, text)
+
+
+def _patch_player_club_context(source: str) -> str:
+    start = source.index("def _vx_expand_player_context(value):")
+    end = source.index("\n\n# ------------------------------------------------------------", start)
+    source = source[:start] + (
+        "from day3.run_notebook import player_club_context\n\n"
+        "def _vx_expand_player_context(value):\n"
+        "    return player_club_context(value, VX_NARRATION_PLAYER_SPEECH_META, "
+        "VX_NARRATION_TEAM_BY_ID.values())\n"
+    ) + source[end:]
+    for before, after in (
+        ('        if club and position:\n            return f"{player_name}, {position} from {club}"',
+         '        if club:\n            return f"{player_name} from {club}"'),
+        ('_descriptor = f"{_name}, {_pos} from {_club}"', '_descriptor = f"{_name} from {_club}"'),
+        ('Player context is optional; GW Review uses concise player names',
+         'Player introductions use the current FPL club'),
+    ):
+        source = _replace_once(source, re.escape(before), after, "Day 3 player club context")
+    return source
+
+
+def _patch_player_club_cues(source: str, *, word_boundaries: bool) -> str:
+    if word_boundaries:
+        before = """    for i in range(len(tokens)-len(target)+1):
+        if tokens[i:i+len(target)] != target:
+            continue
+        first_boundary=flat[i][1]
+        last_boundary=flat[i+len(target)-1][1]"""
+        after = """    qualify = globals().get("_vx_expand_player_context")
+    qualified = vx_norm_text(qualify(phrase)).split() if callable(qualify) else target
+    for i in range(len(tokens)-min(len(target), len(qualified))+1):
+        width = next((len(cue) for cue in (qualified, target)
+                      if tokens[i:i+len(cue)] == cue), 0)
+        if not width:
+            continue
+        first_boundary=flat[i][1]
+        last_boundary=flat[i+width-1][1]"""
+    else:
+        before = """        for _i in range(int(_start), len(_tokens) - len(_target) + 1):
+            if _tokens[_i:_i + len(_target)] == _target:
+                return _i, len(_target)"""
+        after = """        _qualified = vx_norm_text(_vx_expand_player_context(_phrase)).split()
+        for _i in range(int(_start), len(_tokens) - min(len(_target), len(_qualified)) + 1):
+            for _cue in (_qualified, _target):
+                if _tokens[_i:_i + len(_cue)] == _cue:
+                    return _i, len(_cue)"""
+    return _replace_once(source, re.escape(before), after, "Day 3 player club sync cues")
+
+
+def _patch_player_club_delivery(source: str) -> str:
+    # These three notebook cells synthesize Gameweek Review, My Plan and shared scenes.
+    return re.sub(
+        r'expand_player_context=(?:False|\(str\(scenario\) != "5A"\)|\(key not in \{[^}]+\}\))',
+        "expand_player_context=True",
+        source,
+    )
+
+
 def _patch_narration_name_aliases(source: str) -> str:
     # The official FPL feed can use a compact initial while the script adds spaces.
     # Build both aliases from that same live name, without a player-name table.
@@ -1212,11 +1300,13 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
         if cell_index == TTS_PROFILE_CELL_INDEX:
             source = _patch_tts_profile(source)
             source = _patch_tts_retries(source)
+            source = _patch_player_club_cues(source, word_boundaries=True)
         if cell_index == PLAYER_CARD_DESIGN_CELL_INDEX:
             source = _patch_player_card_sample(source)
         if cell_index == FULL_WORD_NARRATION_CELL_INDEX:
             source = _patch_narration_tone(source)
             source = _patch_narration_name_aliases(source)
+            source = _patch_player_club_context(source)
         if cell_index == PITCH_SOURCE_CELL_INDEX:
             source = _patch_pitch_player_names(source)
         if cell_index == INTRO_OUTRO_SOURCE_CELL_INDEX:
@@ -1225,7 +1315,10 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = _patch_pitch_card_entrance(source)
         if cell_index == PITCH_RENDER_CELL_INDEX:
             source = _patch_pitch_reveal_audit(source)
+        if cell_index in (29, PITCH_ANIMATION_CELL_INDEX, SHARED_NARRATION_CELL_INDEX):
+            source = _patch_player_club_delivery(source)
         if cell_index == SHARED_NARRATION_CELL_INDEX:
+            source = _patch_player_club_cues(source, word_boundaries=False)
             source = _patch_outro_narration(source)
             source = _patch_benching_narration(source)
             source = patch_transfer_desk_audio_source(source)
