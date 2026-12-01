@@ -560,6 +560,64 @@ def narrate(name, team, defender=True, multiple=False):
             runner._patch_benching_narration(self.source.replace("clean-sheet chance", "defensive outlook"))
 
 
+class PlayerClubContextTests(unittest.TestCase):
+    def test_club_names_are_dynamic_idempotent_and_ambiguities_are_not_guessed(self) -> None:
+        players = [
+            ("Fernandes", "midfielder", "Club United"),
+            ("Club", "forward", "Rovers"),
+            ("Same", "forward", "Club United"),
+            ("Same", "forward", "Rovers"),
+        ]
+        text = "Fernandes starts. Fernandes has the edge over Same. Club United play Rovers."
+        expected = "Fernandes from Club United starts. Fernandes has the edge over Same. Club United play Rovers."
+        self.assertEqual(runner.player_club_context(text, players, ["Club United", "Rovers"]), expected)
+        self.assertEqual(runner.player_club_context(expected, players, ["Club United", "Rovers"]), expected)
+        self.assertEqual(runner.player_club_context("Fernandes starts.", players[:1], []),
+                         "Fernandes from Club United starts.")
+
+
+class PlayerSpeechAliasTests(unittest.TestCase):
+    def test_official_initial_forms_include_spaced_and_compact_aliases(self) -> None:
+        source = """if True:
+        VX_NARRATION_PLAYER_TEXT_ALIASES.append((_vx_web, _vx_spoken))
+"""
+        patched = runner._patch_narration_name_aliases(source)
+        for web_name in ("P.M.Sarr", "P. M. Sarr"):
+            with self.subTest(web_name=web_name):
+                namespace = {
+                    "_vx_re": re,
+                    "_vx_web": web_name,
+                    "_vx_spoken": "Sarr",
+                    "_vx_narration_strip_leading_initials": lambda name: "Sarr",
+                    "VX_NARRATION_PLAYER_TEXT_ALIASES": [],
+                }
+                exec(patched, namespace)
+                self.assertIn(("P.M.Sarr", "Sarr"), namespace["VX_NARRATION_PLAYER_TEXT_ALIASES"])
+                self.assertIn(("P. M. Sarr", "Sarr"), namespace["VX_NARRATION_PLAYER_TEXT_ALIASES"])
+
+
+class EdgeTTSRetryTests(unittest.TestCase):
+    class RateLimit(Exception):
+        status = 429
+
+        def __init__(self, retry_after=""):
+            self.headers = {"Retry-After": retry_after}
+
+    def test_rate_limit_uses_exponential_backoff_and_honors_retry_after(self) -> None:
+        self.assertEqual(
+            [runner.edge_tts_retry_delay(self.RateLimit(), attempt) for attempt in range(1, 5)],
+            [30, 60, 120, 240],
+        )
+        self.assertEqual(runner.edge_tts_retry_delay(self.RateLimit("95"), 1), 95)
+
+    def test_rate_limit_over_retry_budget_fails_without_retrying_early(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "more than five minutes"):
+            runner.edge_tts_retry_delay(self.RateLimit("301"), 1)
+
+    def test_non_rate_limit_keeps_the_short_retry_delay(self) -> None:
+        self.assertEqual(runner.edge_tts_retry_delay(TimeoutError(), 2), 3)
+
+
 class RyanProfileTests(unittest.TestCase):
     source = '''VOICE = "en-GB-RyanNeural"
 # Ryan delivery — keep the project's intended/original speaking profile.
@@ -664,17 +722,26 @@ class NotebookPreflightTests(unittest.TestCase):
         self.notebook_path = self.root / "notebook.ipynb"
         self.patch_stack = ExitStack()
         self.addCleanup(self.patch_stack.close)
+        self.patch_stack.enter_context(
+            patch.object(runner, "_patch_player_club_cues", side_effect=lambda source, **_: source)
+        )
         for function_name in (
             "_patch_control_cell",
             "_patch_narration_exports",
             "_patch_outro_social_icon",
+            "_patch_outro_narration",
+            "_patch_intro_motion",
             "_patch_tts_profile",
+            "_patch_tts_retries",
             "patch_narration_pacing_source",
             "patch_popup_audio_source",
             "patch_evidence_pipeline",
             "_patch_transition_titles",
             "_patch_player_card_sample",
             "_patch_narration_tone",
+            "_patch_narration_name_aliases",
+            "_patch_player_club_context",
+            "_patch_player_club_delivery",
             "_patch_pitch_card_entrance",
             "_patch_pitch_reveal_audit",
             "_patch_benching_narration",

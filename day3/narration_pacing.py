@@ -154,6 +154,10 @@ def patch_narration_pacing_source(source: str) -> str:
             '    ASSEMBLER_VERSION = "VX21-PRODUCTION-PACKAGING-V10-NARRATION-PACING"',
         ),
         (
+            "    BACKGROUND_MUSIC_GAIN = 0.050",
+            "    BACKGROUND_MUSIC_GAIN = 0.018",
+        ),
+        (
             "    TRANSITION_SECONDS = 4.0",
             "    from day3.narration_pacing import (\n"
             "        apply_narration_pacing, narration_scene_filters, narration_transition_seconds,\n"

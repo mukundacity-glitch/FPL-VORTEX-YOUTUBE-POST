@@ -15,11 +15,12 @@ def preview_intro(snapshot, agenda, team_name, player_name):
         event for event in bootstrap.get("events", [])
         if deadline <= _instant(event["deadline_time"]) < deadline + timedelta(days=14)
     ]
+    hook = "Spend a transfer or roll it?"
     if len(upcoming) >= 3:
-        hook = (f"We've got {len(upcoming)} deadlines in the two weeks from Gameweek {gameweek}. "
-                "If you're buying this week, make sure you'd still want that player for the next deadline.")
+        hook += f" There are {len(upcoming)} deadlines in two weeks from Gameweek {gameweek}."
+        hook += " Buy for the next deadline too."
     else:
-        hook = f"Who earns a transfer in Gameweek {gameweek}, and when is it worth rolling instead?"
+        hook += f" Let's make that call for Gameweek {gameweek}."
 
     completed = {int(event["id"]) for event in bootstrap.get("events", [])
                  if event.get("finished") and event.get("data_checked")}
@@ -66,8 +67,8 @@ def preview_intro(snapshot, agenda, team_name, player_name):
 
     return " ".join(filter(None, (
         hook, "Welcome back to Fantasy Premier League Vortex.", recap,
-        "We have already covered the form and minutes from the last round.",
-        f"Now it is decision time. We'll go through {agenda}.", late_news,
+        "We have already covered last round's form and minutes.",
+        f"Now it is decision time. On the agenda: {agenda}.", late_news,
     )))
 
 

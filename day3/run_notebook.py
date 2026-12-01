@@ -340,6 +340,42 @@ def _patch_benching_narration(source: str) -> str:
     return source
 
 
+def _patch_outro_narration(source: str) -> str:
+    """Trim the outro while preserving every spoken animation cue."""
+    replacements = (
+        ("Before the Gameweek {NEXT_GW} deadline, here is what actually matters.",
+         "Before the Gameweek {NEXT_GW} deadline, make these checks."),
+        ("Keep the decision grounded: secure minutes, then role, fixtures, and projected returns. "
+         "Ownership tells you the risk; it should not make the decision for you.",
+         "Keep the decision grounded. Check minutes first, then role, fixtures and projected returns. "
+         "Use ownership to weigh the risk."),
+        ("Before you go, this is only the current picture. Before the next deadline, I will be back with "
+         "updated projections, transfer moves, captaincy calls, and changes after the latest team news. "
+         "Subscribe to Fantasy Premier League Vortex so you do not miss it. Drop your transfer and "
+         "captaincy call in the comments, and follow Fantasy Premier League Vortex M on X for updates.",
+         "Before you go, subscribe for the team-news update. Share your transfer and captain in the "
+         "comments, and follow Fantasy Premier League Vortex M on X."),
+        ("Thank you for watching. Good luck in Gameweek {NEXT_GW}. I will see you before the next deadline.",
+         "Thank you for watching. Recheck your captain's minutes after the team news."),
+    )
+    for before, after in replacements:
+        source = _replace_once(source, re.escape(before), after, "Day 3 outro narration")
+    return source
+
+
+def _patch_intro_motion(source: str) -> str:
+    """Keep the agenda panels and tighten their cue-driven entrances."""
+    replacements = (
+        ('"at":round(float(left_header_at) + 0.12 * _i, 3),\n                    "dur":0.48,',
+         '"at":round(float(left_header_at) + 0.10 * _i, 3),\n                    "dur":0.40,'),
+        ('"sel":".mainHeading,.headingRule","at":0.0,"dur":0.42,"stagger":0.04,"fx":"zoom"',
+         '"sel":".mainHeading,.headingRule","at":0.0,"dur":0.34,"stagger":0.03,"fx":"fade"'),
+    )
+    for before, after in replacements:
+        source = _replace_once(source, re.escape(before), after, "Day 3 intro motion")
+    return source
+
+
 def _patch_outro_social_icon(source: str) -> str:
     replacements = {
         ".xIcon{font-size:64px;line-height:.82;color:#fff;font-weight:900}": ".xIcon{font-size:64px;line-height:1.2;color:#fff;font-weight:900}",
@@ -628,6 +664,47 @@ def _patch_defcon_card_motion(source: str) -> str:
 
 
 
+def edge_tts_retry_delay(error: Exception, attempt: int) -> float:
+    """Give rate-limited Edge TTS time to recover without changing the voice."""
+    if getattr(error, "status", None) != 429:
+        return 1.5 * attempt
+
+    from email.utils import parsedate_to_datetime
+
+    fallback = min(240, 30 * 2 ** (attempt - 1))
+    retry_after = (getattr(error, "headers", None) or {}).get("Retry-After", "").strip()
+    try:
+        wait = int(retry_after)
+    except ValueError:
+        try:
+            wait = (parsedate_to_datetime(retry_after) - datetime.now(timezone.utc)).total_seconds()
+        except (ValueError, TypeError, OverflowError):
+            wait = 0
+    if wait > 300:
+        raise RuntimeError("Edge TTS rate limit requires more than five minutes before retrying.") from None
+    return max(fallback, wait)
+
+
+def _patch_tts_retries(source: str) -> str:
+    replacements = (
+        ('async def vx_edge_tts_stream(text, profile, attempts=3):',
+         'from day3.run_notebook import edge_tts_retry_delay\n\n'
+         'async def vx_edge_tts_stream(text, profile, attempts=5):'),
+        ('            failures.append(f"attempt {attempt}: {type(exc).__name__}: {exc}")',
+         '            status = getattr(exc, "status", None)\n'
+         '            detail = f"HTTP {status}" if isinstance(status, int) else type(exc).__name__\n'
+         '            failures.append(f"attempt {attempt}: {detail}")'),
+        ('                print(f"⚠️ Ryan TTS retry {attempt}/{attempts - 1}: {type(exc).__name__}")\n'
+         '                await _vx_asyncio.sleep(1.5 * attempt)',
+         '                delay = edge_tts_retry_delay(exc, attempt)\n'
+         '                print(f"Ryan TTS retry {attempt}/{attempts - 1}: {detail}; waiting {delay:.0f}s")\n'
+         '                await _vx_asyncio.sleep(delay)'),
+    )
+    for before, after in replacements:
+        source = _replace_once(source, re.escape(before), after, "Day 3 speech retry")
+    return source
+
+
 def _patch_tts_profile(source: str) -> str:
     """Match Day 2's effective Ryan profiles while retaining measured word timing."""
     old = '''# Ryan delivery — keep the project's intended/original speaking profile.
@@ -659,6 +736,110 @@ MOODS = {
     source = source.replace(old, new, 1)
     print("✅ Ryan delivery uses a conversational pace and measured word boundaries")
     return source
+
+
+def player_club_context(text: str, players, clubs) -> str:
+    """Introduce each unambiguous player once, using the current FPL club."""
+    club_by_name: dict[str, set[str]] = {}
+    for name, _, club in players:
+        if name and club:
+            club_by_name.setdefault(name, set()).add(club)
+    protected_clubs = {club for club in clubs if club}
+    aliases = set(club_by_name) | protected_clubs
+    if not aliases:
+        return text
+    names = "|".join(re.escape(name) for name in sorted(aliases, key=lambda name: (-len(name), name)))
+    mentions = re.compile(r"(?<![\w’'-])(?:" + names + r")(?![\w’-])")
+    introduced = set()
+
+    def qualify(match: re.Match[str]) -> str:
+        name = match.group()
+        options = club_by_name.get(name, set())
+        if name in protected_clubs or len(options) != 1 or name in introduced:
+            return name
+        club = next(iter(options))
+        trailing = text[match.end():]
+        if re.match(r"['’]s\b", trailing):
+            return name
+        introduced.add(name)
+        if re.match(r"(?:, (?:goalkeeper|defender|midfielder|forward))? from\s+", trailing):
+            return name
+        return f"{name} from {club}"
+
+    return mentions.sub(qualify, text)
+
+
+def _patch_player_club_context(source: str) -> str:
+    start = source.index("def _vx_expand_player_context(value):")
+    end = source.index("\n\n# ------------------------------------------------------------", start)
+    source = source[:start] + (
+        "from day3.run_notebook import player_club_context\n\n"
+        "def _vx_expand_player_context(value):\n"
+        "    return player_club_context(value, VX_NARRATION_PLAYER_SPEECH_META, "
+        "VX_NARRATION_TEAM_BY_ID.values())\n"
+    ) + source[end:]
+    for before, after in (
+        ('        if club and position:\n            return f"{player_name}, {position} from {club}"',
+         '        if club:\n            return f"{player_name} from {club}"'),
+        ('_descriptor = f"{_name}, {_pos} from {_club}"', '_descriptor = f"{_name} from {_club}"'),
+        ('Player context is optional; GW Review uses concise player names',
+         'Player introductions use the current FPL club'),
+    ):
+        source = _replace_once(source, re.escape(before), after, "Day 3 player club context")
+    return source
+
+
+def _patch_player_club_cues(source: str, *, word_boundaries: bool) -> str:
+    if word_boundaries:
+        before = """    for i in range(len(tokens)-len(target)+1):
+        if tokens[i:i+len(target)] != target:
+            continue
+        first_boundary=flat[i][1]
+        last_boundary=flat[i+len(target)-1][1]"""
+        after = """    qualify = globals().get("_vx_expand_player_context")
+    qualified = vx_norm_text(qualify(phrase)).split() if callable(qualify) else target
+    for i in range(len(tokens)-min(len(target), len(qualified))+1):
+        width = next((len(cue) for cue in (qualified, target)
+                      if tokens[i:i+len(cue)] == cue), 0)
+        if not width:
+            continue
+        first_boundary=flat[i][1]
+        last_boundary=flat[i+width-1][1]"""
+    else:
+        before = """        for _i in range(int(_start), len(_tokens) - len(_target) + 1):
+            if _tokens[_i:_i + len(_target)] == _target:
+                return _i, len(_target)"""
+        after = """        _qualified = vx_norm_text(_vx_expand_player_context(_phrase)).split()
+        for _i in range(int(_start), len(_tokens) - min(len(_target), len(_qualified)) + 1):
+            for _cue in (_qualified, _target):
+                if _tokens[_i:_i + len(_cue)] == _cue:
+                    return _i, len(_cue)"""
+    return _replace_once(source, re.escape(before), after, "Day 3 player club sync cues")
+
+
+def _patch_player_club_delivery(source: str) -> str:
+    # These three notebook cells synthesize Gameweek Review, My Plan and shared scenes.
+    return re.sub(
+        r'expand_player_context=(?:False|\(str\(scenario\) != "5A"\)|\(key not in \{[^}]+\}\))',
+        "expand_player_context=True",
+        source,
+    )
+
+
+def _patch_narration_name_aliases(source: str) -> str:
+    # The official FPL feed can use a compact initial while the script adds spaces.
+    # Build both aliases from that same live name, without a player-name table.
+    before = "        VX_NARRATION_PLAYER_TEXT_ALIASES.append((_vx_web, _vx_spoken))"
+    after = before + (
+        '\n        if _vx_narration_strip_leading_initials(_vx_web) != _vx_web:'
+        '\n            _vx_spaced = _vx_re.sub(r"\\.\\s*", ". ", _vx_web)'
+        '\n            _vx_compact = _vx_re.sub(r"\\.\\s*", ".", _vx_web)'
+        '\n            VX_NARRATION_PLAYER_TEXT_ALIASES.extend('
+        '((_vx_spaced, _vx_spoken), (_vx_compact, _vx_spoken)))'
+    )
+    if source.count(before) != 1:
+        raise RuntimeError("Day 3 player speech alias contract changed.")
+    return source.replace(before, after, 1)
 
 
 def _patch_narration_tone(source: str) -> str:
@@ -1118,10 +1299,14 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = _patch_narration_exports(source)
         if cell_index == TTS_PROFILE_CELL_INDEX:
             source = _patch_tts_profile(source)
+            source = _patch_tts_retries(source)
+            source = _patch_player_club_cues(source, word_boundaries=True)
         if cell_index == PLAYER_CARD_DESIGN_CELL_INDEX:
             source = _patch_player_card_sample(source)
         if cell_index == FULL_WORD_NARRATION_CELL_INDEX:
             source = _patch_narration_tone(source)
+            source = _patch_narration_name_aliases(source)
+            source = _patch_player_club_context(source)
         if cell_index == PITCH_SOURCE_CELL_INDEX:
             source = _patch_pitch_player_names(source)
         if cell_index == INTRO_OUTRO_SOURCE_CELL_INDEX:
@@ -1130,7 +1315,11 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = _patch_pitch_card_entrance(source)
         if cell_index == PITCH_RENDER_CELL_INDEX:
             source = _patch_pitch_reveal_audit(source)
+        if cell_index in (29, PITCH_ANIMATION_CELL_INDEX, SHARED_NARRATION_CELL_INDEX):
+            source = _patch_player_club_delivery(source)
         if cell_index == SHARED_NARRATION_CELL_INDEX:
+            source = _patch_player_club_cues(source, word_boundaries=False)
+            source = _patch_outro_narration(source)
             source = _patch_benching_narration(source)
             source = patch_transfer_desk_audio_source(source)
         if cell_index == SCENE_DESIGN_CELL_INDEX:
@@ -1140,6 +1329,7 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = _patch_defcon_fixture_fit(source)
             source = patch_transfer_desk_source(source)
         if cell_index == SCENE_ANIMATION_CELL_INDEX:
+            source = _patch_intro_motion(source)
             source = _patch_defcon_card_motion(source)
             source = patch_transfer_desk_animation_source(source)
             source = patch_transfer_desk_frame_source(source)
