@@ -20,6 +20,13 @@ body :is(h1,h2,h3,.title,.headline,.heading,.sceneTitle,.sectionTitle,.section-t
 body :is(.card,.playerCard,.statCard,.panel,.tile,.player-card,.metric-card) {
   transition-timing-function: cubic-bezier(.22,1,.36,1) !important;
 }
+/* Preserve actual official portrait and club artwork; light broadcast-style depth. */
+body img:is([class*="photo" i],[class*="portrait" i],[class*="playerimg" i]) {
+  filter: drop-shadow(0 7px 16px rgba(3,9,21,.48)) saturate(1.08);
+}
+body img:is([class*="crest" i],[class*="badge" i],[class*="teamlogo" i]) {
+  filter: drop-shadow(0 5px 13px rgba(2,8,20,.50)) saturate(1.04);
+}
 /* Fixed optical finish; introduces no extra scene timing. */
 body::after { content:""; position: fixed; inset: 0; pointer-events: none;
   background: radial-gradient(ellipse at 82% 15%,rgba(44,196,190,.062),transparent 47%),
