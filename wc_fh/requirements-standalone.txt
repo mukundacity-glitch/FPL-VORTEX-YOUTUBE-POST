@@ -1,0 +1,4 @@
+-r ../day3/requirements.txt
+nest-asyncio>=1.6,<2
+playwright>=1.46,<2
+imageio-ffmpeg>=0.5,<1
