@@ -150,6 +150,42 @@ def _restore_branding(assets: Path) -> None:
             print("WC- FH: league badge missing; using a Fantasy Premier League text label.")
 
 
+def recover_missing_outro(assets: Path) -> dict[str, str] | None:
+    """Keep all existing clips; recover only the missing original outro slot."""
+    import hashlib
+    from day3 import prepare_assets as canonical
+
+    target = assets / "outro.mp4"
+    if target.is_file() and target.stat().st_size > 0:
+        return None
+    # Prefer the established shared assets folder before regenerating the approved ident.
+    with TemporaryDirectory(prefix="wc-fh-outro-", dir=assets) as directory:
+        staging = Path(directory)
+        recovered = staging / target.name
+        backup = "wc-fh-drive:FPL_VORTEX/Assets/outro.mp4"
+        result = run("rclone", "copyto", backup, str(recovered), check=False)
+        if result.returncode not in (0, 3, 4):
+            raise RuntimeError(f"Could not check the original shared outro (rclone exit {result.returncode}).")
+        if result.returncode == 0 and recovered.is_file() and recovered.stat().st_size > 0:
+            source = backup
+        else:
+            label = canonical.PNG_TEMPLATE_MAP["10.png"]
+            image = canonical._download_template(label, canonical.TEMPLATE_URLS[label], staging)
+            audio = staging / "outro.mp3"
+            canonical._download(canonical.AUDIO_URLS["outro.mp3"], audio, minimum_bytes=10_000)
+            canonical._render_ident(image, audio, recovered, canonical.OUTRO_SECONDS, closing=True)
+            source = "approved FPL-SHORTS-1 artwork + existing Creative Claw outro audio (regenerated ident)"
+        for stream in ("v:0", "a:0"):
+            probe = run("ffprobe", "-v", "error", "-select_streams", stream, "-show_entries",
+                        "stream=codec_name", "-of", "csv=p=0", str(recovered), check=False)
+            if probe.returncode or not probe.stdout.strip():
+                raise ValueError(f"Recovered outro has no valid {stream} stream")
+        digest = hashlib.sha256(recovered.read_bytes()).hexdigest()
+        recovered.replace(target)
+    print("WC- FH outro restored: " + source, flush=True)
+    return {"asset": "outro.mp4", "source": source, "sha256": digest}
+
+
 def restore() -> None:
     root = output_root()
     root.mkdir(parents=True, exist_ok=True)
@@ -166,6 +202,10 @@ def restore() -> None:
         assets = Path(os.environ["FPL_MEDIA_ASSET_DIR"])
         assets.mkdir(parents=True, exist_ok=True)
         run("rclone", "copy", "wc-fh-assets:", str(assets), "--transfers", "4")
+        recovery = recover_missing_outro(assets)
+        if recovery is not None:
+            (root / "analysis").mkdir(parents=True, exist_ok=True)
+            (root / "analysis" / "media_recovery.json").write_text(json.dumps(recovery, indent=2), encoding="utf-8")
         missing = [name for name in CLIP_NAMES if not (assets / name).is_file() or not (assets / name).stat().st_size]
         if missing:
             raise FileNotFoundError("Missing original approved media: " + ", ".join(missing))

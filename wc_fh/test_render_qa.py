@@ -223,5 +223,32 @@ close_renderer({'VX_BROADCAST_RENDERER': renderer})
         self.assertEqual(result.stderr, "")
 
 
+
+class OriginalPresentationTests(unittest.TestCase):
+    def test_visual_polish_preserves_analytic_data_and_measured_cues(self):
+        from copy import deepcopy
+        from wc_fh.render_qa import polish_visual_settings
+        scene = {"scene_id": "fh_scene_3", "players": [{"id": 4, "xpts": 5.2}],
+                 "tables": {"total": 98.3}, "narration_timeline": [{"start": 0, "end": 3}],
+                 "theme": {"primary": "#FF6B00", "positive": "#00FF87", "captain": "#FFD700"},
+                 "animation": {"card_entry_seconds": .45, "stat_stagger_seconds": .12,
+                               "crossfade_seconds": .5}}
+        before = deepcopy(scene)
+        polish_visual_settings(scene)
+        self.assertEqual(scene["theme"]["primary"], "#FF8A35")
+        self.assertEqual(scene["theme"]["positive"], before["theme"]["positive"])
+        self.assertEqual(scene["animation"]["card_entry_seconds"], .50)
+        self.assertEqual(scene["animation"]["stat_stagger_seconds"], .10)
+        self.assertEqual(scene["animation"]["crossfade_seconds"], .5)
+        scene["theme"] = before["theme"]
+        scene["animation"] = before["animation"]
+        self.assertEqual(scene, before)
+
+    def test_narration_polish_preserves_original_numerical_facts(self):
+        from wc_fh.run_notebook import polish_narration_cue
+        text = "My calculations put Bruno Fernandes at 4.4 points, with around 78 minutes expected."
+        self.assertEqual(polish_narration_cue(text),
+                         "I project Bruno Fernandes at 4.4 points, with around 78 minutes expected.")
+
 if __name__ == "__main__":
     unittest.main()

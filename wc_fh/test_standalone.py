@@ -95,10 +95,12 @@ class StandaloneTests(unittest.TestCase):
             subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-xerror","-i",
                             str(mp4),"-f","null","-"],check=True,timeout=60)
 
-    def test_workflow_uses_standalone_without_drive(self):
+    def test_workflow_restores_original_notebook_and_private_delivery_order(self):
         workflow=(Path(__file__).resolve().parents[1]/".github/workflows/wc-fh.yml").read_text()
-        for forbidden in ("wc_fh.drive_io","rclone","GOOGLE_OAUTH_","/content/drive","WC_FH_NOTEBOOK_PATH"):
-            self.assertNotIn(forbidden,workflow)
-        self.assertIn("python -m wc_fh.standalone",workflow)
-        self.assertLess(workflow.index("Preserve Final 4K videos before upload"),
-                        workflow.index("Verify freshness and upload private YouTube drafts"))
+        self.assertIn("python -m wc_fh.run_notebook", workflow)
+        self.assertIn("python -m wc_fh.drive_io restore", workflow)
+        self.assertNotIn("python -m wc_fh.standalone", workflow)
+        self.assertLess(workflow.index("Downloadable Final videos"),
+                        workflow.index("Save private YouTube videos"))
+        self.assertIn("Enforce render-only on review branches", workflow)
+        self.assertIn("github.ref == 'refs/heads/main'", workflow)

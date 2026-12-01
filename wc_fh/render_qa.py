@@ -45,9 +45,23 @@ def verify_layout(layout: list[dict[str, Any]]) -> None:
                 raise ValueError(f"Overlapping text: {first['text']} / {second['text']}")
 
 
+def polish_visual_settings(scene: dict[str, Any]) -> None:
+    """Use the original scene renderer, theme and cue timeline; adjust visual-only knobs."""
+    theme = scene.get("theme")
+    if isinstance(theme, dict) and theme.get("primary") == "#FF6B00":
+        theme["primary"] = "#FF8A35"
+    animation = scene.get("animation")
+    if isinstance(animation, dict):
+        if animation.get("card_entry_seconds") == 0.45:
+            animation["card_entry_seconds"] = 0.50
+        if animation.get("stat_stagger_seconds") == 0.12:
+            animation["stat_stagger_seconds"] = 0.10
+
+
 def verified_visual(factory: Callable[..., Any], scene: dict[str, Any], contract: dict[str, Any],
                     width: int, height: int) -> Any:
     measured_timeline(scene)
+    polish_visual_settings(scene)
     visual = factory(scene, contract, width, height)
     draw = getattr(visual, "draw", None)
     if callable(draw):
