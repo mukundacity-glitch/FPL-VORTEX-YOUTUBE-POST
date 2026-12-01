@@ -370,7 +370,16 @@ def _with_outro_editorial(script: str, note: str) -> str:
     candidate = note.strip() + "\n\n" + script
     banned = r"\b(?:model|first|second|third|fourth|fifth|sixth|final takeaway)\b"
     word_count = len(re.findall(r"\b[\w’'-]+\b", candidate))
-    if re.search(banned, candidate, flags=re.I) or not 130 <= word_count <= 260:
+    cues = (
+        "Before the Gameweek", "For attacking upside", "For clean sheets",
+        "Looking at the fixture run", "On captaincy", "Where I would be cautious",
+        "For all-round strength", "Keep the decision grounded", "Before you go",
+        "Thank you for watching",
+    )
+    # An earlier occurrence in the commentary would steal a visual timing cue.
+    if (re.search(banned, candidate, flags=re.I)
+            or not 130 <= word_count <= 260
+            or any(cue.casefold() in note.casefold() for cue in cues)):
         print("[DAY 3] Independent editorial note omitted from timed outro: wording or pacing contract; source credits remain available.")
         return script
     return candidate
