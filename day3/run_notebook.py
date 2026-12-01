@@ -971,7 +971,7 @@ from day3.player_cards import readable_player_cards as _vx_readable_cards
 PLAYER_CARD_CSS, PLAYER_CARD_JS = _vx_readable_cards(
     PLAYER_CARD_CSS, PLAYER_CARD_JS, team_meta_by_id,
 )
-PLAYER_CARD_DESIGN_VERSION = "V7.0_READABLE_SHARED_CARDS"
+PLAYER_CARD_DESIGN_VERSION = "V7.1_READABLE_SHARED_CARDS_CONTRAST"
 
 print("✅ Player card switched to supplied blue sample format")
 print("✅ Player card background: Assets/4.png")

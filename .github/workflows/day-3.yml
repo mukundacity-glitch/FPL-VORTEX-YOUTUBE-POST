@@ -3,6 +3,47 @@ name: Day 3
 run-name: Day 3 • ${{ inputs.plan || 'ROLL' }}
 
 on:
+  workflow_call:
+    inputs:
+      render_only:
+        type: boolean
+        default: true
+      plan:
+        type: string
+        default: ROLL
+      planned_chip:
+        type: string
+        default: Wildcard
+      player_out_1:
+        type: string
+        default: NONE
+      player_in_1:
+        type: string
+        default: NONE
+      player_out_2:
+        type: string
+        default: NONE
+      player_in_2:
+        type: string
+        default: NONE
+      player_out_3:
+        type: string
+        default: NONE
+      player_in_3:
+        type: string
+        default: NONE
+      player_out_4:
+        type: string
+        default: NONE
+      player_in_4:
+        type: string
+        default: NONE
+      player_out_5:
+        type: string
+        default: NONE
+      player_in_5:
+        type: string
+        default: NONE
   workflow_dispatch:
     inputs:
       render_only:
@@ -3249,7 +3290,8 @@ jobs:
 
           with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as env_file:
               env_file.write(f"RCLONE_CONFIG={config_path}\n")
-          print(f"Final Day 3 notebook downloaded: {len(parsed['cells'])} cells")
+          import hashlib
+          print(f"Final Day 3 notebook downloaded: {len(parsed['cells'])} cells; SHA-256 {hashlib.sha256(notebook_bytes).hexdigest()}")
           PY
 
       - name: Research current AllAboutFPL article references and author positions
@@ -3372,6 +3414,23 @@ jobs:
 
           # The downloadable artifact contains one finished video only.
           # Thumbnail/report remain in Drive and the thumbnail is applied to YouTube.
+
+      - name: Preserve original notebook provenance and sealed scene evidence
+        if: ${{ success() && steps.verify_evidence.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/day3-evidence"
+          sha256sum "$DAY3_NOTEBOOK_PATH" | cut -d' ' -f1 > "$RUNNER_TEMP/day3-evidence/notebook.sha256"
+          cp "$DAY3_OUTPUT_ROOT/DATA/day3_live_evidence.json" "$DAY3_OUTPUT_ROOT/DATA/day3_script_evidence.json" "$DAY3_OUTPUT_ROOT/DATA/Day3_Complete_Narration.txt" "$RUNNER_TEMP/day3-evidence/"
+      - name: Upload Day 3 evidence
+        if: ${{ success() && steps.verify_evidence.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: day-3-evidence-${{ github.run_number }}
+          path: ${{ runner.temp }}/day3-evidence
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Upload Day 3 artifact
         if: ${{ success() && steps.stage_final.outcome == 'success' }}

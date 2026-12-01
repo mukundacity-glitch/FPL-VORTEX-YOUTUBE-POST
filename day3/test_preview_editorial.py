@@ -48,3 +48,23 @@ class PreviewEditorialTests(unittest.TestCase):
         blank = transfer_player_line(record, "Alex Same", "Club Alpha", "with no fixture currently assigned", available)
         self.assertIn("blank this Gameweek", blank)
         self.assertNotIn("20.0", blank)
+
+    def test_editorial_preserves_all_spoken_market_numbers_and_advice(self):
+        available = {"availability_reason": "AVAILABLE", "availability": 1}
+        common = {"has_projection": True, "has_horizon": True,
+                  "has_minutes": True, "xmins": 49, "xpts": 4.5, "next_5_xpts": 20.0}
+        buy = dict(common, action="BUY", transfers_in=1200)
+        sell = dict(common, action="SELL", transfers_out=3100)
+        hold = dict(common, action="HOLD", recent_average_points=3.5, retained_percent_estimate=88)
+        fixture = "away to Club Beta"
+        for record, expected in (
+            (buy, ("1,200 transfers in", "49 minutes", "route to a start", fixture)),
+            (dict(buy, xmins=76), ("1,200 transfers in", "20.0 points", "next five Gameweeks", fixture)),
+            (sell, ("3,100 transfers out", "4.5 points", "compare the replacement")),
+            (hold, ("3.5 points", "88 percent", "another week", fixture)),
+        ):
+            with self.subTest(record=record):
+                line = transfer_player_line(record, "Alex Same", "Club Alpha", fixture, available)
+                self.assertIn("Alex Same from Club Alpha", line)
+                for fact in expected:
+                    self.assertIn(fact, line)

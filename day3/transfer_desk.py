@@ -202,7 +202,8 @@ body.vxPremium .d3DeskZone[data-speaking="true"]{
   box-shadow:inset 7px 0 0 var(--desk-category),0 16px 38px #050816b3!important;
 }
 body.vxPremium .d3DeskSlot{background:linear-gradient(155deg,#263050,#151c32)!important;border-color:#435175!important}
-body.vxPremium .d3DeskSlotCopy small{color:#b9c6e2!important}
+body.vxPremium .d3DeskSlotCopy small{color:#E2EBF8!important;font-weight:650!important}
+body.vxPremium .d3DeskSlotCopy{font-variant-numeric:tabular-nums}
 ''')
     # Injured and blank-GW players must still appear among heavily sold assets.
     source = _replace(source, '''_d3_desk_model = _d3_desk_model.merge(
@@ -298,7 +299,7 @@ def patch_transfer_desk_frame_source(source):
                 if(lane) lane.dataset.speaking=String(t<closeAt && action===active);
             }''' + source[end:]
     return _replace(source, 'const ein=w.start===0 ? 1 : ease((t-w.start)/.20);',
-                    'const ein=w.start===0 ? 1 : ease((t-w.start)/.26);')
+                    'const ein=w.start===0 ? 1 : ease((t-w.start)/.32);')
 
 
 def patch_transfer_desk_narration_source(source):
