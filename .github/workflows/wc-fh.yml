@@ -49,6 +49,7 @@ on:
         required: false
         default: ""
     # BEGIN PLAYER DROPDOWNS
+    # Archived dropdown labels; refresh the standalone live-cost picker before use.
     # Player/price snapshot: 2026-10-16T15:03:35.727298+00:00; refresh with wc_fh.catalog.
       gk_1:
         description: "GK 1 | Manual only; recommended picks first"
@@ -3128,8 +3129,8 @@ env:
   WC_FH_CHIP: ${{ inputs.chip }}
   WC_FH_SELECTION: ${{ inputs.selection }}
   WC_FH_INPUTS: ${{ toJSON(inputs) }}
-  WC_FH_OUTPUT_ROOT: ${{ runner.temp }}/wc-fh/${{ github.run_id }}_${{ github.run_attempt }}
-  FPL_MEDIA_ASSET_DIR: ${{ runner.temp }}/wc-fh-assets
+  WC_FH_OUTPUT_ROOT: /tmp/wc-fh/${{ github.run_id }}_${{ github.run_attempt }}
+  FPL_MEDIA_ASSET_DIR: /tmp/wc-fh-assets
 
 jobs:
   wc-fh:

@@ -1,9 +1,10 @@
 """4K WC/FH broadcast cards and measured Ryan narration; no notebook or Drive."""
 from __future__ import annotations
-import json, math
+import hashlib, json, math
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageChops
-from day3.assemble_video import _font, _run_ffmpeg, _probe_duration, _synthesise_narration, _spoken_line
+from day3.assemble_video import (_font, _run_ffmpeg, _probe_duration, _synthesise_narration,
+    _spoken_line, _write_captions)
 from day3.prepare_assets import TEMPLATE_URLS, AUDIO_URLS, _download_template, _download
 from .controls import chip_slug
 from .render_qa import verify_exported_visuals
@@ -12,6 +13,13 @@ from .model import BUDGET, MODEL
 W,H,FPS = 3840,2160,24
 PANEL=(210,510,3630,1790)
 ACCENTS={"Wildcard":(155,215,193),"Free Hit":(222,192,130)}
+
+def file_digest(path):
+    digest=hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda:handle.read(1024*1024),b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -35,7 +43,7 @@ def scene_copy(plan):
                  "Official FPL next-round estimate; future rounds use fixture-adjusted form and points per game.",
                  "£100m purchase-price benchmark, not your personal selling-value budget."],
              narration=[f"Gameweek {gw}. Is the {chip} chip worth playing? Here is a complete fifteen-player comparison from FPL VORTEX.",
-                        f"This {'six-round style rebuild' if chip=='Wildcard' else 'one-round Free Hit'} costs {plan['cost']/10:.1f} million pounds under a one hundred million pound benchmark. "
+                        f"This {'rebuild covering '+str(len(plan['weeks']))+' rounds' if chip=='Wildcard' else 'one-round Free Hit'} costs {plan['cost']/10:.1f} million pounds under a one hundred million pound benchmark. "
                         "Your personal selling value may differ.",
                         f"The opening formation is {lineup['formation'].replace('-', ', ')}. {cap['name']} is the captain and {vice['name']} is the vice captain. "
                         "The next-round numbers come from official FPL estimates; later rounds are a transparent fixture-adjusted estimate, not a guaranteed return."]),
@@ -172,6 +180,7 @@ def render_plan(root,assets,masters,plan):
     encode_still(master,assets/"outro.mp3",closing,8)
     clips=[opening]
     pngs, timeline=[],[]
+    caption_texts, speech_lengths, padded_lengths, timings = [],[],[],[]
     offset=0.0
     for idx,scene in enumerate(scenes):
         png=graphic(master,root/"slides"/key/f"{idx+1:02d}.png",plan,scene,idx)
@@ -181,9 +190,17 @@ def render_plan(root,assets,masters,plan):
         elapsed=0.0
         for j,line in enumerate(scene["narration"]):
             raw=work/f"{idx}-{j}.mp3"
-            _synthesise_narration(_spoken_line(line),raw)
+            spoken_text = _spoken_line(line)
+            _synthesise_narration(spoken_text,raw)
             spoken=_probe_duration(raw)
+            if not math.isfinite(spoken) or spoken <= 0:
+                raise RuntimeError("Invalid measured narration duration.")
             duration=math.ceil((spoken+0.25)*FPS)/FPS
+            caption_texts.append(spoken_text)
+            speech_lengths.append(spoken)
+            padded_lengths.append(duration)
+            timing = raw.with_suffix(".timing.json")
+            timings.append(json.loads(timing.read_text()) if timing.is_file() else [])
             padded=work/f"{idx}-{j}.m4a"
             _run_ffmpeg(["-i",str(raw),"-af",f"aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration={duration:.4f}","-c:a","aac","-b:a","192k",str(padded)])
             segments.append(padded)
@@ -199,9 +216,20 @@ def render_plan(root,assets,masters,plan):
         timeline.append(dict(scene_id=f"scene-{idx+1}",title=scene["title"],start_seconds=round(offset,3),
                              duration_seconds=duration,narration_timeline=cues,
                              timing=dict(status="measured",player_alignment="measured_segments")))
-        offset+=_probe_duration(clip)
+        actual_duration = _probe_duration(clip)
+        # Align the next scene to the exported clip, including codec padding.
+        padded_lengths[-1] += actual_duration - elapsed
+        offset += actual_duration
     clips.append(closing)
-    concat(clips,output,work,"video.txt")
+    joined=work/"joined.mp4"
+    concat(clips,joined,work,"video.txt")
+    # A final constant-frame-rate pass removes concat timestamp discontinuities.
+    _run_ffmpeg(["-i",str(joined),"-vf","fps=24,setsar=1,format=yuv420p","-r","24",
+                 "-fps_mode","cfr","-c:v","libx264","-preset","veryfast","-crf","20",
+                 "-threads","4","-c:a","aac","-b:a","192k","-movflags","+faststart",str(output)],timeout=1800)
+    caption_modes = _write_captions(caption_texts,speech_lengths,padded_lengths,
+        start_offset=_probe_duration(opening),destination=analysis/f"{key}_captions.srt",word_timings=timings)
+    (analysis/f"{key}_narration.txt").write_text("\n\n".join(caption_texts)+"\n",encoding="utf-8")
     from day3.publish_private import _probe_video
     probe=_probe_video(output)
     if (probe["width"],probe["height"])!=(W,H) or probe["frame_rate"] not in {"24/1","24000/1001"}:
@@ -212,7 +240,9 @@ def render_plan(root,assets,masters,plan):
     write_json(analysis/f"{key}_media_audit.json",dict(media_effects_version="standalone-progress-v1",
               background_music_volume=0.08,opening_duration=_probe_duration(opening),body_duration=offset,
               footer_popup={"audio":"muted","style":"fixed brand; progress rail only"},
-              voice="en-GB-RyanNeural",paid_voice_generation=False,decoded_video=True,model=MODEL))
+              voice="en-GB-RyanNeural",paid_voice_generation=False,decoded_video=True,model=MODEL,
+              captions_burned_in=False,caption_timing=caption_modes,
+              video_sha256=file_digest(output)))
     delivery=dict(mode="Final",gameweek=plan["weeks"][0],final_mp4=str(output),slide_pngs_4k=pngs)
     verify_exported_visuals(root,{key:delivery})
     return key,delivery

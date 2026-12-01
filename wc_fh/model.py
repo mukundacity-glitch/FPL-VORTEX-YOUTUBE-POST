@@ -66,7 +66,6 @@ def build_pool(data):
         known = ep is not None and ep >= 0
         eligible = status == "a" and (chance is None or chance == 100) and known
         score = {}
-        next_games = games[club, gw]
         factor = lambda fixtures: sum(1 + 0.18 * (3 - f["difficulty"]) for f in fixtures)
         # No double counting next-round availability. Future estimates use historical form
         # and PPG, not the next round's projection repeated six times.
@@ -128,10 +127,21 @@ def optimise(pool, weeks):
 def make_catalog(data, weeks, pool):
     squads = {chip: optimise(pool, weeks if chip == "Wildcard" else weeks[:1]) for chip in CHIPS}
     rows = [dict(player_id=p["id"], gameweek=w, gameweek_expected_points=p["weekly_points"][w])
-            for p in pool if all(p["weekly_points"][w] is not None for w in weeks) for w in weeks]
+            for p in pool for w in weeks if p["weekly_points"][w] is not None]
     catalog = build_catalog(data, rows, squads, budget=BUDGET/10)
     catalog["source"] = MODEL + " | £100m purchase-price benchmark"
     catalog["model_version"] = MODEL
+    # Keep per-chip eligibility explicit, including cases where a player's
+    # next-round estimate exists but their future historical inputs do not.
+    byid = {p["id"]: p for p in pool}
+    for player in catalog["players"]:
+        raw = byid[player["id"]]
+        player["eligible"] = raw["eligible"]
+        player["projected_by_chip"] = {
+            chip: raw["eligible"] and all(raw["weekly_points"][w] is not None
+                 for w in (weeks if chip == "Wildcard" else weeks[:1]))
+            for chip in CHIPS
+        }
     return catalog
 
 def make_plan(catalog, controls, weeks, pool):

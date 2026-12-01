@@ -1,5 +1,7 @@
 from __future__ import annotations
 import unittest
+import subprocess
+import shutil
 from datetime import datetime, timezone, timedelta
 from collections import Counter
 from pathlib import Path
@@ -7,7 +9,8 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 from wc_fh.model import build_pool, make_catalog, make_plan, BUDGET
 from wc_fh.controls import request_controls, controls_for_chip
-from wc_fh.broadcast import graphic, scene_copy, W, H
+from wc_fh.broadcast import graphic, scene_copy, encode_still, W, H
+from day3.publish_private import _probe_video
 from wc_fh.standalone import relevant_digest
 
 def fixture():
@@ -72,3 +75,30 @@ class StandaloneTests(unittest.TestCase):
                     self.assertEqual(frame.size,(W,H))
                     self.assertEqual(frame.getpixel((10,10)),(70,22,88))
                     self.assertEqual(frame.getpixel((3800,2100)),(70,22,88))
+
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"FFmpeg unavailable")
+    def test_native_4k_animated_video_smoke(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            src=root/"slide.png"
+            Image.new("RGB",(W,H),(15,25,35)).save(src)
+            audio=root/"tone.wav"
+            subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","lavfi",
+                "-i","sine=frequency=440:sample_rate=48000:duration=0.5",str(audio)],check=True,timeout=60)
+            mp4=root/"motion.mp4"
+            encode_still(src,audio,mp4,0.5,music=audio,accent=(160,210,190))
+            probe=_probe_video(mp4)
+            self.assertEqual((probe["width"],probe["height"]),(W,H))
+            self.assertEqual(probe["frame_rate"],"24/1")
+            self.assertGreater(probe["duration"],0.4)
+            subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-xerror","-i",
+                            str(mp4),"-f","null","-"],check=True,timeout=60)
+
+    def test_workflow_uses_standalone_without_drive(self):
+        workflow=(Path(__file__).resolve().parents[1]/".github/workflows/wc-fh.yml").read_text()
+        for forbidden in ("wc_fh.drive_io","rclone","GOOGLE_OAUTH_","/content/drive","WC_FH_NOTEBOOK_PATH"):
+            self.assertNotIn(forbidden,workflow)
+        self.assertIn("python -m wc_fh.standalone",workflow)
+        self.assertLess(workflow.index("Preserve Final 4K videos before upload"),
+                        workflow.index("Verify freshness and upload private YouTube drafts"))

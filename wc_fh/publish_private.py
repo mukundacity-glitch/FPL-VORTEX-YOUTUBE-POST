@@ -101,6 +101,9 @@ def build_package(root: Path, key: str | None = None) -> dict[str, Any]:
                 or probe.get("frame_rate") not in {"24/1", "24000/1001"}):
             raise ValueError("Standalone 4K broadcast verification failed.")
         from .render_qa import verify_exported_visuals
+        from .broadcast import file_digest
+        if audit.get("video_sha256") != file_digest(video):
+            raise ValueError("Final video differs from the verified render.")
         verify_exported_visuals(root, {key: delivery})
     elif (audit.get("media_effects_version") != "body-music-footer-v7"
             or audit.get("background_music_volume") != 0.08
