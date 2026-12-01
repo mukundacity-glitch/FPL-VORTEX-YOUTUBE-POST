@@ -738,6 +738,22 @@ MOODS = {
     return source
 
 
+def _patch_narration_name_aliases(source: str) -> str:
+    # The official FPL feed can use a compact initial while the script adds spaces.
+    # Build both aliases from that same live name, without a player-name table.
+    before = "        VX_NARRATION_PLAYER_TEXT_ALIASES.append((_vx_web, _vx_spoken))"
+    after = before + (
+        '\n        if _vx_narration_strip_leading_initials(_vx_web) != _vx_web:'
+        '\n            _vx_spaced = _vx_re.sub(r"\\.\\s*", ". ", _vx_web)'
+        '\n            _vx_compact = _vx_re.sub(r"\\.\\s*", ".", _vx_web)'
+        '\n            VX_NARRATION_PLAYER_TEXT_ALIASES.extend('
+        '((_vx_spaced, _vx_spoken), (_vx_compact, _vx_spoken)))'
+    )
+    if source.count(before) != 1:
+        raise RuntimeError("Day 3 player speech alias contract changed.")
+    return source.replace(before, after, 1)
+
+
 def _patch_narration_tone(source: str) -> str:
     """Keep full-word speech guarantees while making stock transitions less robotic."""
     replacements = (
@@ -1200,6 +1216,7 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = _patch_player_card_sample(source)
         if cell_index == FULL_WORD_NARRATION_CELL_INDEX:
             source = _patch_narration_tone(source)
+            source = _patch_narration_name_aliases(source)
         if cell_index == PITCH_SOURCE_CELL_INDEX:
             source = _patch_pitch_player_names(source)
         if cell_index == INTRO_OUTRO_SOURCE_CELL_INDEX:

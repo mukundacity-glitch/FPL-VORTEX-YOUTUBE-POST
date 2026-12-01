@@ -560,6 +560,26 @@ def narrate(name, team, defender=True, multiple=False):
             runner._patch_benching_narration(self.source.replace("clean-sheet chance", "defensive outlook"))
 
 
+class PlayerSpeechAliasTests(unittest.TestCase):
+    def test_official_initial_forms_include_spaced_and_compact_aliases(self) -> None:
+        source = """if True:
+        VX_NARRATION_PLAYER_TEXT_ALIASES.append((_vx_web, _vx_spoken))
+"""
+        patched = runner._patch_narration_name_aliases(source)
+        for web_name in ("P.M.Sarr", "P. M. Sarr"):
+            with self.subTest(web_name=web_name):
+                namespace = {
+                    "_vx_re": re,
+                    "_vx_web": web_name,
+                    "_vx_spoken": "Sarr",
+                    "_vx_narration_strip_leading_initials": lambda name: "Sarr",
+                    "VX_NARRATION_PLAYER_TEXT_ALIASES": [],
+                }
+                exec(patched, namespace)
+                self.assertIn(("P.M.Sarr", "Sarr"), namespace["VX_NARRATION_PLAYER_TEXT_ALIASES"])
+                self.assertIn(("P. M. Sarr", "Sarr"), namespace["VX_NARRATION_PLAYER_TEXT_ALIASES"])
+
+
 class EdgeTTSRetryTests(unittest.TestCase):
     class RateLimit(Exception):
         status = 429
@@ -700,6 +720,7 @@ class NotebookPreflightTests(unittest.TestCase):
             "_patch_transition_titles",
             "_patch_player_card_sample",
             "_patch_narration_tone",
+            "_patch_narration_name_aliases",
             "_patch_pitch_card_entrance",
             "_patch_pitch_reveal_audit",
             "_patch_benching_narration",
