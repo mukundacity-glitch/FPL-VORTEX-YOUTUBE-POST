@@ -108,6 +108,7 @@ class Day3EditorialTests(unittest.TestCase):
             data = sample_data()
             for player in data["elements"]:
                 player["news"] = "Late fitness assessment and further information expected after the manager briefing. " * 4
+            data["elements"].append({**data["elements"][1], "id": 77, "web_name": "Another doubtful player"})
             for index, slide in enumerate(build_slide_copy(data, "TRANSFER", "AUTO"), 1):
                 render_graphic(src, dst, slide, gameweek=13, scene_index=index)
                 with Image.open(dst) as result:

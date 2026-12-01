@@ -590,8 +590,8 @@ def _fit_card_rows(draw, rows: list[str]):
     for size in range(34, 19, -1):
         fnt = _font(size)
         wrapped = [_wrap_pixels(draw, row, fnt, 1460) for row in rows]
-        step = size + 9
-        heights = [max(50, len(row) * step + 16) for row in wrapped]
+        step = size + 4
+        heights = [max(42, len(row) * step + 10) for row in wrapped]
         if sum(heights) + max(0, len(rows) - 1) * 7 <= 408 and all(
             draw.textlength(line, font=fnt) <= 1460 for row in wrapped for line in row
         ):
@@ -634,7 +634,7 @@ def render_graphic(background_path: Path, destination: Path, slide: dict[str, An
                                fill=(23, 33, 47, 255) if index % 2 == 0 else (18, 27, 40, 255))
         draw.rounded_rectangle((165, y + 7, 171, y + row_height - 7), radius=3, fill=(*accent, 255))
         for offset, line in enumerate(lines):
-            draw.text((193, y + 8 + offset * step), line, font=fnt, fill=(238, 244, 250, 255))
+            draw.text((193, y + 5 + offset * step), line, font=fnt, fill=(238, 244, 250, 255))
         y += row_height + 7
     draw.rounded_rectangle(PROGRESS_BOX, radius=4, fill=(48, 60, 73, 255))
     canvas = Image.alpha_composite(canvas, overlay).convert("RGB")
