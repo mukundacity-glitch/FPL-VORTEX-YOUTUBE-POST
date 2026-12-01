@@ -262,8 +262,21 @@ def build_slide_copy(data: dict[str, Any], plan: str, transfer_mode: str) -> lis
     return slides
 
 
+def briefing_data_sha256(data: dict[str, Any], plan: str, transfer_mode: str) -> str:
+    """Digest the actual published slide facts, not unrelated live API counters."""
+    stable = {**data, "captured_at": "snapshot"}
+    slides = build_slide_copy(stable, plan, transfer_mode)
+    payload = {"deadline": data.get("deadline"), "slides": slides}
+    return hashlib.sha256(json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+
+
 def _spoken_line(value: Any) -> str:
     text = str(value)
+    text = re.sub(r"£(\d+(?:\.\d+)?)m\b", r"\1 million pounds", text)
+    text = re.sub(r"\b(\d+(?:\.\d+)?) EP\b", r"\1 expected points", text)
     substitutions = (
         ("·", ", "),
         ("—", ": "),
@@ -289,12 +302,11 @@ def build_narration_segments(slides: list[dict[str, Any]], gameweek: int) -> lis
         raise RuntimeError(f"Day 3 narration expects ten slides, received {len(slides)}")
     lines = [[_spoken_line(line) for line in slide.get("lines", [])] for slide in slides]
     return [
-        f"Welcome back to FPL VORTEX. This is your Gameweek {gameweek} briefing, "
-        "built from the latest official Fantasy Premier League data.",
+        f"Gameweek {gameweek}: is your next transfer worth it, or is keeping your options open the smarter play? "
+        "Here is the FPL VORTEX decision briefing, built on the official Fantasy Premier League data.",
         f"Let's start with the Gameweek {gameweek} picture. "
-        + " ".join(lines[1])
-        + " Always check the official deadline before making your move.",
-        "Now to the official FPL expected points board. "
+        + " ".join(line for line in lines[1] if not line.startswith("Snapshot captured:")) ,
+        "Start with the strongest players on the board, then weigh up the risk. "
         + " ".join(lines[2])
         + " Treat expected points as estimates, not guaranteed returns.",
         "Availability comes before any transfer. "
@@ -745,6 +757,7 @@ def assemble_video(
         "captured_at": live.get("captured_at"),
         "source": live.get("source", "Official Fantasy Premier League public API"),
         "source_sha256": source_data_sha256(live),
+        "briefing_sha256": briefing_data_sha256(live, plan, transfer_mode),
         "plan": plan,
         "transfer_mode": transfer_mode,
         "output": "MP4/COMBINED.mp4",

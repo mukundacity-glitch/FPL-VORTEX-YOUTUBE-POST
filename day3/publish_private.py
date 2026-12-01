@@ -17,7 +17,7 @@ from PIL import Image, ImageOps
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from day3.assemble_video import fetch_live_fpl_data, source_data_sha256
+from day3.assemble_video import briefing_data_sha256, fetch_live_fpl_data, source_data_sha256
 from vortex.expert_editorial import source_credits
 
 
@@ -176,7 +176,7 @@ def verify_render_bundle(
         raise RuntimeError("Day 3 manifest does not contain a valid planning Gameweek.")
     deadline = _parse_utc_timestamp(manifest.get("deadline"), "deadline")
 
-    # A changed player, team, event, fixture, deadline, or Gameweek invalidates this draft.
+    # Recheck the Gameweek, deadline and actual briefing facts before any upload.
     current = live_data_loader()
     current_gameweek = int(current.get("next_gameweek") or 0)
     if current_gameweek != gameweek:
@@ -188,9 +188,20 @@ def verify_render_bundle(
     if current_deadline != deadline:
         raise RuntimeError("The official FPL deadline changed after rendering. Rerun Day 3.")
     expected_source_hash = str(manifest.get("source_sha256") or "")
-    if not expected_source_hash or source_data_sha256(current) != expected_source_hash:
+    if not expected_source_hash:
+        raise RuntimeError("Day 3 source digest is missing.")
+    expected_briefing = manifest.get("briefing_sha256")
+    if expected_briefing:
+        plan, mode = manifest.get("plan"), manifest.get("transfer_mode")
+        if plan not in {"ROLL", "TRANSFER", "NEITHER"} or mode not in {"AUTO", "MANUAL"}:
+            raise RuntimeError("Day 3 briefing controls are missing or invalid.")
+        changed = briefing_data_sha256(current, plan, mode) != expected_briefing
+    else:
+        # Legacy manifests retain the original strict full-snapshot check.
+        changed = source_data_sha256(current) != expected_source_hash
+    if changed:
         raise RuntimeError(
-            "Official FPL player, team, event, or fixture data changed after rendering. "
+            "Official FPL facts used by the briefing changed after rendering. "
             "Rerun Day 3 before uploading."
         )
     return manifest
