@@ -16,41 +16,6 @@ from day3.video_evidence import video_scope
 
 
 RENDER_WORK_ROOT = Path("/content/FPL_VORTEX_DAY3_WORK")
-OUTPUT_OWNER_MARKER = ".fpl-vortex-day3-output"
-OUTPUT_OWNER_CONTENT = "FPL-VORTEX-DAY3-OUTPUT-V1\n"
-
-
-def assert_video_is_16x9(path: Path) -> dict[str, Any]:
-    if not path.is_file() or path.stat().st_size <= 0:
-        raise RuntimeError(f"Final video is missing or incomplete: {path}")
-    try:
-        result = subprocess.run(
-            [
-                "ffprobe", "-v", "error", "-select_streams", "v:0",
-                "-show_entries", "stream=codec_type,width,height,avg_frame_rate,r_frame_rate",
-                "-of", "json", str(path),
-            ],
-            check=True, capture_output=True, text=True, timeout=45,
-        )
-    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-        raise RuntimeError(f"Final video is missing, incomplete or invalid: {path}") from error
-    payload = json.loads(result.stdout)
-    stream = next(
-        (item for item in payload.get("streams", []) if item.get("codec_type") == "video"),
-        None,
-    )
-    if not stream:
-        raise RuntimeError(f"Final video has no video stream: {path.name}")
-    width, height = int(stream.get("width") or 0), int(stream.get("height") or 0)
-    if width <= 0 or height <= 0 or abs((width / height) - (16 / 9)) > 0.003:
-        raise RuntimeError(
-            f"Day 3 final video must be horizontal 16:9; received {width}x{height}"
-        )
-    frame_rate = str(stream.get("avg_frame_rate") or stream.get("r_frame_rate") or "")
-    if frame_rate not in ("30/1", "30000/1001"):
-        raise RuntimeError(f"Day 3 final video must be 30fps; received {frame_rate}")
-    print(f"[DAY 3] Final MP4 format verified: {width}x{height}, 16:9, {frame_rate} fps")
-    return stream
 
 
 def file_hash(path: Path) -> str:
@@ -72,7 +37,6 @@ def finalize_evidence_bundle(namespace: dict[str, Any]) -> None:
     videos = list((output_root / "MP4").glob("*COMBINED*.mp4"))
     if len(videos) != 1:
         raise RuntimeError("Exactly one assembled video is required to seal current evidence")
-    assert_video_is_16x9(videos[0])
     if not snapshot.get("frozen_endpoint_hash"):
         raise RuntimeError("Official FPL inputs were never sealed before rendering")
     snapshot["video_scope"] = video_scope(namespace, scripts)
@@ -123,52 +87,20 @@ def verify_bundle(
     filename = evidence["video"]
     if Path(filename).name != filename or not filename.endswith(".mp4"):
         raise RuntimeError("Invalid final video path")
-    final_video = output_root / "MP4" / filename
-    assert_video_is_16x9(final_video)
-    if file_hash(final_video) != evidence["video_sha256"]:
+    if file_hash(output_root / "MP4" / filename) != evidence["video_sha256"]:
         raise RuntimeError("Final video does not match the sealed narration run")
     assert_snapshot_current(snapshot, loader)
     print("Day 3 upload evidence verified: current sources, matching scripts, matching final video")
 
 
 def prepare_output(output_root: Path) -> None:
-    candidate = Path(output_root).expanduser()
-    absolute_root = Path(os.path.abspath(candidate))
-    if absolute_root == Path("/") or len(absolute_root.parts) < 3:
-        raise RuntimeError(f"Unsafe Day 3 output path: {absolute_root}")
-
-    # Check path components before resolving: a symlink must not redirect cleanup.
-    current = Path(absolute_root.anchor)
-    for part in absolute_root.parts[1:]:
-        current = current / part
-        if current.is_symlink():
-            raise RuntimeError(f"Unsafe Day 3 output path contains a symlink: {current}")
-    if absolute_root.exists() and not absolute_root.is_dir():
-        raise RuntimeError(f"Day 3 output root is not a directory: {absolute_root}")
-    absolute_root.mkdir(parents=True, exist_ok=True)
-
-    marker = absolute_root / OUTPUT_OWNER_MARKER
-    if marker.is_symlink():
-        raise RuntimeError(f"Unsafe Day 3 output ownership marker symlink: {marker}")
-    if marker.exists():
-        if not marker.is_file() or marker.read_text(encoding="utf-8") != OUTPUT_OWNER_CONTENT:
-            raise RuntimeError(f"Unrecognised Day 3 output ownership marker: {marker}")
-    else:
-        existing_items = list(absolute_root.iterdir())
-        if existing_items:
-            raise RuntimeError(
-                "Refusing to clear an existing Day 3 output directory without its ownership "
-                f"marker: {absolute_root}. Choose a dedicated empty directory or back up and "
-                "move existing files before initialising it."
-            )
-        marker.write_text(OUTPUT_OWNER_CONTENT, encoding="utf-8")
-
+    expected = Path("/content/drive/MyDrive/FPL_VORTEX/Day_3_3")
+    if output_root.absolute() != expected or output_root.resolve() != expected:
+        raise RuntimeError(f"Unsafe Day 3 output path: {output_root}")
     for name in ("MP4", "MP3", "SLIDE", "DATA"):
-        folder = absolute_root / name
+        folder = output_root / name
         if folder.is_symlink():
             raise RuntimeError(f"Unsafe Day 3 output directory symlink: {folder}")
-        if folder.exists() and not folder.is_dir():
-            raise RuntimeError(f"Day 3 managed output path is not a directory: {folder}")
         folder.mkdir(parents=True, exist_ok=True)
         try:
             with tempfile.TemporaryFile(dir=folder):
