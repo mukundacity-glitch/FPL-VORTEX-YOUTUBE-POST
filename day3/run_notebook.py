@@ -664,6 +664,47 @@ def _patch_defcon_card_motion(source: str) -> str:
 
 
 
+def edge_tts_retry_delay(error: Exception, attempt: int) -> float:
+    """Give rate-limited Edge TTS time to recover without changing the voice."""
+    if getattr(error, "status", None) != 429:
+        return 1.5 * attempt
+
+    from email.utils import parsedate_to_datetime
+
+    fallback = min(240, 30 * 2 ** (attempt - 1))
+    retry_after = (getattr(error, "headers", None) or {}).get("Retry-After", "").strip()
+    try:
+        wait = int(retry_after)
+    except ValueError:
+        try:
+            wait = (parsedate_to_datetime(retry_after) - datetime.now(timezone.utc)).total_seconds()
+        except (ValueError, TypeError, OverflowError):
+            wait = 0
+    if wait > 300:
+        raise RuntimeError("Edge TTS rate limit requires more than five minutes before retrying.") from None
+    return max(fallback, wait)
+
+
+def _patch_tts_retries(source: str) -> str:
+    replacements = (
+        ('async def vx_edge_tts_stream(text, profile, attempts=3):',
+         'from day3.run_notebook import edge_tts_retry_delay\n\n'
+         'async def vx_edge_tts_stream(text, profile, attempts=5):'),
+        ('            failures.append(f"attempt {attempt}: {type(exc).__name__}: {exc}")',
+         '            status = getattr(exc, "status", None)\n'
+         '            detail = f"HTTP {status}" if isinstance(status, int) else type(exc).__name__\n'
+         '            failures.append(f"attempt {attempt}: {detail}")'),
+        ('                print(f"⚠️ Ryan TTS retry {attempt}/{attempts - 1}: {type(exc).__name__}")\n'
+         '                await _vx_asyncio.sleep(1.5 * attempt)',
+         '                delay = edge_tts_retry_delay(exc, attempt)\n'
+         '                print(f"Ryan TTS retry {attempt}/{attempts - 1}: {detail}; waiting {delay:.0f}s")\n'
+         '                await _vx_asyncio.sleep(delay)'),
+    )
+    for before, after in replacements:
+        source = _replace_once(source, re.escape(before), after, "Day 3 speech retry")
+    return source
+
+
 def _patch_tts_profile(source: str) -> str:
     """Match Day 2's effective Ryan profiles while retaining measured word timing."""
     old = '''# Ryan delivery — keep the project's intended/original speaking profile.
@@ -1154,6 +1195,7 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = _patch_narration_exports(source)
         if cell_index == TTS_PROFILE_CELL_INDEX:
             source = _patch_tts_profile(source)
+            source = _patch_tts_retries(source)
         if cell_index == PLAYER_CARD_DESIGN_CELL_INDEX:
             source = _patch_player_card_sample(source)
         if cell_index == FULL_WORD_NARRATION_CELL_INDEX:

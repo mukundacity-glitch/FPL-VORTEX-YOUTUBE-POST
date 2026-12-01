@@ -560,6 +560,28 @@ def narrate(name, team, defender=True, multiple=False):
             runner._patch_benching_narration(self.source.replace("clean-sheet chance", "defensive outlook"))
 
 
+class EdgeTTSRetryTests(unittest.TestCase):
+    class RateLimit(Exception):
+        status = 429
+
+        def __init__(self, retry_after=""):
+            self.headers = {"Retry-After": retry_after}
+
+    def test_rate_limit_uses_exponential_backoff_and_honors_retry_after(self) -> None:
+        self.assertEqual(
+            [runner.edge_tts_retry_delay(self.RateLimit(), attempt) for attempt in range(1, 5)],
+            [30, 60, 120, 240],
+        )
+        self.assertEqual(runner.edge_tts_retry_delay(self.RateLimit("95"), 1), 95)
+
+    def test_rate_limit_over_retry_budget_fails_without_retrying_early(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "more than five minutes"):
+            runner.edge_tts_retry_delay(self.RateLimit("301"), 1)
+
+    def test_non_rate_limit_keeps_the_short_retry_delay(self) -> None:
+        self.assertEqual(runner.edge_tts_retry_delay(TimeoutError(), 2), 3)
+
+
 class RyanProfileTests(unittest.TestCase):
     source = '''VOICE = "en-GB-RyanNeural"
 # Ryan delivery — keep the project's intended/original speaking profile.
@@ -671,6 +693,7 @@ class NotebookPreflightTests(unittest.TestCase):
             "_patch_outro_narration",
             "_patch_intro_motion",
             "_patch_tts_profile",
+            "_patch_tts_retries",
             "patch_narration_pacing_source",
             "patch_popup_audio_source",
             "patch_evidence_pipeline",
