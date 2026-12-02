@@ -3,12 +3,22 @@ from __future__ import annotations
 import hashlib, json, math
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageChops
-from day3.assemble_video import (_font, _run_ffmpeg, _probe_duration, _synthesise_narration,
-    _spoken_line, _write_captions)
-from day3.prepare_assets import TEMPLATE_URLS, AUDIO_URLS, _download_template, _download
 from .controls import chip_slug
 from .render_qa import verify_exported_visuals
 from .model import BUDGET, MODEL
+from .standalone_support import (
+    AUDIO_URLS,
+    TEMPLATE_URLS,
+    _download,
+    _download_template,
+    _font,
+    _probe_duration,
+    _probe_video,
+    _run_ffmpeg,
+    _spoken_line,
+    _synthesise_narration,
+    _write_captions,
+)
 
 W,H,FPS = 3840,2160,24
 PANEL=(210,510,3630,1790)
@@ -230,9 +240,8 @@ def render_plan(root,assets,masters,plan):
     caption_modes = _write_captions(caption_texts,speech_lengths,padded_lengths,
         start_offset=_probe_duration(opening),destination=analysis/f"{key}_captions.srt",word_timings=timings)
     (analysis/f"{key}_narration.txt").write_text("\n\n".join(caption_texts)+"\n",encoding="utf-8")
-    from day3.publish_private import _probe_video
-    probe=_probe_video(output)
-    if (probe["width"],probe["height"])!=(W,H) or probe["frame_rate"] not in {"24/1","24000/1001"}:
+    probe = _probe_video(output)
+    if (probe["width"], probe["height"]) != (W, H) or probe["frame_rate"] not in {"24/1", "24000/1001"}:
         raise RuntimeError("WC/FH output must be 4K at 24fps")
     # Decode all frames to catch truncated/corrupt output.
     _run_ffmpeg(["-v","error","-xerror","-i",str(output),"-f","null","-"],timeout=1200)

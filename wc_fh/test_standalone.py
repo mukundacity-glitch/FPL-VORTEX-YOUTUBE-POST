@@ -10,7 +10,7 @@ from PIL import Image
 from wc_fh.model import build_pool, make_catalog, make_plan, BUDGET
 from wc_fh.controls import request_controls, controls_for_chip
 from wc_fh.broadcast import graphic, scene_copy, encode_still, W, H
-from day3.publish_private import _probe_video
+from wc_fh.standalone_support import _probe_video
 from wc_fh.standalone import relevant_digest
 
 def fixture():

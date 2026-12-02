@@ -5,12 +5,12 @@ import json
 import os
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
-from day3.assemble_video import fetch_live_fpl_data
 from .controls import request_controls, requested_chips, controls_for_chip, save_selection, TASKS
 from .catalog import save_catalog
 from .model import build_pool, make_catalog, make_plan, deadline, MODEL
 from .broadcast import prepare_media, render_plan, write_json
 from .publish_private import build_packages, publish
+from .standalone_support import fetch_live_fpl_data
 
 def relevant_digest(data, ids, weeks):
     players=[]
