@@ -1,0 +1,94 @@
+name: FPL Analytics - Auto Refresh
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,37 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: isolated-fpl-analytics-refresh
+  cancel-in-progress: false
+jobs:
+  refresh:
+    # Schedule stays inactive until the private connection is configured and
+    # a successful manual run has been verified. Never run from PR branches.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.FPL_ANALYTICS_AUTORUN == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 29
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run isolated analytics using existing Google authorization
+        env:
+          FPL_ANALYTICS_PRIVATE_ACCESS: ${{ secrets.FPL_ANALYTICS_PRIVATE_ACCESS }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
+          GOOGLE_DRIVE_OAUTH_JSON: ${{ secrets.GOOGLE_DRIVE_OAUTH_JSON }}
+          GOOGLE_SHEETS_OAUTH_JSON: ${{ secrets.GOOGLE_SHEETS_OAUTH_JSON }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, re, subprocess, sys, tempfile
+
+          def fail(message):
+              print("::error::" + message, flush=True)
+              sys.exit(1)
+
+          # One repository-scoped fine-grained credential, stored as a GitHub
+          # secret. Neither private repository identity nor its data is public.
+          raw = os.environ.pop("FPL_ANALYTICS_PRIVATE_ACCESS", "")
+          try:
+              access = json.loads(raw)
+              repo, token = access["repository"], access["token"]
+              if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+                  raise ValueError
+              if repo.split("/")[0] != os.environ["GITHUB_REPOSITORY_OWNER"]:
+                  raise ValueError
+              if repo.lower() == os.environ["GITHUB_REPOSITORY"].lower():
+                  raise ValueError
+              if not isinstance(token, str) or not token.startswith("github_pat_") or any(c.isspace() for c in token):
+                  raise ValueError
+          except (ValueError, KeyError, TypeError, AttributeError):
+              fail("Configure the isolated private analytics repository access secret.")
+          for value in (repo, token):
+              print("::add-mask::" + value, flush=True)
+
+          with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"], prefix="private-analytics-") as tmp:
+              root = pathlib.Path(tmp)
+              checkout = root / "source"
+              askpass = root / "askpass"
+              askpass.write_text('#!/bin/sh\ncase "$1" in *Username*) printf "%s\\n" x-access-token;; *) printf "%s\\n" "$PRIVATE_GIT_TOKEN";; esac\n')
+              askpass.chmod(0o700)
+              clean_env = os.environ.copy()
+              git_env = dict(clean_env, GIT_ASKPASS=str(askpass), GIT_TERMINAL_PROMPT="0", PRIVATE_GIT_TOKEN=token)
+              def quiet_git(args, cwd=None):
+                  return subprocess.run(["git", "-c", "credential.helper=", *args], cwd=cwd, env=git_env,
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+              result = quiet_git(["clone", "--depth=1", "--no-tags", "--branch", "main", "--single-branch",
+                                  "https://github.com/" + repo + ".git", str(checkout)])
+              if result.returncode:
+                  fail("Private analytics checkout failed. Verify repository access.")
+              head = quiet_git(["rev-parse", "HEAD"], checkout).stdout.strip()
+              script = checkout / "automation" / "run_hosted_analytics.sh"
+              if not script.is_file():
+                  fail("Private analytics runner not found.")
+              # Never expose the GitHub access token to the prediction code.
+              # Private runner emits sanitized stage statuses only.
+              if subprocess.run(["bash", "-n", str(script)], env=clean_env, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL).returncode:
+                  fail("Private analytics runner syntax check failed.")
+              if subprocess.run(["bash", str(script)], cwd=checkout, env=clean_env).returncode:
+                  fail("Analytics refresh failed. See the stage status above.")
+              new_head = quiet_git(["rev-parse", "HEAD"], checkout).stdout.strip()
+              parent = quiet_git(["rev-parse", "HEAD^"], checkout).stdout.strip()
+              changes = quiet_git(["diff", "--name-only", head, "HEAD"], checkout)
+              paths = changes.stdout.splitlines()
+              if new_head == head or parent != head or changes.returncode or not paths or any(not p.startswith("output/") for p in paths):
+                  fail("Refusing to publish anything other than the single verified private output commit.")
+              result = quiet_git(["push", "origin", "HEAD:main"], checkout)
+              if result.returncode:
+                  fail("Drive and Sheet delivery passed, but private output commit could not be pushed. Verify write access.")
+              print("SUCCESS: verified analytics delivered; evidence saved in the private source repository.", flush=True)
+          PY
