@@ -1,7 +1,9 @@
 name: WC-FH
-run-name: WC- FH | ${{ inputs.chip }} | ${{ inputs.selection }} | Final
+run-name: WC- FH | ${{ inputs.chip || 'Both' }} | ${{ inputs.selection || 'Auto' }} | Final
 
 on:
+  schedule:
+    - cron: '41 1,5,9,13,17,21 * * *'
   workflow_dispatch:
     inputs:
       task:
@@ -3121,10 +3123,10 @@ concurrency:
 env:
   PYTHONUNBUFFERED: "1"
   MPLBACKEND: Agg
-  WC_FH_TASK: ${{ inputs.task }}
-  WC_FH_CHIP: ${{ inputs.chip }}
-  WC_FH_SELECTION: ${{ inputs.selection }}
-  WC_FH_INPUTS: ${{ toJSON(inputs) }}
+  WC_FH_TASK: ${{ inputs.task || 'Render and upload' }}
+  WC_FH_CHIP: ${{ inputs.chip || 'Both' }}
+  WC_FH_SELECTION: ${{ inputs.selection || 'Auto' }}
+  WC_FH_INPUTS: ${{ github.event_name == 'schedule' && '{}' || toJSON(inputs) }}
   WC_FH_NOTEBOOK_PATH: /tmp/fpl-vortex-wc-fh.ipynb
   WC_FH_OUTPUT_ROOT: /content/drive/MyDrive/FPL_VORTEX/WC_FH_GITHUB/runs/${{ github.run_id }}_${{ github.run_attempt }}
   FPL_MEDIA_ASSET_DIR: /tmp/wc-fh-assets
@@ -3137,8 +3139,29 @@ env:
   YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
 
 jobs:
+  tiktok-source:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      render: ${{ steps.check.outputs.render }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check for a new confirmed gameweek without source artifacts
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m wc_fh.tiktok_source_gate
+
   wc-fh:
-    name: ${{ inputs.chip }} / ${{ inputs.selection }} / Final 4K
+    needs: tiktok-source
+    if: ${{ always() && (github.event_name != 'schedule' || needs.tiktok-source.outputs.render == 'true') }}
+    name: ${{ inputs.chip || 'Both' }} / ${{ inputs.selection || 'Auto' }} / Final 4K
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -3180,7 +3203,7 @@ jobs:
           rclone version
 
       - name: Set up Node for existing Remotion scenes
-        if: inputs.task == 'Render and upload'
+        if: inputs.task == 'Render and upload' || github.event_name == 'schedule'
         uses: actions/setup-node@v7
         with:
           node-version: "22"
@@ -3203,7 +3226,7 @@ jobs:
         run: python -m unittest discover -s wc_fh -p 'test_*.py' -v
 
       - name: Install Chromium runtime
-        if: inputs.task == 'Render and upload'
+        if: inputs.task == 'Render and upload' || github.event_name == 'schedule'
         run: python -m playwright install --with-deps chromium
 
       - name: Configure existing private Drive connection
@@ -3226,7 +3249,7 @@ jobs:
           python -m wc_fh.run_notebook "$WC_FH_NOTEBOOK_PATH" 2>&1 | tee "$WC_FH_OUTPUT_ROOT/execution.log"
 
       - name: Downloadable Final videos
-        if: ${{ success() && inputs.task == 'Render and upload' }}
+        if: ${{ success() && (inputs.task == 'Render and upload' || github.event_name == 'schedule') }}
         uses: actions/upload-artifact@v7
         with:
           name: wc-fh-final-${{ github.run_number }}
@@ -3240,7 +3263,7 @@ jobs:
         run: python -m wc_fh.publish_private --output-root "$WC_FH_OUTPUT_ROOT"
 
       - name: Save only WC- FH output to Drive
-        if: ${{ always() && github.ref == 'refs/heads/main' && steps.restore.outcome == 'success' }}
+        if: ${{ always() && github.event_name != 'schedule' && github.ref == 'refs/heads/main' && steps.restore.outcome == 'success' }}
         run: python -m wc_fh.drive_io publish
 
       - name: Downloadable live-cost squad picker and player list
