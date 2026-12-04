@@ -29,13 +29,15 @@
   "next_stage": 2,
   "auto_proceed": false,
   "remaining": [
-    "Final documentation-head checks, merge and production run; branch cleanup requires authenticated GitHub access not exposed by connector"
+    "New imports remain denied until source permissions are resolved; historical feature availability is Stage 2",
+    "Merged-branch cleanup requires an authenticated deletion route"
   ],
   "evidence": [
     "evidence/BASELINE.json",
     "evidence/PRODUCTION_INPUTS.json",
     "evidence/REPOSITORY_INVENTORY.json",
-    "evidence/PROTECTED_FILES.json"
+    "evidence/PROTECTED_FILES.json",
+    "evidence/FORECAST_COMPARISON.json"
   ],
   "stages": [
     {
@@ -125,12 +127,15 @@
     "backtest_metrics_exact_match": true
   },
   "software_acceptance": "passed existing GitHub browser-enabled CI on implementation commit",
-  "integration_status": "pending final PR checks and ordinary merge",
+  "integration_status": "Software checks passed; linked PR is authoritative for merge and subsequent main production run",
   "github_evidence": {
     "implementation_commit": "39fb45f75c0bba47eb8d894abbb73d1075aab47a",
     "pull_request": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/pull/130",
     "browser_enabled_ci": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/runs/47448519504",
     "test_job": 145444045720,
-    "test_status": "success"
+    "test_status": "success",
+    "final_code_head": "4c9330ef139c26be3e522f66260ae43c432db71b",
+    "final_head_fdr_ci": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/runs/47448908306",
+    "codeql": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/runs/47448902540"
   }
 }

@@ -1,0 +1,11 @@
+{
+  "baseline_commit": "1b9b261d82fb012dfb4296efb0381f1eb66e3e88",
+  "candidate_commit": "4c9330ef139c26be3e522f66260ae43c432db71b",
+  "mode": "identical offline snapshot; publishing disabled",
+  "forecast_rows": 760,
+  "forecast_values_exactly_equal": true,
+  "excluded_field": "generated_at_utc: independent execution wall clock, not a predictive value",
+  "forecast_values_sha256": "77a5d2dfc1b51e4c1be3147ccbbbb346801a7e3fb4badefb41bbc4975d2a8659",
+  "backtest_metrics_exactly_equal": true,
+  "local_export_limitation": "Both actual runs reached renderer and failed on environment socket restrictions; GitHub browser CI separately passed"
+}
