@@ -97,3 +97,53 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 .capture .calendar .day-card{font-size:var(--label)}
 
 .event[data-competition=UCL]{background:#302D89;color:white}.event[data-competition=UEL]{background:#A24B12;color:white}.event[data-competition=ECL]{background:#21604B;color:white}
+
+/* Season FDR: compact broadcast layout, unchanged forecast data and band cutoffs. */
+.sheet.season{--green:#126B36;--cyan:#A9ECA3;--grey:#E1E5EB;--red:#C62838;--ink:#101D2F;--canvas:#F1F6FA;--panel:#FFFFFF;--line:#CCD8E3;--muted:#40556C;--accent:#125E43;background-color:var(--canvas)}
+.season .green{color:#FFF!important}
+.season .cyan,.season .grey{color:#10251D!important}
+.season .red{color:#FFF!important}
+.season .blank{background:#F0F3F7;color:#52657A}
+.season .tbc{background:#E8E0F3;color:#563D73}
+.season .unknown{background:#D3DCE7!important;color:#40556C!important}
+.season.approved-template header{display:grid;position:relative;grid-template-columns:220px minmax(0,1fr) 145px;align-items:center;aspect-ratio:auto;background:#F7FAFC;border:1px solid var(--line);border-bottom:3px solid #C69B38;border-radius:10px;padding:8px 14px}
+.season.approved-template header>.vortex-logo,.season.approved-template header>.epl-logo{display:block}
+.season.approved-template header>div{position:static;inset:auto;text-align:center}
+.season.approved-template h1{font-size:36px;color:var(--ink);font-weight:900;letter-spacing:-.035em}
+.season.approved-template h1 em{display:inline-block;margin:0 0 0 .35em;color:var(--accent);font-size:.8em}
+.season.approved-template header p{font-size:13px;margin:4px 0}
+.season .scroll{background:#FFF;border:1px solid var(--line);border-radius:8px;padding:3px}
+.season table{border-spacing:2px}
+.season thead th{background:#DFE8F0;border-radius:3px;color:#102338}
+.season thead tr:first-child th{background:#142B42;color:#FFF}
+.season thead .current{background:#126B36!important;color:#FFF}
+.season th.team{background:#F1F5F9;color:#13273D}
+.season tbody tr:nth-child(even) th.team{background:#E5EDF4}
+.season .group-start{padding-left:0;border-left:0}
+.season .metric[data-swing=easier]{border-top:2px solid #126B36}
+.season .metric[data-swing=harder]{border-top:2px solid #B77916}
+.season .fixture,.season .avg,.season .blank{border-radius:4px}
+.season .fixture{gap:1px;padding:1px}
+.season .fixture b,.season .fixture span{font-weight:900}
+.season .legend{gap:6px}
+.season .key{border-radius:4px}
+.capture .sheet.season.approved-template{background-image:none;padding:18px 24px 12px;gap:7px}
+.capture .season.approved-template header{height:174px;min-height:174px;grid-template-columns:440px minmax(0,1fr) 300px;gap:24px;padding:9px 24px}
+.capture .season.approved-template .vortex-logo,.capture .season.approved-template .epl-logo{height:138px}
+.capture .season.approved-template h1{font-size:70px;line-height:1.05;white-space:normal}
+.capture .season.approved-template header p{font-size:24px;margin:4px 0}
+.capture .season.approved-template .scroll{background:#FFF;padding:3px}
+.capture .season.approved-template .context,.capture .season.approved-template .definitions,.capture .season.approved-template .legend{font-size:23px;line-height:1.12}
+.capture .season.approved-template footer{display:block;flex:none;height:calc(var(--canvas-w)*.045);aspect-ratio:auto;background-size:100% auto;background-position:center 97%;border:0;padding:0}
+.capture .season.approved-template.full-season{--team:305px;--summary:100px;--row:62px;--num:30px;--label:21px;--small:16px}
+.capture .season.full-season .team img{width:42px;height:42px;margin-right:6px}
+.capture .season.full-season th.team{font-size:23px;padding:0 5px}
+.capture .season.full-season .fixture{gap:1px;min-height:var(--row);height:auto}
+.capture .season.full-season .metric>.fixture:only-child{height:100%;min-height:var(--row)}
+.capture .season.full-season .metric:has(>.fixture:nth-child(2))>.fixture{height:auto;min-height:34px;gap:0;padding:1px}
+.capture .season.full-season .metric:has(>.fixture:nth-child(2))>.fixture b{font-size:15px}
+.capture .season.full-season .metric:has(>.fixture:nth-child(2))>.fixture span{font-size:19px}
+.capture .season.full-season .metric:has(>.fixture:nth-child(2))>.fixture small{font-size:12px}
+.capture .season.full-season thead th{padding:3px 1px}
+.capture .season.full-season .avg small{font-size:16px}
+@media(max-width:750px){body:not(.capture) .season.approved-template header{grid-template-columns:85px minmax(0,1fr) 60px;gap:5px;padding:5px}body:not(.capture) .season.approved-template h1{font-size:20px}body:not(.capture) .season.approved-template header p{font-size:9px}body:not(.capture) .season.approved-template h1 em{display:block;margin:0}}
