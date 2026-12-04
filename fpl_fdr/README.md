@@ -140,6 +140,9 @@ Double GWs stack both fixtures. Goals combine by addition; “Any CS” is
 `1-product(1-CS_i)`, explicitly assuming conditional independence. Average FDR
 and CS are per fixture, excluding blanks; average goals are per GW including
 real blank zeros. No match is invented to complete a week.
+Overview images show a fixture-average rating with D for a double. Detail images
+retain both fixtures. Congested double/triple weeks automatically paginate clubs
+when necessary, keeping every metric at the same font size instead of clipping.
 
 ## Added files and replacement scope
 

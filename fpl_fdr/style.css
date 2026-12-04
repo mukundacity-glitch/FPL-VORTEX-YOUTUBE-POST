@@ -2,3 +2,4 @@
 
 /* Fixed image canvas keeps the same 18 px type at every range. */
 .capture .sheet{padding:20px 24px}.capture header{height:95px}.capture .context{height:32px;padding:6px 0}.capture .definitions{height:32px;padding:6px 0;font-size:14px}.capture footer{height:52px;padding:10px 0}.capture thead th{height:23px}.capture tbody th.team,.capture .fixture{min-height:36px;height:36px}.capture .scroll{min-height:0}
+.capture tbody th.team{display:table-cell;vertical-align:middle}.capture .team img{vertical-align:middle;margin-right:10px}.fixture sup{font-size:11px;line-height:1}

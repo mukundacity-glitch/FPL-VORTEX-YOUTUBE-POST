@@ -47,6 +47,12 @@ def table(payload: dict, weeks: list[int], assets: dict, config: dict, overview:
             if not fixtures:
                 line += f'<td colspan="{span}" class="blank" title="No official event-assigned fixture. Unassigned fixtures can change this.">BLANK</td>'
                 continue
+            if overview and len(fixtures) > 1:
+                rating = mean(r[mode + '_fdr'] for r in fixtures)
+                hard = ' hard' if rating >= config['hard_band'] else ''
+                tooltip = '; '.join(f"{r['opponent']}[{r['venue']}] {r[mode+'_fdr']:g}" for r in fixtures)
+                line += f'<td class="metric" data-swing="{swing}"><div class="fixture{hard}" title="{html.escape(tooltip,quote=True)}">' + ('' if compact else '<b>DOUBLE</b>') + f'<span>{rating:g}<sup>D</sup></span></div></td>'
+                continue
             cells = [[], [], []]
             for r in fixtures:
                 rating = r[mode + "_fdr"]
@@ -85,7 +91,7 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, overvie
     status = ('SAVED SNAPSHOT / ' if payload.get('execution_mode') == 'saved-snapshot replay' else '') + ('STALE INPUT — ' if payload.get('stale') else '')
     return f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FPL VORTEX {title}</title><style>{css}</style><body class="{'capture' if capture else ''}"><main class="sheet {'overview' if overview else ''}">
 <header><img class="vortex-logo" src="{assets['vortex']}" alt="FPL VORTEX"><div><p class="eyebrow">FPL VORTEX / {html.escape(payload['season'])}</p><h1>FIXTURE INTELLIGENCE <em>{title}</em></h1><p>{status}Updated {stamp} UTC · {html.escape(payload['selected_model'])}</p></div><img class="epl-logo" src="{assets['epl']}" alt="Premier League"></header>
-{controls}<div class="context">{qualifier} Black: 1–3 · Red: 4–5 · Lower is easier · Cyan/amber edge: easier/harder swing</div><div class="scroll" tabindex="0" aria-label="Fixture table">{grid}</div>
+{controls}<div class="context">{qualifier} Black: &lt;4 · Red: 4–5 · D: double · Cyan/amber edge: easier/harder swing</div><div class="scroll" tabindex="0" aria-label="Fixture table">{grid}</div>
 <div class="definitions">Avg = fixture-average FDR / goals per GW / fixture-average CS. Past cells are reconstructed pre-GW forecasts. Double: stacked fixtures; Σ goals; Any CS assumes conditional independence.</div><footer>{footer}<small>{html.escape(payload['model_version'])} · *Schedule changes automatically with official data</small></footer></main>
 <script>document.querySelectorAll('button[data-mode]').forEach(b=>b.onclick=()=>{{document.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==b.dataset.mode);document.querySelectorAll('button[data-mode]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))}});document.querySelector('#team-filter')?.addEventListener('input',e=>document.querySelectorAll('tbody tr').forEach(r=>r.hidden=!r.querySelector('.team').textContent.toLowerCase().includes(e.target.value.toLowerCase())));</script></body></html>'''
 
@@ -117,18 +123,25 @@ def export(payload: dict, assets: dict, output: Path, config: dict) -> list[dict
             slug = f"GW{first:02d}-{last:02d}"
             (output / f"{slug}.html").write_text(page(payload, weeks, assets, config))
             groups = [(slug, weeks, True, None)] + [(f"{slug}-detail-{i // config['detail_gameweeks_per_image'] + 1:02d}", weeks[i:i + config['detail_gameweeks_per_image']], False, i // config['detail_gameweeks_per_image'] + 1) for i in range(0, len(weeks), config['detail_gameweeks_per_image'])]
-            for name, window, overview, number in groups:
-                capture = page(payload, window, assets, config, overview=overview, capture=True)
+            pending = [(name,window,overview,number,payload) for name,window,overview,number in groups]
+            while pending:
+                name, window, overview, number, shown = pending.pop(0)
+                capture = page(shown, window, assets, config, overview=overview, capture=True)
                 tab.set_content(capture, wait_until="load")
                 tab.evaluate("document.fonts.ready")
                 if tab.locator('.sheet').evaluate('(e)=>e.scrollHeight>1080 || e.scrollWidth>1920') or tab.locator('.scroll').evaluate('(e)=>e.scrollHeight>e.clientHeight+2 || e.scrollWidth>e.clientWidth+2'):
-                    raise ValueError(f"Image content overflow: {name}")
+                    if len(shown['teams']) < 2:
+                        raise ValueError(f"Image content overflow: {name}")
+                    ordered = sorted(shown['teams'],key=lambda team: (aggregate([r for r in shown['rows'] if r['team_id']==team['id'] and r['gameweek'] in window],window)['fdr'] is None,aggregate([r for r in shown['rows'] if r['team_id']==team['id'] and r['gameweek'] in window],window)['fdr'] or 0,team['name']))
+                    split = (len(ordered) + 1) // 2
+                    pending[0:0] = [(name+'-clubs-1',window,overview,number,{**shown,'teams':ordered[:split]}),(name+'-clubs-2',window,overview,number,{**shown,'teams':ordered[split:]})]
+                    continue
                 tab.screenshot(path=str(output / f"{name}.png"), full_page=False)
                 text = caption(payload, first, last, number, config)
                 (output / f"{name}-caption.txt").write_text(text)
                 (output / f"{name}-hashtags.txt").write_text(config["hashtags"])
                 captions.append({"image": name + '.png', "caption": text, "hashtags": config["hashtags"]})
-                manifest.append({"file": name + '.png', "width": config["width"], "height": config["height"], "weeks": window, "overview": overview})
+                manifest.append({"file": name + '.png', "width": config["width"], "height": config["height"], "weeks": window, "overview": overview, "team_ids":[t['id'] for t in shown['teams']]})
         browser.close()
     with (output / 'captions.csv').open('w', newline='') as handle:
         writer = csv.DictWriter(handle, fieldnames=['image', 'caption', 'hashtags'])
