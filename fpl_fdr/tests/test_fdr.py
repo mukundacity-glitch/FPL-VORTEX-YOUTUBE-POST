@@ -135,7 +135,7 @@ class EndToEndTests(unittest.TestCase):
         p={'rows':rows,'teams':boot['teams'],'gameweeks':[14],'season':'2026-27','as_of_utc':'2026-12-04','model_version':'test','calendar':[],'backtest':{'selected':'baseline','status':'test'}}
         image=io.BytesIO();Image.new('RGB',(2,2)).save(image,format='PNG')
         a={'badges':{'1':data_uri(image.getvalue()),'2':data_uri(image.getvalue())}}
-        presentation=dict(c['presentation'],ranges=[[14,14]]*5)
+        presentation=dict(c['presentation'])
         # Use distinct output range names, including empty ranges, for the real five-view contract.
         presentation['ranges']=[[1,38],[1,13],[14,22],[23,31],[32,38]]
         with tempfile.TemporaryDirectory() as tmp:
@@ -147,7 +147,7 @@ class EndToEndTests(unittest.TestCase):
                     if name.endswith('.xml'):ET.fromstring(z.read(name))
                 self.assertIn('AVERAGEIFS',z.read('xl/worksheets/sheet1.xml').decode())
                 self.assertNotIn('#REF!',z.read('xl/worksheets/sheet1.xml').decode())
-                self.assertEqual(len([n for n in z.namelist() if n.startswith('xl/worksheets/sheet') and n.endswith('.xml')]),8)
+                self.assertEqual(len([n for n in z.namelist() if n.startswith('xl/worksheets/sheet') and n.endswith('.xml')]),6)
         self.assertEqual(column(114),'DK')
 
 

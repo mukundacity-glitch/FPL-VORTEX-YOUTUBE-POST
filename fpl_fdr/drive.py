@@ -7,6 +7,8 @@ import mimetypes
 import os
 import time
 from pathlib import Path
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 
 class Drive:
@@ -14,7 +16,7 @@ class Drive:
 
     marker = {'fplVortexManaged': 'fpl-fdr-v1'}
 
-    def __init__(self, config: dict):
+    def __init__(self, config: dict, now: datetime | None = None):
         from google.oauth2.credentials import Credentials
         from google.auth.transport.requests import Request
         from googleapiclient.discovery import build
@@ -27,6 +29,7 @@ class Drive:
         if not all(info.get(k) for k in ('client_id','client_secret','refresh_token')):
             raise RuntimeError('Google Drive OAuth is missing')
         self.config, self.last = config, 0.
+        self.year = str((now or datetime.now(timezone.utc)).astimezone(ZoneInfo(config["timezone"])).year)
         credentials = Credentials.from_authorized_user_info(info, scopes=['https://www.googleapis.com/auth/drive'])
         try:
             session = requests.Session()
@@ -42,7 +45,7 @@ class Drive:
                 raise ValueError('FPL_FDR_FOLDER_ID is not an active folder')
             self.root = configured
         else:
-            self.root = self.folder('root', 'FPL-FDR')
+            self.root = self.folder('root', config['root_name'])
 
     def execute(self, request):
         """Google client retries transient statuses; sanitized errors cannot expose OAuth values."""
@@ -73,28 +76,30 @@ class Drive:
 
     def read_state(self, season: str) -> dict:
         """Restore only the marked state file for the detected official season."""
-        parent = self.folder(self.root, season)
-        old = self.find(parent, 'state.json')
-        if not old:
-            return {}
-        if old.get('appProperties') != self.marker:
-            raise ValueError('Unmanaged FPL-FDR state file')
-        data = json.loads(self.execute(self.files.get_media(fileId=old['id'])))
-        if data.get('season') != season:
-            raise ValueError('Drive state belongs to another season')
-        return data
+        for year in (self.year, str(int(self.year)-1)):
+            folder = self.find(self.root, year)
+            if not folder:
+                continue
+            old = self.find(folder['id'], 'state.json')
+            if not old:
+                continue
+            data = json.loads(self.execute(self.files.get_media(fileId=old['id'])))
+            if data.get('season') == season:
+                return data
+        return {}
+
 
     def upload(self, parent: str, path: Path) -> dict:
         """One file per stable name and parent, with a checksum readback."""
         import hashlib
         from googleapiclient.http import MediaFileUpload
         old = self.find(parent, path.name)
-        if old and old.get('appProperties') != self.marker:
-            raise ValueError(f'Refusing to replace unmanaged file: {path.name}')
+        # This dedicated annual folder is explicitly authorised for replacement.
+        # Exact-name files created by the connector are adopted on first update.
         mime = mimetypes.guess_type(path.name)[0] or 'application/octet-stream'
         media = MediaFileUpload(str(path), mimetype=mime, resumable=False)
         if old:
-            result = self.execute(self.files.update(fileId=old['id'],media_body=media,fields='id,md5Checksum,webViewLink'))
+            result = self.execute(self.files.update(fileId=old['id'],body={'appProperties':self.marker},media_body=media,fields='id,md5Checksum,webViewLink'))
         else:
             result = self.execute(self.files.create(body={'name':path.name,'parents':[parent],'appProperties':self.marker},media_body=media,fields='id,md5Checksum,webViewLink'))
         digest = hashlib.md5(path.read_bytes()).hexdigest()
@@ -103,14 +108,28 @@ class Drive:
             raise RuntimeError('Drive checksum verification failed')
         return check
 
-    def publish(self, output: Path, season: str, gw: int, stamp: str, state_path: Path) -> dict:
-        """Dated exports are complete before the latest state pointer advances."""
-        season_folder = self.folder(self.root, season)
-        gw_folder = self.folder(season_folder, f'GW{gw:02d}')
-        target = self.folder(gw_folder, stamp)
-        receipts = [self.upload(target, path) for path in sorted(output.iterdir()) if path.is_file() and path != state_path and path.name != 'drive_receipt.json']
-        self.upload(season_folder, state_path)
-        result = {'folder_id':target, 'files':receipts}
-        (output/'drive_receipt.json').write_text(json.dumps(result,indent=2))
-        self.upload(target, output/'drive_receipt.json')
+    def publish(self, output: Path, season: str, state_path: Path) -> dict:
+        """Replace stable names in FPL-FDR/YYYY, then trash obsolete managed pages.
+
+        A failed upload does not remove previous pages. Drive is not a transaction:
+        the manifest is the last commit marker; readers can verify checksums.
+        """
+        target = self.folder(self.root, self.year)
+        previous = self.find(target, 'publication.json')
+        prior = json.loads(self.execute(self.files.get_media(fileId=previous['id']))) if previous else {'files':[]}
+        excluded = {'drive_receipt.json','publication.json','manifest.json','state.json','failure.json'}
+        paths = [p for p in sorted(output.iterdir()) if p.is_file() and p.name not in excluded]
+        receipts = [self.upload(target, path) for path in paths]
+        receipts.append(self.upload(target, state_path))
+        if (output/'manifest.json').exists():
+            receipts.append(self.upload(target, output/'manifest.json'))
+        names = {p['name'] for p in receipts}
+        for obsolete in prior.get('files',[]):
+            if obsolete['name'] not in names:
+                current = self.find(target, obsolete['name'])
+                if current and current['id'] == obsolete['id']:
+                    self.execute(self.files.update(fileId=current['id'],body={'trashed':True},fields='id,trashed'))
+        result = {'folder_id':target, 'year':self.year, 'season':season, 'files':receipts}
+        (output/'publication.json').write_text(json.dumps(result,indent=2))
+        self.upload(target, output/'publication.json')
         return result

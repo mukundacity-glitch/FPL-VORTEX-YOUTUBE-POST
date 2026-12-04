@@ -64,6 +64,7 @@ jobs:
           GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
           GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
           FPL_FDR_FOLDER_ID: ${{ vars.FPL_FDR_FOLDER_ID }}
+          FPL_FDR_SCHEDULE_URL: ${{ vars.FPL_FDR_SCHEDULE_URL }}
         run: python -m fpl_fdr --output fdr-output --cache .fdr-cache --publish
       - name: Write run summary
         if: always()

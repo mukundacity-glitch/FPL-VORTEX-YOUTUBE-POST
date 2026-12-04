@@ -4,7 +4,15 @@
     "fpl_base": "https://fantasy.premierleague.com/api/",
     "vortex_url": "https://raw.githubusercontent.com/mukundacity-glitch/FPL-VORTEX-AGENT/31e088378736a0f622eb51e7da6b3e2ab18ba55b/models/day3_fixture_forecast.py",
     "vortex_sha256": "570481e1ec07d5c7c346b905fd58dac9d8f634db319c4bd000ef8a1fded11eef",
-    "ttl_seconds": {"bootstrap": 21600, "fixtures": 1800, "news": 1800, "odds": 900, "history": 21600, "code": 31536000},
+    "ttl_seconds": {
+      "bootstrap": 21600,
+      "fixtures": 1800,
+      "news": 1800,
+      "odds": 900,
+      "history": 21600,
+      "code": 31536000,
+      "schedule": 1800
+    },
     "max_stale_seconds": 86400,
     "timeout_seconds": 35,
     "attempts": 4,
@@ -29,17 +37,32 @@
     "completion_buffer_hours": 3
   },
   "probability": {
-    "tail_tolerance": 0.00000001,
+    "tail_tolerance": 1e-08,
     "min_grid_goals": 10,
     "max_grid_goals": 40,
-    "epsilon": 0.00000001,
+    "epsilon": 1e-08,
     "seed": 271828,
     "ipf_iterations": 150,
-    "ipf_tolerance": 0.0000001,
-    "attack_thresholds": [2.0, 1.65, 1.3, 1.0],
-    "defence_thresholds": [0.5, 0.38, 0.27, 0.17]
+    "ipf_tolerance": 1e-07,
+    "attack_thresholds": [
+      2.0,
+      1.65,
+      1.3,
+      1.0
+    ],
+    "defence_thresholds": [
+      0.5,
+      0.38,
+      0.27,
+      0.17
+    ]
   },
-  "calibration": {"min_observations": 80, "min_class_count": 12, "ridge": 8, "bins": 8},
+  "calibration": {
+    "min_observations": 80,
+    "min_class_count": 12,
+    "ridge": 8,
+    "bins": 8
+  },
   "market": {
     "url": "https://api.the-odds-api.com/v4/sports/soccer_epl/odds/",
     "regions": "uk",
@@ -61,8 +84,20 @@
     "replacement_fraction": 0.5,
     "max_attack_loss": 0.3,
     "max_defence_weakening": 0.3,
-    "unknown_chance": {"a": 1.0, "d": 0.75, "i": 0.25, "s": 0.0, "u": 0.0, "n": 0.0},
-    "defensive_position_weights": {"1": 1.2, "2": 1.0, "3": 0.35, "4": 0.1}
+    "unknown_chance": {
+      "a": 1.0,
+      "d": 0.75,
+      "i": 0.25,
+      "s": 0.0,
+      "u": 0.0,
+      "n": 0.0
+    },
+    "defensive_position_weights": {
+      "1": 1.2,
+      "2": 1.0,
+      "3": 0.35,
+      "4": 0.1
+    }
   },
   "backtest": {
     "bootstrap_samples": 500,
@@ -72,7 +107,6 @@
     "goal_rmse_tolerance": 0.02
   },
   "presentation": {
-    "ranges": [[1,38],[1,13],[14,22],[23,31],[32,38]],
     "detail_gameweeks_per_image": 4,
     "width": 1920,
     "height": 1080,
@@ -90,10 +124,60 @@
     "swing_threshold": 0.75,
     "caption_limit": 280,
     "hashtags": "#FPL #FantasyPremierLeague #FPLCommunity #FPLTips #FPLFDR",
-    "socials": {"x": "@FPLVORTEXM", "youtube": "@FPLVORTEX", "instagram": "@fplvortex"},
+    "socials": {
+      "x": "@FPLVORTEXM",
+      "youtube": "@FPLVORTEX",
+      "instagram": "@fplvortex"
+    },
     "artwork_url": "https://raw.githubusercontent.com/mukundacity-glitch/Vortexnews-bot-Xpost/4be24d3dbcc5ba158bc02a04240228544c722165/assets/branding/file_000000000bac81f99f529f38efcd282a.png",
     "artwork_sha256": "67b52ffaefbe6530420f9857d818e75252a9b50baf4b49660e42e98f9129ad03",
-    "vortex_crop": [0.0078, 0.0093, 0.3625, 0.1528],
-    "epl_crop": [0.8255, 0.0102, 0.9922, 0.1241]
+    "vortex_crop": [
+      0.0078,
+      0.0093,
+      0.3625,
+      0.1528
+    ],
+    "epl_crop": [
+      0.8255,
+      0.0102,
+      0.9922,
+      0.1241
+    ],
+    "rolling_gameweeks": 8,
+    "full_season_width": 3840,
+    "full_season_height": 2160,
+    "full_season_page_gameweeks": 10,
+    "team_column_px": 200,
+    "export_version": "vortex-sheets-1.1.0"
+  },
+  "schedule": {
+    "feed_url_env": "FPL_FDR_SCHEDULE_URL",
+    "ttl_seconds": 1800,
+    "short_rest_days": 3,
+    "max_feed_age_hours": 24,
+    "allowed_types": [
+      "EUROPE",
+      "FA_CUP",
+      "LEAGUE_CUP",
+      "CHAMPIONSHIP",
+      "INTERNATIONAL",
+      "BREAK"
+    ],
+    "colours": {
+      "PL": "#000000",
+      "EUROPE": "#342262",
+      "FA_CUP": "#14394d",
+      "LEAGUE_CUP": "#42331a",
+      "CHAMPIONSHIP": "#29374a",
+      "INTERNATIONAL": "#243e38",
+      "BREAK": "#33313d",
+      "UNKNOWN": "#27232e"
+    }
+  },
+  "drive": {
+    "root_name": "FPL-FDR",
+    "timezone": "America/New_York",
+    "folder_pattern": "{year}",
+    "replace_current_files": true
   }
 }

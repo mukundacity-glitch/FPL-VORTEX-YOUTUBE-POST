@@ -22,7 +22,7 @@ def main() -> int:
     except Exception as error:
         args.output.mkdir(parents=True,exist_ok=True)
         # Exception strings from Google/provider libraries can contain request URLs or tokens.
-        message = {'status':'failed','error_type':type(error).__name__,'stage':'FPL-FDR build or delivery','last_good_exports':'preserved in previous dated Drive folder'}
+        message = {'status':'failed','error_type':type(error).__name__,'stage':'FPL-FDR build or delivery','last_good_exports':'check annual folder manifest; delivery may have partly replaced files'}
         (args.output/'failure.json').write_text(json.dumps(message,indent=2))
         print(json.dumps(message),file=sys.stderr)
         return 1
