@@ -299,3 +299,6 @@ Actual confirmed lineups/pressers/player travel still need reliable separate dat
 See `RESEARCH_AND_DESIGN.md` for the source review, all 13 observed gaps, layout
 specification, assumptions, data limits and why the candidate model is retained
 only if the rolling backtest selection gate actually passes.
+
+## Light editorial edition (2.0)
+The PNG/HTML presentation now uses a pale blue canvas and club column, circular original club badges, bold sans-serif statistics, rounded green/cyan/grey/raspberry cards, and grouped gameweek headers. The official league roster is always taken in full; no club is removed to fit a graphic. If content overflows, export increases resolution in 16:9 increments up to 7680 pixels wide and fails closed rather than splitting clubs. The three existing view filenames are retained, with 04-favourable-runs, 05-projected-goals and 06-clean-sheet-odds added. Native workbook sheet structure remains unchanged. Raw model and forecast values are not modified. Display rounds FDR to one decimal, goals to two decimals, CS to whole percentages; exact ties round toward the lower number, and goals 1.01–1.09 are assigned to the lower (grey) band. Black text on green/cyan/grey; white on red. All-club competition coverage still depends on the verified supplemental feed. The twelve-hour refresh and Drive publication remain unchanged.
