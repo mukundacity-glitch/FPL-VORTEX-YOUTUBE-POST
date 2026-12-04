@@ -63,7 +63,7 @@ def export(payload: dict, output: Path, config: dict, assets: dict) -> Path:
         headers = ['Logo', 'Team']
         for week in weeks:
             headers += [f'GW{week} FDR', 'Proj Goals', 'CS Odds %'] if kind=='rolling' else [f'GW{week} fixture / FDR' if kind=='season' else f'GW{week} schedule / rest']
-        headers += ['Avg FDR'] + (['Total Goals', 'Avg CS Odds %'] if kind=='rolling' else [])
+        headers += ['Avg FDR'] + (['Avg Proj Goals', 'Avg CS Odds %'] if kind=='rolling' else [])
         add(4, headers, [1] * len(headers), height=30)
         draw = []
         for index, team in enumerate(teams):
@@ -90,7 +90,7 @@ def export(payload: dict, output: Path, config: dict, assets: dict) -> Path:
                     styles += [2,3]
             counted = eligible(teamrows,kind)
             avg = aggregate(counted, weeks) if weeks else {'fdr':None,'goals':0,'cs':None}
-            avg['goals'] = sum(r['projected_goals'] for r in counted)
+            avg['goals'] = mean(r['projected_goals'] for r in counted) if counted else None
             count = 3 if kind=='rolling' else 1
             values += [avg['fdr']] + ([avg['goals'],avg['cs']] if kind=='rolling' else [])
             styles += [2] + ([2,3] if kind=='rolling' else [])
@@ -103,7 +103,7 @@ def export(payload: dict, output: Path, config: dict, assets: dict) -> Path:
                 if avg[key] is None:
                     body += cell(rn, len(values)-count+offset, None, styles[-count+offset])
                 else:
-                    formula = f"AVERAGEIFS('Fixture data'!${sourcecol}$2:${sourcecol}${end},{criteria})" if offset != 1 else f"SUMIFS('Fixture data'!$J$2:$J${end},{criteria})"
+                    formula = f"AVERAGEIFS('Fixture data'!${sourcecol}$2:${sourcecol}${end},{criteria})"
                     body += cell(rn, len(values)-count+offset, avg[key], styles[-count+offset], formula)
             records.append(f'<row r="{rn}" ht="{(120 if kind=="schedule" else 60 if kind=="season" else 42) * max(1,max((len([r for r in teamrows if r["gameweek"]==w]) for w in weeks),default=1))}" customHeight="1">{body}</row>')
             uri = assets['badges'].get(str(team['id']))
