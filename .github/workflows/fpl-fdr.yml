@@ -64,6 +64,7 @@ jobs:
           GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
           GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
           FPL_FDR_FOLDER_ID: ${{ vars.FPL_FDR_FOLDER_ID }}
+          FPL_FDR_SCHEDULE_URL: ${{ vars.FPL_FDR_SCHEDULE_URL }}
         run: python -m fpl_fdr --output fdr-output --cache .fdr-cache --publish
       - name: Write run summary
         if: always()
@@ -90,7 +91,7 @@ jobs:
           retention-days: 30
   notify:
     needs: [tests, refresh]
-    if: always() && (needs.tests.result == 'failure' || needs.refresh.result == 'failure')
+    if: always() && github.event_name != 'pull_request' && (needs.tests.result == 'failure' || needs.refresh.result == 'failure')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -101,7 +102,7 @@ jobs:
         with:
           script: |
             const title = '[FPL-FDR] Refresh failed';
-            const body = `The FPL-FDR build or Drive delivery failed. Review the sanitized run summary and job logs. Previous dated Drive exports remain available.\n\nRun: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = `The FPL-FDR build or Drive delivery failed. Review the sanitized run summary and job logs. Inspect manifest.json and publication.json in the annual Drive folder; partial uploads can leave mixed generations.\n\nRun: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const issues = await github.rest.issues.listForRepo({...context.repo, state:'open', creator:'github-actions[bot]', per_page:100});
             const old = issues.data.find(x => x.title === title && !x.pull_request);
             if (old) await github.rest.issues.update({...context.repo, issue_number:old.number, body});

@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from . import MODEL_VERSION
-from . import availability, baseline_audit, calendar, odds
+from . import availability, baseline_audit, calendar, odds, schedule as schedule_data
 from .assets import load as load_assets
 from .backtest import metrics, run as backtest
 from .config import load
@@ -110,6 +110,10 @@ def forecasts(boot, fixtures, base, state, calibration, report, evaluated, marke
                    'expected_league_points': values[side+'_expected_points'], 'market_weight': weight, 'market_status': market_status,
                    'availability_applied': news_applied, 'status': status, 'as_of_utc': stamp, 'generated_at_utc': now.isoformat(),
                    'model_version': config['model_version'], 'source': 'Official FPL + VORTEX verified archive' + (' + market' if weight else ''),
+                   'finished': bool(fixture.get('finished')), 'started': bool(fixture.get('started')),
+                   'actual_goals_for': fixture.get('team_h_score' if venue == 'H' else 'team_a_score'),
+                   'actual_goals_against': fixture.get('team_a_score' if venue == 'H' else 'team_h_score'),
+                   'market_as_of_utc': market.get(fid,{}).get('as_of_utc') if weight else None,
                    'official_fdr': fixture.get('team_h_difficulty' if venue == 'H' else 'team_a_difficulty'),
                    'uncertainty_status': 'No validated credible interval for retained incumbent',
                    'rest_status': 'Not applied: complete all-competition rest feed unavailable', 'travel_status': 'not available'}
@@ -163,9 +167,11 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         raise ValueError('Fixtures and bootstrap disagree on club or event identities')
     season = season_of(boot)
     from .drive import Drive
-    drive = Drive(config['source']) if publish else None
+    drive = Drive({**config['source'], **config['drive']}, now) if publish else None
     state_path = cache/f'state-{season}.json'
-    previous = {} if snapshot else drive.read_state(season) if drive else json.loads(state_path.read_text()) if state_path.exists() else {}
+    previous = {} if snapshot else (drive.read_state(season) if drive else {})
+    if not snapshot and not previous and state_path.exists():
+        previous = json.loads(state_path.read_text())
     inputs = cache/season
     inputs.mkdir(exist_ok=True)
     model = module(client, inputs, config['source'])
@@ -207,13 +213,17 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     rows, ledger_updates = forecasts(boot, fixture_rows, base, state, calibration, report, evaluated, market, available, config, now, source_stamp)
     for row in rows:
         row['generated_at_utc'] = generated_at
+    supplement, schedule_status = schedule_data.collect(client, boot['teams'], now, config['schedule']) if not snapshot else ({'events':[], 'complete_club_coverage':[]}, 'PL-only: saved replay; supplemental schedule not requested')
+    rows = schedule_data.enrich(rows, fixture_rows, boot['teams'], supplement, config['schedule'])
     schedule = calendar.build(boot['teams'], boot['events'], fixture_rows, previous, source_stamp)
     gameweeks = sorted(events)
     payload = {'season':season, 'model_version':config['model_version'], 'as_of_utc':source_stamp, 'generated_at_utc':generated_at,
                'execution_mode':'saved-snapshot replay' if snapshot else 'live',
-               'teams':boot['teams'], 'gameweeks':gameweeks, 'rows':rows, 'calendar':schedule, 'backtest':report,
+               'teams':boot['teams'], 'events':boot['events'], 'gameweeks':gameweeks, 'rows':rows, 'calendar':schedule, 'backtest':report,
                'selected_model':'VORTEX '+report['selected']+ (f" + market ({len(market)} fixtures)" if market else ' / no market odds'),
                'swings':calendar.swings(rows, boot['teams'], gameweeks, config['presentation']['swing_window'], config['presentation']['swing_threshold']),
+               'schedule_status':schedule_status, 'supplemental_schedule':supplement,
+               'odds_updated_utc':min((r['as_of_utc'] for r in market.values()), default=None),
                'stale':any(f.stale for f in client.feeds.values()), 'warnings':warnings+client.errors, 'market_status':market_status}
     (output/'forecasts.json').write_text(json.dumps(payload,indent=2))
     stage('Generate Excel, HTML, images and captions')
@@ -235,9 +245,23 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         if (inputs/name).exists():
             (output/name).write_bytes((inputs/name).read_bytes())
     (output/'failure.json').unlink(missing_ok=True)
-    checksums = {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(output.iterdir()) if p.is_file() and p.name != 'manifest.json'}
+    # Stable documentation/source package accompanies every replacement run.
+    import zipfile
+    source_root = Path(__file__).parent
+    docs = [source_root/'RESEARCH_AND_DESIGN.md',source_root/'README.md']
+    for document in docs:
+        (output/document.name).write_bytes(document.read_bytes())
+    files = sorted(p for p in source_root.rglob('*') if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc')
+    workflow = source_root.parent/'.github/workflows/fpl-fdr.yml'
+    files.append(workflow)
+    with zipfile.ZipFile(output/'FPL-FDR_SOURCE.zip','w',zipfile.ZIP_DEFLATED) as bundle:
+        for path in files:
+            bundle.write(path,path.relative_to(source_root.parent))
+    code = '# FPL-FDR — complete current source\n\n' + '\n\n'.join('## '+str(p.relative_to(source_root.parent))+'\n\n```'+('python' if p.suffix=='.py' else '')+'\n'+p.read_text()+'\n```' for p in files)
+    (output/'FPL-FDR_FULL_CODE.md').write_text(code)
+    checksums = {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(output.iterdir()) if p.is_file() and p.name not in ('manifest.json','run_summary.json','publication.json','drive_receipt.json')}
     (output/'manifest.json').write_text(json.dumps({'model_version':config['model_version'],'season':season,'as_of_utc':source_stamp,'sha256':checksums},indent=2))
-    summary_report = {'status':'generated', 'season':season, 'rows_written':len(rows), 'images':len(images), 'html_views':len(config['presentation']['ranges']),
+    summary_report = {'status':'generated', 'season':season, 'rows_written':len(rows), 'images':len(images), 'html_views':3,
                       'feeds_stale':[name for name,f in client.feeds.items() if f.stale], 'errors':client.errors, 'warnings':warnings,
                       'selected_model':report['selected'], 'backtest_fixtures':len(baseline), 'market_fixtures':len(market), 'wall_seconds':round(time.monotonic()-started,2)}
     (output/'run_summary.json').write_text(json.dumps(summary_report,indent=2))
@@ -245,7 +269,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         stage('Upload and verify dedicated Google Drive outputs')
         next_events = [e['id'] for e in boot['events'] if deadlines[e['id']] > now]
         gw = min(next_events) if next_events else max(events)
-        delivery = drive.publish(output, season, gw, now.strftime('%Y%m%dT%H%M%SZ'), output/'state.json')
+        delivery = drive.publish(output, season, output/'state.json')
         summary_report.update(status='delivered', drive_folder_id=delivery['folder_id'])
         (output/'run_summary.json').write_text(json.dumps(summary_report,indent=2))
         drive.upload(delivery['folder_id'],output/'run_summary.json')

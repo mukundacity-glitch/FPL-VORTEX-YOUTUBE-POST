@@ -15,7 +15,8 @@ from xml.etree import ElementTree as ET
 
 from PIL import Image
 
-from .render import aggregate
+from .render import aggregate, ordered_teams
+from .views import definitions, eligible
 
 
 def column(index: int) -> str:
@@ -35,6 +36,8 @@ def cell(row: int, col: int, value, style: int = 0, formula: str | None = None) 
         return f'<c r="{ref}" s="{style}"><f>{html.escape(formula)}</f><v>{value}</v></c>'
     if value is None:
         return f'<c r="{ref}" s="{style}"/>'
+    if isinstance(value, bool):
+        value = int(value)
     if isinstance(value, (int, float)):
         return f'<c r="{ref}" s="{style}"><v>{value}</v></c>'
     return f'<c r="{ref}" s="{style}" t="inlineStr"><is><t xml:space="preserve">{html.escape(str(value))}</t></is></c>'
@@ -42,23 +45,25 @@ def cell(row: int, col: int, value, style: int = 0, formula: str | None = None) 
 
 def export(payload: dict, output: Path, config: dict, assets: dict) -> Path:
     """Create five full-range views plus traceable fixture, schedule and metric data."""
-    names = [f'GW{a:02d}-{b:02d}' for a, b in config['ranges']] + ['Fixture data', 'Calendar', 'Backtest']
+    views = definitions(payload,config)
+    names = ['Full season','Rolling 8','Schedule'] + ['Fixture data', 'Calendar', 'Backtest']
     ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
     rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
     sheets, drawings = [], []
-    for first, last in config['ranges']:
-        weeks = [w for w in payload['gameweeks'] if first <= w <= last]
+    for view in views:
+        weeks = view['weeks']; kind = view['kind']
+        first, last = (weeks[0],weeks[-1]) if weeks else (0,0)
         rows = [r for r in payload['rows'] if r['gameweek'] in weeks]
-        teams = sorted(payload['teams'], key=lambda t: (aggregate([r for r in rows if r['team_id'] == t['id']], weeks)['fdr'] is None, aggregate([r for r in rows if r['team_id'] == t['id']], weeks)['fdr'] or 0, t['name']))
+        teams = ordered_teams(payload,weeks,kind)
         records, merges = [], []
         def add(rn, values, styles=None, height=28):
             records.append(f'<row r="{rn}" ht="{height}" customHeight="1">' + ''.join(cell(rn, i, v, styles[i] if styles else 0) for i, v in enumerate(values)) + '</row>')
         add(1, ['FPL VORTEX', f"{payload['season']} GW{first}–{last}", payload['as_of_utc'], payload['model_version']], height=32)
-        add(2, ['Past = reconstructed pre-GW forecast. Avg goals includes blank GWs. CS is a probability per fixture.'])
+        add(2, ['FT = actual score; past FDR = reconstructed forecast. Season Avg excludes played. Rest PL-only unless ALL CLUB.'])
         headers = ['Logo', 'Team']
         for week in weeks:
-            headers += [f'GW{week} FDR', 'Proj Goals', 'CS Odds %']
-        headers += ['Avg FDR', 'Avg Goals/GW', 'Avg CS Odds %']
+            headers += [f'GW{week} FDR', 'Proj Goals', 'CS Odds %'] if kind=='rolling' else [f'GW{week} fixture / FDR' if kind=='season' else f'GW{week} schedule / rest']
+        headers += ['Avg FDR'] + (['Total Goals', 'Avg CS Odds %'] if kind=='rolling' else [])
         add(4, headers, [1] * len(headers), height=30)
         draw = []
         for index, team in enumerate(teams):
@@ -68,22 +73,39 @@ def export(payload: dict, output: Path, config: dict, assets: dict) -> Path:
             styles = [0, 0]
             for week in weeks:
                 games = [r for r in teamrows if r['gameweek'] == week]
-                fdr = '\n'.join(f"{r['opponent']}[{r['venue']}]\n{r['overall_fdr']:g} (A{r['attack_fdr']} D{r['defence_fdr']})" for r in games) or 'BLANK'
-                values += [fdr, sum(r['projected_goals'] for r in games), mean(r['cs_probability'] for r in games) if games else None]
-                styles += [4 if games and max(r['overall_fdr'] for r in games) >= config['hard_band'] else 0, 2, 3]
-            avg = aggregate(teamrows, weeks)
-            values += [avg['fdr'], avg['goals'], avg['cs']]
-            styles += [2, 2, 3]
-            body = ''.join(cell(rn, col, v, styles[col]) for col, v in enumerate(values[:-3]))
+                def label(r):
+                    text = f"{r['opponent']}[{r['venue']}]\n{r['overall_fdr']:g} (A{r['attack_fdr']} D{r['defence_fdr']})"
+                    if r.get('finished'):
+                        text += f"\nFT {r.get('actual_goals_for','?')}–{r.get('actual_goals_against','?')}"
+                    if kind=='schedule':
+                        days=r.get('rest_days')
+                        text += f"\n{r.get('kickoff') or 'DATE TBC'}\nRest {days if days is not None else '?'} days / {r.get('rest_basis','unknown')}"
+                        text += ''.join(f"\n{e['type']} {e.get('opponent','')} {e['start_utc']}" for e in r.get('schedule_events',[]))
+                    return text
+                fdr = '\n'.join(label(r) for r in games) or 'BLANK / check unassigned fixtures'
+                values += [fdr]
+                styles += [4 if games and max(r['overall_fdr'] for r in games) >= config['hard_band'] else 0]
+                if kind=='rolling':
+                    values += [sum(r['projected_goals'] for r in games), mean(r['cs_probability'] for r in games) if games else None]
+                    styles += [2,3]
+            counted = eligible(teamrows,kind)
+            avg = aggregate(counted, weeks) if weeks else {'fdr':None,'goals':0,'cs':None}
+            avg['goals'] = sum(r['projected_goals'] for r in counted)
+            count = 3 if kind=='rolling' else 1
+            values += [avg['fdr']] + ([avg['goals'],avg['cs']] if kind=='rolling' else [])
+            styles += [2] + ([2,3] if kind=='rolling' else [])
+            body = ''.join(cell(rn, col, v, styles[col]) for col, v in enumerate(values[:-count]))
             end = len(payload['rows']) + 1
             criteria = f"'Fixture data'!$D$2:$D${end},{team['id']},'Fixture data'!$C$2:$C${end},\">={first}\",'Fixture data'!$C$2:$C${end},\"<={last}\""
-            for offset, key, sourcecol in ((0,'fdr','I'), (1,'goals','J'), (2,'cs','K')):
+            if kind=='season':
+                criteria += f",'Fixture data'!$Q$2:$Q${end},0"
+            for offset, key, sourcecol in ([(0,'fdr','I'), (1,'goals','J'), (2,'cs','K')] if kind=='rolling' else [(0,'fdr','I')]):
                 if avg[key] is None:
-                    body += cell(rn, len(values)-3+offset, None, styles[-3+offset])
+                    body += cell(rn, len(values)-count+offset, None, styles[-count+offset])
                 else:
-                    formula = f"AVERAGEIFS('Fixture data'!${sourcecol}$2:${sourcecol}${end},{criteria})" if offset != 1 else f"SUMIFS('Fixture data'!$J$2:$J${end},{criteria})/{len(weeks)}"
-                    body += cell(rn, len(values)-3+offset, avg[key], styles[-3+offset], formula)
-            records.append(f'<row r="{rn}" ht="{42 * max(1,max((len([r for r in teamrows if r["gameweek"]==w]) for w in weeks),default=1))}" customHeight="1">{body}</row>')
+                    formula = f"AVERAGEIFS('Fixture data'!${sourcecol}$2:${sourcecol}${end},{criteria})" if offset != 1 else f"SUMIFS('Fixture data'!$J$2:$J${end},{criteria})"
+                    body += cell(rn, len(values)-count+offset, avg[key], styles[-count+offset], formula)
+            records.append(f'<row r="{rn}" ht="{(120 if kind=="schedule" else 60 if kind=="season" else 42) * max(1,max((len([r for r in teamrows if r["gameweek"]==w]) for w in weeks),default=1))}" customHeight="1">{body}</row>')
             uri = assets['badges'].get(str(team['id']))
             if uri:
                 draw.append((uri, rn - 1, 0, 30, 30))
@@ -92,7 +114,7 @@ def export(payload: dict, output: Path, config: dict, assets: dict) -> Path:
             sheet += '<drawing r:id="rId1"/>'
         sheets.append(sheet + '</worksheet>')
         drawings.append(draw)
-    source_headers = ['season','fixture_id','gameweek','team_id','team','opponent','attack_fdr','defence_fdr','overall_fdr','projected_goals','cs_probability','as_of_utc','source','model_version','status','market_weight']
+    source_headers = ['season','fixture_id','gameweek','team_id','team','opponent','attack_fdr','defence_fdr','overall_fdr','projected_goals','cs_probability','as_of_utc','source','model_version','status','market_weight','finished','actual_goals_for','actual_goals_against','rest_days','rest_basis','market_as_of_utc']
     raw_tables = [[source_headers] + [[r.get(k) for k in source_headers] for r in payload['rows']]]
     cal_headers = ['gameweek','team','fixtures_in_gw','gw_type','reason_code','reason_detail','first_detected_utc','last_confirmed_utc','schedule_confidence']
     raw_tables += [[cal_headers] + [[r.get(k) for k in cal_headers] for r in payload['calendar']]]

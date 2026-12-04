@@ -13,9 +13,9 @@ code or X credentials are used.
 - Current VORTEX means the checksum-pinned WC/FH Day 3 fixture engine, not the
   inconsistent FDR_2026 workbook. The workbook's producer and a complete archive
   of its original forecasts have not been supplied.
-- Five full grids are exported to HTML and Excel. A 38-GW, 114-column detailed
-  table cannot be readable at 1920×1080. Five overview PNGs and four-GW detail
-  PNGs preserve the same 18 px font. All PNGs are 16:9.
+- Three coordinated views are exported: full-season FDR, rolling eight-GW
+  projections, and rolling schedule. The season master is 3840×2160 with
+  1920×1080 companion pages; rolling pages paginate clubs without shrinking type.
 - Blank assignments are automatic. An event-null fixture makes its team's blanks
   provisional; causes are `OTHER/unknown`, never guessed from the calendar.
 - The new model is a challenger, not an automatic claim of improvement. Research
@@ -61,8 +61,8 @@ Official bootstrap / fixtures / flagged-player summaries
     -> availability importance and fresh-market overlay
     -> one coherent joint score distribution per fixture
     -> goals, CS, W/D/L, expected league points, A/D FDR, swings and GW counts
-    -> five HTML views, five overview PNGs, detail PNGs, XLSX and X captions
-    -> local verification, dated Drive delivery and persistent forecast ledger
+    -> three HTML views, 16:9 master/detail PNGs, XLSX and X captions
+    -> verification, annual replacement Drive delivery and persistent forecast ledger
 ```
 
 The challenger estimates four log-strengths per club: home/away attack and
@@ -136,19 +136,17 @@ summary, not a calibrated probability. Black fill is used except overall
 FDR ≥4 (red/white). HTML offers separate attack/defence views and corresponding
 sort order. Absolute thresholds avoid per-season quantile drift.
 
-Double GWs stack both fixtures. Goals combine by addition; “Any CS” is
-`1-product(1-CS_i)`, explicitly assuming conditional independence. Average FDR
-and CS are per fixture, excluding blanks; average goals are per GW including
-real blank zeros. No match is invented to complete a week.
-Overview images show a fixture-average rating with D for a double. Detail images
-retain both fixtures. Congested double/triple weeks automatically paginate clubs
-when necessary, keeping every metric at the same font size instead of clipping.
+Double GWs stack every fixture and each forecast; goals combine by addition.
+Average FDR and CS are per fixture, excluding blanks; total projected goals span
+the displayed range, with real blank zeros. No combined CS probability is implied.
+Blank/unassigned states are explicit; congested double/triple weeks paginate clubs
+when necessary. Full-season averages use remaining fixtures only.
 
-## Added files and replacement scope
+## Updated files and replacement scope
 
-No existing application file is replaced.
+Update the existing `fpl_fdr` package and its workflow. Other app workflows are preserved.
 
-| New file | Responsibility |
+| File | Responsibility |
 |---|---|
 | `.github/workflows/fpl-fdr.yml` | 12-hour/manual refresh, tests, artifacts and failure issue |
 | `config.json`, `config.py` | Tunable parameters and validation |
@@ -182,18 +180,15 @@ folder. If omitted the workflow finds/creates `FPL-FDR` in My Drive. Files use:
 
 ```text
 FPL-FDR/
-  2026-27/
-    state.json                         # latest managed forecast/schedule ledger
-    GW14/
-      20261204T173327Z/
-        FPL-FDR.xlsx
-        GW01-38.html, GW01-38.png
-        GW01-38-detail-01.png, ...
-        GW01-13.*, GW14-22.*, GW23-31.*, GW32-38.*
-        *-caption.txt, *-hashtags.txt, captions.csv
-        forecasts.json, backtest_report.json, BACKTEST.md
-        calibration.png, calibration.svg, run_summary.json
-        manifest.json, drive_receipt.json
+  2026/
+    01-full-season.html, 01-full-season.png, 01-full-season-page-*.png
+    02-rolling-8.html, 02-rolling-8*.png
+    03-rolling-schedule.html, 03-rolling-schedule*.png
+    FPL-FDR.xlsx, FPL-FDR_SOURCE.zip, FPL-FDR_FULL_CODE.md
+    *-caption.txt, *-hashtags.txt, captions.csv
+    forecasts.json, backtest_report.json, BACKTEST.md
+    state.json, manifest.json, publication.json, run_summary.json
+  2027/  # created on the first calendar-2027 run; stable names replaced here
 ```
 
 ```bash
@@ -226,11 +221,13 @@ and receive no publishing credentials.
   warning. A market error cannot expose a credential-bearing URL in logs.
 - Current-season fixture coverage must reconcile before model output is used.
 - Cache eviction does not lose the permanent ledger: it is restored from the
-  season's marked Drive `state.json` before publication.
-- Existing exact folders/files are reused. Ambiguous or unmanaged same-name
-  files are not overwritten. Every upload is checked by MD5 readback. State
-  advances only after the dated exports upload. A partial failed delivery can
-  leave a partial new timestamp folder; previous completed folders stay intact.
+  current or previous calendar year's Drive `state.json` for the matching season before publication.
+- Existing exact folders/files are reused; ambiguous duplicate names fail closed.
+  Exact generated filenames in the dedicated annual folder are authorised for
+  replacement, including connector-created files. Every upload has MD5 readback.
+  Obsolete files from the prior publication manifest are trashed only after all
+  replacements succeed. A partial failed batch can leave mixed generations;
+  inspect manifest checksums and the final publication receipt.
 - Failure generates a sanitized summary and an `[FPL-FDR] Refresh failed` issue.
   GitHub's own Actions notifications follow the account's notification settings.
 - Local tests do not verify repository secrets or a successful scheduled run.
@@ -243,3 +240,62 @@ Primary method/source references:
 https://academic.oup.com/jrsssc/article-abstract/46/2/265/6990546
 https://the-odds-api.com/liveapi/guides/v4/
 https://fantasy.premierleague.com/api/fixtures/
+
+## Version 1.1 annual replacement and schedule setup
+Only these three presentation views are now emitted: `01-full-season.html`,
+`02-rolling-8.html`, `03-rolling-schedule.html`. Current PNGs/captions use the same
+stable stems. The season master is 3840×2160; social/detail pages are 1920×1080.
+All are 16:9. Club pagination handles tall double-GW and schedule rows.
+Excel has the three views plus Fixture data, Calendar and Backtest audit tabs.
+
+Drive is **FPL-FDR/YYYY**, with calendar year in America/New_York, not football
+season, GW or run timestamp. Filenames are replaced in place. A publication
+manifest identifies obsolete generated pages for recoverable Trash removal only
+after new uploads pass checksum readback. Do not put unrelated same-named files
+in this dedicated generated-output folder. `FPL_FDR_FOLDER_ID`, if set, must
+identify the top-level **FPL-FDR** root, not a year or former dated subfolder.
+Existing connector-created files with exact generated filenames are adopted and
+marked on first update. A failed Drive batch can leave some replaced files and
+some previous files: Drive is not transactional. `manifest.json` and the final
+`publication.json` receipt identify a complete generation; never claim atomicity.
+
+The workflow remains `0 */12 * * *` UTC plus manual dispatch. Existing odds and
+OAuth secret names are unchanged. No social publishing is added. No new library
+is required for this update.
+
+### Optional complete schedule input
+
+Set repository variable `FPL_FDR_SCHEDULE_URL` to a maintained HTTPS JSON endpoint
+without authentication/query strings. Do not put credentials in this URL. An
+internal relay can authenticate to a third-party provider using secrets privately.
+No such provider has yet been identified in this project: default output is
+explicitly PL-only. Dates, fixtures and international windows are never guessed.
+The feed must refresh within 24h, use exact current FPL `short_name` values and
+supply provenance. A valid envelope has this **schema**, not example match data:
+
+```text
+as_of_utc: timezone-aware timestamp
+events: list of
+  id: stable unique event ID
+  type: EUROPE | FA_CUP | LEAGUE_CUP | CHAMPIONSHIP | INTERNATIONAL | BREAK
+  team_codes: exact affected FPL club codes
+  start_utc: timezone-aware timestamp
+  end_utc: optional zoned timestamp >= start
+  venue: H | A | N (required for club matches)
+  opponent: optional verified opponent label
+  source: source URL or provider name
+complete_club_coverage: optional list of
+  team_code: exact FPL code
+  from_utc: start of verified complete all-club-competition coverage
+  through_utc: end of coverage
+  source: source URL/provider
+```
+
+Only a bounded completeness assertion permits `ALL CLUB` rest labels. International
+duty is displayed separately and never resets whole-club rest. Rest is fractional
+kickoff-to-kickoff days, not recovery after final whistle. A <3d flag is congestion
+risk information; there is no unvalidated numeric rotation or goal adjustment.
+Actual confirmed lineups/pressers/player travel still need reliable separate data.
+See `RESEARCH_AND_DESIGN.md` for the source review, all 13 observed gaps, layout
+specification, assumptions, data limits and why the candidate model is retained
+only if the rolling backtest selection gate actually passes.
