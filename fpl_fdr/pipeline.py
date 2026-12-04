@@ -227,7 +227,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
                'stale':any(f.stale for f in client.feeds.values()), 'warnings':warnings+client.errors, 'market_status':market_status}
     (output/'forecasts.json').write_text(json.dumps(payload,indent=2))
     stage('Generate Excel, HTML, images and captions')
-    assets = load_assets(client, cache/'assets', boot['teams'], config['presentation'])
+    assets = load_assets(client, cache/'assets', boot['teams'], config['presentation'], drive=drive)
     excel_export(payload, output, config['presentation'], assets)
     images = render_export(payload, assets, output, config['presentation'])
     # Preserve the latest pre-deadline forecast; completed/post-deadline forecasts cannot rewrite it.
@@ -261,7 +261,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     (output/'FPL-FDR_FULL_CODE.md').write_text(code)
     checksums = {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(output.iterdir()) if p.is_file() and p.name not in ('manifest.json','run_summary.json','publication.json','drive_receipt.json')}
     (output/'manifest.json').write_text(json.dumps({'model_version':config['model_version'],'season':season,'as_of_utc':source_stamp,'sha256':checksums},indent=2))
-    summary_report = {'status':'generated', 'season':season, 'rows_written':len(rows), 'images':len(images), 'html_views':len(list(output.glob('0[1-6]-*.html'))),
+    summary_report = {'status':'generated', 'season':season, 'rows_written':len(rows), 'images':len(images), 'html_views':len(list(output.glob('0[1-8]-*.html'))),
                       'feeds_stale':[name for name,f in client.feeds.items() if f.stale], 'errors':client.errors, 'warnings':warnings,
                       'selected_model':report['selected'], 'backtest_fixtures':len(baseline), 'market_fixtures':len(market), 'wall_seconds':round(time.monotonic()-started,2)}
     (output/'run_summary.json').write_text(json.dumps(summary_report,indent=2))
