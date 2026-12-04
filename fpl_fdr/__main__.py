@@ -2,6 +2,7 @@
 import argparse
 import json
 import sys
+import traceback
 from pathlib import Path
 
 from .pipeline import run
@@ -23,6 +24,11 @@ def main() -> int:
         args.output.mkdir(parents=True,exist_ok=True)
         # Exception strings from Google/provider libraries can contain request URLs or tokens.
         message = {'status':'failed','error_type':type(error).__name__,'stage':'FPL-FDR build or delivery','last_good_exports':'check annual folder manifest; delivery may have partly replaced files'}
+        # Report source locations only, never exception text or local variables.
+        message['locations'] = [
+            {'file': Path(frame.filename).name, 'line': frame.lineno, 'function': frame.name}
+            for frame in traceback.extract_tb(error.__traceback__)[-8:]
+        ]
         (args.output/'failure.json').write_text(json.dumps(message,indent=2))
         print(json.dumps(message),file=sys.stderr)
         return 1

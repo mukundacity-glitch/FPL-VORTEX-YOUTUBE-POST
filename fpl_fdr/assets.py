@@ -16,6 +16,16 @@ def data_uri(data: bytes, mime: str = "image/png") -> str:
     return f"data:{mime};base64," + base64.b64encode(data).decode()
 
 
+def background_uri(data: bytes) -> str:
+    """Validate the approved raster's geometry and embed its true MIME type."""
+    with Image.open(io.BytesIO(data)) as checked:
+        mime = {'PNG': 'image/png', 'JPEG': 'image/jpeg'}.get(checked.format)
+        if mime is None or checked.width * 9 != checked.height * 16:
+            raise ValueError('Approved background must be a 16:9 PNG or JPEG')
+        checked.verify()
+    return data_uri(data, mime)
+
+
 def load(client, root: Path, teams: list[dict], config: dict, *, drive=None) -> dict:
     """Verify original artwork and cache badges; missing badges use a labelled abbreviation."""
     root.mkdir(parents=True, exist_ok=True)
@@ -49,12 +59,10 @@ def load(client, root: Path, teams: list[dict], config: dict, *, drive=None) -> 
             raise RuntimeError('Approved background missing; set FPL_FDR_BACKGROUND_TEMPLATE for offline runs')
         if not isinstance(template_bytes, bytes) or hashlib.sha256(template_bytes).hexdigest() != expected:
             raise ValueError('Approved background template checksum mismatch')
-        with Image.open(io.BytesIO(template_bytes)) as checked:
-            if checked.format != 'PNG' or checked.width * 9 != checked.height * 16:
-                raise ValueError('Approved background must be a 16:9 PNG')
-            checked.verify()
+        # Drive filenames and declared MIME types can differ from the actual encoding.
+        # Keep the pinned original bytes, using their verified image format for HTML.
+        assets['background'] = background_uri(template_bytes)
         template.write_bytes(template_bytes)
-        assets['background'] = data_uri(template_bytes)
         receipt['background_sha256'] = expected
         receipt['background_source'] = config['background_template_name']
     assets["badges"] = {}
