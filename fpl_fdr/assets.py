@@ -5,6 +5,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 
 from PIL import Image
@@ -15,7 +16,7 @@ def data_uri(data: bytes, mime: str = "image/png") -> str:
     return f"data:{mime};base64," + base64.b64encode(data).decode()
 
 
-def load(client, root: Path, teams: list[dict], config: dict) -> dict:
+def load(client, root: Path, teams: list[dict], config: dict, *, drive=None) -> dict:
     """Verify original artwork and cache badges; missing badges use a labelled abbreviation."""
     root.mkdir(parents=True, exist_ok=True)
     path = root / "approved_master.png"
@@ -32,6 +33,30 @@ def load(client, root: Path, teams: list[dict], config: dict) -> dict:
         buf = io.BytesIO()
         crop.save(buf, format="PNG")
         assets[key] = data_uri(buf.getvalue())
+    # Permanent user-approved artwork is outside the annual output folder.
+    # Do not silently publish a different background if the asset is unavailable.
+    expected = config.get('background_template_sha256')
+    if expected:
+        template = root / config['background_template_name']
+        explicit = os.getenv('FPL_FDR_BACKGROUND_TEMPLATE')
+        if explicit:
+            template_bytes = Path(explicit).read_bytes()
+        elif drive is not None:
+            template_bytes = drive.execute(drive.files.get_media(fileId=config['background_template_drive_id']))
+        elif template.exists():
+            template_bytes = template.read_bytes()
+        else:
+            raise RuntimeError('Approved background missing; set FPL_FDR_BACKGROUND_TEMPLATE for offline runs')
+        if not isinstance(template_bytes, bytes) or hashlib.sha256(template_bytes).hexdigest() != expected:
+            raise ValueError('Approved background template checksum mismatch')
+        with Image.open(io.BytesIO(template_bytes)) as checked:
+            if checked.format != 'PNG' or checked.width * 9 != checked.height * 16:
+                raise ValueError('Approved background must be a 16:9 PNG')
+            checked.verify()
+        template.write_bytes(template_bytes)
+        assets['background'] = data_uri(template_bytes)
+        receipt['background_sha256'] = expected
+        receipt['background_source'] = config['background_template_name']
     assets["badges"] = {}
     for team in teams:
         url = f"https://resources.premierleague.com/premierleague/badges/50/t{int(team['code'])}.png"

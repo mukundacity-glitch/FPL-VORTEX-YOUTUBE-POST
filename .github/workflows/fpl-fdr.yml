@@ -28,7 +28,10 @@ jobs:
           cache: pip
           cache-dependency-path: fpl_fdr/requirements.txt
       - run: python -m pip install -r fpl_fdr/requirements.txt
+      - run: python -m playwright install --with-deps chromium
       - run: python -m unittest discover -s fpl_fdr/tests -v
+        env:
+          FPL_FDR_TEST_BROWSER: '1'
       - run: python -m compileall -q fpl_fdr
 
   refresh:
