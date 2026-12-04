@@ -67,7 +67,9 @@ class LightCards(unittest.TestCase):
         buf=BytesIO()
         Image.new('RGB',(32,32),'white').save(buf,format='PNG')
         uri=data_uri(buf.getvalue())
-        assets={'badges':{str(t['id']):uri for t in teams},'vortex':uri,'epl':uri}
+        template=BytesIO()
+        Image.new('RGB',(1536,864),'#C6F5FD').save(template,format='PNG')
+        assets={'badges':{str(t['id']):uri for t in teams},'vortex':uri,'epl':uri,'background':data_uri(template.getvalue())}
         with tempfile.TemporaryDirectory() as directory:
             output=Path(directory)
             manifest=export(payload,assets,output,config)
