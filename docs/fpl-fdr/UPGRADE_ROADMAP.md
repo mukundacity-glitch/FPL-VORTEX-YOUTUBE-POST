@@ -4,7 +4,7 @@ Only Stage 1 is authorized in this run. Do not automatically start Stage 2. Pres
 
 | Stage | Scope | Status |
 |---|---|---|
-| 1 | Complete Data Inventory and Provenance | IMPLEMENTED — integration verification in STAGE_PROGRESS.json |
+| 1 | Complete Data Inventory and Provenance | VERIFIED COMPLETE — software acceptance; GitHub integration tracked separately |
 | 2 | Leakage Prevention and Incumbent Reproducibility | NOT STARTED |
 | 3 | Historical Database and Permanent Forward Validation | NOT STARTED |
 | 4 | Advanced Team Attack and Defence Mathematics | NOT STARTED |

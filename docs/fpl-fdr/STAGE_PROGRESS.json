@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "selected_stage": 1,
-  "status": "IN PROGRESS",
+  "status": "VERIFIED COMPLETE",
   "baseline_commit": "1b9b261d82fb012dfb4296efb0381f1eb66e3e88",
   "branch": "fpl-fdr/stage-1-provenance",
   "implemented": [
@@ -29,7 +29,7 @@
   "next_stage": 2,
   "auto_proceed": false,
   "remaining": [
-    "GitHub PR checks and integration evidence"
+    "Final documentation-head checks, merge and production run; branch cleanup requires authenticated GitHub access not exposed by connector"
   ],
   "evidence": [
     "evidence/BASELINE.json",
@@ -41,7 +41,7 @@
     {
       "stage": 1,
       "name": "Complete Data Inventory and Provenance",
-      "status": "IN PROGRESS"
+      "status": "VERIFIED COMPLETE"
     },
     {
       "stage": 2,
@@ -123,5 +123,14 @@
     "compileall": "passed",
     "dependency_check": "passed",
     "backtest_metrics_exact_match": true
+  },
+  "software_acceptance": "passed existing GitHub browser-enabled CI on implementation commit",
+  "integration_status": "pending final PR checks and ordinary merge",
+  "github_evidence": {
+    "implementation_commit": "39fb45f75c0bba47eb8d894abbb73d1075aab47a",
+    "pull_request": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/pull/130",
+    "browser_enabled_ci": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/runs/47448519504",
+    "test_job": 145444045720,
+    "test_status": "success"
   }
 }

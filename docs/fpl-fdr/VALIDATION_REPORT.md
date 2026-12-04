@@ -36,3 +36,9 @@ Local Python is 3.12; existing CI verifies Python 3.11. No dependencies or workf
 No new paid service, subscription, credential, provider quota call, production dataset expansion, private raw-data publication or source-repository write. Unknown licenses and historical availability remain explicit restrictions. Complete artifact metadata was queried across all pages; Telegram's advertised count differed from deduplicated page results during enumeration. This is recorded as an API pagination-consistency limitation, not a claim that inaccessible/expired artifact contents were inspected. Representative current Telegram output ZIP was checksum-verified and contained publishing state/rendered outputs rather than a reusable football warehouse.
 
 The source inventory is a snapshot. Per-file last modification times absent from shallow history remain unproven/null. New historical labels and field-level as-of joins belong to subsequent stages. GitHub integration/run evidence is recorded in the pull request and final completion report.
+
+## GitHub runner evidence
+
+The existing FPL-FDR PR workflow [47448519504](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/runs/47448519504), implementation commit `39fb45f75c0bba47eb8d894abbb73d1075aab47a`, completed its `tests` job successfully, including Chromium installation, the browser-enabled unittest command and compileall. PR refresh/publishing was correctly skipped. This verifies image rendering on the normal Python 3.11 Ubuntu runner without publishing test outputs. Dependency/secret/configuration scans also passed; final-head checks and main production evidence are tracked in the PR.
+
+Both non-publishing local pipeline runs reproduced the archived metrics exactly; the final attempt generated all 760 forecast rows and the Excel output before Chrome hit the environment socket restriction. No production rendering code was changed to accommodate the local environment.
