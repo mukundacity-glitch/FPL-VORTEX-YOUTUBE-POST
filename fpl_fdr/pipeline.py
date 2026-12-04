@@ -1,0 +1,254 @@
+"""Fetch → normalise → backtest → select → forecast → export → Drive delivery."""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+
+from . import MODEL_VERSION
+from . import availability, baseline_audit, calendar, odds
+from .assets import load as load_assets
+from .backtest import metrics, run as backtest
+from .config import load
+from .excel import export as excel_export
+from .feeds import Client, Feed, bootstrap as validate_bootstrap, fixtures as validate_fixtures
+from .normalise import matches
+from .probabilities import band, calibrated, score_matrix, summary
+from .render import export as render_export
+from .source import collect, module
+from .strength import fit
+
+
+def season_of(boot: dict) -> str:
+    """Use official deadlines, never the calendar year of the refresh host."""
+    year = min(int(event['deadline_time'][:4]) for event in boot['events'])
+    return f'{year}-{str(year + 1)[-2:]}'
+
+
+def archived_report(previous: dict, fixtures: list[dict], boot: dict, config: dict) -> dict:
+    """Score actual frozen forecast records separately from retrospective replays."""
+    rows = []
+    events = {e['id']: e for e in boot['events']}
+    for f in fixtures:
+        entry = previous.get('forecast_ledger', {}).get(str(f['id']))
+        if not f.get('finished') or not entry:
+            continue
+        cutoff = datetime.fromisoformat(events[f['event']]['deadline_time'].replace('Z', '+00:00'))
+        stamp = datetime.fromisoformat(entry['as_of_utc'])
+        if stamp >= cutoff or stamp >= datetime.fromisoformat(f['kickoff_time'].replace('Z', '+00:00')):
+            raise ValueError('Forecast ledger contains a post-deadline prediction')
+        r = {'fixture_id': f['id'], 'gameweek': f['event'], 'home_goals': f['team_h_score'], 'away_goals': f['team_a_score']}
+        r.update({'arch_' + k: v for k, v in entry['prediction'].items()})
+        rows.append(r)
+    completed = sum(bool(f.get('finished')) for f in fixtures)
+    return {'status': 'actual archived pre-deadline forecasts', 'scored_fixtures': len(rows), 'completed_fixtures_missing_forecasts': completed - len(rows),
+            'metrics': metrics(rows, 'arch_', config) if rows else None}
+
+
+def forecasts(boot, fixtures, base, state, calibration, report, evaluated, market, available, config, now, source_stamp):
+    """Keep all quantities coherent after availability, market and CS calibration."""
+    teams = {t['id']: t for t in boot['teams']}
+    base = {r['fixture_id']: r for r in base}
+    old = {r['fixture_id']: r for r in evaluated}
+    season = season_of(boot)
+    future_events = [e['id'] for e in boot['events'] if datetime.fromisoformat(e['deadline_time'].replace('Z', '+00:00')) > now]
+    upcoming = min(future_events) if future_events else None
+    rows, ledger = [], {}
+    for fixture in fixtures:
+        if fixture.get('event') is None:
+            continue
+        fid, gw, home, away = fixture['id'], fixture['event'], fixture['team_h'], fixture['team_a']
+        weight, news_applied, market_status = 0., False, 'unavailable'
+        if fixture.get('finished'):
+            record = old.get(fid)
+            if not record:
+                raise ValueError(f'Missing historical replay for fixture {fid}')
+            prefix = 'new_' if report['selected'] == 'challenger' else 'base_'
+            values = {k[len(prefix):]: v for k,v in record.items() if k.startswith(prefix)}
+            stamp, status = record['cutoff'], 'reconstructed historical forecast'
+        else:
+            if report['selected'] == 'challenger':
+                rates, rho = state.rates(home, away), state.rho
+            else:
+                current = base.get(fid)
+                if current is None:
+                    raise ValueError(f'Current VORTEX output missing fixture {fid}')
+                rates = np.array([current['model_lambda_home'], current['model_lambda_away']])
+                rho = 0.
+            if gw == upcoming:
+                h, a = available[home], available[away]
+                rates *= [h['attack_multiplier'] * a['defence_multiplier'], a['attack_multiplier'] * h['defence_multiplier']]
+                news_applied = True
+            matrix = score_matrix(*rates, rho, config['probability'])
+            if report['selected'] == 'challenger':
+                matrix = calibrated(matrix, calibration, config['probability'])
+            if fid in market:
+                fitted, loss = odds.fit_rates(market[fid], rates, config['probability'], config['market'])
+                market_status = 'fit rejected' if fitted is None else 'fresh h2h+totals'
+                if fitted is not None:
+                    weight = odds.weight(min(state.counts.get(home, 0), state.counts.get(away, 0)), config['market'])
+                    # Mix joint probabilities, padding score grids without changing the mass.
+                    market_matrix = score_matrix(*fitted, 0., config['probability'])
+                    size = max(len(matrix), len(market_matrix))
+                    matrix = (1 - weight) * np.pad(matrix, ((0,size-len(matrix)),)*2) + weight * np.pad(market_matrix, ((0,size-len(market_matrix)),)*2)
+            values = summary(matrix)
+            stamp, status = source_stamp, 'current research forecast'
+            ledger[str(fid)] = {'as_of_utc': now.isoformat(), 'prediction': values, 'model_version': config['model_version'], 'market_weight': weight}
+        for side, other, tid, oid, venue in (('home','away',home,away,'H'),('away','home',away,home,'A')):
+            attack = band(values[side+'_xg'], config['probability']['attack_thresholds'])
+            defence = band(values[side+'_cs'], config['probability']['defence_thresholds'])
+            row = {'key': f'{season}:{fid}:{tid}', 'season': season, 'fixture_id': fid, 'gameweek': gw,
+                   'team_id': tid, 'team': teams[tid]['name'], 'opponent_id': oid, 'opponent': teams[oid]['short_name'], 'venue': venue,
+                   'kickoff': fixture.get('kickoff_time'), 'attack_fdr': attack, 'defence_fdr': defence, 'overall_fdr': (attack+defence)/2,
+                   'projected_goals': values[side+'_xg'], 'projected_goals_against': values[other+'_xg'], 'cs_probability': values[side+'_cs'],
+                   'win_probability': values[side+'_win'], 'draw_probability': values['draw'], 'loss_probability': values[other+'_win'],
+                   'expected_league_points': values[side+'_expected_points'], 'market_weight': weight, 'market_status': market_status,
+                   'availability_applied': news_applied, 'status': status, 'as_of_utc': stamp, 'generated_at_utc': now.isoformat(),
+                   'model_version': config['model_version'], 'source': 'Official FPL + VORTEX verified archive' + (' + market' if weight else ''),
+                   'official_fdr': fixture.get('team_h_difficulty' if venue == 'H' else 'team_a_difficulty'),
+                   'uncertainty_status': 'No validated credible interval for retained incumbent',
+                   'rest_status': 'Not applied: complete all-competition rest feed unavailable', 'travel_status': 'not available'}
+            if not 0 <= row['cs_probability'] <= 1 or abs(row['win_probability'] + row['draw_probability'] + row['loss_probability'] - 1) > config['probability']['epsilon']:
+                raise ValueError('Forecast probability contract violated')
+            rows.append(row)
+    return rows, ledger
+
+
+def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: bool = False, config_path: Path | None = None) -> dict:
+    """Preserve old Drive exports on failure; only publish after complete local verification."""
+    started = time.monotonic()
+    config = load(config_path)
+    output.mkdir(parents=True, exist_ok=True)
+    cache.mkdir(parents=True, exist_ok=True)
+    now = datetime.now(timezone.utc)
+    generated_at = now.isoformat()
+    if snapshot and publish:
+        raise ValueError('Saved-snapshot replay cannot publish or advance the live forecast ledger')
+    client = Client(cache/'feeds', config['source'], now)
+    def stage(name):
+        print(f'FPL-FDR: {name}',flush=True)
+    stage('Read and validate official data')
+    warnings = []
+    if snapshot:
+        boot = json.loads((snapshot/'bootstrap-static.json').read_text())
+        fixture_rows = json.loads((snapshot/'fixtures.json').read_text())
+        receipt = json.loads((snapshot/'rebuild_inputs/fpl_core_refresh_report.json').read_text())
+        now = datetime.fromisoformat(receipt['checked_at'])
+        offline_core = snapshot/'rebuild_inputs/fpl_core_live'/receipt['commit']
+        source_stamp = now.isoformat()
+        warnings.append('Saved source snapshot; no current odds or player-news requests made')
+    else:
+        base_url = config['source']['fpl_base']
+        boot_feed = client.feed('bootstrap', base_url+'bootstrap-static/', 'bootstrap', validate_bootstrap)
+        fixtures_feed = client.feed('fixtures', base_url+'fixtures/', 'fixtures', validate_fixtures)
+        try:
+            news_feed = client.feed('player_news', base_url+'bootstrap-static/', 'news', validate_bootstrap)
+        except RuntimeError:
+            news_feed = Feed(boot_feed.data,boot_feed.as_of_utc,True,base_url+'bootstrap-static/')
+            client.feeds['player_news'] = news_feed
+            warnings.append('Player-news refresh unavailable; last-good bootstrap availability retained and marked stale')
+        boot, fixture_rows = dict(boot_feed.data), fixtures_feed.data
+        boot['elements'] = news_feed.data['elements']
+        source_stamp = min(f.as_of_utc for f in (boot_feed, fixtures_feed, news_feed))
+        offline_core = None
+    validate_bootstrap(boot)
+    validate_fixtures(fixture_rows)
+    teams, events = {t['id'] for t in boot['teams']}, {e['id'] for e in boot['events']}
+    if any(f['team_h'] not in teams or f['team_a'] not in teams or (f.get('event') is not None and f['event'] not in events) for f in fixture_rows):
+        raise ValueError('Fixtures and bootstrap disagree on club or event identities')
+    season = season_of(boot)
+    from .drive import Drive
+    drive = Drive(config['source']) if publish else None
+    state_path = cache/f'state-{season}.json'
+    previous = {} if snapshot else drive.read_state(season) if drive else json.loads(state_path.read_text()) if state_path.exists() else {}
+    inputs = cache/season
+    inputs.mkdir(exist_ok=True)
+    model = module(client, inputs, config['source'])
+    stage('Verify VORTEX source and match coverage')
+    base, raw = collect(model, client, boot, fixture_rows, inputs, now, offline_core)
+    training = matches(model.PHASE1_FPL_CORE_ROOT, model, boot)
+    replay_dir = inputs/'replay'
+    stage('Replay baseline and evaluate challenger without future matches')
+    baseline = baseline_audit.run(boot, fixture_rows, model, raw, replay_dir)
+    report, calibration = backtest(baseline, training, boot, config, output)
+    evaluated = json.loads((output/'backtest_predictions.json').read_text())
+    report['archived_forecast_evaluation'] = archived_report(previous, fixture_rows, boot, config)
+    (output/'backtest_report.json').write_text(json.dumps(report,indent=2))
+    state = fit(training, now, sorted(teams), config['strength'], f'{int(season[:4])}-{int(season[:4])+1}')
+    summaries = {}
+    stage('Read availability and fresh market data')
+    if not snapshot:
+        for player in boot['elements']:
+            if player.get('status') == 'a' or int(player.get('minutes') or 0) < config['availability']['minimum_minutes']:
+                continue
+            try:
+                def valid_summary(data):
+                    if not isinstance(data.get('history'),list):
+                        raise ValueError('Invalid player summary')
+                feed = client.feed(f"element-{player['id']}", config['source']['fpl_base']+f"element-summary/{player['id']}/", 'history', valid_summary)
+                if not feed.stale:
+                    summaries[player['id']] = feed.data
+            except (RuntimeError, ValueError):
+                warnings.append(f"Player {player['id']} summary unavailable; season-minute fallback")
+    available = availability.estimate(boot, summaries, config['availability'])
+    market, market_status = {}, 'Not requested in saved-snapshot replay'
+    if not snapshot:
+        try:
+            market, market_status = odds.collect(client, boot, fixture_rows, now, config['market'], model._vx_norm_team_name)
+        except RuntimeError:
+            market_status = 'Market unavailable; model-only forecasts'
+    if not market:
+        warnings.append(market_status)
+    rows, ledger_updates = forecasts(boot, fixture_rows, base, state, calibration, report, evaluated, market, available, config, now, source_stamp)
+    for row in rows:
+        row['generated_at_utc'] = generated_at
+    schedule = calendar.build(boot['teams'], boot['events'], fixture_rows, previous, source_stamp)
+    gameweeks = sorted(events)
+    payload = {'season':season, 'model_version':config['model_version'], 'as_of_utc':source_stamp, 'generated_at_utc':generated_at,
+               'execution_mode':'saved-snapshot replay' if snapshot else 'live',
+               'teams':boot['teams'], 'gameweeks':gameweeks, 'rows':rows, 'calendar':schedule, 'backtest':report,
+               'selected_model':'VORTEX '+report['selected']+ (f" + market ({len(market)} fixtures)" if market else ' / no market odds'),
+               'swings':calendar.swings(rows, boot['teams'], gameweeks, config['presentation']['swing_window'], config['presentation']['swing_threshold']),
+               'stale':any(f.stale for f in client.feeds.values()), 'warnings':warnings+client.errors, 'market_status':market_status}
+    (output/'forecasts.json').write_text(json.dumps(payload,indent=2))
+    stage('Generate Excel, HTML, images and captions')
+    assets = load_assets(client, cache/'assets', boot['teams'], config['presentation'])
+    excel_export(payload, output, config['presentation'], assets)
+    images = render_export(payload, assets, output, config['presentation'])
+    # Preserve the latest pre-deadline forecast; completed/post-deadline forecasts cannot rewrite it.
+    ledger = dict(previous.get('forecast_ledger',{}))
+    deadlines = {e['id']:datetime.fromisoformat(e['deadline_time'].replace('Z','+00:00')) for e in boot['events']}
+    for fixture in fixture_rows:
+        entry = ledger_updates.get(str(fixture['id']))
+        if not snapshot and entry and fixture.get('event') is not None and now < deadlines[fixture['event']]:
+            ledger[str(fixture['id'])] = entry
+    new_state = {'season':season, 'model_version':config['model_version'], 'forecast_ledger':ledger,
+                 'calendar':{r['key']:r for r in schedule}, 'fixtures':{str(f['id']):{k:f.get(k) for k in ('event','kickoff_time','finished')} for f in fixture_rows}}
+    (output/'state.json').write_text(json.dumps(new_state,indent=2))
+    (output/'config_used.json').write_text(json.dumps(config,indent=2))
+    for name in ('fdr_coverage_report.json','fpl_core_refresh_report.json'):
+        if (inputs/name).exists():
+            (output/name).write_bytes((inputs/name).read_bytes())
+    (output/'failure.json').unlink(missing_ok=True)
+    checksums = {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(output.iterdir()) if p.is_file() and p.name != 'manifest.json'}
+    (output/'manifest.json').write_text(json.dumps({'model_version':config['model_version'],'season':season,'as_of_utc':source_stamp,'sha256':checksums},indent=2))
+    summary_report = {'status':'generated', 'season':season, 'rows_written':len(rows), 'images':len(images), 'html_views':len(config['presentation']['ranges']),
+                      'feeds_stale':[name for name,f in client.feeds.items() if f.stale], 'errors':client.errors, 'warnings':warnings,
+                      'selected_model':report['selected'], 'backtest_fixtures':len(baseline), 'market_fixtures':len(market), 'wall_seconds':round(time.monotonic()-started,2)}
+    (output/'run_summary.json').write_text(json.dumps(summary_report,indent=2))
+    if drive:
+        stage('Upload and verify dedicated Google Drive outputs')
+        next_events = [e['id'] for e in boot['events'] if deadlines[e['id']] > now]
+        gw = min(next_events) if next_events else max(events)
+        delivery = drive.publish(output, season, gw, now.strftime('%Y%m%dT%H%M%SZ'), output/'state.json')
+        summary_report.update(status='delivered', drive_folder_id=delivery['folder_id'])
+        (output/'run_summary.json').write_text(json.dumps(summary_report,indent=2))
+        drive.upload(delivery['folder_id'],output/'run_summary.json')
+    if not snapshot:
+        state_path.write_text(json.dumps(new_state,indent=2))
+    return summary_report
