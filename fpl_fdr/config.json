@@ -37,18 +37,18 @@
     "completion_buffer_hours": 3
   },
   "probability": {
-    "tail_tolerance": 1e-08,
+    "tail_tolerance": 1e-8,
     "min_grid_goals": 10,
     "max_grid_goals": 40,
-    "epsilon": 1e-08,
+    "epsilon": 1e-8,
     "seed": 271828,
     "ipf_iterations": 150,
-    "ipf_tolerance": 1e-07,
+    "ipf_tolerance": 1e-7,
     "attack_thresholds": [
-      2.0,
+      2,
       1.65,
       1.3,
-      1.0
+      1
     ],
     "defence_thresholds": [
       0.5,
@@ -85,16 +85,16 @@
     "max_attack_loss": 0.3,
     "max_defence_weakening": 0.3,
     "unknown_chance": {
-      "a": 1.0,
+      "a": 1,
       "d": 0.75,
       "i": 0.25,
-      "s": 0.0,
-      "u": 0.0,
-      "n": 0.0
+      "s": 0,
+      "u": 0,
+      "n": 0
     },
     "defensive_position_weights": {
       "1": 1.2,
-      "2": 1.0,
+      "2": 1,
       "3": 0.35,
       "4": 0.1
     }
@@ -113,12 +113,12 @@
     "font_family": "Arial, sans-serif",
     "body_font_px": 18,
     "hard_band": 4,
-    "background": "#100d20",
-    "panel": "#191629",
-    "cell": "#000000",
-    "hard_cell": "#ab173d",
-    "text": "#f6f5fa",
-    "accent": "#70e0ee",
+    "background": "#f0f7ff",
+    "panel": "#d9ebf9",
+    "cell": "#e7e7e7",
+    "hard_cell": "#a92c65",
+    "text": "#111923",
+    "accent": "#12647d",
     "violet": "#a64dff",
     "swing_window": 3,
     "swing_threshold": 0.75,
@@ -148,7 +148,7 @@
     "full_season_height": 2160,
     "full_season_page_gameweeks": 10,
     "team_column_px": 200,
-    "export_version": "vortex-sheets-1.1.0"
+    "export_version": "vortex-sheets-2.0-light"
   },
   "schedule": {
     "feed_url_env": "FPL_FDR_SCHEDULE_URL",
