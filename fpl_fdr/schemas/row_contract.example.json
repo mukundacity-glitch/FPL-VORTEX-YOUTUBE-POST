@@ -1,0 +1,7 @@
+{
+  "required": {"fixture_uid": ["string"], "goals": ["integer"], "xg": ["number", "null"], "observed_at": ["string"]},
+  "primary_key": ["fixture_uid"],
+  "nonnegative": ["goals", "xg"],
+  "timestamps": ["observed_at"],
+  "allow_empty": false
+}
