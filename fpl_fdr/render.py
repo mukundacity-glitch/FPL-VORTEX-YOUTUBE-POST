@@ -54,7 +54,7 @@ def fixture_cell(row: dict, mode: str, config: dict, schedule: bool = False) -> 
         content += f'<small class="{"risk" if row.get("short_rest") else "rest"}">{text}' + (' · &lt;3d RISK' if row.get('short_rest') else '') + '</small>'
         for event in row.get('schedule_events',[]):
             tip = f"{event['type']}: {event.get('opponent','window')} · {event['start_utc']} · {event['source']}"
-            content += f'<small class="event" data-type="{event["type"]}" title="{html.escape(tip,quote=True)}">{html.escape(event["type"])} {event['start_utc'][8:10]}/{event['start_utc'][5:7]} {html.escape(event.get("opponent", ""))} {html.escape(event.get('venue',''))}</small>'
+            content += f'<small class="event" data-type="{event["type"]}" title="{html.escape(tip,quote=True)}">{html.escape(event["type"])} {event["start_utc"][8:10]}/{event["start_utc"][5:7]} {html.escape(event.get("opponent", ""))} {html.escape(event.get("venue",""))}</small>'
     return f'<button class="fixture{" hard" if hard else ""}{" played" if row.get("finished") else ""}" data-tip="{html.escape(tooltip,quote=True)}" aria-label="{html.escape(tooltip,quote=True)}">{content}</button>'
 
 
