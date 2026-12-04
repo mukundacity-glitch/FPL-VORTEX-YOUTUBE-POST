@@ -194,6 +194,12 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                         content.append(f'<span class="day-card {metric_band("fdr",value)}">{html.escape(r["opponent"])} [{html.escape(r["venue"])}]<br>{metric_text("fdr",value)}</span>')
                     else:
                         label={'EUROPE':'EUR','FA_CUP':'FAC','LEAGUE_CUP':'EFL','CHAMPIONSHIP':'CHP','INTERNATIONAL':'INT','BREAK':'BRK'}.get(k,'TBC')
+                        if k=='EUROPE':
+                            competition = ' '.join(str(r.get('competition_code') or r.get('competition') or r.get('competition_name') or '').upper().split())
+                            label = {'UCL':'UCL','UEFA CHAMPIONS LEAGUE':'UCL','CHAMPIONS LEAGUE':'UCL',
+                                     'UEL':'UEL','UEFA EUROPA LEAGUE':'UEL','EUROPA LEAGUE':'UEL',
+                                     'UECL':'ECL','ECL':'ECL','UEFA CONFERENCE LEAGUE':'ECL',
+                                     'UEFA EUROPA CONFERENCE LEAGUE':'ECL','CONFERENCE LEAGUE':'ECL'}.get(competition,'EUR')
                         # Prefer provider-supplied three-letter opponent code. If absent,
                         # use a deterministic visible abbreviation; full identity in tooltip.
                         opponent = str(r.get('opponent') or '').strip()
@@ -203,7 +209,7 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                         venue = r.get('venue')
                         tip = html.escape(f'{k} · {opponent or "TBC"} · {r["start_utc"]} · {r["source"]}',quote=True)
                         matchup = html.escape(code + (f' [{venue}]' if venue in ('H','A','N') else ''))
-                        content.append(f'<span class="day-card event" data-type="{html.escape(k,quote=True)}" title="{tip}">{matchup}<br>{label}</span>')
+                        content.append(f'<span class="day-card event" data-type="{html.escape(k,quote=True)}" data-competition="{label}" title="{tip}">{matchup}<br>{label}</span>')
                 line+='<td class="day">'+''.join(content)+'</td>'
             elif kind=='timeline':
                 before=[m for m in matchdays if m<d];after=[m for m in matchdays if m>d]
@@ -242,7 +248,9 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
         legend += '<span class="key unknown">OTHER FIXTURES / UNKNOWN</span>'
     if kind in ('schedule','calendar','timeline'):
         legend += ''.join(f'<span class="key event" data-type="{event}">{label}</span>' for event,label in [('EUROPE','EUR · EUROPE'),('FA_CUP','FAC · FA CUP'),('LEAGUE_CUP','EFL · LEAGUE CUP'),('CHAMPIONSHIP','CHP · CHAMPIONSHIP'),('INTERNATIONAL','INT · INTERNATIONAL'),('BREAK','BRK · BREAK')])
-        if kind != 'calendar':
+        if kind == 'calendar':
+            legend += ''.join(f'<span class="key event" data-competition="{code}">{code} · {name}</span>' for code,name in [('UCL','CHAMPIONS LEAGUE'),('UEL','EUROPA LEAGUE'),('ECL','CONFERENCE LEAGUE')])
+        else:
             legend += '<span class="key risk">&lt;3D CONGESTION</span>'
     if kind=='timeline':
         legend += '<span class="key rest5">5+ DAYS</span><span class="key rest4">4 DAYS</span><span class="key rest3">3 DAYS</span><span class="key rest2">UNDER 3 DAYS</span>'
