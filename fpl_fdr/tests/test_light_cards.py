@@ -33,3 +33,46 @@ class LightCards(unittest.TestCase):
                     doc=page(payload,[14],assets,config,kind=kind,capture=True,title='TEST')
                     self.assertIn('GOALS 1.01–1.09 GREY',doc)
                     self.assertIn('#d9ebf9',doc)
+
+
+    def test_browser_export_full_roster(self):
+        """Exercise the production renderer with a deterministic full-season roster."""
+        import os
+        if os.environ.get('FPL_FDR_TEST_BROWSER') != '1':
+            self.skipTest('browser regression runs in FPL-FDR CI')
+        import tempfile
+        from pathlib import Path
+        from fpl_fdr.render import export
+        from fpl_fdr.assets import data_uri
+        from PIL import Image
+        from io import BytesIO
+        config=load()['presentation']
+        teams=[{'id':i,'name':f'CLUB {i:02d}','short_name':f'C{i:02d}'} for i in range(1,21)]
+        weeks=list(range(1,39))
+        rows=[]
+        for team in teams:
+            for gw in weeks:
+                rows.append({'team_id':team['id'],'gameweek':gw,'team':team['name'],
+                             'opponent':'ABC','venue':'H','overall_fdr':2.5,'attack_fdr':2,
+                             'defence_fdr':3,'official_fdr':3,'projected_goals':1.6,
+                             'projected_goals_against':1.2,'win_probability':.4,
+                             'draw_probability':.3,'loss_probability':.3,'cs_probability':.3,
+                             'kickoff':'2026-12-05T15:00:00Z','rest_days':4,
+                             'rest_basis':'PL only','status':'synthetic test','finished':gw<14})
+        rows.append(dict(rows[13],opponent='DEF',kickoff='2026-12-07T15:00:00Z'))
+        payload={'teams':teams,'rows':rows,'gameweeks':weeks,'season':'test',
+                 'as_of_utc':'2026-12-04T18:00:00Z','model_version':'test',
+                 'events':[{'id':gw,'finished':gw<14} for gw in weeks]}
+        buf=BytesIO()
+        Image.new('RGB',(32,32),'white').save(buf,format='PNG')
+        uri=data_uri(buf.getvalue())
+        assets={'badges':{str(t['id']):uri for t in teams},'vortex':uri,'epl':uri}
+        with tempfile.TemporaryDirectory() as directory:
+            output=Path(directory)
+            manifest=export(payload,assets,output,config)
+            self.assertEqual(len(list(output.glob('*.html'))),6)
+            for image in manifest:
+                self.assertEqual(set(image['team_ids']),set(range(1,21)))
+                self.assertEqual(image['width']*9,image['height']*16)
+                with Image.open(output/image['file']) as png:
+                    self.assertEqual(png.size,(image['width'],image['height']))
