@@ -233,17 +233,18 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         _, other_ledger = forecasts(boot, fixture_rows, base, state, calibration,
                                     {**report,'selected':other}, evaluated, market, available, config, now, source_stamp)
         incumbent, challenger = (ledger_updates,other_ledger) if report['selected']=='baseline' else (other_ledger,ledger_updates)
-        pairs = forward.paired_records(fixture_rows,boot,incumbent,challenger,now,config)
+        recorded_at = datetime.now(timezone.utc)
+        pairs = forward.paired_records(fixture_rows,boot,incumbent,challenger,recorded_at,config)
         fresh = not any(f.stale for f in client.feeds.values())
         paired_index = forward.advance(previous,pairs) if fresh else paired_index
-        evidence = {'schema':forward.REVISION,'season':season,'as_of_utc':now.isoformat(),
+        evidence = {'schema':forward.REVISION,'season':season,'as_of_utc':recorded_at.isoformat(),
                     'source_as_of_utc':source_stamp,'fingerprint':forward.fingerprint(config),
                     'selected':report['selected'],'eligible_for_scoring':fresh,'pairs':pairs,
                     'official_bootstrap':boot,'official_fixtures':fixture_rows,'availability':available,
                     'market':market,'schedule':supplement,'calibration':calibration,
                     'raw_match_sha256':hashlib.sha256((inputs/'matched_team_history.csv').read_bytes()).hexdigest(),
-                    'training_matches':training,'source_receipts':{k:{'as_of_utc':v.as_of_utc,'stale':v.stale} for k,v in client.feeds.items()}}
-        path,digest=forward.archive_file(cache,season,now,evidence)
+                    'raw_match_csv':(inputs/'matched_team_history.csv').read_text(), 'training_matches':training,'source_receipts':{k:{'as_of_utc':v.as_of_utc,'stale':v.stale} for k,v in client.feeds.items()}}
+        path,digest=forward.archive_file(cache,season,recorded_at,evidence)
         archive_receipt={'file':path.name,'sha256_uncompressed':digest,'pairs':len(pairs),'eligible_for_scoring':fresh}
         if drive:
             archive_parent=drive.folder(drive.folder(drive.root,'FORECAST-EVIDENCE'),season)
@@ -277,8 +278,8 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     deadlines = {e['id']:datetime.fromisoformat(e['deadline_time'].replace('Z','+00:00')) for e in boot['events']}
     for fixture in fixture_rows:
         entry = ledger_updates.get(str(fixture['id']))
-        if not snapshot and entry and fixture.get('event') is not None and now < deadlines[fixture['event']]:
-            ledger[str(fixture['id'])] = entry
+        if not snapshot and entry and fixture.get('event') is not None and fixture.get('kickoff_time') and recorded_at < min(deadlines[fixture['event']], schedule_data.instant(fixture['kickoff_time'])):
+            ledger[str(fixture['id'])] = {**entry,'as_of_utc':recorded_at.isoformat()}
     new_state = {'season':season, 'model_version':config['model_version'], 'forecast_ledger':ledger, 'paired_forecast_index':paired_index,
                  'calendar':{r['key']:r for r in schedule}, 'fixtures':{str(f['id']):{k:f.get(k) for k in ('event','kickoff_time','finished')} for f in fixture_rows}}
     (output/'state.json').write_text(json.dumps(new_state,indent=2))
