@@ -33,3 +33,9 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 .capture .schedule .fixture b,.capture .schedule .fixture span{font-size:var(--label)}.capture .schedule .fixture{gap:1px}
 .capture .wide{--row:43px;--num:20px;--label:16px;--small:12px;--team:235px;--summary:74px}.capture .wide.full-season{--row:75px;--num:24px;--label:20px;--small:15px;--team:285px;--summary:90px}
 @media(max-width:750px){body:not(.capture) .sheet{padding:10px}body:not(.capture) header{grid-template-columns:85px 1fr 62px;gap:5px;padding:5px}body:not(.capture) h1{font-size:22px}body:not(.capture) header p{font-size:10px}body:not(.capture) .vortex-logo,body:not(.capture) .epl-logo{height:45px}body:not(.capture) .context{flex-wrap:wrap}body:not(.capture) .context span{white-space:normal}body:not(.capture) footer{flex-wrap:wrap;gap:10px}body:not(.capture) th.team{min-width:150px}}
+
+/* Fill the entire table row with cards, including enlarged all-club canvases. */
+.capture .metric>.fixture:only-child,.capture .metric>.number:only-child{height:100%;min-height:var(--row)}
+.capture .metric:has(>.fixture:nth-child(2))>.fixture,.capture .metric:has(>.number:nth-child(2))>.number{height:calc((100% - 2px)/2)}
+.capture .metric:has(>.fixture:nth-child(3))>.fixture,.capture .metric:has(>.number:nth-child(3))>.number{height:calc((100% - 4px)/3)}
+.capture .cs .fixture span,.capture .goals .fixture span{font-size:24px}.capture .cs .fixture b,.capture .goals .fixture b{font-size:15px}
