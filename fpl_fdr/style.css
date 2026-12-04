@@ -161,3 +161,46 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 .capture .approved-template.full-season .metric:has(>.fixture:nth-child(2))>.fixture .season-metrics span{font-size:11px;line-height:1}
 .capture .approved-template.full-season .metric:has(>.fixture:nth-child(3))>.fixture{height:25px;grid-template-rows:7px 7px 8px;padding:0}
 .capture .approved-template.full-season .metric:has(>.fixture:nth-child(3))>.fixture b,.capture .approved-template.full-season .metric:has(>.fixture:nth-child(3))>.fixture .fdr-value,.capture .approved-template.full-season .metric:has(>.fixture:nth-child(3))>.fixture .season-metrics span{font-size:8px}
+
+/* Eight-week broadcast grid: same approved neon canvas and metric palette as season. */
+.rolling-grid{border-spacing:3px;table-layout:fixed;width:100%;min-width:1550px}
+.rolling-grid tbody{counter-reset:club-rank}
+.rolling-grid tbody tr:not([hidden]){counter-increment:club-rank}
+.rolling-grid .rank::before{content:counter(club-rank,decimal-leading-zero)}
+.rolling-grid .rank{display:inline-block;width:2.1em;color:#9fb7d1;font-weight:800}
+.rolling-grid .gw-start{border-left:3px solid #08162b}
+.rolling-grid .gw-head{border-left:3px solid #08162b}
+.rolling-grid th.avg{background:#584b2d!important;color:#fff3c7!important}
+.rolling-grid .rolling-metric{min-width:44px;vertical-align:middle}
+.rolling-grid .fixture,.rolling-grid .number{border-radius:3px;min-height:0;display:flex;justify-content:center;align-items:center;gap:0;padding:2px 0;line-height:1.02}
+.rolling-grid .fixture{flex-direction:column}
+.rolling-grid .fixture b,.rolling-grid .fdr-value{line-height:1.03}
+.rolling-grid .number{font-size:var(--num);font-weight:900}
+.rolling-grid .fixture+.fixture,.rolling-grid .number+.number{margin-top:2px}
+.rolling-grid .avg{border-radius:3px}
+.rolling-grid .team{border-radius:3px}
+.capture .rolling{--team:450px;--summary:116px;--row:72px;--num:32px;--label:26px;--small:19px}
+.capture .approved-template.rolling{--team:450px;--summary:116px;--row:72px;--num:32px;--label:26px;--small:19px}
+.capture .rolling .rolling-grid{height:auto;min-width:0;border-spacing:3px}
+.capture .rolling .rolling-grid th.team{width:var(--team);min-width:var(--team);padding:0 12px}
+.capture .rolling .rolling-grid th.avg{width:var(--summary);min-width:var(--summary)}
+.capture .rolling .rolling-grid thead th{font-size:24px;padding:3px 0;line-height:1.02}
+.capture .rolling .rolling-grid thead tr:first-child th{height:43px;font-size:31px}
+.capture .rolling .rolling-grid thead tr:first-child th.avg{font-size:23px}
+.capture .rolling .rolling-grid tbody tr{height:72px}
+.capture .rolling .rolling-grid .team img{width:45px;height:45px;margin-right:12px}
+.capture .rolling .rolling-grid .fixture,.capture .rolling .rolling-grid .number{height:69px;min-height:0;font-size:32px}
+.capture .rolling .rolling-grid .fixture b{font-size:25px}
+.capture .rolling .rolling-grid .fdr-value{font-size:27px}
+.capture .rolling .rolling-grid [data-count="2"]>.fixture,.capture .rolling .rolling-grid [data-count="2"]>.number{height:33px;font-size:23px}
+.capture .rolling .rolling-grid [data-count="2"] .fixture b,.capture .rolling .rolling-grid [data-count="2"] .fdr-value{font-size:15px;line-height:1}
+.capture .rolling .rolling-grid [data-count="3"]>.fixture,.capture .rolling .rolling-grid [data-count="3"]>.number{height:21px;font-size:17px}
+.capture .rolling .rolling-grid [data-count="3"] .fixture b,.capture .rolling .rolling-grid [data-count="3"] .fdr-value{font-size:9px;line-height:1}
+.capture .rolling .rolling-grid .avg{font-size:32px}
+.capture .approved-template.rolling h1{font-size:60px}
+.capture .approved-template.rolling .legend,.capture .approved-template.rolling .context,.capture .approved-template.rolling .definitions{font-size:19px}
+.capture .approved-template.rolling .legend .key{padding:4px 8px}
+.capture .rolling .rolling-grid tbody tr{height:70px}
+.capture .rolling .rolling-grid .fixture,.capture .rolling .rolling-grid .number{height:67px}
+.capture .rolling .rolling-grid [data-count="2"]>.fixture,.capture .rolling .rolling-grid [data-count="2"]>.number{height:32px}
+.capture .rolling .rolling-grid [data-count="3"]>.fixture,.capture .rolling .rolling-grid [data-count="3"]>.number{height:21px}

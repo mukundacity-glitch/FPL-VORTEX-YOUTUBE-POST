@@ -78,6 +78,8 @@ class LightCards(unittest.TestCase):
             self.assertEqual(len(manifest),3)
             season = next(x for x in manifest if x['view']=='season')
             self.assertEqual((season['width'],season['height']),(3840,2160))
+            rolling = next(x for x in manifest if x['view']=='rolling')
+            self.assertEqual((rolling['width'],rolling['height']),(3840,2160))
             self.assertEqual({x['file'] for x in manifest},{'01-full-season.png','02-rolling-8.png','03-rolling-schedule.png'})
             for image in manifest:
                 self.assertEqual(set(image['team_ids']),set(range(1,21)))
@@ -110,6 +112,13 @@ class LightCards(unittest.TestCase):
                  'gameweeks':[14],'supplemental_schedule':{'events':[
                      {'team_codes':['ONE'],'type':'EUROPE','opponent':'Real Madrid',
                       'opponent_code':'RMA','venue':'A','start_utc':'2026-12-09T20:00:00Z','source':'test'}]}}
+        rolling=table(payload,[14],{'badges':{}},config,'rolling')
+        self.assertIn('colspan="3"',rolling)
+        self.assertIn('Σ<br>GOALS',rolling)
+        self.assertIn('>2.96</td>',rolling)
+        self.assertEqual(rolling.count('data-count="2"'),3)
+        self.assertIn('TOT[H]',rolling)
+        self.assertLess(rolling.index('>1.48</span>'),rolling.index('>36%</span>'))
         board=table(payload,[14],{'badges':{}},config,'calendar')
         self.assertIn('RMA [A]<br>EUR',board)
         self.assertIn('data-type="EUROPE"',board)
