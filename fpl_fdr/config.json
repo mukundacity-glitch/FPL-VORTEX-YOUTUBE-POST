@@ -148,7 +148,7 @@
     "full_season_height": 2160,
     "full_season_page_gameweeks": 10,
     "team_column_px": 200,
-    "export_version": "vortex-sheets-2.1-template",
+    "export_version": "vortex-sheets-2.2-three-boards",
     "background_template_name": "VORTEX_BACKGROUND_TEMPLATE.png",
     "background_template_sha256": "14564822154bb00c713976b1fbc63db473da6d0ec659ee735f494da681b9d73e",
     "background_template_drive_id": "1kF-Tq_EvBSb0wi0M1vOreGcudNy1IY6D"
