@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from . import MODEL_VERSION
-from . import availability, baseline_audit, calendar, odds, schedule as schedule_data
+from . import availability, baseline_audit, calendar, odds, schedule as schedule_data, forward
 from .assets import load as load_assets
 from .backtest import metrics, run as backtest
 from .config import load
@@ -184,7 +184,15 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     report, calibration = backtest(baseline, training, boot, config, output)
     evaluated = json.loads((output/'backtest_predictions.json').read_text())
     report['archived_forecast_evaluation'] = archived_report(previous, fixture_rows, boot, config)
+    report['replay_selected'] = report['selected']
+    forward_report = forward.evaluate(previous.get('paired_forecast_index',{}), fixture_rows, boot, config)
+    report['forward_validation'] = forward_report
+    report['selected'] = 'challenger' if report['replay_selected']=='challenger' and forward_report['promotion_passed'] else 'baseline'
+    report['production_selection_reason'] = 'Both replay and actual paired forward gates passed' if report['selected']=='challenger' else 'Incumbent protected: replay and paired forward gates both required'
     (output/'backtest_report.json').write_text(json.dumps(report,indent=2))
+    (output/'forward_validation.json').write_text(json.dumps(forward_report,indent=2))
+    with (output/'BACKTEST.md').open('a') as handle:
+        handle.write('\n## Production decision\n\n'+report['selected']+' — '+report['production_selection_reason']+'\n')
     state = fit(training, now, sorted(teams), config['strength'], f'{int(season[:4])}-{int(season[:4])+1}')
     summaries = {}
     stage('Read availability and fresh market data')
@@ -216,6 +224,40 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     supplement, schedule_status = schedule_data.collect(client, boot['teams'], now, config['schedule']) if not snapshot else ({'events':[], 'complete_club_coverage':[]}, 'PL-only: saved replay; supplemental schedule not requested')
     rows = schedule_data.enrich(rows, fixture_rows, boot['teams'], supplement, config['schedule'])
     schedule = calendar.build(boot['teams'], boot['events'], fixture_rows, previous, source_stamp)
+    pairs = []
+    paired_index = previous.get('paired_forecast_index',{})
+    archive_receipt = None
+    if not snapshot:
+        # Identical information set for both forecasts; selection remains protected.
+        other = 'challenger' if report['selected']=='baseline' else 'baseline'
+        _, other_ledger = forecasts(boot, fixture_rows, base, state, calibration,
+                                    {**report,'selected':other}, evaluated, market, available, config, now, source_stamp)
+        incumbent, challenger = (ledger_updates,other_ledger) if report['selected']=='baseline' else (other_ledger,ledger_updates)
+        pairs = forward.paired_records(fixture_rows,boot,incumbent,challenger,now,config)
+        fresh = not any(f.stale for f in client.feeds.values())
+        paired_index = forward.advance(previous,pairs) if fresh else paired_index
+        evidence = {'schema':forward.REVISION,'season':season,'as_of_utc':now.isoformat(),
+                    'source_as_of_utc':source_stamp,'fingerprint':forward.fingerprint(config),
+                    'selected':report['selected'],'eligible_for_scoring':fresh,'pairs':pairs,
+                    'official_bootstrap':boot,'official_fixtures':fixture_rows,'availability':available,
+                    'market':market,'schedule':supplement,'calibration':calibration,
+                    'raw_match_sha256':hashlib.sha256((inputs/'matched_team_history.csv').read_bytes()).hexdigest(),
+                    'training_matches':training,'source_receipts':{k:{'as_of_utc':v.as_of_utc,'stale':v.stale} for k,v in client.feeds.items()}}
+        path,digest=forward.archive_file(cache,season,now,evidence)
+        archive_receipt={'file':path.name,'sha256_uncompressed':digest,'pairs':len(pairs),'eligible_for_scoring':fresh}
+        if drive:
+            archive_parent=drive.folder(drive.folder(drive.root,'FORECAST-EVIDENCE'),season)
+            if drive.find(archive_parent,path.name):
+                raise RuntimeError('Immutable forecast archive name already exists')
+            archive_receipt['drive']=drive.upload(archive_parent,path)
+    health={'status':'observed input coverage; not evidence of predictive improvement',
+            'archive_matches':len(training),'matches_missing_xg':sum(r['home_xg'] is None or r['away_xg'] is None for r in training),
+            'official_clubs':len(teams),'market_fixtures':len(market),'fresh_player_summaries':len(summaries),
+            'supplemental_events':len(supplement.get('events',[])),'schedule_status':schedule_status,
+            'stale_feeds':[k for k,v in client.feeds.items() if v.stale],
+            'forecast_archive':archive_receipt,'player_fpl_validation':'not available',
+            'research_only':['predicted XI and replacement quality','goalkeeper post-shot xG','fatigue/travel','cross-league strength','continuous FDR and ablation','player-level FPL points']}
+    (output/'data_quality.json').write_text(json.dumps(health,indent=2))
     gameweeks = sorted(events)
     payload = {'season':season, 'model_version':config['model_version'], 'as_of_utc':source_stamp, 'generated_at_utc':generated_at,
                'execution_mode':'saved-snapshot replay' if snapshot else 'live',
@@ -237,7 +279,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         entry = ledger_updates.get(str(fixture['id']))
         if not snapshot and entry and fixture.get('event') is not None and now < deadlines[fixture['event']]:
             ledger[str(fixture['id'])] = entry
-    new_state = {'season':season, 'model_version':config['model_version'], 'forecast_ledger':ledger,
+    new_state = {'season':season, 'model_version':config['model_version'], 'forecast_ledger':ledger, 'paired_forecast_index':paired_index,
                  'calendar':{r['key']:r for r in schedule}, 'fixtures':{str(f['id']):{k:f.get(k) for k in ('event','kickoff_time','finished')} for f in fixture_rows}}
     (output/'state.json').write_text(json.dumps(new_state,indent=2))
     (output/'config_used.json').write_text(json.dumps(config,indent=2))
@@ -263,7 +305,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     (output/'manifest.json').write_text(json.dumps({'model_version':config['model_version'],'season':season,'as_of_utc':source_stamp,'sha256':checksums},indent=2))
     summary_report = {'status':'generated', 'season':season, 'rows_written':len(rows), 'images':len(images), 'html_views':len(list(output.glob('0[1-3]-*.html'))),
                       'feeds_stale':[name for name,f in client.feeds.items() if f.stale], 'errors':client.errors, 'warnings':warnings,
-                      'selected_model':report['selected'], 'backtest_fixtures':len(baseline), 'market_fixtures':len(market), 'wall_seconds':round(time.monotonic()-started,2)}
+                      'selected_model':report['selected'], 'forward_promotion_passed':forward_report['promotion_passed'], 'archive':archive_receipt, 'backtest_fixtures':len(baseline), 'market_fixtures':len(market), 'wall_seconds':round(time.monotonic()-started,2)}
     (output/'run_summary.json').write_text(json.dumps(summary_report,indent=2))
     if drive:
         stage('Upload and verify dedicated Google Drive outputs')
