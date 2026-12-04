@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '0 */12 * * *'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'fpl_fdr/**'
+      - '.github/workflows/fpl-fdr.yml'
   pull_request:
     paths:
       - 'fpl_fdr/**'
@@ -81,6 +86,10 @@ jobs:
               for name in ('run_summary.json', 'failure.json'):
                   if (root/name).exists():
                       handle.write('```json\n'+json.dumps(json.loads((root/name).read_text()), indent=2)+'\n```\n')
+              for name in ('forward_validation.json', 'data_quality.json'):
+                  if (root/name).exists():
+                      data=json.loads((root/name).read_text())
+                      handle.write('\n## '+name+'\n\n```json\n'+json.dumps(data,indent=2)+'\n```\n')
               if (root/'BACKTEST.md').exists():
                   handle.write((root/'BACKTEST.md').read_text())
           PY
