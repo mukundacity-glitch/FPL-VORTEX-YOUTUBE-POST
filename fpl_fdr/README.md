@@ -1,0 +1,245 @@
+# FPL-FDR
+
+Separate Python workflow for VORTEX fixture research and export. Existing WC/FH,
+Day 1/2/3, squad selection and publishing workflows are unchanged. No X posting
+code or X credentials are used.
+
+## Assumptions and decisions
+
+- Official event deadlines determine the season. Clubs and badges are joined by
+  stable official identities, not spreadsheet row positions.
+- Team league points and player FPL points are different targets. Expected team
+  points are `3 P(win) + P(draw)` and cannot exceed three per fixture.
+- Current VORTEX means the checksum-pinned WC/FH Day 3 fixture engine, not the
+  inconsistent FDR_2026 workbook. The workbook's producer and a complete archive
+  of its original forecasts have not been supplied.
+- Five full grids are exported to HTML and Excel. A 38-GW, 114-column detailed
+  table cannot be readable at 1920×1080. Five overview PNGs and four-GW detail
+  PNGs preserve the same 18 px font. All PNGs are 16:9.
+- Blank assignments are automatic. An event-null fixture makes its team's blanks
+  provisional; causes are `OTHER/unknown`, never guessed from the calendar.
+- The new model is a challenger, not an automatic claim of improvement. Research
+  selection requires a positive lower paired-bootstrap CS log-loss gain, at least
+  100 fixtures, at least 1% relative gain and no material goal-RMSE regression.
+- Market and availability overlays are separately labelled. Their historical
+  effect is unmeasured without historical point-in-time feeds.
+- Confirming a top-10k rank advantage requires a squad-decision backtest with
+  transfers, hits, captaincy, chips, minutes and ownership. FDR alone cannot
+  guarantee that outcome.
+
+## Backtest before deployment
+
+1. Reconstruct unchanged WC/FH forecasts at each official GW deadline. Restrict
+   raw match evidence before that cutoff and remove current injury fields.
+2. Evaluate all completed fixtures on identical targets. Retrospectively revised
+   xG is a limitation; these are not original archived predictions.
+3. Fit the challenger separately for each GW using only previous evidence. Fit
+   CS Platt calibration only on **earlier-fold out-of-sample predictions**.
+4. Report MAE/RMSE for goals, binary CS Brier/log loss, calibration bins, home/away
+   signed goal bias, rating/goal/league-point Spearman correlations and expected
+   versus actual league-point rank correlation. Bootstrap paired CS-log-loss
+   differences by GW, not individual team rows.
+5. Select conservatively, then collect original pre-deadline forecasts in the
+   persistent Drive ledger for future evaluation. Genuine archived results are
+   reported separately, including the count of missing historical forecasts.
+
+The first 130-fixture, GW1–13 replay is recorded in `INITIAL_BACKTEST.md` and
+`INITIAL_BACKTEST.json`. The calibrated challenger did **not** improve the
+incumbent: goal RMSE 1.1678 versus 1.1605; CS log loss 0.5788 versus 0.5780.
+The code correctly retained VORTEX. The confidence interval includes no gain.
+Do not retune on this evaluation set and describe it as independent confirmation.
+
+## Maths and data flow
+
+```text
+Official bootstrap / fixtures / flagged-player summaries
+                  + checksum-pinned WC/FH source and verified FPL Core archive
+                  + fresh bookmaker 1X2 and totals
+    -> schema validation, identity matching, TTL cache and source timestamps
+    -> deadline-based VORTEX replay and time-decayed challenger estimation
+    -> before/after metrics and conservative selection
+    -> availability importance and fresh-market overlay
+    -> one coherent joint score distribution per fixture
+    -> goals, CS, W/D/L, expected league points, A/D FDR, swings and GW counts
+    -> five HTML views, five overview PNGs, detail PNGs, XLSX and X captions
+    -> local verification, dated Drive delivery and persistent forecast ledger
+```
+
+The challenger estimates four log-strengths per club: home/away attack and
+home/away defensive weakness, plus home/away league intercepts. For a home team
+`h` against away team `a`:
+
+`log(lambda_h) = intercept_h + attack_home[h] + weakness_away[a]`
+
+`log(lambda_a) = intercept_a + attack_away[a] + weakness_home[h]`
+
+Its likelihood uses a 65% xG / 35% goals training response where verified xG is
+available; missing xG falls back explicitly to observed goals. This is a
+regularised quasi-Poisson strength fit, not an exact Bayesian posterior on xG.
+Gaussian penalties shrink teams to league priors and venue effects toward each
+other. Promoted priors use 0.82 attack / 1.18 defensive weakness. These are
+overrideable assumptions. Evidence weights decay with a 120-day half-life;
+red-card matches receive a 0.35 weight rather than silently disappearing.
+
+Dixon–Coles rho is then estimated on actual score outcomes. Its four low-score
+corrections must remain positive; fixture-specific support constraints are
+applied before constructing the distribution. Tail truncation is bounded and
+the score matrix is normalized. W/D/L, goal means, CS and team points all come
+from that same matrix.
+
+Platt CS probabilities are reconciled into a valid joint distribution by
+iterative proportional fitting. Goal means and W/D/L are recomputed afterward.
+The challenger calibrator is never applied to the retained baseline because it
+was trained on a different model's out-of-sample probabilities.
+
+### Market odds
+
+Reads `ODDS_API_KEY` only from the environment. Provider: The Odds API v4,
+`soccer_epl/odds`, `h2h,totals`, UK region. Power de-vig solves
+`sum((1/decimal_odds)^k)=1`, separately for each complete market. Exact club
+names/verified aliases and kickoff match the official fixture. Market or book
+timestamps older than 15 minutes, in-play events and incomplete 1X2/totals are
+rejected. Median bookmaker probabilities are reconciled and fitted to two goal
+rates; poor fits receive zero weight.
+
+Default maximum market weight is 0.35. Applied weight is
+`0.35 * 8 / (8 + min(home_effective_matches, away_effective_matches))`.
+This conservative decaying weight is a judgement default, **not** a validated
+optimum. Model and market **joint distributions** are mixed. Historical odds
+were not supplied, so no market-assisted historical improvement is claimed.
+
+### Availability, rotation and rest
+
+Official chances are graded probabilities, not binary injury flags. Player
+importance uses season minutes, position-shrunk xGI and, for flagged established
+players, the last six element-summary appearances. Defence uses a minutes and
+position proxy. The default assumes replacements retain half the lost output,
+with bounded total effects. These causal multipliers remain unvalidated.
+Missing summaries fall back to season data. A missing chance uses the explicit
+status prior in config. News text and `news_added` remain provenance, not an
+unreliable automatic press-conference parser.
+
+Availability applies only to the next unexpired deadline, not indefinitely to
+every future fixture. Unknown recovery dates do not become invented return
+dates. At season start, insufficient minutes can leave importance unavailable
+and the team effect neutral. Complete all-competition rest/travel/lineup feeds
+are absent, so those adjustments are explicitly marked unavailable and are not
+applied. ESPN incident matching in the incumbent is not a complete travel feed.
+
+### Absolute scale
+
+Attack FDR is 1 for xG ≥2.00, 2 for [1.65,2.00), 3 for [1.30,1.65), 4 for
+[1.00,1.30), and 5 below 1.00. Defence FDR uses CS ≥50%, ≥38%, ≥27%, ≥17%, and
+below 17% respectively. Equality belongs to the easier band. Overall is the
+mean of attack/defence labels, so it can take half-steps. It is a planning
+summary, not a calibrated probability. Black fill is used except overall
+FDR ≥4 (red/white). HTML offers separate attack/defence views and corresponding
+sort order. Absolute thresholds avoid per-season quantile drift.
+
+Double GWs stack both fixtures. Goals combine by addition; “Any CS” is
+`1-product(1-CS_i)`, explicitly assuming conditional independence. Average FDR
+and CS are per fixture, excluding blanks; average goals are per GW including
+real blank zeros. No match is invented to complete a week.
+Overview images show a fixture-average rating with D for a double. Detail images
+retain both fixtures. Congested double/triple weeks automatically paginate clubs
+when necessary, keeping every metric at the same font size instead of clipping.
+
+## Added files and replacement scope
+
+No existing application file is replaced.
+
+| New file | Responsibility |
+|---|---|
+| `.github/workflows/fpl-fdr.yml` | 12-hour/manual refresh, tests, artifacts and failure issue |
+| `config.json`, `config.py` | Tunable parameters and validation |
+| `feeds.py`, `source.py`, `normalise.py` | Cached official data, verified VORTEX source and matched archive |
+| `baseline_audit.py`, `backtest.py` | Incumbent replay, challenger comparison and calibration curves |
+| `strength.py`, `probabilities.py` | Regularised strengths, Dixon–Coles and coherent probabilities |
+| `availability.py`, `odds.py` | Availability importance and fresh de-vigged market blend |
+| `calendar.py` | DGW/BGW detection, schedule changes and fixture swings |
+| `assets.py`, `render.py`, `style.css` | Original branding, HTML, screenshots and captions |
+| `excel.py` | Native XLSX, club images, frozen columns, source rows and live average formulas |
+| `drive.py` | OAuth, scoped folder identity, overwrite-by-ID and checksum readback |
+| `pipeline.py`, `__main__.py` | Orchestration, run summary and sanitized errors |
+| `tests/` | Numerical, failure, calendar, saved-payload and XLSX checks |
+| `requirements.txt` | Isolated Python dependencies |
+
+## Setup and run
+
+Repository Actions secrets reuse the existing names:
+
+- `ODDS_API_KEY`: the existing The Odds API credential.
+- Either `GOOGLE_DRIVE_OAUTH_JSON` (authorized-user JSON), **or all three**
+  `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`,
+  `GOOGLE_OAUTH_REFRESH_TOKEN`.
+
+The Google grant needs Drive read/write scope and the Drive API enabled. A
+YouTube-only refresh token is insufficient. Connector credentials are not
+copied into Actions and secret values are never committed or printed.
+
+Optional repository variable `FPL_FDR_FOLDER_ID` can identify an existing parent
+folder. If omitted the workflow finds/creates `FPL-FDR` in My Drive. Files use:
+
+```text
+FPL-FDR/
+  2026-27/
+    state.json                         # latest managed forecast/schedule ledger
+    GW14/
+      20261204T173327Z/
+        FPL-FDR.xlsx
+        GW01-38.html, GW01-38.png
+        GW01-38-detail-01.png, ...
+        GW01-13.*, GW14-22.*, GW23-31.*, GW32-38.*
+        *-caption.txt, *-hashtags.txt, captions.csv
+        forecasts.json, backtest_report.json, BACKTEST.md
+        calibration.png, calibration.svg, run_summary.json
+        manifest.json, drive_receipt.json
+```
+
+```bash
+python -m pip install -r fpl_fdr/requirements.txt
+python -m playwright install --with-deps chromium
+python -m unittest discover -s fpl_fdr/tests -v
+python -m fpl_fdr --output fdr-output --cache .fdr-cache
+# With existing Google OAuth exported:
+python -m fpl_fdr --output fdr-output --cache .fdr-cache --publish
+```
+
+`python -m fpl_fdr --snapshot /path/to/audit-snapshot` replays saved official
+payloads and a verified archive, excludes current odds requests and labels that
+limitation. `--config` selects an explicit alternative config. No built-in
+HTTP server is exposed: the machine-readable data contract is the exported
+`forecasts.json`; an existing app can serve it as `/api/fdr` without recomputing
+the model in a browser. No endpoint is claimed deployed here.
+
+The workflow cron is exactly `0 */12 * * *` (UTC). GitHub scheduling is
+best-effort rather than an exact-time SLA. Manual runs use **Actions → FPL-FDR →
+Run workflow** after the workflow reaches the default branch. PRs run tests only
+and receive no publishing credentials.
+
+## Failure behaviour and verification
+
+- Schema-invalid/HTTP-failed payloads never replace the last-good cache. Eligible
+  stale data retains its source time and a visible stale state. Over-age or
+  missing essential model inputs fail rather than generate invented forecasts.
+- Optional news/odds failures produce an explicit model-only output and summary
+  warning. A market error cannot expose a credential-bearing URL in logs.
+- Current-season fixture coverage must reconcile before model output is used.
+- Cache eviction does not lose the permanent ledger: it is restored from the
+  season's marked Drive `state.json` before publication.
+- Existing exact folders/files are reused. Ambiguous or unmanaged same-name
+  files are not overwritten. Every upload is checked by MD5 readback. State
+  advances only after the dated exports upload. A partial failed delivery can
+  leave a partial new timestamp folder; previous completed folders stay intact.
+- Failure generates a sanitized summary and an `[FPL-FDR] Refresh failed` issue.
+  GitHub's own Actions notifications follow the account's notification settings.
+- Local tests do not verify repository secrets or a successful scheduled run.
+  Actual Drive and odds authentication are only verified by a real Actions run.
+- Model and source versions/hashes accompany outputs. The pinned extractor can
+  discover future seasons automatically, but missing future upstream archives,
+  schema changes or unresolved club aliases intentionally fail closed.
+
+Primary method/source references:
+https://academic.oup.com/jrsssc/article-abstract/46/2/265/6990546
+https://the-odds-api.com/liveapi/guides/v4/
+https://fantasy.premierleague.com/api/fixtures/

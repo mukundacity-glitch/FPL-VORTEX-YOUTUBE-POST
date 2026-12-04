@@ -1,0 +1,84 @@
+{
+  "provenance": "Saved official FPL fixture; club IDs remapped to 1/2 and event set to 14 for isolation. No synthetic model outcomes.",
+  "bootstrap": {
+    "teams": [
+      {
+        "code": 3,
+        "draw": 0,
+        "form": null,
+        "id": 1,
+        "loss": 0,
+        "name": "Arsenal",
+        "played": 0,
+        "points": 0,
+        "position": 1,
+        "short_name": "ARS",
+        "strength": null,
+        "team_division": null,
+        "unavailable": false,
+        "win": 0,
+        "link_url": "",
+        "strength_overall_home": 4,
+        "strength_overall_away": 5,
+        "strength_attack_home": 0,
+        "strength_attack_away": 0,
+        "strength_defence_home": 0,
+        "strength_defence_away": 0,
+        "pulse_id": 1
+      },
+      {
+        "code": 91,
+        "draw": 0,
+        "form": null,
+        "id": 2,
+        "loss": 0,
+        "name": "Bournemouth",
+        "played": 0,
+        "points": 0,
+        "position": 5,
+        "short_name": "BOU",
+        "strength": null,
+        "team_division": null,
+        "unavailable": false,
+        "win": 0,
+        "link_url": "",
+        "strength_overall_home": 3,
+        "strength_overall_away": 4,
+        "strength_attack_home": 0,
+        "strength_attack_away": 0,
+        "strength_defence_home": 0,
+        "strength_defence_away": 0,
+        "pulse_id": 127
+      }
+    ],
+    "events": [
+      {
+        "id": 14,
+        "deadline_time": "2026-12-05T11:00:00Z",
+        "finished": false
+      }
+    ],
+    "elements": []
+  },
+  "fixtures": [
+    {
+      "code": 2645335,
+      "event": 14,
+      "finished": false,
+      "finished_provisional": false,
+      "id": 141,
+      "kickoff_time": "2026-12-13T14:00:00Z",
+      "minutes": 0,
+      "provisional_start_time": false,
+      "started": false,
+      "team_a": 2,
+      "team_a_score": null,
+      "team_h": 1,
+      "team_h_score": null,
+      "stats": [],
+      "team_h_difficulty": 3,
+      "team_a_difficulty": 5,
+      "pulse_id": 0
+    }
+  ]
+}
