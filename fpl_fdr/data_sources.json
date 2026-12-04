@@ -1,0 +1,503 @@
+{
+  "schema_version": 1,
+  "reviewed_on": "2026-12-04",
+  "scope": "Stage 1 inventory; existing production integrations unchanged; no expanded provider collection",
+  "sources": [
+    {
+      "id": "fpl_bootstrap",
+      "url": "https://fantasy.premierleague.com/api/bootstrap-static/",
+      "provider": "Premier League",
+      "license": "FPL Terms; automated extraction/reproduction restricted",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Current snapshot only; use archived receipt for pre-deadline evidence",
+      "production": true,
+      "consumer_paths": [
+        "fpl_fdr/pipeline.py",
+        "fpl_fdr/feeds.py"
+      ],
+      "refresh": "bootstrap 6h; news 30m; max stale 24h",
+      "schema": {
+        "collections": [
+          "teams",
+          "events",
+          "elements"
+        ],
+        "required_fields": [
+          "id",
+          "deadline_time",
+          "code",
+          "team",
+          "element_type"
+        ]
+      }
+    },
+    {
+      "id": "fpl_fixtures",
+      "url": "https://fantasy.premierleague.com/api/fixtures/",
+      "provider": "Premier League",
+      "license": "FPL Terms",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Not proven historically point-in-time safe",
+      "production": true,
+      "consumer_paths": [
+        "fpl_fdr/pipeline.py",
+        "fpl_fdr/feeds.py"
+      ],
+      "refresh": "30m; max stale 24h",
+      "schema": {
+        "required": {
+          "id": [
+            "integer"
+          ],
+          "team_h": [
+            "integer"
+          ],
+          "team_a": [
+            "integer"
+          ]
+        },
+        "primary_key": [
+          "id"
+        ],
+        "fields": [
+          "kickoff_time",
+          "event",
+          "finished",
+          "team_h_score",
+          "team_a_score"
+        ]
+      }
+    },
+    {
+      "id": "fpl_player_summary",
+      "url": "https://fantasy.premierleague.com/api/element-summary/",
+      "provider": "Premier League",
+      "license": "FPL Terms",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Not proven historically point-in-time safe",
+      "production": true,
+      "consumer_paths": [
+        "fpl_fdr/pipeline.py"
+      ],
+      "refresh": "6h; currently requested for unavailable players above minimum minutes",
+      "schema": {
+        "collections": [
+          "history",
+          "history_past",
+          "fixtures"
+        ],
+        "dynamic_path": "element-summary/{player_id}/"
+      }
+    },
+    {
+      "id": "vortex_incumbent",
+      "url": "https://raw.githubusercontent.com/mukundacity-glitch/FPL-VORTEX-AGENT/31e088378736a0f622eb51e7da6b3e2ab18ba55b/models/day3_fixture_forecast.py",
+      "provider": "mukundacity-glitch/FPL-VORTEX-AGENT",
+      "license": "MIT code (LICENSE); data retains upstream terms",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Not proven historically point-in-time safe",
+      "production": true,
+      "consumer_paths": [
+        "fpl_fdr/source.py"
+      ],
+      "refresh": "immutable code cache",
+      "schema": {
+        "format": "python; never execute during inventory"
+      },
+      "sha256": "570481e1ec07d5c7c346b905fd58dac9d8f634db319c4bd000ef8a1fded11eef",
+      "version": "31e088378736a0f622eb51e7da6b3e2ab18ba55b"
+    },
+    {
+      "id": "core_tree",
+      "url": "https://api.github.com/repos/olbauday/FPL-Core-Insights/git/trees/main",
+      "provider": "FPL-Core-Insights / GitHub",
+      "license": "Maintainer reuse statement; upstream rights retained",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Not proven historically point-in-time safe",
+      "production": true,
+      "consumer_paths": [
+        "wc_fh/forecast_compat.py",
+        "fpl_fdr/source.py"
+      ],
+      "refresh": "each production rebuild; Git fallback",
+      "schema": {
+        "fields": [
+          "sha",
+          "tree.path",
+          "tree.sha"
+        ],
+        "request_query": "recursive=1"
+      }
+    },
+    {
+      "id": "core_csv",
+      "url": "https://github.com/olbauday/FPL-Core-Insights",
+      "provider": "FPL-Core-Insights; original providers not blanket licensed",
+      "license": "Maintainer permission does not resolve FPL/FotMob rights",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Not proven historically point-in-time safe",
+      "production": true,
+      "consumer_paths": [
+        "fpl_fdr/source.py",
+        "fpl_fdr/normalise.py"
+      ],
+      "refresh": "resolve commit each refresh; Git blob SHA-1 plus receipt SHA-256",
+      "schema": {
+        "paths": [
+          "data/{previous,current-season}/teams.csv",
+          "data/{season}/By Tournament/Premier League/GW{n}/matches.csv"
+        ],
+        "fields": [
+          "match_id",
+          "kickoff_time",
+          "home_team",
+          "away_team",
+          "home_score",
+          "away_score",
+          "home_xg",
+          "away_xg",
+          "home_red_cards",
+          "away_red_cards"
+        ]
+      }
+    },
+    {
+      "id": "espn_red_cards",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/summary",
+      "provider": "ESPN",
+      "license": "No unrestricted data license verified",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Not proven historically point-in-time safe",
+      "production": true,
+      "consumer_paths": [
+        "fpl_fdr/source.py"
+      ],
+      "refresh": "on rebuilt red-card matches",
+      "schema": {
+        "paths": [
+          "scoreboard?dates={YYYYMMDD}&limit=1000",
+          "summary?event={event_id}"
+        ],
+        "fields": [
+          "events",
+          "competitions",
+          "rosters",
+          "plays",
+          "clock",
+          "redCard"
+        ]
+      }
+    },
+    {
+      "id": "odds_market",
+      "url": "https://api.the-odds-api.com/v4/sports/soccer_epl/odds/",
+      "provider": "The Odds API",
+      "license": "Terms permit analytical use; no competing raw feed resale",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Real observed snapshot only; no substituted closing odds",
+      "production": true,
+      "consumer_paths": [
+        "fpl_fdr/odds.py"
+      ],
+      "refresh": "15m TTL; free allowance 500 credits/month; quota enforcement Stage 6",
+      "schema": {
+        "fields": [
+          "id",
+          "commence_time",
+          "home_team",
+          "away_team",
+          "bookmakers",
+          "markets",
+          "outcomes"
+        ],
+        "request": "uk; h2h,totals; credentials never in registry"
+      },
+      "optional": true
+    },
+    {
+      "id": "supplemental_schedule",
+      "url": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST",
+      "provider": "Operator-configured FPL_FDR_SCHEDULE_URL",
+      "license": "Actual feed license must be recorded before import",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Not proven historically point-in-time safe",
+      "production": true,
+      "consumer_paths": [
+        "fpl_fdr/schedule.py"
+      ],
+      "refresh": "30m; feed max age 24h",
+      "schema": {
+        "fields": [
+          "generated_at",
+          "events",
+          "coverage"
+        ],
+        "dynamic_url_env": "FPL_FDR_SCHEDULE_URL"
+      },
+      "optional": true
+    },
+    {
+      "id": "branding",
+      "url": "https://raw.githubusercontent.com/mukundacity-glitch/Vortexnews-bot-Xpost/4be24d3dbcc5ba158bc02a04240228544c722165/assets/branding/file_000000000bac81f99f529f38efcd282a.png",
+      "provider": "User supplied branding",
+      "license": "User asset; logos may retain respective trademark rights",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Not proven historically point-in-time safe",
+      "production": true,
+      "consumer_paths": [
+        "fpl_fdr/assets.py"
+      ],
+      "refresh": "immutable pinned artwork",
+      "schema": {
+        "format": "image"
+      },
+      "sha256": "67b52ffaefbe6530420f9857d818e75252a9b50baf4b49660e42e98f9129ad03"
+    },
+    {
+      "id": "club_badges",
+      "url": "https://resources.premierleague.com/premierleague/badges/50/",
+      "provider": "Premier League / clubs",
+      "license": "Club marks; no new redistribution rights inferred",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Not proven historically point-in-time safe",
+      "production": true,
+      "consumer_paths": [
+        "fpl_fdr/assets.py"
+      ],
+      "refresh": "per cache miss",
+      "schema": {
+        "dynamic_path": "t{team.code}.png",
+        "format": "image"
+      }
+    },
+    {
+      "id": "drive_template",
+      "url": "https://drive.google.com/",
+      "provider": "User configured Drive template",
+      "license": "User supplied template; existing delivery only",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Not proven historically point-in-time safe",
+      "production": true,
+      "consumer_paths": [
+        "fpl_fdr/assets.py",
+        "fpl_fdr/drive.py"
+      ],
+      "refresh": "checksum cache; existing OAuth",
+      "schema": {
+        "filename": "VORTEX_FDR_NEON_TEMPLATE.jpg",
+        "format": "image"
+      },
+      "sha256": "4b241ad2d7a0159ce6d9fac453337cd5814e351f89fbf1371d8379441e1efe72"
+    },
+    {
+      "id": "forward_state",
+      "url": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST",
+      "provider": "FPL VORTEX",
+      "license": "User model outputs; source-data rights retained",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Genuine pre-deadline archive only; no reconstruction",
+      "production": true,
+      "consumer_paths": [
+        "fpl_fdr/forward.py",
+        "fpl_fdr/pipeline.py",
+        "fpl_fdr/drive.py"
+      ],
+      "refresh": "append content addressed forecasts; Drive/local state",
+      "schema": {
+        "fields": [
+          "forecast_ledger",
+          "paired_forecast_index"
+        ],
+        "evidence": "docs/fpl-fdr/evidence/BASELINE.json"
+      }
+    },
+    {
+      "id": "vaastav_history",
+      "url": "https://github.com/vaastav/Fantasy-Premier-League",
+      "provider": "FPL and Understat via vaastav",
+      "license": "MIT code; LICENSE expressly reserves data ownership to providers",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Not proven historically point-in-time safe",
+      "production": false,
+      "consumer_paths": [],
+      "refresh": "community release cadence; not guaranteed weekly",
+      "schema": {
+        "fields": [
+          "minutes",
+          "starts",
+          "expected_goals",
+          "expected_assists",
+          "total_points",
+          "bps",
+          "saves"
+        ],
+        "excluded_forecasting_features": [
+          "xP",
+          "ep_this"
+        ]
+      }
+    },
+    {
+      "id": "football_data_org",
+      "url": "https://www.football-data.org/",
+      "provider": "football-data.org",
+      "license": "Registration terms + attribution; token/coverage not configured",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Not proven historically point-in-time safe",
+      "production": false,
+      "consumer_paths": [],
+      "refresh": "free 10 calls/minute; delayed fixtures/schedules",
+      "schema": {
+        "free_verified": [
+          "Premier League",
+          "Championship",
+          "Champions League",
+          "World Cup",
+          "European Championship"
+        ],
+        "not_verified_free": [
+          "FA Cup",
+          "EFL Cup",
+          "Europa League",
+          "Conference League",
+          "all international duty"
+        ]
+      }
+    },
+    {
+      "id": "statsbomb_events",
+      "url": "https://github.com/statsbomb/open-data",
+      "provider": "StatsBomb / Hudl",
+      "license": "Custom open-data license and attribution/logo conditions; research scope; review LICENSE.pdf before reuse",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Not proven historically point-in-time safe",
+      "production": false,
+      "consumer_paths": [],
+      "refresh": "selective historical releases; not current complete EPL",
+      "schema": {
+        "collections": [
+          "competitions",
+          "matches",
+          "events",
+          "lineups"
+        ],
+        "coverage": "competition manifest determines availability"
+      }
+    },
+    {
+      "id": "football_data_uk",
+      "url": "https://www.football-data.co.uk/",
+      "provider": "football-data.co.uk",
+      "license": "Fair use restricts commercial/AI training; do not import without permission",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Not proven historically point-in-time safe",
+      "production": false,
+      "consumer_paths": [],
+      "refresh": "no collection enabled",
+      "schema": {
+        "fields": [
+          "results",
+          "shots",
+          "cards",
+          "corners",
+          "odds"
+        ]
+      }
+    },
+    {
+      "id": "fpl_scoring_rules",
+      "url": "https://fantasy.premierleague.com/help/rules",
+      "provider": "Premier League",
+      "license": "Official documentation; not an unrestricted data feed",
+      "usage": {
+        "ingest_allowed": false,
+        "redistribution_allowed": false,
+        "evidence": "No new import authorized by provider evidence; inventory/reference only"
+      },
+      "point_in_time": "Not proven historically point-in-time safe",
+      "production": false,
+      "consumer_paths": [],
+      "refresh": "verify per season; Stage 9 versioning",
+      "schema": {
+        "fields": [
+          "appearance",
+          "goals",
+          "assists",
+          "clean_sheets",
+          "saves",
+          "DC",
+          "bonus",
+          "discipline"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "repository": "mukundacity-glitch/Telegram-Bot",
+  "artifact_id": 15897120070,
+  "sha256": "ba0464165d584d957ce218c703fd86c66a50aca8f2a39b817bd27fd7cc14be16",
+  "entry_count": 351,
+  "structured_paths": [
+    "state/chatgpt_deliveries.json",
+    "state/chatgpt_outbox_status.json",
+    "state/missing_portraits.json",
+    "state/autonomous_editions.json",
+    "state/scheduled_dispatch_status.json",
+    "state/publishing_audit.json",
+    "state/scheduled_legacy_attempts.json",
+    "state/telegram_spacing.json",
+    "state/deliveries.json",
+    "state/news_deliveries.json",
+    "state/migrated_report_deliveries.json"
+  ],
+  "decision": "Publishing state and rendered outputs; no reusable football table imported. Private/message/delivery rows not copied.",
+  "other_artifacts": "Full metadata pagination is preserved in ACTIONS_ARTIFACT_INVENTORY.json. Video/news output bundles are not presumed historical forecast datasets."
+}

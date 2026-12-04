@@ -1,0 +1,284 @@
+{
+  "baseline_commit": "1b9b261d82fb012dfb4296efb0381f1eb66e3e88",
+  "run_url": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/runs/47443426771",
+  "artifact_id": 15899032415,
+  "artifact_sha256": "949a0dee4cbab1e8ca686f103dcb5107fd53e20d2de216955b17ace09aec54c1",
+  "data_quality": {
+    "status": "observed input coverage; not evidence of predictive improvement",
+    "archive_matches": 510,
+    "matches_missing_xg": 0,
+    "official_clubs": 20,
+    "market_fixtures": 0,
+    "fresh_player_summaries": 46,
+    "supplemental_events": 0,
+    "schedule_status": "PL-only: all-competition / international feed not configured",
+    "stale_feeds": [],
+    "forecast_archive": {
+      "file": "2026-27-20261204T230617-fa8a1796d94c03eef79c.json.gz",
+      "sha256_uncompressed": "fa8a1796d94c03eef79c393ca7cfdd2b5b25845f0d7c15e0455bf03a4c2ceff7",
+      "pairs": 250,
+      "eligible_for_scoring": true
+    },
+    "player_fpl_validation": "not available",
+    "research_only": [
+      "predicted XI and replacement quality",
+      "goalkeeper post-shot xG",
+      "fatigue/travel",
+      "cross-league strength",
+      "continuous FDR and ablation",
+      "player-level FPL points"
+    ]
+  },
+  "backtest": {
+    "status": "reconstructed rolling-origin evaluation",
+    "selected": "baseline",
+    "fixtures": 130,
+    "gameweeks": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+    ],
+    "metrics": {
+      "baseline": {
+        "fixtures": 130,
+        "team_observations": 260,
+        "goals_mae": 0.9262050973395193,
+        "goals_rmse": 1.1605379701818346,
+        "cs_brier": 0.19498005346838848,
+        "cs_log_loss": 0.5779802016218389,
+        "home_goal_bias": 0.0022301792150251198,
+        "away_goal_bias": 0.11687698139458275,
+        "attack_fdr_vs_goals_scored_spearman": -0.24664311089826432,
+        "attack_fdr_vs_league_points_scored_spearman": -0.2788088252397256,
+        "defence_fdr_vs_goals_conceded_spearman": 0.20954793673355135,
+        "defence_fdr_vs_league_points_conceded_spearman": 0.27607337255559616,
+        "expected_vs_actual_league_points_spearman": 0.33310570955821417,
+        "cs_calibration": [
+          {
+            "lower": 0.0,
+            "upper": 0.125,
+            "count": 8,
+            "predicted": 0.11028046676828657,
+            "observed": 0.0
+          },
+          {
+            "lower": 0.125,
+            "upper": 0.25,
+            "count": 130,
+            "predicted": 0.19408304237405913,
+            "observed": 0.26153846153846155
+          },
+          {
+            "lower": 0.25,
+            "upper": 0.375,
+            "count": 100,
+            "predicted": 0.2978903836165204,
+            "observed": 0.27
+          },
+          {
+            "lower": 0.375,
+            "upper": 0.5,
+            "count": 19,
+            "predicted": 0.41131349788747207,
+            "observed": 0.42105263157894735
+          },
+          {
+            "lower": 0.5,
+            "upper": 0.625,
+            "count": 3,
+            "predicted": 0.5411450335919115,
+            "observed": 1.0
+          }
+        ]
+      },
+      "challenger_raw": {
+        "fixtures": 130,
+        "team_observations": 260,
+        "goals_mae": 0.9400510549801117,
+        "goals_rmse": 1.1671222816183684,
+        "cs_brier": 0.1951303155002324,
+        "cs_log_loss": 0.5774098569614391,
+        "home_goal_bias": 0.003562019180510797,
+        "away_goal_bias": 0.07972167688758999,
+        "attack_fdr_vs_goals_scored_spearman": -0.23396913492708268,
+        "attack_fdr_vs_league_points_scored_spearman": -0.2913382541488692,
+        "defence_fdr_vs_goals_conceded_spearman": 0.19609778355682203,
+        "defence_fdr_vs_league_points_conceded_spearman": 0.2066275374651563,
+        "expected_vs_actual_league_points_spearman": 0.2878474401802611,
+        "cs_calibration": [
+          {
+            "lower": 0.0,
+            "upper": 0.125,
+            "count": 2,
+            "predicted": 0.10655189693584245,
+            "observed": 0.0
+          },
+          {
+            "lower": 0.125,
+            "upper": 0.25,
+            "count": 132,
+            "predicted": 0.20588217206366302,
+            "observed": 0.19696969696969696
+          },
+          {
+            "lower": 0.25,
+            "upper": 0.375,
+            "count": 121,
+            "predicted": 0.2910057249551079,
+            "observed": 0.34710743801652894
+          },
+          {
+            "lower": 0.375,
+            "upper": 0.5,
+            "count": 5,
+            "predicted": 0.41140331262490004,
+            "observed": 0.8
+          }
+        ]
+      },
+      "challenger_calibrated": {
+        "fixtures": 130,
+        "team_observations": 260,
+        "goals_mae": 0.9353766425254275,
+        "goals_rmse": 1.1678077750538993,
+        "cs_brier": 0.19570909157945154,
+        "cs_log_loss": 0.5788188983378484,
+        "home_goal_bias": -0.03273981507536428,
+        "away_goal_bias": 0.04275380692189529,
+        "attack_fdr_vs_goals_scored_spearman": -0.1700712619025241,
+        "attack_fdr_vs_league_points_scored_spearman": -0.21935257876722164,
+        "defence_fdr_vs_goals_conceded_spearman": 0.21804373282839432,
+        "defence_fdr_vs_league_points_conceded_spearman": 0.23153003433268426,
+        "expected_vs_actual_league_points_spearman": 0.2863933592363911,
+        "cs_calibration": [
+          {
+            "lower": 0.0,
+            "upper": 0.125,
+            "count": 2,
+            "predicted": 0.11067503052866506,
+            "observed": 0.0
+          },
+          {
+            "lower": 0.125,
+            "upper": 0.25,
+            "count": 101,
+            "predicted": 0.2108374409950376,
+            "observed": 0.2376237623762376
+          },
+          {
+            "lower": 0.25,
+            "upper": 0.375,
+            "count": 146,
+            "predicted": 0.30047725565387334,
+            "observed": 0.2876712328767123
+          },
+          {
+            "lower": 0.375,
+            "upper": 0.5,
+            "count": 11,
+            "predicted": 0.4080994581571535,
+            "observed": 0.5454545454545454
+          }
+        ]
+      }
+    },
+    "paired_log_loss_gain_interval": {
+      "metric": "baseline minus challenger CS log loss",
+      "lower": -0.013824465610115437,
+      "upper": 0.00942637023801261,
+      "clusters": 13,
+      "level": 0.95
+    },
+    "selection_passed": false,
+    "relative_cs_log_loss_gain": -0.0014510820849157544,
+    "limitations": [
+      "Not original archived forecasts: historical xG revisions may be present.",
+      "Current FDR_2026 producer and archived forecasts are unavailable.",
+      "Historical odds, pressers and point-in-time injuries unavailable: excluded from backtest.",
+      "Evaluation selects a research model; GW14 onwards is the untouched forward confirmation window.",
+      "Points here are team league points. Player FPL-points correlations require historical team/player membership and fixture-level totals."
+    ],
+    "data_quality": {
+      "archive_matches": 510,
+      "matches_missing_some_xg": 0,
+      "red_card_matches": 63,
+      "red_card_policy": "challenger downweights; incumbent source may omit unverified historical incident timing"
+    },
+    "archived_forecast_evaluation": {
+      "status": "actual archived pre-deadline forecasts",
+      "scored_fixtures": 0,
+      "completed_fixtures_missing_forecasts": 130,
+      "metrics": null
+    },
+    "replay_selected": "baseline",
+    "forward_validation": {
+      "status": "actual paired pre-deadline forecasts only",
+      "fingerprint": "ea5d930881c9f7e19ff5831a5a40fa4a9e560b761d9f0bdd9b6f51056b7eb2d0",
+      "horizons": {
+        "0-2d": {
+          "fixtures": 0,
+          "gameweeks": 0,
+          "passed": false
+        },
+        "2-7d": {
+          "fixtures": 0,
+          "gameweeks": 0,
+          "passed": false
+        },
+        "7-28d": {
+          "fixtures": 0,
+          "gameweeks": 0,
+          "passed": false
+        },
+        "28-56d": {
+          "fixtures": 0,
+          "gameweeks": 0,
+          "passed": false
+        }
+      },
+      "excluded_rescheduled_or_invalid": 0,
+      "promotion_passed": false,
+      "player_fpl_validation": "not yet available; team league points are not FPL points"
+    },
+    "production_selection_reason": "Incumbent protected: replay and paired forward gates both required"
+  },
+  "forward_validation": {
+    "status": "actual paired pre-deadline forecasts only",
+    "fingerprint": "ea5d930881c9f7e19ff5831a5a40fa4a9e560b761d9f0bdd9b6f51056b7eb2d0",
+    "horizons": {
+      "0-2d": {
+        "fixtures": 0,
+        "gameweeks": 0,
+        "passed": false
+      },
+      "2-7d": {
+        "fixtures": 0,
+        "gameweeks": 0,
+        "passed": false
+      },
+      "7-28d": {
+        "fixtures": 0,
+        "gameweeks": 0,
+        "passed": false
+      },
+      "28-56d": {
+        "fixtures": 0,
+        "gameweeks": 0,
+        "passed": false
+      }
+    },
+    "excluded_rescheduled_or_invalid": 0,
+    "promotion_passed": false,
+    "player_fpl_validation": "not yet available; team league points are not FPL points"
+  }
+}
