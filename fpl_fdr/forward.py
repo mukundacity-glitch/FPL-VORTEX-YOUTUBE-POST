@@ -7,7 +7,7 @@ import gzip
 from datetime import datetime
 from pathlib import Path
 
-from .backtest import metrics, paired_interval
+from .backtest import correlation, metrics, paired_interval
 from .probabilities import band
 from .schedule import instant
 
@@ -44,6 +44,7 @@ def paired_records(fixtures, boot, incumbent, challenger, now, config):
             continue
         pair = {'fixture_id':f['id'],'gameweek':f['event'],'home_team_id':f['team_h'],'away_team_id':f['team_a'],
                 'as_of_utc':now.isoformat(),'deadline_utc':deadline.isoformat(),'kickoff_utc':kickoff.isoformat(),
+                'official_home_fdr':f.get('team_h_difficulty'),'official_away_fdr':f.get('team_a_difficulty'),
                 'horizon':horizon((deadline-now).total_seconds()/86400),'fingerprint':version}
         for name, ledger in (('base',incumbent),('new',challenger)):
             entry=ledger[fid]
@@ -52,6 +53,12 @@ def paired_records(fixtures, boot, incumbent, challenger, now, config):
                 attack=band(prediction[side+'_xg'],config['probability']['attack_thresholds'])
                 defence=band(prediction[side+'_cs'],config['probability']['defence_thresholds'])
                 prediction[side+'_fdr']=(attack+defence)/2
+                # Original continuous Day 3 equation, diagnostic only.
+                import math
+                clip=lambda x:max(1.,min(5.,x))
+                continuous_attack=clip(1+4*(3.2-prediction[side+'_xg'])/2.8)
+                continuous_defence=clip(1+4*(math.exp(-.4)-prediction[side+'_cs'])/(math.exp(-.4)-math.exp(-3.2)))
+                prediction[side+'_continuous_fdr']=(continuous_attack+continuous_defence)/2
             pair[name]=prediction
             pair[name+'_market_weight']=entry.get('market_weight',0)
         records.append(pair)
@@ -94,6 +101,7 @@ def evaluate(index, fixtures, boot, config):
         if p.get('horizon') not in grouped:
             continue
         row={'fixture_id':f['id'],'gameweek':f['event'],'home_goals':f['team_h_score'],'away_goals':f['team_a_score']}
+        row.update(official_home_fdr=p.get('official_home_fdr'),official_away_fdr=p.get('official_away_fdr'))
         for name in ('base','new'):
             row.update({name+'_'+k:v for k,v in p[name].items()})
         grouped[p['horizon']].append(row)
@@ -105,6 +113,16 @@ def evaluate(index, fixtures, boot, config):
             new=metrics(rows,'new_',config)
             interval=paired_interval(rows,config)
             gain=(base['cs_log_loss']-new['cs_log_loss'])/max(base['cs_log_loss'],1e-12)
+            common=[]
+            for r in rows:
+                for side,other in (('home','away'),('away','home')):
+                    actual=3 if r[side+'_goals']>r[other+'_goals'] else 1 if r[side+'_goals']==r[other+'_goals'] else 0
+                    official=r['official_'+side+'_fdr']
+                    if official is not None:
+                        common.append((actual,official,r['base_'+side+'_fdr'],r['base_'+side+'_continuous_fdr'],r['new_'+side+'_fdr']))
+            if common:
+                actual=[r[0] for r in common]
+                out['fdr_rank_benchmark']={'team_observations':len(common),'target':'actual league points; lower FDR should correlate negatively', **{label:correlation([r[i] for r in common],actual) for i,label in enumerate(('official','baseline_band','baseline_continuous','challenger_band'),1)}}
             gate=config['backtest']
             out.update(baseline=base,challenger=new,relative_gain=gain,interval=interval,
                        passed=(len(rows)>=gate['selection_min_fixtures'] and out['gameweeks']>=10
