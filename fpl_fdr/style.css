@@ -95,3 +95,5 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 .calendar .day-card{display:block;text-align:center;white-space:nowrap;padding:4px 1px}
 .calendar .day-card[data-type]{font-weight:800}
 .capture .calendar .day-card{font-size:var(--label)}
+
+.event[data-competition=UCL]{background:#302D89;color:white}.event[data-competition=UEL]{background:#A24B12;color:white}.event[data-competition=ECL]{background:#21604B;color:white}
