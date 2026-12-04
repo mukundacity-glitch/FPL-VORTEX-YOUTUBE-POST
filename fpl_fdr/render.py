@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 from statistics import mean
+from decimal import Decimal, ROUND_HALF_DOWN
+
 
 
 SOCIAL_MARKS = {
@@ -37,13 +39,42 @@ def ordered_teams(payload: dict, weeks: list[int], kind: str, mode: str = 'overa
     return sorted(payload['teams'], key=key)
 
 
+def rounded_metric(metric, value):
+    """Display precision first; exact halfway values round to the lower number."""
+    if value is None:
+        return None
+    d = Decimal(str(value))
+    if metric == 'cs':
+        return (d * 100).quantize(Decimal('1'), rounding=ROUND_HALF_DOWN)
+    return d.quantize(Decimal('.1' if metric == 'fdr' else '.01'), rounding=ROUND_HALF_DOWN)
+
+
+def metric_band(metric, value):
+    v = rounded_metric(metric, value)
+    if v is None:
+        return 'unknown'
+    if metric == 'fdr':
+        return 'green' if v <= Decimal('2.6') else 'cyan' if v <= Decimal('3.5') else 'grey' if v <= Decimal('4.0') else 'red'
+    if metric == 'goals':
+        # The specified 1.01–1.09 gap stays in the lower numerical grey band.
+        return 'green' if v > Decimal('1.50') else 'cyan' if v >= Decimal('1.10') else 'grey' if v >= Decimal('.61') else 'red'
+    if metric == 'cs':
+        return 'green' if v > 40 else 'cyan' if v >= 29 else 'grey' if v >= 16 else 'red'
+    raise ValueError(metric)
+
+
+def metric_text(metric, value):
+    v = rounded_metric(metric, value)
+    return '—' if v is None else str(v) + ('%' if metric == 'cs' else '')
+
+
 def fixture_cell(row: dict, mode: str, config: dict, schedule: bool = False) -> str:
     """Opponent, explicit venue and number carry meaning independently of colour."""
     value = rating(row, mode)
-    hard = value is not None and value >= config['hard_band']
-    label = f"{row['opponent']}[{row['venue']}]"
+    colour = metric_band('fdr', value)
+    label = f"{row['opponent']} ({row['venue']})"
     tooltip = f"{row['team']} vs {row['opponent']} · venue {row['venue']} · VORTEX A {row['attack_fdr']:g} / D {row['defence_fdr']:g} / overall {row['overall_fdr']:g} · Official {row.get('official_fdr') or 'unknown'} · xG {row['projected_goals']:.2f} for / {row['projected_goals_against']:.2f} against · W/D/L {row['win_probability']:.0%}/{row['draw_probability']:.0%}/{row['loss_probability']:.0%} · CS {row['cs_probability']:.0%} · {row['status']} · {row.get('rest_basis','unknown')}"
-    content = f'<b>{html.escape(label)}</b><span>FDR {value:g}</span>' if value is not None else f'<b>{html.escape(label)}</b><span>FDR ?</span>'
+    content = f'<b>{html.escape(label)}</b><span>{metric_text("fdr", value)}</span>'
     if row.get('finished'):
         content += f'<small>FT {row.get("actual_goals_for","?")}–{row.get("actual_goals_against","?")}</small>'
     if schedule:
@@ -55,7 +86,7 @@ def fixture_cell(row: dict, mode: str, config: dict, schedule: bool = False) -> 
         for event in row.get('schedule_events',[]):
             tip = f"{event['type']}: {event.get('opponent','window')} · {event['start_utc']} · {event['source']}"
             content += f'<small class="event" data-type="{event["type"]}" title="{html.escape(tip,quote=True)}">{html.escape(event["type"])} {event["start_utc"][8:10]}/{event["start_utc"][5:7]} {html.escape(event.get("opponent", ""))} {html.escape(event.get("venue",""))}</small>'
-    return f'<button class="fixture{" hard" if hard else ""}{" played" if row.get("finished") else ""}" data-tip="{html.escape(tooltip,quote=True)}" aria-label="{html.escape(tooltip,quote=True)}">{content}</button>'
+    return f'<button class="fixture {colour}{" played" if row.get("finished") else ""}" data-tip="{html.escape(tooltip,quote=True)}" aria-label="{html.escape(tooltip,quote=True)}">{content}</button>'
 
 
 def table(payload: dict, weeks: list[int], assets: dict, config: dict, kind: str = 'rolling', mode: str = 'overall') -> str:
@@ -65,11 +96,11 @@ def table(payload: dict, weeks: list[int], assets: dict, config: dict, kind: str
         return '<p class="empty">Season complete. Rolling planning resumes when the next season fixtures are published.</p>'
     span = 3 if kind == 'rolling' else 1
     current = next_gameweek(payload)
-    header = '<thead><tr><th rowspan="2" class="team">CLUB</th>'
+    header = f'<thead><tr><th rowspan="2" class="team">CLUB / {len(payload["teams"])}</th>'
     for week in weeks:
         header += f'<th colspan="{span}" class="{"current" if week==current else ""}">GW{week}' + (' · NOW' if week==current else '') + '</th>'
-    summary_headers = '<th rowspan="2">Avg<br>FDR</th>' + ('<th rowspan="2">Σ<br>Goals</th><th rowspan="2">Avg<br>CS %</th>' if kind=='rolling' else '')
-    header += summary_headers + '</tr><tr>' + ''.join('<th>FDR</th><th>Proj<br>Goals</th><th>CS<br>Odds %</th>' if kind=='rolling' else '<th>Fixture / rest</th>' if kind=='schedule' else '<th>Opponent / FDR</th>' for _ in weeks) + '</tr></thead><tbody>'
+    summary_headers = '<th class="avg summary-start" rowspan="2">AVG<br>FDR</th>' + ('<th class="avg" rowspan="2">Σ<br>GOALS</th><th class="avg" rowspan="2">AVG<br>CS %</th>' if kind=='rolling' else '')
+    header += summary_headers + '</tr><tr>' + ''.join('<th class="group-start">FDR</th><th>PROJ<br>GOALS</th><th>CS<br>ODDS %</th>' if kind=='rolling' else '<th>Fixture / rest</th>' if kind=='schedule' else '<th>Opponent / FDR</th>' for _ in weeks) + '</tr></thead><tbody>'
     body=[]
     for team in ordered_teams(payload,weeks,kind,mode):
         rows=[r for r in payload['rows'] if r['team_id']==team['id'] and r['gameweek'] in weeks]
@@ -85,14 +116,14 @@ def table(payload: dict, weeks: list[int], assets: dict, config: dict, kind: str
             if not fixtures:
                 cal=next((c for c in payload.get('calendar',[]) if c['team_id']==team['id'] and c['gameweek']==week),{})
                 blank='TBC' if cal.get('unassigned_fixture_ids') else 'BLANK'
-                line+=f'<td colspan="{span}" class="blank">{blank}</td>';continue
+                line+=f'<td colspan="{span}" class="blank {blank.lower()}">{blank}</td>';continue
             cell=''.join(fixture_cell(r,mode,config,kind=='schedule') for r in fixtures)
-            line+=f'<td class="metric {"current" if week==current else ""}" data-swing="{edge}">' + ('<small class="double">DOUBLE</small>' if len(fixtures)>1 else '') + cell + '</td>'
+            line+=f'<td class="metric group-start {"current" if week==current else ""}" data-swing="{edge}">' + cell + '</td>'
             if kind=='rolling':
-                line+='<td class="metric">'+''.join(f'<div class="number">{r["projected_goals"]:.2f}</div>' for r in fixtures)+(f'<small>Σ {sum(r["projected_goals"] for r in fixtures):.2f}</small>' if len(fixtures)>1 else '')+'</td>'
-                line+='<td class="metric">'+''.join(f'<div class="number cs" style="--p:{r["cs_probability"]}">{r["cs_probability"]:.0%}</div>' for r in fixtures)+'</td>'
-        line+='<td class="avg">'+(f'{avg:.2f}<small>{len(counted)} fx</small>' if avg is not None else '—')+'</td>'
-        if kind=='rolling':line+=f'<td class="avg">{goals:.2f}</td><td class="avg">'+(f'{cs:.0%}' if cs is not None else '—')+'</td>'
+                line+='<td class="metric">'+''.join(f'<div class="number {metric_band("goals", r["projected_goals"])}">{metric_text("goals", r["projected_goals"])}</div>' for r in fixtures)+'</td>'
+                line+='<td class="metric">'+''.join(f'<div class="number {metric_band("cs", r["cs_probability"])}">{metric_text("cs", r["cs_probability"])}</div>' for r in fixtures)+'</td>'
+        line+=f'<td class="avg summary-start {metric_band("fdr", avg)}">'+(f'{metric_text("fdr", avg)}<small>{len(counted)} FX</small>' if avg is not None else '—')+'</td>'
+        if kind=='rolling':line+=f'<td class="avg {metric_band("goals", goals)}">{metric_text("goals", goals)}</td><td class="avg {metric_band("cs", cs)}">{metric_text("cs", cs)}</td>'
         body.append(line+'</tr>')
     return '<table>'+header+''.join(body)+'</tbody></table>'
 
@@ -103,17 +134,21 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     period=f'GW{weeks[0]}–{weeks[-1]}' if weeks else 'SEASON COMPLETE'
     footer=''.join(f'<span><svg viewBox="0 0 24 24" aria-label="{key}">{SOCIAL_MARKS[key]}</svg>{html.escape(value)}</span>' for key,value in config['socials'].items())
     css=Path(__file__).with_name('style.css').read_text()
-    css+=f':root{{--body:{config["body_font_px"]}px;--red:{config["hard_cell"]};--canvas-w:{width or config["width"]}px;--canvas-h:{height or config["height"]}px}}'
+    css+=f':root{{--body:{config["body_font_px"]}px;--canvas-w:{width or config["width"]}px;--canvas-h:{height or config["height"]}px}}'
     if kind=='season':css+=':root{--fixture-width:84px}'
     controls='' if capture else '<nav aria-label="Table controls">'+''.join(f'<button data-mode="{m}" aria-pressed="{str(m=="overall").lower()}">{label}</button>' for m,label in [('overall','VORTEX overall'),('attack','Attack'),('defence','Defence'),('official','Official FPL')])+'<label>Team <input id="team-filter" placeholder="Filter clubs"></label><label>Sort <select id="sort"><option value="fdr">Easiest first</option><option value="goals">Most projected goals</option><option value="cs">Highest CS odds</option><option value="name">Club name</option></select></label></nav>'
     modes=['overall'] if capture else ['overall','attack','defence','official']
     grid=''.join(f'<section data-panel="{mode}" {"hidden" if mode!="overall" else ""}>'+table(payload,weeks,assets,config,kind,mode)+'</section>' for mode in modes)
     odds=payload.get('odds_updated_utc');odds='Odds updated '+odds[:19].replace('T',' ')+' UTC' if odds else 'ODDS UNAVAILABLE · MODEL ONLY'
     context=('Ranked by remaining fixtures only. FT = actual score; past FDR = reconstructed forecast.' if kind=='season' else '8-GW horizon · Σ goals over window · FDR / CS averages per fixture · blanks excluded from averages.' if kind=='rolling' else html.escape(payload.get('schedule_status','PL-only: supplemental fixtures unavailable')))
-    legend='1 easiest · 2 favourable · 3 neutral · 4 hard · 5 hardest / red · H home · A away · stripes BLANK · TBC unassigned · cyan/amber edge = easier/harder swing'
-    if kind=='schedule':legend+=' · PL black · Europe violet · FA teal · League Cup gold · Championship slate · International jade · Break grey · &lt;3d congestion flag'
+    keys = [('green','FDR 1.0–2.6 / GOALS &gt;1.50 / CS &gt;40%'), ('cyan','FDR 2.7–3.5 / GOALS 1.10–1.50 / CS 29–40%'), ('grey','FDR 3.6–4.0 / GOALS 0.61–1.00 / CS 16–28%'), ('red','FDR 4.1–5.0 / GOALS 0–0.60 / CS 0–15%'), ('blank','BLANK GW'), ('tbc','TBC'), ('unknown','UNKNOWN')]
+    legend = ''.join(f'<span class="key {colour}">{label}</span>' for colour,label in keys)
+    if kind == 'schedule':
+        legend += ''.join(f'<span class="key event" data-type="{event}">{label}</span>' for event,label in [('EUROPE','EUROPE'),('FA_CUP','FA CUP'),('LEAGUE_CUP','LEAGUE CUP'),('CHAMPIONSHIP','CHAMPIONSHIP'),('INTERNATIONAL','INTL'),('BREAK','BREAK')])
+        legend += '<span class="key risk">&lt;3D CONGESTION</span>'
+    canvas_class = (' full-season' if kind=='season' and len(weeks)>15 else '') + (' wide' if (width or config['width'])>1920 else '')
     state='STALE INPUTS · ' if payload.get('stale') else ''
-    return f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FPL VORTEX {html.escape(title)} {period}</title><style>{css}</style><body class="{'capture' if capture else ''}"><main class="sheet {kind}"><header><img class="vortex-logo" src="{assets['vortex']}" alt="FPL VORTEX"><div><p class="eyebrow">FPL VORTEX / {payload['season']}</p><h1>{html.escape(title)} <em>{period}</em></h1><p>{state}Updated {stamp} UTC · Source {payload['as_of_utc'][:19].replace('T',' ')} UTC</p></div><img class="epl-logo" src="{assets['epl']}" alt="Premier League"></header>{controls}<div class="context">{context}<span>{html.escape(odds)}</span></div><div class="scroll" tabindex="0" aria-label="{html.escape(title)} fixture table">{grid}</div><p id="empty-filter" hidden>No clubs match this filter.</p><div class="legend">{legend}</div><div class="definitions">Forecasts are estimates. Season Avg excludes played fixtures. CS = per-fixture clean sheet probability. Rest = kickoff interval, PL-only unless ALL CLUB; international duty varies by player.</div><footer>{footer}<small>{payload['model_version']} · {config['export_version']}</small></footer></main><dialog id="tooltip"><p></p><button id="close-tip">Close</button></dialog><script>{Path(__file__).with_name('table.js').read_text()}</script></body></html>'''
+    return f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FPL VORTEX {html.escape(title)} {period}</title><style>{css}</style><body class="{'capture' if capture else ''}"><main class="sheet {kind}{canvas_class}"><header><img class="vortex-logo" src="{assets['vortex']}" alt="FPL VORTEX"><div><p class="eyebrow">FPL VORTEX / {payload['season']}</p><h1>{html.escape(title)} <em>{period}</em></h1><p>{state}Updated {stamp} UTC · Source {payload['as_of_utc'][:19].replace('T',' ')} UTC</p></div><img class="epl-logo" src="{assets['epl']}" alt="Premier League"></header>{controls}<div class="context">{context}<span>{html.escape(odds)}</span></div><div class="scroll" tabindex="0" aria-label="{html.escape(title)} fixture table">{grid}</div><p id="empty-filter" hidden>No clubs match this filter.</p><div class="legend">{legend}</div><div class="definitions">MODEL ESTIMATES · H HOME / A AWAY · SEASON AVG EXCLUDES PLAYED FIXTURES · CS PER FIXTURE · HALFWAY ROUND DOWN; GOALS 1.01–1.09 GREY · REST KICKOFF INTERVAL, PL-ONLY UNLESS ALL CLUB.</div><footer>{footer}<small>{payload['model_version']} · {config['export_version']}</small></footer></main><dialog id="tooltip"><p></p><button id="close-tip">Close</button></dialog><script>{Path(__file__).with_name('table.js').read_text()}</script></body></html>'''
 
 
 def caption(payload: dict, weeks: list[int], title: str, config: dict) -> str:
@@ -125,7 +160,7 @@ def caption(payload: dict, weeks: list[int], title: str, config: dict) -> str:
 
 
 def export(payload: dict, assets: dict, output: Path, config: dict) -> list[dict]:
-    """Three stable HTML files; native 16:9 season master plus readable social pages."""
+    """Keep every club together. Enlarge the 16:9 canvas rather than paginate clubs."""
     from .views import definitions
     from playwright.sync_api import sync_playwright
     output.mkdir(parents=True,exist_ok=True)
@@ -149,12 +184,17 @@ def export(payload: dict, assets: dict, output: Path, config: dict) -> list[dict
                 tab.set_viewport_size({'width':width,'height':height})
                 tab.set_content(page(shown,window,assets,config,kind=kind,title=title,capture=True,width=width,height=height),wait_until='load')
                 tab.evaluate('document.fonts.ready')
-                overflow=tab.locator('.sheet').evaluate('(e)=>e.scrollHeight>e.clientHeight+2||e.scrollWidth>e.clientWidth+2') or tab.locator('.scroll').evaluate('(e)=>e.scrollHeight>e.clientHeight+2||e.scrollWidth>e.clientWidth+2')
+                overflow=tab.evaluate("""() => [...document.querySelectorAll('.sheet,.scroll,.team,.fixture,.number')].some(e => e.scrollHeight>e.clientHeight+2 || e.scrollWidth>e.clientWidth+2)""")
                 if overflow:
-                    if len(shown['teams'])<2:raise ValueError(f'Image content overflow: {name}')
-                    teams=ordered_teams(shown,window,kind);split=(len(teams)+1)//2
-                    pending[0:0]=[(name+'-clubs-1',window,{**shown,'teams':teams[:split]},width,height),(name+'-clubs-2',window,{**shown,'teams':teams[split:]},width,height)]
+                    if width >= 7680:
+                        raise ValueError(f'Full-club image content overflow: {name}')
+                    pending.insert(0, (name,window,shown,width+640,height+360))
                     continue
+                count=tab.locator('tbody tr[data-team]').count()
+                if window and count != len(payload['teams']):
+                    raise ValueError(f'Club coverage failure: {name}: {count}')
+                if width*9 != height*16:
+                    raise ValueError(f'Invalid aspect ratio: {name}')
                 tab.screenshot(path=str(output/f'{name}.png'))
                 text=caption(payload,window,title,config)
                 (output/f'{name}-caption.txt').write_text(text)
