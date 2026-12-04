@@ -35,6 +35,10 @@ def ordered_teams(payload: dict, weeks: list[int], kind: str, mode: str = 'overa
     from .views import eligible
     def key(team):
         values = [rating(r,mode) for r in eligible(payload['rows'],kind) if r['team_id']==team['id'] and (kind=='season' or r['gameweek'] in weeks) and rating(r,mode) is not None]
+        if kind in ('cs','goals'):
+            rows = [r for r in payload['rows'] if r['team_id']==team['id'] and r['gameweek'] in weeks]
+            score = mean(r['cs_probability'] for r in rows) if rows and kind=='cs' else sum(r['projected_goals'] for r in rows)
+            return (not rows, -score, team['name'])
         return (not values, mean(values) if values else 0, team['name'])
     return sorted(payload['teams'], key=key)
 
@@ -103,7 +107,8 @@ def table(payload: dict, weeks: list[int], assets: dict, config: dict, kind: str
     header = f'<thead><tr><th rowspan="2" class="team">CLUB / {len(payload["teams"])}</th>'
     for week in weeks:
         header += f'<th colspan="{span}" class="{"current" if week==current else ""}">GW{week}' + (' · NOW' if week==current else '') + '</th>'
-    summary_headers = '<th class="avg summary-start" rowspan="2">AVG<br>FDR</th>' + ('<th class="avg" rowspan="2">Σ<br>GOALS</th><th class="avg" rowspan="2">AVG<br>CS %</th>' if kind=='rolling' else '')
+    summary_label = 'AVG<br>CS %' if kind=='cs' else 'Σ<br>GOALS' if kind=='goals' else 'AVG<br>FDR'
+    summary_headers = f'<th class="avg summary-start" rowspan="2">{summary_label}</th>' + ('<th class="avg" rowspan="2">Σ<br>GOALS</th><th class="avg" rowspan="2">AVG<br>CS %</th>' if kind=='rolling' else '')
     header += summary_headers + '</tr><tr>' + ''.join('<th class="group-start">FDR</th><th>PROJ<br>GOALS</th><th>CS<br>ODDS %</th>' if kind=='rolling' else '<th>Fixture / rest</th>' if kind=='schedule' else '<th>CS ODDS %</th>' if kind=='cs' else '<th>PROJ GOALS</th>' if kind=='goals' else '<th>Opponent / FDR</th>' for _ in weeks) + '</tr></thead><tbody>'
     body=[]
     for team in ordered_teams(payload,weeks,kind,mode):
@@ -126,7 +131,8 @@ def table(payload: dict, weeks: list[int], assets: dict, config: dict, kind: str
             if kind=='rolling':
                 line+='<td class="metric">'+''.join(f'<div class="number {metric_band("goals", r["projected_goals"])}">{metric_text("goals", r["projected_goals"])}</div>' for r in fixtures)+'</td>'
                 line+='<td class="metric">'+''.join(f'<div class="number {metric_band("cs", r["cs_probability"])}">{metric_text("cs", r["cs_probability"])}</div>' for r in fixtures)+'</td>'
-        line+=f'<td class="avg summary-start {metric_band("fdr", avg)}">'+(f'{metric_text("fdr", avg)}<small>{len(counted)} FX</small>' if avg is not None else '—')+'</td>'
+        summary_metric, summary_value = ('cs', cs) if kind=='cs' else ('goals', goals) if kind=='goals' else ('fdr', avg)
+        line+=f'<td class="avg summary-start {metric_band(summary_metric, summary_value)}">'+(f'{metric_text(summary_metric, summary_value)}<small>{len(counted)} FX</small>' if summary_value is not None else '—')+'</td>'
         if kind=='rolling':line+=f'<td class="avg {metric_band("goals", goals)}">{metric_text("goals", goals)}</td><td class="avg {metric_band("cs", cs)}">{metric_text("cs", cs)}</td>'
         body.append(line+'</tr>')
     return '<table>'+header+''.join(body)+'</tbody></table>'
@@ -140,8 +146,8 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     css=Path(__file__).with_name('style.css').read_text()
     css+=f':root{{--body:{config["body_font_px"]}px;--canvas-w:{width or config["width"]}px;--canvas-h:{height or config["height"]}px}}'
     if kind=='season':css+=':root{--fixture-width:84px}'
-    controls='' if capture else '<nav aria-label="Table controls">'+''.join(f'<button data-mode="{m}" aria-pressed="{str(m=="overall").lower()}">{label}</button>' for m,label in [('overall','VORTEX overall'),('attack','Attack'),('defence','Defence'),('official','Official FPL')])+'<label>Team <input id="team-filter" placeholder="Filter clubs"></label><label>Sort <select id="sort"><option value="fdr">Easiest first</option><option value="goals">Most projected goals</option><option value="cs">Highest CS odds</option><option value="name">Club name</option></select></label></nav>'
-    modes=['overall'] if capture else ['overall','attack','defence','official']
+    controls='' if capture or kind in ('cs','goals') else '<nav aria-label="Table controls">'+''.join(f'<button data-mode="{m}" aria-pressed="{str(m=="overall").lower()}">{label}</button>' for m,label in [('overall','VORTEX overall'),('attack','Attack'),('defence','Defence'),('official','Official FPL')])+'<label>Team <input id="team-filter" placeholder="Filter clubs"></label><label>Sort <select id="sort"><option value="fdr">Easiest first</option><option value="goals">Most projected goals</option><option value="cs">Highest CS odds</option><option value="name">Club name</option></select></label></nav>'
+    modes=['overall'] if capture else (['overall'] if kind in ('cs','goals') else ['overall','attack','defence','official'])
     grid=''.join(f'<section data-panel="{mode}" {"hidden" if mode!="overall" else ""}>'+table(payload,weeks,assets,config,kind,mode)+'</section>' for mode in modes)
     odds=payload.get('odds_updated_utc');odds='Odds updated '+odds[:19].replace('T',' ')+' UTC' if odds else 'ODDS UNAVAILABLE · MODEL ONLY'
     context=('Ranked by remaining fixtures only. FT = actual score; past FDR = reconstructed forecast.' if kind=='season' else '8-GW horizon · Σ goals over window · FDR / CS averages per fixture · blanks excluded from averages.' if kind=='rolling' else html.escape(payload.get('schedule_status','PL-only: supplemental fixtures unavailable')) if kind=='schedule' else '8-GW HORIZON · PER-FIXTURE MODEL ESTIMATES · ALL CLUBS')
