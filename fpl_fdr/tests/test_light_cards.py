@@ -76,6 +76,8 @@ class LightCards(unittest.TestCase):
             manifest=export(payload,assets,output,config)
             self.assertEqual(len(list(output.glob('*.html'))),3)
             self.assertEqual(len(manifest),3)
+            season = next(x for x in manifest if x['view']=='season')
+            self.assertEqual((season['width'],season['height']),(3840,2160))
             self.assertEqual({x['file'] for x in manifest},{'01-full-season.png','02-rolling-8.png','03-rolling-schedule.png'})
             for image in manifest:
                 self.assertEqual(set(image['team_ids']),set(range(1,21)))
@@ -96,6 +98,13 @@ class LightCards(unittest.TestCase):
         self.assertLess(cell.index('>2.0</span>'),cell.index('>36%</span>'))
         self.assertLess(cell.index('>36%</span>'),cell.index('>1.48</span>'))
         self.assertEqual(cell.count('stack-metric cyan'),2)
+        season=fixture_cell(dict(row,finished=True,actual_goals_for=2,actual_goals_against=0),'overall',config,kind='season')
+        self.assertIn('<b>TOT[H]</b>',season)
+        self.assertIn('class="season-metrics"',season)
+        self.assertLess(season.index('>2.0</span>'),season.index('>1.48</span>'))
+        self.assertLess(season.index('>1.48</span>'),season.index('>36%</span>'))
+        self.assertIn('FT 2–0',season)
+        self.assertNotIn('<small>FT',season)
         teams=[{'id':1,'name':'CLUB ONE','short_name':'ONE'}]
         payload={'teams':teams,'rows':[row,dict(row,kickoff='2026-12-12T15:00:00Z')],
                  'gameweeks':[14],'supplemental_schedule':{'events':[
