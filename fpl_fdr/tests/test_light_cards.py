@@ -106,3 +106,22 @@ class LightCards(unittest.TestCase):
         self.assertIn('data-type="EUROPE"',board)
         self.assertNotIn('36%',board)
         self.assertNotIn('1.48',board)
+
+
+    def test_template_jpeg_bytes_under_png_name(self):
+        from io import BytesIO
+        from PIL import Image, ImageChops
+        from fpl_fdr.assets import verified_background_png
+        original=BytesIO()
+        Image.new('RGB',(160,90),(198,245,253)).save(original,format='JPEG')
+        data=original.getvalue()
+        converted=verified_background_png(data)
+        with Image.open(BytesIO(data)) as expected, Image.open(BytesIO(converted)) as actual:
+            self.assertEqual(actual.format,'PNG')
+            self.assertEqual(actual.size,expected.size)
+            self.assertIsNone(ImageChops.difference(actual.convert('RGB'),expected.convert('RGB')).getbbox())
+        self.assertEqual(verified_background_png(converted),converted)
+        wrong=BytesIO()
+        Image.new('RGB',(100,90)).save(wrong,format='JPEG')
+        with self.assertRaises(ValueError):
+            verified_background_png(wrong.getvalue())
