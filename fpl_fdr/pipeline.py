@@ -259,7 +259,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
             bundle.write(path,path.relative_to(source_root.parent))
     code = '# FPL-FDR — complete current source\n\n' + '\n\n'.join('## '+str(p.relative_to(source_root.parent))+'\n\n```'+('python' if p.suffix=='.py' else '')+'\n'+p.read_text()+'\n```' for p in files)
     (output/'FPL-FDR_FULL_CODE.md').write_text(code)
-    checksums = {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(output.iterdir()) if p.is_file() and p.name != 'manifest.json'}
+    checksums = {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(output.iterdir()) if p.is_file() and p.name not in ('manifest.json','run_summary.json','publication.json','drive_receipt.json')}
     (output/'manifest.json').write_text(json.dumps({'model_version':config['model_version'],'season':season,'as_of_utc':source_stamp,'sha256':checksums},indent=2))
     summary_report = {'status':'generated', 'season':season, 'rows_written':len(rows), 'images':len(images), 'html_views':3,
                       'feeds_stale':[name for name,f in client.feeds.items() if f.stale], 'errors':client.errors, 'warnings':warnings,

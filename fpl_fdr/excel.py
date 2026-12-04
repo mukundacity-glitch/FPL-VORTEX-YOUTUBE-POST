@@ -105,7 +105,7 @@ def export(payload: dict, output: Path, config: dict, assets: dict) -> Path:
                 else:
                     formula = f"AVERAGEIFS('Fixture data'!${sourcecol}$2:${sourcecol}${end},{criteria})" if offset != 1 else f"SUMIFS('Fixture data'!$J$2:$J${end},{criteria})"
                     body += cell(rn, len(values)-count+offset, avg[key], styles[-count+offset], formula)
-            records.append(f'<row r="{rn}" ht="{42 * max(1,max((len([r for r in teamrows if r["gameweek"]==w]) for w in weeks),default=1))}" customHeight="1">{body}</row>')
+            records.append(f'<row r="{rn}" ht="{(120 if kind=="schedule" else 60 if kind=="season" else 42) * max(1,max((len([r for r in teamrows if r["gameweek"]==w]) for w in weeks),default=1))}" customHeight="1">{body}</row>')
             uri = assets['badges'].get(str(team['id']))
             if uri:
                 draw.append((uri, rn - 1, 0, 30, 30))
