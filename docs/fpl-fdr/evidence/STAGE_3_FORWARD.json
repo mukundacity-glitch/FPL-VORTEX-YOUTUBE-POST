@@ -1,0 +1,484 @@
+{
+  "status": "actual paired pre-deadline forecasts only",
+  "fingerprint": "ea5d930881c9f7e19ff5831a5a40fa4a9e560b761d9f0bdd9b6f51056b7eb2d0",
+  "horizons": {
+    "0-2d": {
+      "fixtures": 0,
+      "gameweeks": 0,
+      "passed": false
+    },
+    "2-7d": {
+      "fixtures": 0,
+      "gameweeks": 0,
+      "passed": false
+    },
+    "7-28d": {
+      "fixtures": 0,
+      "gameweeks": 0,
+      "passed": false
+    },
+    "28-56d": {
+      "fixtures": 0,
+      "gameweeks": 0,
+      "passed": false
+    }
+  },
+  "excluded_rescheduled_or_invalid": 0,
+  "observation_reasons": {
+    "awaiting_result_or_current_fixture_unavailable": 90
+  },
+  "unscored_observations": [
+    {
+      "fixture_id": 134,
+      "horizon": "0-2d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 131,
+      "horizon": "0-2d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 132,
+      "horizon": "0-2d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 136,
+      "horizon": "0-2d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 137,
+      "horizon": "0-2d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 139,
+      "horizon": "0-2d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 133,
+      "horizon": "0-2d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 135,
+      "horizon": "0-2d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 138,
+      "horizon": "0-2d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 140,
+      "horizon": "0-2d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 145,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 147,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 148,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 149,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 141,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 142,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 150,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 143,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 144,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 146,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 153,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 152,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 156,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 158,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 157,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 154,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 159,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 160,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 151,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 155,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 161,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 164,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 165,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 167,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 170,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 166,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 169,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 162,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 168,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 163,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 176,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 180,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 174,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 172,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 173,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 175,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 178,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 179,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 171,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 177,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 186,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 184,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 181,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 183,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 187,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 189,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 190,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 182,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 185,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 188,
+      "horizon": "7-28d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 191,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 192,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 194,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 199,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 200,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 193,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 195,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 196,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 197,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 198,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 205,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 204,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 206,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 207,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 208,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 209,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 201,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 202,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 210,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 203,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 215,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 216,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 211,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 212,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 213,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 214,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 219,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 220,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 218,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    },
+    {
+      "fixture_id": 217,
+      "horizon": "28-56d",
+      "reason": "awaiting_result_or_current_fixture_unavailable"
+    }
+  ],
+  "promotion_passed": false,
+  "player_fpl_validation": "not yet available; team league points are not FPL points"
+}

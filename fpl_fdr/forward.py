@@ -4,6 +4,8 @@ from __future__ import annotations
 import hashlib
 import json
 import gzip
+import math
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -27,6 +29,24 @@ def horizon(days):
         if lo < days <= hi:
             return f'{lo}-{hi}d'
     return None
+
+
+def valid_prediction(p):
+    """Fail closed on missing, nonfinite or incoherent stored prediction fields."""
+    required = ('home_xg','away_xg','home_cs','away_cs','home_win','away_win','draw',
+                'home_expected_points','away_expected_points','home_fdr','away_fdr',
+                'home_continuous_fdr','away_continuous_fdr')
+    if not isinstance(p,dict) or any(k not in p for k in required):
+        return False
+    if any(isinstance(p[k],bool) or not isinstance(p[k],(int,float)) or not math.isfinite(p[k]) for k in required):
+        return False
+    if any(not 0<=p[k]<=1 for k in ('home_cs','away_cs','home_win','away_win','draw')):
+        return False
+    if min(p['home_xg'],p['away_xg'])<0 or abs(p['home_win']+p['away_win']+p['draw']-1)>1e-8:
+        return False
+    if any(not 1<=p[k]<=5 for k in ('home_fdr','away_fdr','home_continuous_fdr','away_continuous_fdr')):
+        return False
+    return all(abs(p[s+'_expected_points']-(3*p[s+'_win']+p['draw']))<=1e-8 for s in ('home','away'))
 
 
 def paired_records(fixtures, boot, incumbent, challenger, now, config):
@@ -87,9 +107,33 @@ def evaluate(index, fixtures, boot, config):
     version=fingerprint(config)
     grouped={f'{lo}-{hi}d':[] for lo,hi in HORIZONS}
     excluded=0
+    reasons=Counter()
+    observations=[]
+    seen=set()
     for p in index.values():
+        def record(reason):
+            reasons[reason]+=1
+            observations.append({'fixture_id':p.get('fixture_id') if isinstance(p,dict) else None,
+                                 'horizon':p.get('horizon') if isinstance(p,dict) else None,
+                                 'reason':reason})
+        try:
+            for key in ('as_of_utc','deadline_utc','kickoff_utc'):
+                instant(p[key])
+            for key in ('fixture_id','fingerprint','gameweek','home_team_id','away_team_id'):
+                p[key]
+            valid=all(valid_prediction(p.get(name)) for name in ('base','new'))
+        except (KeyError,TypeError,ValueError,AttributeError):
+            valid=False
+        if not valid:
+            excluded+=1
+            record('malformed_or_invalid_prediction')
+            continue
         f=games.get(p['fixture_id'])
-        if not f or p['fingerprint']!=version:
+        if p['fingerprint']!=version:
+            record('different_model_fingerprint')
+            continue
+        if not f:
+            record('awaiting_result_or_current_fixture_unavailable')
             continue
         cutoff=events[f['event']]
         # Rescheduling changes the original horizon; don't silently reclassify it.
@@ -97,9 +141,23 @@ def evaluate(index, fixtures, boot, config):
             or instant(p['deadline_utc'])!=cutoff or instant(p['kickoff_utc'])!=instant(f['kickoff_time'])
             or instant(p['as_of_utc'])>=min(cutoff,instant(f['kickoff_time']))):
             excluded+=1
+            record('changed_fixture_identity_or_post_deadline')
             continue
-        if p.get('horizon') not in grouped:
+        expected=horizon((instant(p['deadline_utc'])-instant(p['as_of_utc'])).total_seconds()/86400)
+        if p.get('horizon') not in grouped or p['horizon']!=expected:
+            excluded+=1
+            record('invalid_original_horizon')
             continue
+        identity=(p['fixture_id'],p['horizon'])
+        if identity in seen:
+            excluded+=1
+            record('duplicate_fixture_horizon')
+            continue
+        if any(isinstance(f.get(s+'_score'),bool) or not isinstance(f.get(s+'_score'),int) or f[s+'_score']<0 for s in ('team_h','team_a')):
+            excluded+=1
+            record('invalid_or_missing_final_score')
+            continue
+        seen.add(identity)
         row={'fixture_id':f['id'],'gameweek':f['event'],'home_goals':f['team_h_score'],'away_goals':f['team_a_score']}
         row.update(official_home_fdr=p.get('official_home_fdr'),official_away_fdr=p.get('official_away_fdr'))
         for name in ('base','new'):
@@ -118,7 +176,8 @@ def evaluate(index, fixtures, boot, config):
                 for side,other in (('home','away'),('away','home')):
                     actual=3 if r[side+'_goals']>r[other+'_goals'] else 1 if r[side+'_goals']==r[other+'_goals'] else 0
                     official=r['official_'+side+'_fdr']
-                    if official is not None:
+                    if (not isinstance(official,bool) and isinstance(official,(int,float))
+                            and math.isfinite(official) and 1 <= official <= 5):
                         common.append((actual,official,r['base_'+side+'_fdr'],r['base_'+side+'_continuous_fdr'],r['new_'+side+'_fdr']))
             if common:
                 actual=[r[0] for r in common]
@@ -134,7 +193,9 @@ def evaluate(index, fixtures, boot, config):
     # challenger may affect the live tables. Longer horizons remain diagnostics.
     passed=results['0-2d']['passed'] and results['2-7d']['passed']
     return {'status':'actual paired pre-deadline forecasts only','fingerprint':version,
-            'horizons':results,'excluded_rescheduled_or_invalid':excluded,'promotion_passed':passed,
+            'horizons':results,'excluded_rescheduled_or_invalid':excluded,'observation_reasons':dict(sorted(reasons.items())),
+            'unscored_observations':observations,
+            'promotion_passed':passed,
             'player_fpl_validation':'not yet available; team league points are not FPL points'}
 
 
@@ -145,5 +206,11 @@ def archive_file(root, season, now, evidence):
     folder=root/'evidence-archive'
     folder.mkdir(parents=True,exist_ok=True)
     path=folder/f'{season}-{now:%Y%m%dT%H%M%S}-{digest[:20]}.json.gz'
-    path.write_bytes(gzip.compress(raw,mtime=0))
+    data=gzip.compress(raw,mtime=0)
+    if path.exists():
+        if path.read_bytes()!=data:
+            raise ValueError('Immutable forecast archive already exists with different bytes')
+    else:
+        with path.open('xb') as handle:
+            handle.write(data)
     return path, digest

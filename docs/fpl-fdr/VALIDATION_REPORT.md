@@ -50,3 +50,8 @@ Two real offline snapshot runs, using baseline `1b9b261` and candidate `4c9330e`
 ## Stage 2
 
 See [STAGE_2_REPORT.md](STAGE_2_REPORT.md) for availability-time contracts, adversarial tests, immutable reference forecasts, fixed numerical tolerances, protected-file hashes and explicit historical-data limitations. Stage 1 evidence above remains unchanged as a record of its run.
+
+
+## Stage 3
+
+Stage 3 actual artifact metrics, live sample counts and original archive checks are recorded in STAGE_3_REPORT.md and evidence/STAGE_3_*.json. Local: 82 tests, 81 passed and one browser test skipped; compileall/pip check passed. Fixed-input 760 rows identical. Full local browser export blocked; real GitHub checks and production must be verified through the Stage 3 PR.

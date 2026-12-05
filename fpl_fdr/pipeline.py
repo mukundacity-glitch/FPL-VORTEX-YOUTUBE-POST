@@ -13,7 +13,7 @@ import numpy as np
 
 from .temporal import archive_feeds, validate_timing, instant as observation_time
 from . import MODEL_VERSION
-from . import availability, baseline_audit, calendar, odds, schedule as schedule_data, forward
+from . import availability, baseline_audit, calendar, odds, schedule as schedule_data, forward, history
 from .assets import load as load_assets
 from .backtest import metrics, run as backtest
 from .config import load
@@ -187,7 +187,17 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     evaluated = json.loads((output/'backtest_predictions.json').read_text())
     report['archived_forecast_evaluation'] = archived_report(previous, fixture_rows, boot, config)
     report['replay_selected'] = report['selected']
-    forward_report = forward.evaluate(previous.get('paired_forecast_index',{}), fixture_rows, boot, config)
+    # State is a compact convenience index, not independently persisted evidence.
+    # Production scoring recovers actual original snapshots from the existing
+    # Drive archive; local dry runs retain diagnostics without granting promotion.
+    verified_index, history_report = history.reconcile(drive,cache,season) if drive else ({}, {
+        'status':'original remote evidence not verified in non-publishing dry run',
+        'new_external_data_imports':0})
+    forward_report = forward.evaluate(verified_index, fixture_rows, boot, config)
+    forward_report['history'] = history_report
+    forward_report['unverified_state_index_entries'] = history.unverified_state_entries(previous.get('paired_forecast_index',{}), verified_index)
+    (output/'history_report.json').write_text(json.dumps(history_report,indent=2))
+    (output/'historical_validation.json').write_text(json.dumps(history.reproduce(evaluated,config),indent=2))
     report['forward_validation'] = forward_report
     report['selected'] = 'challenger' if report['replay_selected']=='challenger' and forward_report['promotion_passed'] else 'baseline'
     report['production_selection_reason'] = 'Both replay and actual paired forward gates passed' if report['selected']=='challenger' else 'Incumbent protected: replay and paired forward gates both required'
@@ -250,7 +260,8 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
                     'official_bootstrap':boot,'official_fixtures':fixture_rows,'availability':available,
                     'market':market,'schedule':supplement,'calibration':calibration,
                     'raw_match_sha256':hashlib.sha256((inputs/'matched_team_history.csv').read_bytes()).hexdigest(),
-                    'raw_match_csv':(inputs/'matched_team_history.csv').read_text(), 'training_matches':training,'source_receipts':receipts}
+                    'raw_match_csv':(inputs/'matched_team_history.csv').read_text(), 'training_matches':training,'source_receipts':receipts,
+                    'historical_backtest_predictions':evaluated, 'historical_backtest_report':report}
         path,digest=forward.archive_file(cache,season,recorded_at,evidence)
         archive_receipt={'file':path.name,'sha256_uncompressed':digest,'pairs':len(pairs),'eligible_for_scoring':fresh}
         if drive:

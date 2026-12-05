@@ -1,8 +1,8 @@
 # FPL-FDR permanent gap register
 
-All 69 audit findings are recorded in [the structured register](evidence/GAP_REGISTER.json), including original weakness, current condition, priority, data/provenance, status, validation, remaining limitation, acceptance and evidence. Stage 1 does not mark later mathematical work complete. Transfer and captaincy engines are outside the user’s scope.
+All 69 findings, original weaknesses, provenance, statuses and acceptance evidence are in [the structured register](evidence/GAP_REGISTER.json). Stage 3 preserves unresolved findings and makes no unsupported completion claims.
 
-| # | Component | Current condition | Status |
+| # | Component | Current verified condition | Status |
 |---|---|---|---|
 | 1 | Time decay | Fixed 120-day half-life. | PARTIAL |
 | 2 | xG versus goals weighting | Fixed 0.65 xG weight. | PARTIAL |
@@ -44,8 +44,8 @@ All 69 audit findings are recorded in [the structured register](evidence/GAP_REG
 | 38 | Captaincy | Excluded by user scope: no transfer/captain/chip tools. | NOT APPLICABLE |
 | 39 | Player correlation | No verified integrated FDR implementation; research or later-stage work remains. | NOT STARTED |
 | 40 | Ownership and EO | Ownership data in other repositories; keep separate from expected football points. | PARTIAL |
-| 41 | Historical sample size | Artifact verifies 510 archive matches; 130 scored fixtures / 260 team observations. | VERIFIED COMPLETE |
-| 42 | Backtesting | Deadline-based walk-forward evaluation exists; metrics reproduced exactly in dry run. | VERIFIED COMPLETE |
+| 41 | Historical sample size | Stage 3 independently verified 9 immutable original Drive archives, 510 match labels, 130 backtest fixtures/260 observations/13 GWs; metrics exactly reproduced; 90 eligible index entries and zero completed scored live fixtures across all horizons. | PARTIAL |
+| 42 | Backtesting | Stage 3 independently verified 9 immutable original Drive archives, 510 match labels, 130 backtest fixtures/260 observations/13 GWs; metrics exactly reproduced; 90 eligible index entries and zero completed scored live fixtures across all horizons. | IMPLEMENTED — AWAITING LIVE EVIDENCE |
 | 43 | Leakage audit | Strict availability joins, field whitelist, replay isolation, no historical player/team fallback; original legacy xG/schedule availability remains unproven. | PARTIAL |
 | 44 | Nested hyperparameter tuning | No verified integrated FDR implementation; research or later-stage work remains. | NOT STARTED |
 | 45 | Overfitting control | Paired forward gates exist; untouched-sample safeguards need audit. | PARTIAL |
@@ -56,14 +56,14 @@ All 69 audit findings are recorded in [the structured register](evidence/GAP_REG
 | 50 | Model drift | Live paired evidence enables monitoring; drift alarm unverified. | PARTIAL |
 | 51 | Ablation testing | No verified integrated FDR implementation; research or later-stage work remains. | NOT STARTED |
 | 52 | Benchmarks | Incumbent/challenger/official FDR; broader benchmarks need validation. | PARTIAL |
-| 53 | Forecast horizons | Four forward bins implemented; currently zero scored fixtures in each. | PARTIAL |
+| 53 | Forecast horizons | Stage 3 independently verified 9 immutable original Drive archives, 510 match labels, 130 backtest fixtures/260 observations/13 GWs; metrics exactly reproduced; 90 eligible index entries and zero completed scored live fixtures across all horizons. | IMPLEMENTED — AWAITING LIVE EVIDENCE |
 | 54 | Simulation | No verified integrated FDR implementation; research or later-stage work remains. | NOT STARTED |
-| 55 | Model promotion | Paired pre-deadline archive with fingerprint and thresholds exists; no promotion passed. | PARTIAL |
-| 56 | Reproducibility | Pinned incumbent preserved; immutable input-hashed reference; 130 fixtures / 520 values reproduced exactly in two clean local workspaces. Cross-runner check is recorded after CI/production. | PARTIAL |
+| 55 | Model promotion | Stage 3 independently verified 9 immutable original Drive archives, 510 match labels, 130 backtest fixtures/260 observations/13 GWs; metrics exactly reproduced; 90 eligible index entries and zero completed scored live fixtures across all horizons. | IMPLEMENTED — AWAITING LIVE EVIDENCE |
+| 56 | Reproducibility | Stage 3 independently verified 9 immutable original Drive archives, 510 match labels, 130 backtest fixtures/260 observations/13 GWs; metrics exactly reproduced; 90 eligible index entries and zero completed scored live fixtures across all horizons. | IMPLEMENTED — AWAITING LIVE EVIDENCE |
 | 57 | Objective function | Team goals/CS/league-point metrics; player utility not validated. | PARTIAL |
 | 58 | Player FPL validation | No verified integrated FDR implementation; research or later-stage work remains. | NOT STARTED |
 | 59 | Segmentation | Venue bias exists; club/position/horizon slices incomplete. | PARTIAL |
-| 60 | Independent test | Live source observations now carry actual availability times; historical feature availability is not inferred from event time. | PARTIAL |
+| 60 | Independent test | Stage 3 independently verified 9 immutable original Drive archives, 510 match labels, 130 backtest fixtures/260 observations/13 GWs; metrics exactly reproduced; 90 eligible index entries and zero completed scored live fixtures across all horizons. | PARTIAL |
 | 61 | Live bookmaker odds | Integration present; latest artifact market fixtures=0, key unavailable warning. | PARTIAL |
 | 62 | All-competition schedule | Latest artifact supplemental events=0; feed not configured. | PARTIAL |
 | 63 | Congestion | Schedule machinery exists; no validated fatigue coefficient. | PARTIAL |
@@ -71,5 +71,5 @@ All 69 audit findings are recorded in [the structured register](evidence/GAP_REG
 | 65 | Injury recovery | Availability heuristic; recovery distribution unvalidated. | PARTIAL |
 | 66 | Promoted teams | Promoted attack .82 and defence weakness 1.18 are heuristics. | PARTIAL |
 | 67 | Tactical matchups | No verified integrated FDR implementation; research or later-stage work remains. | NOT STARTED |
-| 68 | Live archive validation | Verified archive has 250 new paired forecasts; live scored samples=0. | PARTIAL |
+| 68 | Live archive validation | Stage 3 independently verified 9 immutable original Drive archives, 510 match labels, 130 backtest fixtures/260 observations/13 GWs; metrics exactly reproduced; 90 eligible index entries and zero completed scored live fixtures across all horizons. | PARTIAL |
 | 69 | Data freshness | Existing TTL/stale controls preserved; source/fetch/availability receipts retained without refreshing stale timestamps. | PARTIAL |

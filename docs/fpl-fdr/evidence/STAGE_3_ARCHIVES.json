@@ -1,0 +1,171 @@
+{
+  "archives": [
+    {
+      "source": "Google Drive/FORECAST-EVIDENCE/2026-27/2026-27-20261204T202357-1c72396aae54387fed46.json.gz",
+      "destination": ".fdr-cache/evidence-archive/2026-27-20261204T202357-1c72396aae54387fed46.json.gz",
+      "sha256_uncompressed": "1c72396aae54387fed460bcba6433ee254f6eb35ad5e2119165b884eb62d26fa",
+      "metadata": {
+        "id": "1B0C1k8I220m9QA5oOkrFz7PScLbOWDMs",
+        "name": "2026-27-20261204T202357-1c72396aae54387fed46.json.gz",
+        "createdTime": "2026-12-04T20:24:02.186Z",
+        "modifiedTime": "2026-12-04T20:24:02.186Z",
+        "md5Checksum": "3e5dfe3f2da1cc77cebc8d55eb5c1f3a",
+        "size": "321070"
+      },
+      "pairs": 250,
+      "point_in_time": "Original server creation/modification times checked against each original deadline"
+    },
+    {
+      "source": "Google Drive/FORECAST-EVIDENCE/2026-27/2026-27-20261204T204217-0a800db8f395a08c8ee6.json.gz",
+      "destination": ".fdr-cache/evidence-archive/2026-27-20261204T204217-0a800db8f395a08c8ee6.json.gz",
+      "sha256_uncompressed": "0a800db8f395a08c8ee6fda2e25745e0fb0216428b33689cf9ef9b1b2ba7d7a7",
+      "metadata": {
+        "id": "16EP257cvkF7BnvqGm7VTm0M63-CStAgr",
+        "name": "2026-27-20261204T204217-0a800db8f395a08c8ee6.json.gz",
+        "createdTime": "2026-12-04T20:42:20.489Z",
+        "modifiedTime": "2026-12-04T20:42:20.489Z",
+        "md5Checksum": "c9c75a0ba05ad7830d562cd78b1569a9",
+        "size": "321097"
+      },
+      "pairs": 250,
+      "point_in_time": "Original server creation/modification times checked against each original deadline"
+    },
+    {
+      "source": "Google Drive/FORECAST-EVIDENCE/2026-27/2026-27-20261204T205425-ab265a3f699151ba20fd.json.gz",
+      "destination": ".fdr-cache/evidence-archive/2026-27-20261204T205425-ab265a3f699151ba20fd.json.gz",
+      "sha256_uncompressed": "ab265a3f699151ba20fd4f7b6eb1355a43efaa1678c7b671409300458a019f12",
+      "metadata": {
+        "id": "1-eo3-Db7FepuOqMLLVMkWhU_4IvW3Sbb",
+        "name": "2026-27-20261204T205425-ab265a3f699151ba20fd.json.gz",
+        "createdTime": "2026-12-04T20:54:28.592Z",
+        "modifiedTime": "2026-12-04T20:54:28.592Z",
+        "md5Checksum": "69020f27d4b6b7d228716a1e050244e9",
+        "size": "321183"
+      },
+      "pairs": 250,
+      "point_in_time": "Original server creation/modification times checked against each original deadline"
+    },
+    {
+      "source": "Google Drive/FORECAST-EVIDENCE/2026-27/2026-27-20261204T220337-e6ec24a40f6dba77090a.json.gz",
+      "destination": ".fdr-cache/evidence-archive/2026-27-20261204T220337-e6ec24a40f6dba77090a.json.gz",
+      "sha256_uncompressed": "e6ec24a40f6dba77090a4658d9d28697eba42eebe0e2cfb8b0471b74dab0211f",
+      "metadata": {
+        "id": "1XZcl0Ih4dv2wl9PQK9EKfOXG8DlOgqFg",
+        "name": "2026-27-20261204T220337-e6ec24a40f6dba77090a.json.gz",
+        "createdTime": "2026-12-04T22:03:40.537Z",
+        "modifiedTime": "2026-12-04T22:03:40.537Z",
+        "md5Checksum": "fe3980434c83128479d3a7489827cd17",
+        "size": "321240"
+      },
+      "pairs": 250,
+      "point_in_time": "Original server creation/modification times checked against each original deadline"
+    },
+    {
+      "source": "Google Drive/FORECAST-EVIDENCE/2026-27/2026-27-20261204T220838-39fc2d27ac5466490ac1.json.gz",
+      "destination": ".fdr-cache/evidence-archive/2026-27-20261204T220838-39fc2d27ac5466490ac1.json.gz",
+      "sha256_uncompressed": "39fc2d27ac5466490ac19a6eaa688415e24f92ce2cac46b5dbbe09d4dd60fcfa",
+      "metadata": {
+        "id": "1sCuU6Xjx3j6MwHE5bYaW8hlAM2-s5x7y",
+        "name": "2026-27-20261204T220838-39fc2d27ac5466490ac1.json.gz",
+        "createdTime": "2026-12-04T22:08:41.803Z",
+        "modifiedTime": "2026-12-04T22:08:41.803Z",
+        "md5Checksum": "095038170b2a7a7b66affa6642af72cf",
+        "size": "321233"
+      },
+      "pairs": 250,
+      "point_in_time": "Original server creation/modification times checked against each original deadline"
+    },
+    {
+      "source": "Google Drive/FORECAST-EVIDENCE/2026-27/2026-27-20261204T223917-7a6596ad8c23c0469895.json.gz",
+      "destination": ".fdr-cache/evidence-archive/2026-27-20261204T223917-7a6596ad8c23c0469895.json.gz",
+      "sha256_uncompressed": "7a6596ad8c23c0469895b390589e5e21b20a438d6646b4c88586304199c11b88",
+      "metadata": {
+        "id": "1bBNkj4O2QakK-YEvy2p4LrPGzAATBpcr",
+        "name": "2026-27-20261204T223917-7a6596ad8c23c0469895.json.gz",
+        "createdTime": "2026-12-04T22:39:20.843Z",
+        "modifiedTime": "2026-12-04T22:39:20.843Z",
+        "md5Checksum": "7751c3f6d1c09818e3aa5d04bab336ab",
+        "size": "321005"
+      },
+      "pairs": 250,
+      "point_in_time": "Original server creation/modification times checked against each original deadline"
+    },
+    {
+      "source": "Google Drive/FORECAST-EVIDENCE/2026-27/2026-27-20261204T230617-fa8a1796d94c03eef79c.json.gz",
+      "destination": ".fdr-cache/evidence-archive/2026-27-20261204T230617-fa8a1796d94c03eef79c.json.gz",
+      "sha256_uncompressed": "fa8a1796d94c03eef79c393ca7cfdd2b5b25845f0d7c15e0455bf03a4c2ceff7",
+      "metadata": {
+        "id": "1Ecwmkp2zDruiNCwr9aHvCx_PBhAdus-b",
+        "name": "2026-27-20261204T230617-fa8a1796d94c03eef79c.json.gz",
+        "createdTime": "2026-12-04T23:06:20.473Z",
+        "modifiedTime": "2026-12-04T23:06:20.473Z",
+        "md5Checksum": "0f5ad0b9ba2cdb9f4d54da28eded3882",
+        "size": "321018"
+      },
+      "pairs": 250,
+      "point_in_time": "Original server creation/modification times checked against each original deadline"
+    },
+    {
+      "source": "Google Drive/FORECAST-EVIDENCE/2026-27/2026-27-20261204T235350-445d3eeed6dbb6cce5c4.json.gz",
+      "destination": ".fdr-cache/evidence-archive/2026-27-20261204T235350-445d3eeed6dbb6cce5c4.json.gz",
+      "sha256_uncompressed": "445d3eeed6dbb6cce5c498d718e3a09a03c10863bae615d650cbc28a8fd70afa",
+      "metadata": {
+        "id": "18VzmjI9TXmedmPyx2S5D7825cnUavxvQ",
+        "name": "2026-27-20261204T235350-445d3eeed6dbb6cce5c4.json.gz",
+        "createdTime": "2026-12-04T23:53:53.506Z",
+        "modifiedTime": "2026-12-04T23:53:53.506Z",
+        "md5Checksum": "092e31bd019082fdd7491335a7e6d42a",
+        "size": "321030"
+      },
+      "pairs": 250,
+      "point_in_time": "Original server creation/modification times checked against each original deadline"
+    },
+    {
+      "source": "Google Drive/FORECAST-EVIDENCE/2026-27/2026-27-20261205T003154-ddc6cef04d6a8f80ef9c.json.gz",
+      "destination": ".fdr-cache/evidence-archive/2026-27-20261205T003154-ddc6cef04d6a8f80ef9c.json.gz",
+      "sha256_uncompressed": "ddc6cef04d6a8f80ef9cb397a5db1a550b63c2f93d951977c973f1a541c04ee3",
+      "metadata": {
+        "id": "1SeI1s3htRU78MEd-H7DxL4txi26pcUcS",
+        "name": "2026-27-20261205T003154-ddc6cef04d6a8f80ef9c.json.gz",
+        "createdTime": "2026-12-05T00:31:57.357Z",
+        "modifiedTime": "2026-12-05T00:31:57.357Z",
+        "md5Checksum": "a56f61b2477e92367b1092c428f870bb",
+        "size": "326298"
+      },
+      "pairs": 250,
+      "point_in_time": "Original server creation/modification times checked against each original deadline"
+    }
+  ],
+  "history": {
+    "schema_version": 1,
+    "integrity_check": "ok",
+    "archives": 9,
+    "distinct_match_label_versions": 510,
+    "match_label_seasons": {
+      "2025-2026": 380,
+      "2026-2027": 130
+    },
+    "distinct_matches": 510,
+    "min_match_date": "2025-08-15T19:00:00+00:00",
+    "max_match_date": "2026-12-03T20:00:00+00:00",
+    "retention": "original run archives; rebuildable database; no original forecasts reconstructed",
+    "new_external_data_imports": 0,
+    "historical_expansion_status": "BLOCKED: unresolved upstream usage permissions",
+    "original_pair_observations": 2250,
+    "verified_index_entries": 90,
+    "quarantined_pair_observations": {
+      "outside_supported_horizons": 1440
+    },
+    "horizon_index_counts": {
+      "0-2d": 10,
+      "7-28d": 50,
+      "28-56d": 30
+    },
+    "live_scored_by_horizon": {
+      "0-2d": 0,
+      "2-7d": 0,
+      "7-28d": 0,
+      "28-56d": 0
+    }
+  }
+}
