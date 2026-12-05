@@ -2,7 +2,7 @@ import unittest
 import numpy as np
 from fpl_fdr.config import load
 from fpl_fdr.probabilities import summary
-from fpl_fdr.distribution_research import matrix, mixture, log_score, simulations
+from fpl_fdr.distribution_research import matrix, mixture, log_score, simulations, evaluate
 
 
 class DistributionResearchTests(unittest.TestCase):
@@ -35,6 +35,25 @@ class DistributionResearchTests(unittest.TestCase):
         self.assertGreater(log_score(c,0,0),0)
         with self.assertRaises(ValueError):mixture([a,b],[1.1,-.1])
         with self.assertRaises(ValueError):matrix(1,1,'shared_gamma',self.c,0)
+
+    def test_chronological_ensemble_does_not_learn_from_current_result(self):
+        from datetime import datetime,timedelta,timezone
+        import copy
+        start=datetime(2026,8,1,tzinfo=timezone.utc)
+        rows=[]
+        for i in range(4):
+            cutoff=start+timedelta(days=7*i)
+            rows.append({'fixture_id':i+1,'gameweek':i+1,'cutoff':cutoff.isoformat(),
+                         'kickoff':(cutoff+timedelta(hours=4)).isoformat(),
+                         'baseline_home_xg':1.5,'baseline_away_xg':1.,
+                         'home_goals':i%3,'away_goals':1})
+        first=evaluate(rows,load())
+        modified=copy.deepcopy(rows);modified[-1]['home_goals']=7
+        second=evaluate(modified,load())
+        self.assertEqual(first['decisions'],second['decisions'])
+        self.assertFalse(first['production_promotion_allowed'])
+        self.assertEqual(first['fixtures'],4)
+        self.assertEqual([r['inner_fixtures'] for r in first['decisions']],[0,1,2,3])
 
 
 if __name__=='__main__':unittest.main()

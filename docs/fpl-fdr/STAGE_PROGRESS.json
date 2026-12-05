@@ -189,5 +189,39 @@
     "images": 3,
     "html": 3,
     "market_fixtures": 0
+  },
+  "stage5_and_12_development": {
+    "artifact_id": 15903163846,
+    "fixtures": 130,
+    "ensemble": {
+      "fixtures": 130,
+      "goals_rmse": 1.1617661432113335,
+      "cs_log_loss": 0.577701173777179,
+      "cs_brier": 0.19551354931805864,
+      "joint_score_log_loss": 2.960693601281234,
+      "paired_cs_interval": {
+        "lower": -0.011437075319091805,
+        "upper": 0.010072021027506909,
+        "clusters": 13
+      },
+      "gw13_weights": [
+        0.22328921872981222,
+        0.21585451629745828,
+        0.1884691761626405,
+        0.20690814220219272,
+        0.16547894660789644
+      ],
+      "method": "Independent local reproduction of the adaptive-grid, earlier-fold ensemble and calibration loop with the archived package; not exact branch-source execution"
+    },
+    "production_promotion_allowed": false
+  },
+  "stage15_artifact_audit": {
+    "artifact_id": 15911728785,
+    "sha256": "23ba3d98dc967e4b6f3cbd05d3fd25540cc3a30ebd1cf16331ac54069d5bce9b",
+    "manifest_matches": 34,
+    "publication_matches": 35,
+    "publication_count": 36,
+    "mismatch": "run_summary.json",
+    "boards_4k": 3
   }
 }

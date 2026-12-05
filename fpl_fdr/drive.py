@@ -163,7 +163,12 @@ class Drive:
                     self.execute(self.files.update(fileId=current['id'],body={'trashed':True},fields='id,trashed'))
         result = {'folder_id':target, 'year':self.year, 'season':season, 'files':receipts}
         (output/'publication.json').write_text(json.dumps(result,indent=2))
-        self.upload(target, output/'publication.json')
+        try:
+            self.upload(target, output/'publication.json')
+        except Exception:
+            if summary_report is not None:
+                (output/'run_summary.json').write_text(json.dumps(summary_report,indent=2))
+            raise
         if summary_report is not None:
             summary_report.update(final_summary)
         return result
