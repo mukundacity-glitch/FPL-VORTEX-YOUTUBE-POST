@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "selected_stage": 15,
-  "status": "PARTIAL — isolated research and evidence gates; external data and independent validation remain",
+  "status": "INCUMBENT PRODUCTION VERIFIED — research and external-data acceptance remain partial",
   "baseline_commit": "7cdad0aebc7532c0f7dc7fdfc8f49399486da39a",
-  "branch": "fpl-fdr/stages-5-15-research",
+  "branch": "main",
   "implemented": [
     "append_first_historical_database",
     "immutable_original_archive_recovery",
@@ -31,17 +31,20 @@
   "next_stage": null,
   "auto_proceed": true,
   "remaining": [
-    "Additional historical data imports BLOCKED by unresolved upstream rights",
-    "Zero completed live scored fixtures; future outcomes and sufficient gameweeks required",
-    "Remote branch deletion unavailable through connector",
-    "Verify existing archive marker coverage on production; application-scoped metadata is not cryptographic producer attestation"
+    "Additional historical imports blocked by unresolved upstream usage permissions",
+    "ODDS_API_KEY unavailable; market fixtures zero",
+    "FPL_FDR_SCHEDULE_URL not configured; all-competition coverage unavailable",
+    "Verified player, lineup, event datasets and season-specific scoring/position anchors unavailable",
+    "Independent candidate registration and actual pre-deadline forecasts plus completed results required; scored fixtures zero in all horizons",
+    "Application-scoped marker is not cryptographic producer attestation"
   ],
   "evidence": [
     "evidence/STAGE_3_ARCHIVES.json",
     "evidence/STAGE_3_METRICS.json",
     "evidence/STAGE_3_FORWARD.json",
     "evidence/STAGE_3_FORECAST_COMPARISON.json",
-    "evidence/STAGE_3_PROTECTED_FILES.json"
+    "evidence/STAGE_3_PROTECTED_FILES.json",
+    "evidence/FINAL_PRODUCTION_VERIFICATION.json"
   ],
   "stages": [
     {
@@ -117,7 +120,7 @@
     {
       "stage": 15,
       "name": "Final Production Verification",
-      "status": "PARTIAL — actual artifact audit and receipt repair; new production verification pending"
+      "status": "INCUMBENT PRODUCTION VERIFIED — receipt repair passed; upgraded-system acceptance partial"
     }
   ],
   "local_validation": {
@@ -130,8 +133,8 @@
     "full_exports": "Local browser launch blocked; actual GitHub CI/production required",
     "real_archive_recovery": "9 archives / 510 labels / 90 verified entries; repeated restore identical"
   },
-  "software_acceptance": "Actual GitHub checks required before merge",
-  "integration_status": "Stage 3 PR is authoritative for merge and production results",
+  "software_acceptance": "104 tests passed on main; exact research code reproduced historical metrics; no new model passed promotion",
+  "integration_status": "PRs #132–134 merged; final production run and artifact audit passed",
   "previous_stage_completion": {
     "selected_stage": 2,
     "status": "IMPLEMENTED — AWAITING LIVE EVIDENCE",
@@ -153,7 +156,7 @@
       "local_full_exports": "blocked by environment Chrome socket restriction; no test outputs published"
     }
   },
-  "stage_acceptance": "PARTIAL — no stage is accepted solely because research functions or synthetic tests exist. Original incumbent retained.",
+  "stage_acceptance": "Existing incumbent production delivery and receipt repair verified. Full upgraded-system statistical acceptance and external integration remain incomplete.",
   "stage4_development": {
     "source_artifact_id": 15903163846,
     "source_artifact_sha256": "28db7ab64fc1c20186f445392c70c16ffe1b4fb0c2d2b8084ed6c0cad1f612c1",
@@ -223,5 +226,99 @@
     "publication_count": 36,
     "mismatch": "run_summary.json",
     "boards_4k": 3
+  },
+  "final_production": {
+    "production_commit": "0010c0f71bdeb172cf6b2572437b27de10c88e90",
+    "run_id": 47473767274,
+    "artifact_id": 15913177875,
+    "artifact_sha256": "022db44c0bfce41ce04acef17a47ca56a632b14957377e1ebe273de2d39e6f07",
+    "tests_passed": 104,
+    "tests_failed": 0,
+    "delivery_status": "delivered",
+    "forecast_rows": 760,
+    "images": 3,
+    "html_boards": 3,
+    "board_sizes": [
+      [
+        3840,
+        2160
+      ],
+      [
+        3840,
+        2160
+      ],
+      [
+        3840,
+        2160
+      ]
+    ],
+    "manifest_sha256_checked": 34,
+    "manifest_sha256_mismatches": [],
+    "publication_md5_checked": 36,
+    "publication_md5_mismatches": [],
+    "missing_receipts": [],
+    "missing_manifest": [],
+    "audit_method": "Executed the exact audit_artifact implementation from the production source ZIP; independently recomputed archive SHA256 and per-file checksums; publication receipts are not independent live provider readback.",
+    "protected_files_byte_identical": [
+      "fpl_fdr/config.json",
+      "fpl_fdr/render.py",
+      "fpl_fdr/views.py",
+      "fpl_fdr/strength.py",
+      "fpl_fdr/probabilities.py",
+      ".github/workflows/fpl-fdr.yml"
+    ],
+    "archive_reconciliation": {
+      "archives": 11,
+      "distinct_matches": 510,
+      "original_pairs": 2750,
+      "verified_index_entries": 90,
+      "unmarked_archives": 0,
+      "integrity": "ok"
+    },
+    "scored_forward_fixtures": {
+      "0-2d": 0,
+      "2-7d": 0,
+      "7-28d": 0,
+      "28-56d": 0
+    },
+    "market_fixtures": 0,
+    "supplemental_events": 0,
+    "stale_feeds": [],
+    "errors": [],
+    "selected_model": "baseline",
+    "promotion_passed": false,
+    "stage4_and_stage5_12_exact_code_reproduction": {
+      "source_artifact_id": 15913177875,
+      "development_input_artifact_id": 15903163846,
+      "original_archive_sha256": "ddc6cef04d6a8f80ef9cb397a5db1a550b63c2f93d951977c973f1a541c04ee3",
+      "fixtures": 130,
+      "stage4": {
+        "goals_rmse": 1.16523588255005,
+        "cs_log_loss": 0.5747184220507299,
+        "cs_brier": 0.19403213514629852,
+        "paired_cs_interval": [
+          -0.010464755147153133,
+          0.013922506416459868
+        ]
+      },
+      "stage5_12": {
+        "goals_rmse": 1.1617661432113335,
+        "cs_log_loss": 0.577701173777179,
+        "cs_brier": 0.19551354931805864,
+        "joint_score_log_loss": 2.960693601281234,
+        "paired_cs_interval": [
+          -0.011437075319091805,
+          0.010072021027506909
+        ]
+      },
+      "baseline": {
+        "goals_rmse": 1.1605379701818346,
+        "cs_log_loss": 0.5779802016218389,
+        "cs_brier": 0.19498005346838848,
+        "joint_score_log_loss": 2.9449007045859212
+      },
+      "independent_validation": false
+    },
+    "acceptance": "Existing incumbent production delivery and receipt repair verified. Full upgraded-system statistical acceptance and external integration remain incomplete."
   }
 }
