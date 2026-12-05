@@ -155,7 +155,7 @@ class History:
                 self.db.execute('INSERT INTO observations VALUES (?,?)',(digest,label_digest))
         return True
 
-    def verified_index(self, season):
+    def verified_index(self, season, confirmed_names=None):
         index = {}
         reasons = Counter()
         pairs_seen = 0
@@ -168,7 +168,9 @@ class History:
             accepted = []
             for pair in payload['pairs']:
                 pairs_seen += 1
-                reason = pair_reason(pair,payload,metadata)
+                reason = ('original_not_confirmed_in_current_drive_listing'
+                          if confirmed_names is not None and name not in confirmed_names
+                          else pair_reason(pair,payload,metadata))
                 if reason:
                     reasons[reason] += 1
                 else:
@@ -177,8 +179,8 @@ class History:
         return index, {'original_pair_observations':pairs_seen, 'verified_index_entries':len(index),
                        'quarantined_pair_observations':dict(sorted(reasons.items()))}
 
-    def report(self, season):
-        _, verification = self.verified_index(season)
+    def report(self, season, confirmed_names=None):
+        _, verification = self.verified_index(season, confirmed_names)
         labels = []
         for digest, raw in self.db.execute('SELECT digest,payload FROM labels'):
             if hashlib.sha256(raw).hexdigest()!=digest:
@@ -192,6 +194,7 @@ class History:
                 'distinct_matches':len({(r['season'],r['id']) for r in labels}),
                 'min_match_date':min(dates) if dates else None,'max_match_date':max(dates) if dates else None,
                 'retention':'original run archives; rebuildable database; no original forecasts reconstructed',
+                'receipt_verification': ('current_drive_reconciliation' if confirmed_names is not None else 'operator_attested_offline_receipts'),
                 'new_external_data_imports':0,'historical_expansion_status':'BLOCKED: unresolved upstream usage permissions',
                 **verification}
 
@@ -202,6 +205,7 @@ def reconcile(drive, cache, season):
     try:
         parent = drive.find(drive.root,'FORECAST-EVIDENCE')
         folder = drive.find(parent['id'],season) if parent else None
+        confirmed_names = set()
         if folder:
             for metadata in drive.evidence_files(folder['id']):
                 if not NAME.fullmatch(metadata['name']):
@@ -223,10 +227,17 @@ def reconcile(drive, cache, season):
                 if not receipt.exists():
                     with receipt.open('xb') as handle:
                         handle.write(receipt_data)
-        index, _ = history.verified_index(season)
-        return index, history.report(season)
+                confirmed_names.add(metadata['name'])
+        index, _ = history.verified_index(season, confirmed_names)
+        return index, history.report(season, confirmed_names)
     finally:
         history.close()
+
+
+def unverified_state_entries(previous_index, verified_index):
+    """Count both missing keys and changed records, not merely key differences."""
+    return sum(key not in verified_index or verified_index[key] != record
+               for key, record in previous_index.items())
 
 
 def reproduce(rows, config):

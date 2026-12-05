@@ -195,7 +195,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         'new_external_data_imports':0})
     forward_report = forward.evaluate(verified_index, fixture_rows, boot, config)
     forward_report['history'] = history_report
-    forward_report['unverified_state_index_entries'] = len(set(previous.get('paired_forecast_index',{}))-set(verified_index))
+    forward_report['unverified_state_index_entries'] = history.unverified_state_entries(previous.get('paired_forecast_index',{}), verified_index)
     (output/'history_report.json').write_text(json.dumps(history_report,indent=2))
     (output/'historical_validation.json').write_text(json.dumps(history.reproduce(evaluated,config),indent=2))
     report['forward_validation'] = forward_report

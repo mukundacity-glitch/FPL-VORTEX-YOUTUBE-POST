@@ -12,7 +12,7 @@ from unittest.mock import patch
 from fpl_fdr.config import load
 from fpl_fdr.drive import Drive
 from fpl_fdr.forward import archive_file,evaluate,fingerprint,paired_records
-from fpl_fdr.history import History,encoded,pair_reason,reconcile,reproduce,unpack
+from fpl_fdr.history import History,encoded,pair_reason,reconcile,reproduce,unpack,unverified_state_entries
 from fpl_fdr.probabilities import summary,score_matrix
 
 
@@ -142,6 +142,37 @@ class HistoricalTests(unittest.TestCase):
         # Remove only the derived DB, preserve original bytes and rebuild exactly.
         (cache/'history'/'history.sqlite3').unlink()
         self.assertEqual((index,report),reconcile(Fake(),cache,'2026-27'))
+
+    def test_missing_drive_originals_excluded_even_with_warm_cache(self):
+        p,m=self.archive()
+        class Fake:
+            root='root'
+            def find(self,parent,name):return {'id':name}
+            def evidence_files(self,parent):return [m]
+            def evidence_bytes(self,metadata):return p.read_bytes()
+        cache=self.root/'cache'
+        index,report=reconcile(Fake(),cache,'2026-27')
+        self.assertEqual(len(index),1)
+        self.assertEqual(report['receipt_verification'],'current_drive_reconciliation')
+        with patch.object(Fake,'evidence_files',return_value=[]):
+            index,report=reconcile(Fake(),cache,'2026-27')
+            self.assertEqual(index,{})
+            self.assertEqual(report['archives'],1)
+            self.assertEqual(report['quarantined_pair_observations'],
+                             {'original_not_confirmed_in_current_drive_listing':1})
+        with patch.object(Fake,'find',return_value=None):
+            index,report=reconcile(Fake(),cache,'2026-27')
+            self.assertEqual(index,{})
+            self.assertEqual(report['archives'],1)
+        restored,report=reconcile(Fake(),cache,'2026-27')
+        self.assertEqual(len(restored),1)
+        self.assertEqual(report['archives'],1)
+
+    def test_prior_state_same_key_but_changed_record_is_unverified(self):
+        prior={'a':{'value':1},'b':{'value':2},'c':{'value':3}}
+        verified={'a':{'value':1},'b':{'value':4},'d':{'value':5}}
+        self.assertEqual(unverified_state_entries(prior,verified),2)
+        self.assertEqual(unverified_state_entries(prior,prior),0)
 
     def test_drive_listing_paginates_and_rejects_repeated_tokens(self):
         drive=Drive.__new__(Drive)
