@@ -12,7 +12,7 @@ from unittest.mock import patch
 from fpl_fdr.config import load
 from fpl_fdr.drive import Drive
 from fpl_fdr.forward import archive_file,evaluate,fingerprint,paired_records
-from fpl_fdr.history import History,encoded,pair_reason,reconcile,reproduce,unpack,unverified_state_entries
+from fpl_fdr.history import History,encoded,pair_reason,reconcile,reproduce,unpack,unverified_state_entries,write_immutable
 from fpl_fdr.probabilities import summary,score_matrix
 
 
@@ -41,7 +41,8 @@ class HistoricalTests(unittest.TestCase):
         path,digest=archive_file(self.root,'2026-27',self.now,payload or self.payload)
         stamp=(self.now+timedelta(seconds=3)).isoformat()
         metadata={'id':digest,'name':path.name,'createdTime':stamp,'modifiedTime':stamp,
-                  'md5Checksum':hashlib.md5(path.read_bytes()).hexdigest(),'size':str(path.stat().st_size)}
+                  'md5Checksum':hashlib.md5(path.read_bytes()).hexdigest(),'size':str(path.stat().st_size),
+                  'appProperties':dict(Drive.marker)}
         return path,metadata
 
     def database(self,name='history.sqlite3'):
@@ -167,6 +168,33 @@ class HistoricalTests(unittest.TestCase):
         restored,report=reconcile(Fake(),cache,'2026-27')
         self.assertEqual(len(restored),1)
         self.assertEqual(report['archives'],1)
+
+    def test_unmarked_drive_archive_cannot_supply_scoring(self):
+        p,m=self.archive()
+        class Fake:
+            root='root'
+            def find(self,parent,name):return {'id':name}
+            def evidence_files(self,parent):return [dict(m,appProperties={})]
+            def evidence_bytes(self,metadata):raise AssertionError('unmarked archive must not be downloaded')
+        index,report=reconcile(Fake(),self.root/'cache','2026-27')
+        self.assertEqual(index,{})
+        self.assertEqual(report['unmarked_remote_archives'],1)
+
+    def test_optional_official_difficulty_malformed_does_not_block_scoring(self):
+        p=copy.deepcopy(self.payload['pairs'][0])
+        p.update(official_home_fdr=[],official_away_fdr={})
+        finished=dict(self.fixture,finished=True,team_h_score=1,team_a_score=0)
+        result=evaluate({'p':p},[finished],self.boot,self.config)
+        self.assertEqual(result['horizons']['0-2d']['fixtures'],1)
+        self.assertNotIn('fdr_rank_benchmark',result['horizons']['0-2d'])
+
+    def test_atomic_cache_write_never_replaces_original(self):
+        path=self.root/'cache'/'original'
+        write_immutable(path,b'original')
+        write_immutable(path,b'original')
+        with self.assertRaises(ValueError):write_immutable(path,b'other')
+        self.assertEqual(path.read_bytes(),b'original')
+        self.assertEqual(list(path.parent.iterdir()),[path])
 
     def test_prior_state_same_key_but_changed_record_is_unverified(self):
         prior={'a':{'value':1},'b':{'value':2},'c':{'value':3}}

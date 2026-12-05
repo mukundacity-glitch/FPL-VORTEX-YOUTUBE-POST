@@ -176,7 +176,8 @@ def evaluate(index, fixtures, boot, config):
                 for side,other in (('home','away'),('away','home')):
                     actual=3 if r[side+'_goals']>r[other+'_goals'] else 1 if r[side+'_goals']==r[other+'_goals'] else 0
                     official=r['official_'+side+'_fdr']
-                    if official is not None:
+                    if (not isinstance(official,bool) and isinstance(official,(int,float))
+                            and math.isfinite(official) and 1 <= official <= 5):
                         common.append((actual,official,r['base_'+side+'_fdr'],r['base_'+side+'_continuous_fdr'],r['new_'+side+'_fdr']))
             if common:
                 actual=[r[0] for r in common]

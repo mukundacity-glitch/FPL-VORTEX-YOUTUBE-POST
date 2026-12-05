@@ -94,7 +94,7 @@ class Drive:
         while True:
             result = self.execute(self.files.list(
                 q=f"'{parent}' in parents and trashed = false",
-                fields='nextPageToken,files(id,name,mimeType,createdTime,modifiedTime,md5Checksum,size)',
+                fields='nextPageToken,files(id,name,mimeType,createdTime,modifiedTime,md5Checksum,size,appProperties)',
                 pageSize=1000, pageToken=token))
             rows.extend(result.get('files',[]))
             token = result.get('nextPageToken')

@@ -12,6 +12,8 @@ import hashlib
 import io
 import json
 import math
+import os
+import tempfile
 import re
 import sqlite3
 from pathlib import Path
@@ -199,16 +201,46 @@ class History:
                 **verification}
 
 
+def write_immutable(path, data):
+    """Publish a fully written file atomically without replacing existing bytes."""
+    if path.exists():
+        if path.read_bytes() != data:
+            raise ValueError('Original local archive or receipt changed')
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+        tmp = Path(handle.name)
+        try:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+            handle.close()
+            try:
+                os.link(tmp, path)
+            except FileExistsError:
+                if path.read_bytes() != data:
+                    raise ValueError('Original local archive or receipt changed')
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
 def reconcile(drive, cache, season):
     """Recover missing cache from the existing evidence folder; never alter originals."""
+    from .drive import Drive
     history = History(cache/'history'/'history.sqlite3')
     try:
         parent = drive.find(drive.root,'FORECAST-EVIDENCE')
         folder = drive.find(parent['id'],season) if parent else None
         confirmed_names = set()
+        unmarked = 0
         if folder:
             for metadata in drive.evidence_files(folder['id']):
                 if not NAME.fullmatch(metadata['name']):
+                    continue
+                # Drive appProperties are private to the requesting OAuth application.
+                # A folder writer without that application cannot supply its marker.
+                if any((metadata.get('appProperties') or {}).get(k) != v for k,v in Drive.marker.items()):
+                    unmarked += 1
                     continue
                 local = cache/'evidence-archive'/metadata['name']
                 if local.exists():
@@ -216,20 +248,16 @@ def reconcile(drive, cache, season):
                 else:
                     data = drive.evidence_bytes(metadata)
                 history.ingest(data,metadata,season)
-                local.parent.mkdir(parents=True,exist_ok=True)
-                if not local.exists():
-                    with local.open('xb') as handle:
-                        handle.write(data)
+                write_immutable(local, data)
                 receipt=local.with_suffix(local.suffix+'.metadata.json')
                 receipt_data=encoded({k:metadata.get(k) for k in ('id','name','createdTime','modifiedTime','md5Checksum','size')})
-                if receipt.exists() and receipt.read_bytes()!=receipt_data:
-                    raise ValueError('Original local archive receipt changed')
-                if not receipt.exists():
-                    with receipt.open('xb') as handle:
-                        handle.write(receipt_data)
+                write_immutable(receipt, receipt_data)
                 confirmed_names.add(metadata['name'])
         index, _ = history.verified_index(season, confirmed_names)
-        return index, history.report(season, confirmed_names)
+        report = history.report(season, confirmed_names)
+        report['unmarked_remote_archives'] = unmarked
+        report['producer_scope'] = 'existing private Drive application marker; not cryptographic model attestation'
+        return index, report
     finally:
         history.close()
 

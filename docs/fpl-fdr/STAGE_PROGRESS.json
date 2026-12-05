@@ -11,7 +11,11 @@
     "historical_metric_reproduction",
     "explicit_horizon_and_fixture_exclusions",
     "permanent_backtest_prediction_retention",
-    "offline_restore_command"
+    "offline_restore_command",
+    "current_drive_confirmed_archive_index",
+    "private_application_marker_admission",
+    "atomic_original_cache_writes",
+    "optional_rank_diagnostic_validation"
   ],
   "raw_data_imports": 0,
   "mathematical_changes": false,
@@ -25,11 +29,12 @@
     "backtest_fixtures": 130
   },
   "next_stage": 4,
-  "auto_proceed": false,
+  "auto_proceed": true,
   "remaining": [
     "Additional historical data imports BLOCKED by unresolved upstream rights",
     "Zero completed live scored fixtures; future outcomes and sufficient gameweeks required",
-    "Remote branch deletion unavailable through connector"
+    "Remote branch deletion unavailable through connector",
+    "Verify existing archive marker coverage on production; application-scoped metadata is not cryptographic producer attestation"
   ],
   "evidence": [
     "evidence/STAGE_3_ARCHIVES.json",
@@ -143,7 +148,7 @@
       "dependency_check": "passed",
       "clean_reference_runs": 3,
       "compared_incumbent_values": 520,
-      "max_absolute_difference": 0.0,
+      "max_absolute_difference": 0,
       "forecast_rows_exactly_equal": 760,
       "local_full_exports": "blocked by environment Chrome socket restriction; no test outputs published"
     }
