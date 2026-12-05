@@ -1,0 +1,29 @@
+{
+  "artifact_id": 15903163846,
+  "fixtures": 130,
+  "development_only": true,
+  "comparison": "Local independent calculation of fixed alternatives using reconstructed incumbent rates, 41x41 grid; branch uses bounded tail-adaptive grid.",
+  "metrics": {
+    "poisson": {
+      "joint_score_log_loss": 2.944901,
+      "cs_log_loss": 0.57798
+    },
+    "nb_10": {
+      "joint_score_log_loss": 2.954824,
+      "cs_log_loss": 0.575759
+    },
+    "nb_4": {
+      "joint_score_log_loss": 2.98541,
+      "cs_log_loss": 0.577468
+    },
+    "shared_10": {
+      "joint_score_log_loss": 2.9614,
+      "cs_log_loss": 0.575759
+    },
+    "shared_4": {
+      "joint_score_log_loss": 3.006965,
+      "cs_log_loss": 0.577468
+    }
+  },
+  "production_promotion_allowed": false
+}
