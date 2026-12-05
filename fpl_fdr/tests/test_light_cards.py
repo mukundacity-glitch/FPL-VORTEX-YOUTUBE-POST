@@ -1,6 +1,6 @@
 """Display-only colour contract and no-club-truncation regression tests."""
 import unittest
-from fpl_fdr.render import metric_band, metric_text, page, table, fixture_cell
+from fpl_fdr.render import metric_band, metric_text, page, table, fixture_cell, competition_label
 from fpl_fdr.config import load
 
 
@@ -65,6 +65,14 @@ class LightCards(unittest.TestCase):
         payload={'teams':teams,'rows':rows,'gameweeks':weeks,'season':'test',
                  'as_of_utc':'2026-12-04T18:00:00Z','model_version':'test',
                  'events':[{'id':gw,'finished':gw<14} for gw in weeks]}
+        payload['supplemental_schedule'] = {'events': [
+            {'team_codes':['C01'],'type':'EUROPE','competition_code':'UCL',
+             'opponent_code':'RMA','opponent':'Real Madrid','venue':'A',
+             'start_utc':(datetime.fromisoformat(rows[13]['kickoff'])+timedelta(days=3)).isoformat(),'source':'synthetic test'},
+            {'team_codes':['C02'],'type':'FA_CUP','opponent_code':'ABC',
+             'opponent':'Test club','venue':'H',
+             'start_utc':(datetime.fromisoformat(rows[13]['kickoff'])+timedelta(days=3)).isoformat(),'source':'synthetic test'}
+        ]}
         buf=BytesIO()
         Image.new('RGB',(32,32),'white').save(buf,format='PNG')
         uri=data_uri(buf.getvalue())
@@ -124,3 +132,30 @@ class LightCards(unittest.TestCase):
         self.assertIn('data-type="EUROPE"',board)
         self.assertIn('36%',board)
         self.assertIn('1.48',board)
+
+    def test_verified_competition_and_blank_codes(self):
+        for kind, event, code in [
+            ('EUROPE', {'competition_name':'UEFA Champions League'}, 'UCL'),
+            ('EUROPE', {'competition_code':'UEL'}, 'UEL'),
+            ('EUROPE', {'competition_code':'UECL'}, 'UEC'),
+            ('EUROPE', {}, 'EUR'),
+            ('FA_CUP', {}, 'FAC'), ('LEAGUE_CUP', {}, 'EFL'),
+            ('CHAMPIONSHIP', {}, 'CHP'), ('INTERNATIONAL', {}, 'INT'),
+            ('CLUB_WORLD_CUP', {}, 'CWC'), ('COMMUNITY_SHIELD', {}, 'FCS'),
+            ('BREAK', {}, 'BRK'), ('unknown', {}, 'TBD')]:
+            self.assertEqual(competition_label(kind,event),code)
+        teams=[{'id':i,'name':f'Club {i}','short_name':f'T{i}'} for i in range(1,4)]
+        row={'team_id':1,'gameweek':14,'team':'Club 1','opponent':'ABC','venue':'H',
+             'overall_fdr':2,'projected_goals':1.5,'cs_probability':.3,
+             'kickoff':'2026-12-05T15:00:00Z'}
+        event={'team_codes':['T1'],'type':'EUROPE','competition_code':'UECL',
+               'opponent':'Test','venue':'A','start_utc':'2026-12-06T18:00:00Z','source':'test'}
+        payload={'teams':teams,'rows':[row,dict(row,kickoff='2026-12-07T15:00:00Z')],
+                 'supplemental_schedule':{'events':[event,dict(event,type='FA_CUP')],
+                     'complete_club_coverage':[{'team_code':'T2','from_utc':'2026-12-05T00:00:00Z',
+                                               'through_utc':'2026-12-08T00:00:00Z','source':'test'}]}}
+        board=table(payload,[14],{'badges':{}},load()['presentation'],'calendar')
+        self.assertIn('class="cup-label">UEC</span>',board)
+        self.assertIn('class="cup-label">FAC</span>',board)
+        self.assertIn('>REST</td>',board)
+        self.assertIn('>TBD</td>',board)
