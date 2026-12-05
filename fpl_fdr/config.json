@@ -164,6 +164,8 @@
       "LEAGUE_CUP",
       "CHAMPIONSHIP",
       "INTERNATIONAL",
+      "CLUB_WORLD_CUP",
+      "COMMUNITY_SHIELD",
       "BREAK"
     ],
     "colours": {
