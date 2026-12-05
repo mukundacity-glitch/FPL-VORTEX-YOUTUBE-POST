@@ -218,3 +218,9 @@ class TemporalTests(unittest.TestCase):
         cached=json.loads(path.read_text());cached['available_at_utc']='2025-01-01T00:00:00Z'
         with self.assertRaises(ValueError):client._observe('f',client._from_cache(cached,False,'https://example.test/'),path)
         self.assertEqual(client.snapshots.read(client.snapshots.receipt(first.observation_id)),[{'id':1}])
+
+    def test_unzoned_official_deadline_or_kickoff_is_rejected_before_caching(self):
+        from fpl_fdr.feeds import bootstrap,fixtures
+        payload={'teams':[{'id':1}],'elements':[{'id':1}],'events':[{'id':1,'deadline_time':'2026-01-02T11:00:00'}]}
+        with self.assertRaises(ValueError):bootstrap(payload)
+        with self.assertRaises(ValueError):fixtures([{'id':1,'team_h':1,'team_a':2,'kickoff_time':'2026-01-02T15:00:00'}])

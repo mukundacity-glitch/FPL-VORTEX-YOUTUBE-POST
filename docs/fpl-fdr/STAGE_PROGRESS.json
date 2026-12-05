@@ -119,8 +119,8 @@
     }
   ],
   "local_validation": {
-    "tests": 66,
-    "passed": 65,
+    "tests": 67,
+    "passed": 66,
     "skipped_browser": 1,
     "compileall": "passed",
     "dependency_check": "passed",

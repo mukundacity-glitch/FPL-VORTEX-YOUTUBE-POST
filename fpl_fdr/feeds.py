@@ -170,7 +170,7 @@ def bootstrap(payload: Any) -> None:
         if len(ids) != len(set(ids)):
             raise ValueError(f"Duplicate bootstrap {key}")
     for event in payload["events"]:
-        datetime.fromisoformat(event["deadline_time"].replace("Z", "+00:00"))
+        instant(event["deadline_time"])
 
 
 def fixtures(payload: Any) -> None:
@@ -188,4 +188,4 @@ def fixtures(payload: Any) -> None:
         if row.get("finished") and any(row.get(k) is None for k in ("team_h_score", "team_a_score")):
             raise ValueError("Finished fixture without a result")
         if row.get("kickoff_time"):
-            datetime.fromisoformat(row["kickoff_time"].replace("Z", "+00:00"))
+            instant(row["kickoff_time"])

@@ -47,9 +47,9 @@ No source input/reference is overwritten. Two clean-module/cache runs reproduced
 
 ## Validation and unchanged behavior
 
-- 66 local tests: 65 passed; the existing browser test is skipped locally unless explicitly enabled. No failures in the ordinary suite.
+- 67 local tests: 66 passed; the existing browser test is skipped locally unless explicitly enabled. No failures in the ordinary suite.
 - Compilation and dependency checks pass. GitHub's unchanged CI runs the actual browser-enabled suite on Python 3.11; local Python is 3.12.
-- 21 new adversarial tests cover late revisions, source/event-time confusion, equal-cutoff access, naive/missing/reversed timestamps, forbidden features, unregistered fields, membership corrections, missing historical observations, future/in-progress results, poisoned override files, restoration on error, stale cache migration, corruption and reference tampering/coverage changes.
+- 22 new adversarial tests cover late revisions, source/event-time confusion, equal-cutoff access, naive/missing/reversed timestamps, forbidden features, unregistered fields, membership corrections, missing historical observations, future/in-progress results, poisoned override files, restoration on error, stale cache migration, corruption and reference tampering/coverage changes.
 - Real saved-snapshot and live non-publishing pipeline runs reached Excel/HTML/image generation. Local Chrome hits the same environment socket restriction as Stage 1; this is a limitation, not a successful full local export. Test outputs are not published. GitHub tests and the post-merge production run are authoritative for exports/delivery.
 - The fixed-snapshot full pipeline preserves all 760 forecast rows exactly after excluding only generated_at_utc. Incumbent, challenger and rendering math are not retuned. Historical coverage stays 510 matches / 130 scored fixtures / 260 team observations.
 - Renderer, CSS, JS, layout, fonts, logos, dimensions, Excel/Drive delivery, config, probability mathematics, availability coefficients, forward-promotion thresholds and every workflow remain byte-identical to the Stage 1 baseline. STAGE_2_PROTECTED_FILES.json records the hashes. The strength change is an availability filter, not a coefficient change.
