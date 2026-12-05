@@ -116,3 +116,69 @@ class AnnualDriveTests(unittest.TestCase):
             out=Path(tmp);(out/'a.html').write_text('new');(out/'state.json').write_text('{}')
             with self.assertRaises(RuntimeError):d.publish(out,'2026-27',out/'state.json')
         d.files.update.assert_not_called()
+
+
+class SupplementalOddsEventsTests(unittest.TestCase):
+    def test_live_event_mapping_and_missing_coverage(self):
+        from datetime import datetime, timezone
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from fpl_fdr.schedule import collect, ODDS_BASE
+        config = load()['schedule']
+        now = datetime(2026,12,5,tzinfo=timezone.utc)
+        teams = [{'id':1,'name':'Man City','short_name':'MCI'},
+                 {'id':2,'name':'Arsenal','short_name':'ARS'},
+                 {'id':3,'name':'Nott\x27m Forest','short_name':'NFO'}]
+        ucl = 'soccer_uefa_champs_league'
+        fac = 'soccer_fa_cup'
+        calls = []
+        class Client:
+            def feed(self, name, url, kind, validate, **kwargs):
+                calls.append((name,url,kwargs))
+                if url == ODDS_BASE+'/':
+                    data = [{'key':ucl}, {'key':fac}]
+                elif url.endswith('/'+ucl+'/events'):
+                    data = [
+                        {'sport_key':ucl,'id':'test1','home_team':'Manchester City',
+                         'away_team':'Arsenal FC','commence_time':'2026-12-08T20:00:00Z'},
+                        {'sport_key':ucl,'id':'test2','home_team':'Nottingham Forest',
+                         'away_team':'Example FC','commence_time':'2026-12-09T20:00:00Z'},
+                        {'sport_key':ucl,'id':'test3','home_team':'Manchester City Academy',
+                         'away_team':'Other FC','commence_time':'2026-12-10T20:00:00Z'},
+                        {'sport_key':ucl,'id':'past','home_team':'Arsenal',
+                         'away_team':'Example FC','commence_time':'2026-12-01T20:00:00Z'}]
+                else:
+                    raise RuntimeError('Unavailable')
+                validate(data)
+                return SimpleNamespace(data=data,stale=False,as_of_utc=now.isoformat())
+        with patch.dict('os.environ', {'ODDS_API_KEY':'synthetic-only','FPL_FDR_SCHEDULE_URL':''}):
+            payload,status = collect(Client(),teams,now,config)
+        self.assertEqual(len(payload['events']),3)
+        self.assertEqual({(e['team_codes'][0],e['venue']) for e in payload['events']},
+                         {('MCI','H'),('ARS','A'),('NFO','H')})
+        self.assertEqual({e['competition_code'] for e in payload['events']},{'UCL'})
+        self.assertEqual(payload['complete_club_coverage'],[])
+        self.assertEqual(payload['source_status']['FAC'],'unavailable')
+        self.assertIn('coverage incomplete',status)
+        self.assertTrue(all('synthetic-only' not in e['source'] for e in payload['events']))
+        self.assertTrue(all(x[2]['allow_stale'] is False for x in calls))
+
+    def test_no_key_never_invents_fixtures(self):
+        from datetime import datetime, timezone
+        from unittest.mock import patch
+        from fpl_fdr.schedule import collect
+        with patch.dict('os.environ', {'ODDS_API_KEY':'','FPL_FDR_SCHEDULE_URL':''}):
+            payload,status=collect(None,[],datetime(2026,12,5,tzinfo=timezone.utc),load()['schedule'])
+        self.assertEqual(payload['events'],[])
+        self.assertEqual(payload['complete_club_coverage'],[])
+        self.assertIn('coverage incomplete',status)
+
+    def test_event_validator_rejects_wrong_sport_and_naive_timestamp(self):
+        from fpl_fdr.schedule import _validate_events
+        data=[{'id':'x','sport_key':'soccer_fa_cup','home_team':'A','away_team':'B',
+               'commence_time':'2026-12-05T20:00:00Z'}]
+        with self.assertRaises(ValueError):
+            _validate_events(data,'soccer_uefa_champs_league')
+        data[0]['commence_time']='2026-12-05T20:00:00'
+        with self.assertRaises(ValueError):
+            _validate_events(data,'soccer_fa_cup')
