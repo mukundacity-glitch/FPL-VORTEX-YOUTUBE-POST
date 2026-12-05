@@ -186,6 +186,19 @@ def table(payload: dict, weeks: list[int], assets: dict, config: dict, kind: str
     return '<table>'+header+''.join(body)+'</tbody></table>'
 
 
+def competition_label(kind, event):
+    """Use explicit competition identity; never infer a competition from a blank."""
+    if kind == 'EUROPE':
+        competition = ' '.join(str(event.get('competition_code') or event.get('competition') or event.get('competition_name') or '').upper().split())
+        return {'UCL':'UCL','UEFA CHAMPIONS LEAGUE':'UCL','CHAMPIONS LEAGUE':'UCL',
+                'UEL':'UEL','UEFA EUROPA LEAGUE':'UEL','EUROPA LEAGUE':'UEL',
+                'UEC':'UEC','UECL':'UEC','ECL':'UEC','UEFA CONFERENCE LEAGUE':'UEC',
+                'UEFA EUROPA CONFERENCE LEAGUE':'UEC','CONFERENCE LEAGUE':'UEC'}.get(competition,'EUR')
+    return {'FA_CUP':'FAC','LEAGUE_CUP':'EFL','CHAMPIONSHIP':'CHP',
+            'INTERNATIONAL':'INT','CLUB_WORLD_CUP':'CWC','COMMUNITY_SHIELD':'FCS',
+            'BREAK':'BRK'}.get(kind,'TBD')
+
+
 def calendar_table(payload, weeks, assets, config, kind, mode):
     """Chronological match-day and recovery boards, from verified dates only."""
     rows = [r for r in payload['rows'] if r['gameweek'] in weeks and r.get('kickoff')]
@@ -239,13 +252,7 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                         else:
                             content.append(f'<span class="day-card {metric_band("fdr",value)}">{html.escape(r["opponent"])} [{html.escape(r["venue"])}]<br>{metric_text("fdr",value)}</span>')
                     else:
-                        label={'EUROPE':'EUR','FA_CUP':'FAC','LEAGUE_CUP':'EFL','CHAMPIONSHIP':'CHP','INTERNATIONAL':'INT','BREAK':'BRK'}.get(k,'TBC')
-                        if k=='EUROPE':
-                            competition = ' '.join(str(r.get('competition_code') or r.get('competition') or r.get('competition_name') or '').upper().split())
-                            label = {'UCL':'UCL','UEFA CHAMPIONS LEAGUE':'UCL','CHAMPIONS LEAGUE':'UCL',
-                                     'UEL':'UEL','UEFA EUROPA LEAGUE':'UEL','EUROPA LEAGUE':'UEL',
-                                     'UECL':'ECL','ECL':'ECL','UEFA CONFERENCE LEAGUE':'ECL',
-                                     'UEFA EUROPA CONFERENCE LEAGUE':'ECL','CONFERENCE LEAGUE':'ECL'}.get(competition,'EUR')
+                        label = competition_label(k, r)
                         # Prefer provider-supplied three-letter opponent code. If absent,
                         # use a deterministic visible abbreviation; full identity in tooltip.
                         opponent = str(r.get('opponent') or '').strip()
@@ -255,7 +262,10 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                         venue = r.get('venue')
                         tip = html.escape(f'{k} · {opponent or "TBC"} · {r["start_utc"]} · {r["source"]}',quote=True)
                         matchup = html.escape(code + (f' [{venue}]' if venue in ('H','A','N') else ''))
-                        content.append(f'<span class="day-card event" data-type="{html.escape(k,quote=True)}" data-competition="{label}" title="{tip}">{matchup}<br><span class="cup-label">{label}</span></span>')
+                        if k == 'BREAK':
+                            content.append(f'<span class="day-card event break-label" data-type="BREAK" title="{tip}">BRK</span>')
+                        else:
+                            content.append(f'<span class="day-card event" data-type="{html.escape(k,quote=True)}" data-competition="{label}" title="{tip}">{matchup}<br><span class="cup-label">{label}</span></span>')
                 line+='<td class="day">'+''.join(content)+'</td>'
             elif kind=='timeline':
                 before=[m for m in matchdays if m<d];after=[m for m in matchdays if m>d]
@@ -266,7 +276,17 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                 else:
                     line+='<td class="day blank">—</td>'
             else:
-                line+='<td class="day blank">—</td>'
+                # A calendar cell without a PL match is not proof of a cup or rest.
+                # Only full-day, source-asserted club coverage confirms no club fixture.
+                covered = any(c.get('team_code') == t.get('short_name')
+                              and instant(c['from_utc']).date() <= d
+                              and instant(c['from_utc']) <= instant(d.isoformat()+'T00:00:00Z')
+                              and instant(c['through_utc']) >= instant((d+timedelta(days=1)).isoformat()+'T00:00:00Z')
+                              for c in payload.get('supplemental_schedule',{}).get('complete_club_coverage',[]))
+                # REST here means no scheduled club match, not measured player recovery.
+                label = 'REST' if covered else 'TBD'
+                tip = 'Verified coverage: no scheduled club match' if covered else 'No verified match; other competitions unknown'
+                line+=f'<td class="day blank" title="{tip}">{label}</td>'
         if not dates:
             line+='<td class="blank">DATE TBC</td>'
         body.append(line+'</tr>')
@@ -295,13 +315,15 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     if kind in ('schedule','calendar','timeline'):
         legend += ''.join(f'<span class="key event" data-type="{event}">{label}</span>' for event,label in [('EUROPE','EUR · EUROPE'),('FA_CUP','FAC · FA CUP'),('LEAGUE_CUP','EFL · LEAGUE CUP'),('CHAMPIONSHIP','CHP · CHAMPIONSHIP'),('INTERNATIONAL','INT · INTERNATIONAL'),('BREAK','BRK · BREAK')])
         if kind == 'calendar':
-            legend += ''.join(f'<span class="key event" data-competition="{code}">{code} · {name}</span>' for code,name in [('UCL','CHAMPIONS LEAGUE'),('UEL','EUROPA LEAGUE'),('ECL','CONFERENCE LEAGUE')])
+            legend += ''.join(f'<span class="key event" data-competition="{code}">{code} · {name}</span>' for code,name in [('UCL','CHAMPIONS LEAGUE'),('UEL','EUROPA LEAGUE'),('UEC','CONFERENCE LEAGUE'),('CWC','CLUB WORLD CUP'),('FCS','COMMUNITY SHIELD')])
         else:
             legend += '<span class="key risk">&lt;3D CONGESTION</span>'
     if kind=='timeline':
         legend += '<span class="key rest5">5+ DAYS</span><span class="key rest4">4 DAYS</span><span class="key rest3">3 DAYS</span><span class="key rest2">UNDER 3 DAYS</span>'
     if kind in ('calendar','timeline'):
         context += ' · KNOWN MATCHES ONLY; NON-PL FDR NOT ESTIMATED'
+    if kind=='calendar':
+        context += ' · TBD = UNVERIFIED / REST = NO SCHEDULED CLUB MATCH'
     if kind=='calendar':
         odds = 'BLACK / GOLD = NON-PL EVENTS'
     background = assets.get('background')
