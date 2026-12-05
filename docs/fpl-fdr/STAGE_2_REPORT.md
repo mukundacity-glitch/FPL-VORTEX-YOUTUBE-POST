@@ -60,3 +60,7 @@ No source input/reference is overwritten. Two clean-module/cache runs reproduced
 Original historical xG revision times, injury availability histories, season-long player memberships and old schedule revisions cannot be reconstructed from today's files. Stage 2 does not certify them. Strict mode rejects their use as certified features when evidence is missing; legacy backtests stay clearly marked reconstructed. New observed snapshots accumulate genuine evidence going forward. No missing historical forecasts or availability timestamps were invented. Statistical model promotion still requires the existing live paired gate.
 
 No other repository was modified. No extra raw dataset, paid service, secret, publishing workflow or production schedule was introduced. The GitHub connector permits commits/PRs/merges but still exposes no branch-deletion operation; the browser is signed out. Merged-branch cleanup remains an access limitation, not grounds to change repository-wide settings or pause Stage 2 implementation. Stage 3 is not automatically started.
+
+## GitHub integration evidence
+
+[PR #131](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/pull/131) is the authoritative completion record for required final-head checks, merge commit, production workflow/artifact, Drive delivery verification and branch cleanup. The same PR records any remaining historical-data limitations. No additional manual production dispatch is required.

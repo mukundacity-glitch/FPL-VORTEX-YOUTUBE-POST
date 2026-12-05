@@ -30,7 +30,6 @@
   "auto_proceed": false,
   "remaining": [
     "Historical xG/schedule availability cannot be certified without original dated snapshots; not retrospectively invented",
-    "Final GitHub checks, merge and production verification",
     "Remote branch deletion unavailable through connector; browser remains signed out"
   ],
   "evidence": [
@@ -131,9 +130,12 @@
     "forecast_rows_exactly_equal": 760,
     "local_full_exports": "blocked by environment Chrome socket restriction; no test outputs published"
   },
-  "software_acceptance": "Incumbent fixed-input reproduction passed; CI and live integration pending",
-  "integration_status": "Dedicated Stage 2 branch; not yet merged",
-  "github_evidence": {},
+  "software_acceptance": "Fixed-input incumbent reproduction and local regression tests passed; required GitHub checks enforced before merge",
+  "integration_status": "PR #131 is authoritative for current checks, merge and post-merge production delivery",
+  "github_evidence": {
+    "implementation_commit": "2a69f2d16d256893f3a091aaafdf9eaf25ecfa0e",
+    "pull_request": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/pull/131"
+  },
   "previous_stage_completion": {
     "stage": 1,
     "merge_commit": "cdb1c8d25bc4b4689893c9bc9c61a7a1941008f7",
