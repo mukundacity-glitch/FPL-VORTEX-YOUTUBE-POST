@@ -14,3 +14,7 @@ Stage 2 preserves both mathematical models and all selection thresholds. A hashe
 ## Stage 3
 
 Stage 3 preserves the existing model fingerprint, incumbent URL/commit/SHA, coefficients, calibration and promotion thresholds. It strengthens admissible evidence and archive recovery. The incumbent remains selected; the challenger remains unpromoted. Artifact metrics reproduced exactly; 760 fixed-input output rows unchanged.
+
+## Stage 4 research
+
+Eight fixed variants and nested earlier-fold selection are isolated from production. Reconstructed development evaluation is recorded in `evidence/STAGE_4_DEVELOPMENT.json`. The candidate does not pass the existing 1% and positive lower confidence-bound requirements. No production model or fingerprint changed.
