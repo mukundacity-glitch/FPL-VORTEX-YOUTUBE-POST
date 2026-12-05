@@ -331,10 +331,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         stage('Upload and verify dedicated Google Drive outputs')
         next_events = [e['id'] for e in boot['events'] if deadlines[e['id']] > now]
         gw = min(next_events) if next_events else max(events)
-        delivery = drive.publish(output, season, output/'state.json')
-        summary_report.update(status='delivered', drive_folder_id=delivery['folder_id'])
-        (output/'run_summary.json').write_text(json.dumps(summary_report,indent=2))
-        drive.upload(delivery['folder_id'],output/'run_summary.json')
+        drive.publish(output, season, output/'state.json', summary_report=summary_report)
     if not snapshot:
         state_path.write_text(json.dumps(new_state,indent=2))
     return summary_report
