@@ -6,8 +6,8 @@ The owner has authorized sequential work through all 15 stages. Each stage must 
 |---|---|---|
 | 1 | Complete Data Inventory and Provenance | VERIFIED COMPLETE — software acceptance; GitHub integration tracked separately |
 | 2 | Leakage Prevention and Incumbent Reproducibility | IMPLEMENTED — AWAITING LIVE EVIDENCE; historical availability limitations explicit |
-| 3 | Historical Database and Permanent Forward Validation | IMPLEMENTED — PARTIAL ACCEPTANCE; review and live evidence pending |
-| 4 | Advanced Team Attack and Defence Mathematics | NOT STARTED |
+| 3 | Historical Database and Permanent Forward Validation | IMPLEMENTED — PARTIAL ACCEPTANCE; merged and production delivery verified; live evidence pending |
+| 4 | Advanced Team Attack and Defence Mathematics | RESEARCH IMPLEMENTED — development evaluation; independent evidence pending |
 | 5 | Advanced Goal Distributions and Calibration | NOT STARTED |
 | 6 | Bookmaker Market Integration | NOT STARTED |
 | 7 | Fixture Congestion, Fatigue and All Competitions | NOT STARTED |

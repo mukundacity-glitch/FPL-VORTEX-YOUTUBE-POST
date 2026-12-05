@@ -1,0 +1,28 @@
+{
+  "source_artifact_id": 15903163846,
+  "source_artifact_sha256": "28db7ab64fc1c20186f445392c70c16ffe1b4fb0c2d2b8084ed6c0cad1f612c1",
+  "original_archive_sha256": "ddc6cef04d6a8f80ef9cb397a5db1a550b63c2f93d951977c973f1a541c04ee3",
+  "source_matches": 510,
+  "fixtures": 130,
+  "gameweeks": 13,
+  "method": "Independent local reproduction of the checked-in Stage 4 ablation loop using the archived production package, not execution of the branch file itself; CI separately exercises the branch.",
+  "development_only": true,
+  "selected_first_three": "fixed_challenger",
+  "selected_GW4_through_13": "slower_decay",
+  "baseline": {
+    "goals_rmse": 1.1605379701818346,
+    "cs_log_loss": 0.5779802016218389,
+    "cs_brier": 0.19498005346838848
+  },
+  "nested": {
+    "goals_rmse": 1.16523588255005,
+    "cs_log_loss": 0.5747184220507299,
+    "cs_brier": 0.19403213514629852
+  },
+  "paired_cs_gain_95_interval": {
+    "lower": -0.010464755147153133,
+    "upper": 0.013922506416459868,
+    "clusters": 13
+  },
+  "promotion_allowed": false
+}
