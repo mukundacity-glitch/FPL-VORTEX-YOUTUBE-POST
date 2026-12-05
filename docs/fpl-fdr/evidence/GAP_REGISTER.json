@@ -481,15 +481,15 @@
       "id": 35,
       "component": "Postponements",
       "original_weakness": "Forward scorer excludes rescheduled identities.",
-      "current_verified_condition": "Forward scorer excludes rescheduled identities.",
+      "current_verified_condition": "Content-addressed observed fixture revisions and as-of source selection added; no reconstruction of missing original schedules.",
       "priority": "Medium/Research",
       "available_data": "See DATA_SOURCES.md capability matrix and REPOSITORY_INVENTORY.json; discovery is not permission.",
       "source_and_provenance": "fpl_fdr/data_sources.json; evidence/PRODUCTION_INPUTS.json",
       "implementation_status": "PARTIAL",
-      "mathematical_validation_results": "No new mathematical improvement in Stage 1. Existing metrics: evidence/BASELINE.json.",
-      "remaining_limitation": "Later stage required; no inferred predictive superiority.",
+      "mathematical_validation_results": "No new mathematics. Two real clean-workspace incumbent runs: 520 values, max absolute difference 0.0. 760 full forecast rows identical excluding execution time.",
+      "remaining_limitation": "Original historical source availability and full fixture/membership histories are not recoverable from present-day archives.",
       "acceptance_status": "Not accepted for a new production promotion",
-      "evidence_file_path": "fpl_fdr/forward.py"
+      "evidence_file_path": "docs/fpl-fdr/STAGE_2_REPORT.md"
     },
     {
       "id": 36,
@@ -593,15 +593,15 @@
       "id": 43,
       "component": "Leakage audit",
       "original_weakness": "Deadline replay and no current injuries; field availability not fully proven.",
-      "current_verified_condition": "Deadline replay and no current injuries; field availability not fully proven.",
+      "current_verified_condition": "Strict availability joins, field whitelist, replay isolation, no historical player/team fallback; original legacy xG/schedule availability remains unproven.",
       "priority": "Critical",
       "available_data": "See DATA_SOURCES.md capability matrix and REPOSITORY_INVENTORY.json; discovery is not permission.",
       "source_and_provenance": "fpl_fdr/data_sources.json; evidence/PRODUCTION_INPUTS.json",
       "implementation_status": "PARTIAL",
-      "mathematical_validation_results": "No new mathematical improvement in Stage 1. Existing metrics: evidence/BASELINE.json.",
-      "remaining_limitation": "Later stage required; no inferred predictive superiority.",
+      "mathematical_validation_results": "No new mathematics. Two real clean-workspace incumbent runs: 520 values, max absolute difference 0.0. 760 full forecast rows identical excluding execution time.",
+      "remaining_limitation": "Original historical source availability and full fixture/membership histories are not recoverable from present-day archives.",
       "acceptance_status": "Not accepted for a new production promotion",
-      "evidence_file_path": "fpl_fdr/backtest.py"
+      "evidence_file_path": "docs/fpl-fdr/STAGE_2_REPORT.md"
     },
     {
       "id": 44,
@@ -775,15 +775,15 @@
       "id": 56,
       "component": "Reproducibility",
       "original_weakness": "Incumbent commit and SHA pinned; Stage 1 adds source registry and 102 input receipts.",
-      "current_verified_condition": "Incumbent commit and SHA pinned; Stage 1 adds source registry and 102 input receipts.",
+      "current_verified_condition": "Pinned incumbent preserved; immutable input-hashed reference; 130 fixtures / 520 values reproduced exactly in two clean local workspaces. Cross-runner check is recorded after CI/production.",
       "priority": "High",
       "available_data": "See DATA_SOURCES.md capability matrix and REPOSITORY_INVENTORY.json; discovery is not permission.",
       "source_and_provenance": "fpl_fdr/data_sources.json; evidence/PRODUCTION_INPUTS.json",
       "implementation_status": "PARTIAL",
-      "mathematical_validation_results": "No new mathematical improvement in Stage 1. Existing metrics: evidence/BASELINE.json.",
-      "remaining_limitation": "Later stage required; no inferred predictive superiority.",
+      "mathematical_validation_results": "No new mathematics. Two real clean-workspace incumbent runs: 520 values, max absolute difference 0.0. 760 full forecast rows identical excluding execution time.",
+      "remaining_limitation": "Original historical source availability and full fixture/membership histories are not recoverable from present-day archives.",
       "acceptance_status": "Not accepted for a new production promotion",
-      "evidence_file_path": "fpl_fdr/backtest.py"
+      "evidence_file_path": "docs/fpl-fdr/STAGE_2_REPORT.md"
     },
     {
       "id": 57,
@@ -831,15 +831,15 @@
       "id": 60,
       "component": "Independent test",
       "original_weakness": "250 pairs archived in latest run; zero scored horizon samples.",
-      "current_verified_condition": "250 pairs archived in latest run; zero scored horizon samples.",
+      "current_verified_condition": "Live source observations now carry actual availability times; historical feature availability is not inferred from event time.",
       "priority": "Critical",
       "available_data": "See DATA_SOURCES.md capability matrix and REPOSITORY_INVENTORY.json; discovery is not permission.",
       "source_and_provenance": "fpl_fdr/data_sources.json; evidence/PRODUCTION_INPUTS.json",
       "implementation_status": "PARTIAL",
-      "mathematical_validation_results": "No new mathematical improvement in Stage 1. Existing metrics: evidence/BASELINE.json.",
-      "remaining_limitation": "Later stage required; no inferred predictive superiority.",
+      "mathematical_validation_results": "No new mathematics. Two real clean-workspace incumbent runs: 520 values, max absolute difference 0.0. 760 full forecast rows identical excluding execution time.",
+      "remaining_limitation": "Original historical source availability and full fixture/membership histories are not recoverable from present-day archives.",
       "acceptance_status": "Not accepted for a new production promotion",
-      "evidence_file_path": "fpl_fdr/forward.py"
+      "evidence_file_path": "docs/fpl-fdr/STAGE_2_REPORT.md"
     },
     {
       "id": 61,
@@ -957,15 +957,15 @@
       "id": 69,
       "component": "Data freshness",
       "original_weakness": "TTLs and max-stale controls exist; latest artifact has no stale feeds.",
-      "current_verified_condition": "TTLs and max-stale controls exist; latest artifact has no stale feeds.",
+      "current_verified_condition": "Existing TTL/stale controls preserved; source/fetch/availability receipts retained without refreshing stale timestamps.",
       "priority": "Critical",
       "available_data": "See DATA_SOURCES.md capability matrix and REPOSITORY_INVENTORY.json; discovery is not permission.",
       "source_and_provenance": "fpl_fdr/data_sources.json; evidence/PRODUCTION_INPUTS.json",
       "implementation_status": "PARTIAL",
-      "mathematical_validation_results": "No new mathematical improvement in Stage 1. Existing metrics: evidence/BASELINE.json.",
-      "remaining_limitation": "Later stage required; no inferred predictive superiority.",
+      "mathematical_validation_results": "No new mathematics. Two real clean-workspace incumbent runs: 520 values, max absolute difference 0.0. 760 full forecast rows identical excluding execution time.",
+      "remaining_limitation": "Original historical source availability and full fixture/membership histories are not recoverable from present-day archives.",
       "acceptance_status": "Not accepted for a new production promotion",
-      "evidence_file_path": "fpl_fdr/config.json"
+      "evidence_file_path": "docs/fpl-fdr/STAGE_2_REPORT.md"
     }
   ]
 }

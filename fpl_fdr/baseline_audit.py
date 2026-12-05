@@ -11,14 +11,14 @@ from .feeds import Client
 from .source import collect, module, replay
 
 
-def run(boot: dict, fixtures: list[dict], model, raw, root: Path) -> list[dict]:
+def run(boot: dict, fixtures: list[dict], model, raw, root: Path, *, completion_hours=None) -> list[dict]:
     """Evaluate every completed GW at its own deadline, using no present-day injuries."""
     root.mkdir(parents=True, exist_ok=True)
     rows = []
     events = {int(e["id"]): e for e in boot["events"]}
     for gw in sorted({int(f["event"]) for f in fixtures if f.get("finished") and f.get("event")}):
         cutoff = datetime.fromisoformat(events[gw]["deadline_time"].replace("Z", "+00:00"))
-        predictions = {int(r["fixture_id"]): r for r in replay(model, raw, boot, fixtures, cutoff, root)}
+        predictions = {int(r["fixture_id"]): r for r in replay(model, raw, boot, fixtures, cutoff, root, completion_hours=completion_hours)}
         for f in fixtures:
             if f.get("event") != gw or not f.get("finished"):
                 continue

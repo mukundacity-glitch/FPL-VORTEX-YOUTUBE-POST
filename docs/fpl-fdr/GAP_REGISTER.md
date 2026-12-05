@@ -38,7 +38,7 @@ All 69 audit findings are recorded in [the structured register](evidence/GAP_REG
 | 32 | Position-specific FDR | Overall currently averages attack/defence bands. | PARTIAL |
 | 33 | DGW | Multiple fixtures retained; correlated minutes not validated. | PARTIAL |
 | 34 | BGW | Blank fixtures retained; player points not validated. | PARTIAL |
-| 35 | Postponements | Forward scorer excludes rescheduled identities. | PARTIAL |
+| 35 | Postponements | Content-addressed observed fixture revisions and as-of source selection added; no reconstruction of missing original schedules. | PARTIAL |
 | 36 | Fixture swings | FDR swings exist; point-value swings absent. | PARTIAL |
 | 37 | Transfer value | Excluded by user scope: no transfer/captain/chip tools. | NOT APPLICABLE |
 | 38 | Captaincy | Excluded by user scope: no transfer/captain/chip tools. | NOT APPLICABLE |
@@ -46,7 +46,7 @@ All 69 audit findings are recorded in [the structured register](evidence/GAP_REG
 | 40 | Ownership and EO | Ownership data in other repositories; keep separate from expected football points. | PARTIAL |
 | 41 | Historical sample size | Artifact verifies 510 archive matches; 130 scored fixtures / 260 team observations. | VERIFIED COMPLETE |
 | 42 | Backtesting | Deadline-based walk-forward evaluation exists; metrics reproduced exactly in dry run. | VERIFIED COMPLETE |
-| 43 | Leakage audit | Deadline replay and no current injuries; field availability not fully proven. | PARTIAL |
+| 43 | Leakage audit | Strict availability joins, field whitelist, replay isolation, no historical player/team fallback; original legacy xG/schedule availability remains unproven. | PARTIAL |
 | 44 | Nested hyperparameter tuning | No verified integrated FDR implementation; research or later-stage work remains. | NOT STARTED |
 | 45 | Overfitting control | Paired forward gates exist; untouched-sample safeguards need audit. | PARTIAL |
 | 46 | Ensemble | No verified integrated FDR implementation; research or later-stage work remains. | NOT STARTED |
@@ -59,11 +59,11 @@ All 69 audit findings are recorded in [the structured register](evidence/GAP_REG
 | 53 | Forecast horizons | Four forward bins implemented; currently zero scored fixtures in each. | PARTIAL |
 | 54 | Simulation | No verified integrated FDR implementation; research or later-stage work remains. | NOT STARTED |
 | 55 | Model promotion | Paired pre-deadline archive with fingerprint and thresholds exists; no promotion passed. | PARTIAL |
-| 56 | Reproducibility | Incumbent commit and SHA pinned; Stage 1 adds source registry and 102 input receipts. | PARTIAL |
+| 56 | Reproducibility | Pinned incumbent preserved; immutable input-hashed reference; 130 fixtures / 520 values reproduced exactly in two clean local workspaces. Cross-runner check is recorded after CI/production. | PARTIAL |
 | 57 | Objective function | Team goals/CS/league-point metrics; player utility not validated. | PARTIAL |
 | 58 | Player FPL validation | No verified integrated FDR implementation; research or later-stage work remains. | NOT STARTED |
 | 59 | Segmentation | Venue bias exists; club/position/horizon slices incomplete. | PARTIAL |
-| 60 | Independent test | 250 pairs archived in latest run; zero scored horizon samples. | PARTIAL |
+| 60 | Independent test | Live source observations now carry actual availability times; historical feature availability is not inferred from event time. | PARTIAL |
 | 61 | Live bookmaker odds | Integration present; latest artifact market fixtures=0, key unavailable warning. | PARTIAL |
 | 62 | All-competition schedule | Latest artifact supplemental events=0; feed not configured. | PARTIAL |
 | 63 | Congestion | Schedule machinery exists; no validated fatigue coefficient. | PARTIAL |
@@ -72,4 +72,4 @@ All 69 audit findings are recorded in [the structured register](evidence/GAP_REG
 | 66 | Promoted teams | Promoted attack .82 and defence weakness 1.18 are heuristics. | PARTIAL |
 | 67 | Tactical matchups | No verified integrated FDR implementation; research or later-stage work remains. | NOT STARTED |
 | 68 | Live archive validation | Verified archive has 250 new paired forecasts; live scored samples=0. | PARTIAL |
-| 69 | Data freshness | TTLs and max-stale controls exist; latest artifact has no stale feeds. | PARTIAL |
+| 69 | Data freshness | Existing TTL/stale controls preserved; source/fetch/availability receipts retained without refreshing stale timestamps. | PARTIAL |

@@ -46,3 +46,7 @@ Both non-publishing local pipeline runs reproduced the archived metrics exactly;
 ## Fixed-input forecast comparison
 
 Two real offline snapshot runs, using baseline `1b9b261` and candidate `4c9330e` with identical source snapshots/cutoffs, produced **all 760 forecast rows exactly equal after excluding only generated_at_utc**, the independent execution wall clock. No numerical tolerance or prediction field was excluded. The complete historical metric objects also matched exactly. See `evidence/FORECAST_COMPARISON.json` for the canonical row checksum. Both runs stopped at the local browser restriction; test publishing remained disabled. Final-code GitHub checks passed: [FDR 47448908306](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/runs/47448908306) and [CodeQL 47448902540](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/runs/47448902540), plus dependency/secret/configuration scans.
+
+## Stage 2
+
+See [STAGE_2_REPORT.md](STAGE_2_REPORT.md) for availability-time contracts, adversarial tests, immutable reference forecasts, fixed numerical tolerances, protected-file hashes and explicit historical-data limitations. Stage 1 evidence above remains unchanged as a record of its run.

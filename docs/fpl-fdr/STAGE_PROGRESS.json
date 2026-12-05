@@ -1,19 +1,19 @@
 {
   "schema_version": 1,
-  "selected_stage": 1,
-  "status": "VERIFIED COMPLETE",
-  "baseline_commit": "1b9b261d82fb012dfb4296efb0381f1eb66e3e88",
-  "branch": "fpl-fdr/stage-1-provenance",
+  "selected_stage": 2,
+  "status": "IMPLEMENTED \u2014 AWAITING LIVE EVIDENCE",
+  "baseline_commit": "cdb1c8d25bc4b4689893c9bc9c61a7a1941008f7",
+  "branch": "fpl-fdr/stage-2-point-in-time",
   "implemented": [
-    "source_registry",
-    "repository_inventory",
-    "sha256_verification",
-    "schema_validation",
-    "duplicate_detection",
-    "append_only_ingestion",
-    "canonical_ids",
-    "license_restrictions",
-    "69_finding_gap_register"
+    "availability_time_contract",
+    "field_feature_registry",
+    "immutable_source_revisions",
+    "asof_joins",
+    "historical_membership_join",
+    "strict_replay_api",
+    "isolated_historical_inputs",
+    "incumbent_golden_reference",
+    "adversarial_leakage_tests"
   ],
   "raw_data_imports": 0,
   "mathematical_changes": false,
@@ -26,18 +26,21 @@
     "matches": 510,
     "backtest_fixtures": 130
   },
-  "next_stage": 2,
+  "next_stage": 3,
   "auto_proceed": false,
   "remaining": [
-    "New imports remain denied until source permissions are resolved; historical feature availability is Stage 2",
-    "Merged-branch cleanup requires an authenticated deletion route"
+    "Historical xG/schedule availability cannot be certified without original dated snapshots; not retrospectively invented",
+    "Final GitHub checks, merge and production verification",
+    "Remote branch deletion unavailable through connector; browser remains signed out"
   ],
   "evidence": [
-    "evidence/BASELINE.json",
-    "evidence/PRODUCTION_INPUTS.json",
-    "evidence/REPOSITORY_INVENTORY.json",
-    "evidence/PROTECTED_FILES.json",
-    "evidence/FORECAST_COMPARISON.json"
+    "evidence/STAGE_2_REFERENCE_A.json",
+    "evidence/STAGE_2_REFERENCE_B.json",
+    "evidence/STAGE_2_FORECAST_COMPARISON.json",
+    "evidence/STAGE_2_PROTECTED_FILES.json",
+    "fpl_fdr/tests/fixtures/incumbent_reference.json",
+    "evidence/STAGE_2_REFERENCE_FINAL.json",
+    "evidence/STAGE_2_LIVE_OBSERVATIONS.json"
   ],
   "stages": [
     {
@@ -48,7 +51,7 @@
     {
       "stage": 2,
       "name": "Leakage Prevention and Incumbent Reproducibility",
-      "status": "NOT STARTED"
+      "status": "IMPLEMENTED \u2014 AWAITING LIVE EVIDENCE"
     },
     {
       "stage": 3,
@@ -117,25 +120,25 @@
     }
   ],
   "local_validation": {
-    "tests": 45,
-    "passed": 44,
-    "skipped": 1,
-    "failed_offline": 0,
-    "browser_local": "BLOCKED: environment socket restrictions",
+    "tests": 66,
+    "passed": 65,
+    "skipped_browser": 1,
     "compileall": "passed",
     "dependency_check": "passed",
-    "backtest_metrics_exact_match": true
+    "clean_reference_runs": 3,
+    "compared_incumbent_values": 520,
+    "max_absolute_difference": 0.0,
+    "forecast_rows_exactly_equal": 760,
+    "local_full_exports": "blocked by environment Chrome socket restriction; no test outputs published"
   },
-  "software_acceptance": "passed existing GitHub browser-enabled CI on implementation commit",
-  "integration_status": "Software checks passed; linked PR is authoritative for merge and subsequent main production run",
-  "github_evidence": {
-    "implementation_commit": "39fb45f75c0bba47eb8d894abbb73d1075aab47a",
-    "pull_request": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/pull/130",
-    "browser_enabled_ci": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/runs/47448519504",
-    "test_job": 145444045720,
-    "test_status": "success",
-    "final_code_head": "4c9330ef139c26be3e522f66260ae43c432db71b",
-    "final_head_fdr_ci": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/runs/47448908306",
-    "codeql": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/runs/47448902540"
+  "software_acceptance": "Incumbent fixed-input reproduction passed; CI and live integration pending",
+  "integration_status": "Dedicated Stage 2 branch; not yet merged",
+  "github_evidence": {},
+  "previous_stage_completion": {
+    "stage": 1,
+    "merge_commit": "cdb1c8d25bc4b4689893c9bc9c61a7a1941008f7",
+    "pr": 130,
+    "production_run": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/runs/47449988208",
+    "production_status": "success"
   }
 }

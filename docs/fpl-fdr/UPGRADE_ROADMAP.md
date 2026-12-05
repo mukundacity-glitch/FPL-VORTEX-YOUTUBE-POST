@@ -5,7 +5,7 @@ Only Stage 1 is authorized in this run. Do not automatically start Stage 2. Pres
 | Stage | Scope | Status |
 |---|---|---|
 | 1 | Complete Data Inventory and Provenance | VERIFIED COMPLETE — software acceptance; GitHub integration tracked separately |
-| 2 | Leakage Prevention and Incumbent Reproducibility | NOT STARTED |
+| 2 | Leakage Prevention and Incumbent Reproducibility | IMPLEMENTED — AWAITING LIVE EVIDENCE; historical availability limitations explicit |
 | 3 | Historical Database and Permanent Forward Validation | NOT STARTED |
 | 4 | Advanced Team Attack and Defence Mathematics | NOT STARTED |
 | 5 | Advanced Goal Distributions and Calibration | NOT STARTED |

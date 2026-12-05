@@ -7,6 +7,8 @@ from datetime import datetime, timedelta
 import numpy as np
 from scipy.optimize import minimize, minimize_scalar
 
+from .temporal import training_rows, instant
+
 
 @dataclass
 class Strength:
@@ -39,6 +41,8 @@ class Strength:
 
 def fit(records: list[dict], cutoff: datetime, team_ids: list[int], config: dict, season: str) -> Strength:
     """Fit exclusively on evidence safely completed before cutoff; xG missingness uses goals."""
+    cutoff = instant(cutoff)
+    records = training_rows(records,cutoff)
     history = [r for r in records if datetime.fromisoformat(r["kickoff"]) + timedelta(hours=config["completion_buffer_hours"]) < cutoff]
     ids = sorted(set(team_ids) | {r[side] for r in history for side in ("home", "away")})
     n = len(ids)
