@@ -77,6 +77,39 @@ class AnnualDriveTests(unittest.TestCase):
             self.assertEqual(d.folder.call_args.args,('root','2026'))
             self.assertEqual([r['name'] for r in first['files']],[r['name'] for r in second['files']])
 
+    def test_publication_receipt_covers_final_run_summary(self):
+        import hashlib
+        d=self.fake()
+        d.upload.side_effect=lambda parent,path:{'id':path.name,'name':path.name,
+                                               'md5Checksum':hashlib.md5(path.read_bytes()).hexdigest()}
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)
+            (out/'state.json').write_text('{}')
+            summary={'status':'generated','season':'2026-27'}
+            (out/'run_summary.json').write_text(json.dumps(summary))
+            result=d.publish(out,'2026-27',out/'state.json',summary_report=summary)
+            self.assertEqual(summary['status'],'delivered')
+            receipt=next(r for r in result['files'] if r['name']=='run_summary.json')
+            self.assertEqual(receipt['md5Checksum'],hashlib.md5((out/'run_summary.json').read_bytes()).hexdigest())
+            names=[c.args[1].name for c in d.upload.call_args_list]
+            self.assertEqual(names.count('run_summary.json'),1)
+            self.assertEqual(names[-1],'publication.json')
+
+    def test_failed_final_receipt_does_not_report_local_delivery(self):
+        d=self.fake()
+        def upload(parent,path):
+            if path.name=='publication.json':
+                raise RuntimeError('simulated final receipt failure')
+            return {'id':path.name,'name':path.name}
+        d.upload.side_effect=upload
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);(out/'state.json').write_text('{}')
+            summary={'status':'generated','season':'2026-27'}
+            with self.assertRaises(RuntimeError):
+                d.publish(out,'2026-27',out/'state.json',summary_report=summary)
+            self.assertEqual(summary['status'],'generated')
+            self.assertEqual(json.loads((out/'run_summary.json').read_text())['status'],'generated')
+
     def test_failed_upload_does_not_trash_prior_pages(self):
         d=self.fake();d.upload.side_effect=RuntimeError('simulated upload failure')
         with tempfile.TemporaryDirectory() as tmp:

@@ -8,17 +8,17 @@ The owner has authorized sequential work through all 15 stages. Each stage must 
 | 2 | Leakage Prevention and Incumbent Reproducibility | IMPLEMENTED — AWAITING LIVE EVIDENCE; historical availability limitations explicit |
 | 3 | Historical Database and Permanent Forward Validation | IMPLEMENTED — PARTIAL ACCEPTANCE; merged and production delivery verified; live evidence pending |
 | 4 | Advanced Team Attack and Defence Mathematics | RESEARCH IMPLEMENTED — development evaluation; independent evidence pending |
-| 5 | Advanced Goal Distributions and Calibration | NOT STARTED |
-| 6 | Bookmaker Market Integration | NOT STARTED |
-| 7 | Fixture Congestion, Fatigue and All Competitions | NOT STARTED |
-| 8 | Player Availability and Starting Lineups | NOT STARTED |
-| 9 | FPL-Specific Expected Points Mathematics | NOT STARTED |
-| 10 | Continuous and Position-Specific FDR | NOT STARTED |
-| 11 | Advanced Event and Tactical Mathematics | NOT STARTED |
-| 12 | Ensemble and Monte Carlo Forecasting | NOT STARTED |
-| 13 | Independent Statistical Validation | NOT STARTED |
-| 14 | Automatic Model Selection and Self-Improvement | NOT STARTED |
-| 15 | Final Production Verification | NOT STARTED |
+| 5 | Advanced Goal Distributions and Calibration | RESEARCH IMPLEMENTED — reconstructed fixed-alternative comparison; calibration validation pending |
+| 6 | Bookmaker Market Integration | PARTIAL — quota/timing research; ODDS_API_KEY unavailable |
+| 7 | Fixture Congestion, Fatigue and All Competitions | PARTIAL — research coverage contracts; all-competition source missing |
+| 8 | Player Availability and Starting Lineups | PARTIAL — empirical minutes research; verified lineup data missing |
+| 9 | FPL-Specific Expected Points Mathematics | PARTIAL — joint outcome expectation interface; verified player data/rules missing |
+| 10 | Continuous and Position-Specific FDR | PARTIAL — position-specific scale interface; anchor calibration missing |
+| 11 | Advanced Event and Tactical Mathematics | PARTIAL — tactical event research; verified event data missing |
+| 12 | Ensemble and Monte Carlo Forecasting | RESEARCH IMPLEMENTED — ensemble and simulation; empirical validation pending |
+| 13 | Independent Statistical Validation | PARTIAL — preregistration and holdout contracts; independent evidence pending |
+| 14 | Automatic Model Selection and Self-Improvement | PARTIAL — fail-closed research gate; live promotion disabled for research candidates |
+| 15 | Final Production Verification | PARTIAL — actual artifact audit and receipt repair; new production verification pending |
 
 
 ## Stage 3

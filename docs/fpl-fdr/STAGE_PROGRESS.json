@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "selected_stage": 4,
-  "status": "RESEARCH IMPLEMENTED — DEVELOPMENT EVALUATION; INDEPENDENT EVIDENCE PENDING",
+  "selected_stage": 15,
+  "status": "PARTIAL — isolated research and evidence gates; external data and independent validation remain",
   "baseline_commit": "7cdad0aebc7532c0f7dc7fdfc8f49399486da39a",
-  "branch": "fpl-fdr/stage-4-strength-research",
+  "branch": "fpl-fdr/stages-5-15-research",
   "implemented": [
     "append_first_historical_database",
     "immutable_original_archive_recovery",
@@ -28,7 +28,7 @@
     "matches": 510,
     "backtest_fixtures": 130
   },
-  "next_stage": 5,
+  "next_stage": null,
   "auto_proceed": true,
   "remaining": [
     "Additional historical data imports BLOCKED by unresolved upstream rights",
@@ -67,57 +67,57 @@
     {
       "stage": 5,
       "name": "Advanced Goal Distributions and Calibration",
-      "status": "NOT STARTED"
+      "status": "RESEARCH IMPLEMENTED — reconstructed fixed-alternative comparison; calibration validation pending"
     },
     {
       "stage": 6,
       "name": "Bookmaker Market Integration",
-      "status": "NOT STARTED"
+      "status": "PARTIAL — quota/timing research; ODDS_API_KEY unavailable"
     },
     {
       "stage": 7,
       "name": "Fixture Congestion, Fatigue and All Competitions",
-      "status": "NOT STARTED"
+      "status": "PARTIAL — research coverage contracts; all-competition source missing"
     },
     {
       "stage": 8,
       "name": "Player Availability and Starting Lineups",
-      "status": "NOT STARTED"
+      "status": "PARTIAL — empirical minutes research; verified lineup data missing"
     },
     {
       "stage": 9,
       "name": "FPL-Specific Expected Points Mathematics",
-      "status": "NOT STARTED"
+      "status": "PARTIAL — joint outcome expectation interface; verified player data/rules missing"
     },
     {
       "stage": 10,
       "name": "Continuous and Position-Specific FDR",
-      "status": "NOT STARTED"
+      "status": "PARTIAL — position-specific scale interface; anchor calibration missing"
     },
     {
       "stage": 11,
       "name": "Advanced Event and Tactical Mathematics",
-      "status": "NOT STARTED"
+      "status": "PARTIAL — tactical event research; verified event data missing"
     },
     {
       "stage": 12,
       "name": "Ensemble and Monte Carlo Forecasting",
-      "status": "NOT STARTED"
+      "status": "RESEARCH IMPLEMENTED — ensemble and simulation; empirical validation pending"
     },
     {
       "stage": 13,
       "name": "Independent Statistical Validation",
-      "status": "NOT STARTED"
+      "status": "PARTIAL — preregistration and holdout contracts; independent evidence pending"
     },
     {
       "stage": 14,
       "name": "Automatic Model Selection and Self-Improvement",
-      "status": "NOT STARTED"
+      "status": "PARTIAL — fail-closed research gate; live promotion disabled for research candidates"
     },
     {
       "stage": 15,
       "name": "Final Production Verification",
-      "status": "NOT STARTED"
+      "status": "PARTIAL — actual artifact audit and receipt repair; new production verification pending"
     }
   ],
   "local_validation": {
@@ -153,7 +153,7 @@
       "local_full_exports": "blocked by environment Chrome socket restriction; no test outputs published"
     }
   },
-  "stage_acceptance": "PARTIAL — Stage 4 isolated engineering and reconstructed development evaluation; no new model qualified",
+  "stage_acceptance": "PARTIAL — no stage is accepted solely because research functions or synthetic tests exist. Original incumbent retained.",
   "stage4_development": {
     "source_artifact_id": 15903163846,
     "source_artifact_sha256": "28db7ab64fc1c20186f445392c70c16ffe1b4fb0c2d2b8084ed6c0cad1f612c1",
@@ -189,5 +189,39 @@
     "images": 3,
     "html": 3,
     "market_fixtures": 0
+  },
+  "stage5_and_12_development": {
+    "artifact_id": 15903163846,
+    "fixtures": 130,
+    "ensemble": {
+      "fixtures": 130,
+      "goals_rmse": 1.1617661432113335,
+      "cs_log_loss": 0.577701173777179,
+      "cs_brier": 0.19551354931805864,
+      "joint_score_log_loss": 2.960693601281234,
+      "paired_cs_interval": {
+        "lower": -0.011437075319091805,
+        "upper": 0.010072021027506909,
+        "clusters": 13
+      },
+      "gw13_weights": [
+        0.22328921872981222,
+        0.21585451629745828,
+        0.1884691761626405,
+        0.20690814220219272,
+        0.16547894660789644
+      ],
+      "method": "Independent local reproduction of the adaptive-grid, earlier-fold ensemble and calibration loop with the archived package; not exact branch-source execution"
+    },
+    "production_promotion_allowed": false
+  },
+  "stage15_artifact_audit": {
+    "artifact_id": 15911728785,
+    "sha256": "23ba3d98dc967e4b6f3cbd05d3fd25540cc3a30ebd1cf16331ac54069d5bce9b",
+    "manifest_matches": 34,
+    "publication_matches": 35,
+    "publication_count": 36,
+    "mismatch": "run_summary.json",
+    "boards_4k": 3
   }
 }

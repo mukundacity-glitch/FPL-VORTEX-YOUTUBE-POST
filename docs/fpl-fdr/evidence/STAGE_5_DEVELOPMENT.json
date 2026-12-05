@@ -1,0 +1,49 @@
+{
+  "artifact_id": 15903163846,
+  "fixtures": 130,
+  "development_only": true,
+  "comparison": "Local independent calculation of fixed alternatives using reconstructed incumbent rates, 41x41 grid; branch uses bounded tail-adaptive grid.",
+  "metrics": {
+    "poisson": {
+      "joint_score_log_loss": 2.944901,
+      "cs_log_loss": 0.57798
+    },
+    "nb_10": {
+      "joint_score_log_loss": 2.954824,
+      "cs_log_loss": 0.575759
+    },
+    "nb_4": {
+      "joint_score_log_loss": 2.98541,
+      "cs_log_loss": 0.577468
+    },
+    "shared_10": {
+      "joint_score_log_loss": 2.9614,
+      "cs_log_loss": 0.575759
+    },
+    "shared_4": {
+      "joint_score_log_loss": 3.006965,
+      "cs_log_loss": 0.577468
+    }
+  },
+  "production_promotion_allowed": false,
+  "ensemble": {
+    "fixtures": 130,
+    "goals_rmse": 1.1617661432113335,
+    "cs_log_loss": 0.577701173777179,
+    "cs_brier": 0.19551354931805864,
+    "joint_score_log_loss": 2.960693601281234,
+    "paired_cs_interval": {
+      "lower": -0.011437075319091805,
+      "upper": 0.010072021027506909,
+      "clusters": 13
+    },
+    "gw13_weights": [
+      0.22328921872981222,
+      0.21585451629745828,
+      0.1884691761626405,
+      0.20690814220219272,
+      0.16547894660789644
+    ],
+    "method": "Independent local reproduction of the adaptive-grid, earlier-fold ensemble and calibration loop with the archived package; not exact branch-source execution"
+  }
+}

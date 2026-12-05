@@ -134,7 +134,7 @@ class Drive:
             raise RuntimeError('Drive checksum verification failed')
         return check
 
-    def publish(self, output: Path, season: str, state_path: Path) -> dict:
+    def publish(self, output: Path, season: str, state_path: Path, *, summary_report=None) -> dict:
         """Replace stable names in FPL-FDR/YYYY, then trash obsolete managed pages.
 
         A failed upload does not remove previous pages. Drive is not a transaction:
@@ -144,11 +144,17 @@ class Drive:
         previous = self.find(target, 'publication.json')
         prior = json.loads(self.execute(self.files.get_media(fileId=previous['id']))) if previous else {'files':[]}
         excluded = {'drive_receipt.json','publication.json','manifest.json','state.json','failure.json'}
+        if summary_report is not None:
+            excluded.add('run_summary.json')
         paths = [p for p in sorted(output.iterdir()) if p.is_file() and p.name not in excluded]
         receipts = [self.upload(target, path) for path in paths]
         receipts.append(self.upload(target, state_path))
         if (output/'manifest.json').exists():
             receipts.append(self.upload(target, output/'manifest.json'))
+        if summary_report is not None:
+            final_summary = {**summary_report, 'status':'delivered', 'drive_folder_id':target}
+            (output/'run_summary.json').write_text(json.dumps(final_summary,indent=2))
+            receipts.append(self.upload(target,output/'run_summary.json'))
         names = {p['name'] for p in receipts}
         for obsolete in prior.get('files',[]):
             if obsolete['name'] not in names:
@@ -157,5 +163,12 @@ class Drive:
                     self.execute(self.files.update(fileId=current['id'],body={'trashed':True},fields='id,trashed'))
         result = {'folder_id':target, 'year':self.year, 'season':season, 'files':receipts}
         (output/'publication.json').write_text(json.dumps(result,indent=2))
-        self.upload(target, output/'publication.json')
+        try:
+            self.upload(target, output/'publication.json')
+        except Exception:
+            if summary_report is not None:
+                (output/'run_summary.json').write_text(json.dumps(summary_report,indent=2))
+            raise
+        if summary_report is not None:
+            summary_report.update(final_summary)
         return result
