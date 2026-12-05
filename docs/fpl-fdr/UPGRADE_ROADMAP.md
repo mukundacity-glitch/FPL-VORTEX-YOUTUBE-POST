@@ -18,9 +18,13 @@ The owner has authorized sequential work through all 15 stages. Each stage must 
 | 12 | Ensemble and Monte Carlo Forecasting | RESEARCH IMPLEMENTED — ensemble and simulation; empirical validation pending |
 | 13 | Independent Statistical Validation | PARTIAL — preregistration and holdout contracts; independent evidence pending |
 | 14 | Automatic Model Selection and Self-Improvement | PARTIAL — fail-closed research gate; live promotion disabled for research candidates |
-| 15 | Final Production Verification | PARTIAL — actual artifact audit and receipt repair; new production verification pending |
+| 15 | Final Production Verification | INCUMBENT PRODUCTION VERIFIED — receipt repair passed; upgraded-system acceptance partial |
 
 
 ## Stage 3
 
 Stage 3 implements original-evidence retention, database recovery and metric reproduction. Full stage acceptance remains partial pending additional source permissions and genuine future outcomes. Stage 4 is authorized after Stage 3 engineering and integration checks, while external evidence limitations remain explicitly open. See STAGE_3_REPORT.md.
+
+## Final incumbent production verification
+
+Run 47473767274 on commit 0010c0f71bdeb172cf6b2572437b27de10c88e90 passed 104 tests and delivered 760 rows, three 4K graphics and three HTML boards. The exact packaged artifact auditor verified 34 SHA-256 hashes and 36 publication MD5 receipts with no mismatch. Protected configuration, forecast math, graphics rendering, views and workflow files match the pre-upgrade production source byte-for-byte. The packaged Stage 4 and Stage 5/12 code reproduced the historical development metrics; neither candidate passed the promotion gate. See `evidence/FINAL_PRODUCTION_VERIFICATION.json`. The existing incumbent is verified operational; the remaining external-data integrations and genuine independent forward evidence are not complete.
