@@ -88,6 +88,32 @@ class Drive:
                 return data
         return {}
 
+    def evidence_files(self, parent: str) -> list[dict]:
+        """Paginate only the already resolved FPL-FDR season evidence folder."""
+        rows, token, seen = [], None, set()
+        while True:
+            result = self.execute(self.files.list(
+                q=f"'{parent}' in parents and trashed = false",
+                fields='nextPageToken,files(id,name,mimeType,createdTime,modifiedTime,md5Checksum,size)',
+                pageSize=1000, pageToken=token))
+            rows.extend(result.get('files',[]))
+            token = result.get('nextPageToken')
+            if not token:
+                return rows
+            if token in seen:
+                raise ValueError('Repeated Drive evidence pagination token')
+            seen.add(token)
+
+    def evidence_bytes(self, metadata: dict) -> bytes:
+        """Read an original snapshot with a bounded declared compressed size."""
+        from .history import MAX_ARCHIVE_BYTES
+        if not 0 < int(metadata.get('size',0)) <= MAX_ARCHIVE_BYTES:
+            raise ValueError('Invalid Drive forecast archive size')
+        data = self.execute(self.files.get_media(fileId=metadata['id']))
+        if len(data) != int(metadata['size']):
+            raise ValueError('Drive forecast archive size mismatch')
+        return data
+
 
     def upload(self, parent: str, path: Path) -> dict:
         """One file per stable name and parent, with a checksum readback."""

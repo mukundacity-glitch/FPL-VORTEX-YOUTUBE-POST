@@ -13,3 +13,8 @@
 - Existing main push workflow will run normally after merge; no additional manual refresh requested.
 
 The source package automatically includes added FDR source modules under the existing exporter; delivery filenames and behavior stay unchanged. Documentation/evidence under docs/fpl-fdr is repository-scoped, not a new publishing destination.
+
+
+## Stage 3
+
+Stage 3: verify history_report.json integrity/counts, historical_validation.json metric reproduction, original archive upload, three 3840×2160 graphics and annual Drive receipt in the actual post-merge run. No extra workflow dispatch or duplicate publication. Existing workflows/schedule are unchanged. Full historical expansion and predictive acceptance remain pending.

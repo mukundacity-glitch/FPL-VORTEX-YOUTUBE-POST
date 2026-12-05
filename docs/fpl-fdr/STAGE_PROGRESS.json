@@ -1,23 +1,21 @@
 {
   "schema_version": 1,
-  "selected_stage": 2,
-  "status": "IMPLEMENTED \u2014 AWAITING LIVE EVIDENCE",
-  "baseline_commit": "cdb1c8d25bc4b4689893c9bc9c61a7a1941008f7",
-  "branch": "fpl-fdr/stage-2-point-in-time",
+  "selected_stage": 3,
+  "status": "IMPLEMENTED — AWAITING LIVE EVIDENCE",
+  "baseline_commit": "7cdad0aebc7532c0f7dc7fdfc8f49399486da39a",
+  "branch": "fpl-fdr/stage-3-history",
   "implemented": [
-    "availability_time_contract",
-    "field_feature_registry",
-    "immutable_source_revisions",
-    "asof_joins",
-    "historical_membership_join",
-    "strict_replay_api",
-    "isolated_historical_inputs",
-    "incumbent_golden_reference",
-    "adversarial_leakage_tests"
+    "append_first_historical_database",
+    "immutable_original_archive_recovery",
+    "provider_storage_timestamp_verification",
+    "historical_metric_reproduction",
+    "explicit_horizon_and_fixture_exclusions",
+    "permanent_backtest_prediction_retention",
+    "offline_restore_command"
   ],
   "raw_data_imports": 0,
   "mathematical_changes": false,
-  "production_behavior_changed": false,
+  "production_behavior_changed": true,
   "historical_coverage_before": {
     "matches": 510,
     "backtest_fixtures": 130
@@ -26,20 +24,19 @@
     "matches": 510,
     "backtest_fixtures": 130
   },
-  "next_stage": 3,
+  "next_stage": 4,
   "auto_proceed": false,
   "remaining": [
-    "Historical xG/schedule availability cannot be certified without original dated snapshots; not retrospectively invented",
-    "Remote branch deletion unavailable through connector; browser remains signed out"
+    "Additional historical data imports BLOCKED by unresolved upstream rights",
+    "Zero completed live scored fixtures; future outcomes and sufficient gameweeks required",
+    "Remote branch deletion unavailable through connector"
   ],
   "evidence": [
-    "evidence/STAGE_2_REFERENCE_A.json",
-    "evidence/STAGE_2_REFERENCE_B.json",
-    "evidence/STAGE_2_FORECAST_COMPARISON.json",
-    "evidence/STAGE_2_PROTECTED_FILES.json",
-    "fpl_fdr/tests/fixtures/incumbent_reference.json",
-    "evidence/STAGE_2_REFERENCE_FINAL.json",
-    "evidence/STAGE_2_LIVE_OBSERVATIONS.json"
+    "evidence/STAGE_3_ARCHIVES.json",
+    "evidence/STAGE_3_METRICS.json",
+    "evidence/STAGE_3_FORWARD.json",
+    "evidence/STAGE_3_FORECAST_COMPARISON.json",
+    "evidence/STAGE_3_PROTECTED_FILES.json"
   ],
   "stages": [
     {
@@ -50,12 +47,12 @@
     {
       "stage": 2,
       "name": "Leakage Prevention and Incumbent Reproducibility",
-      "status": "IMPLEMENTED \u2014 AWAITING LIVE EVIDENCE"
+      "status": "IMPLEMENTED — AWAITING LIVE EVIDENCE"
     },
     {
       "stage": 3,
       "name": "Historical Database and Permanent Forward Validation",
-      "status": "NOT STARTED"
+      "status": "IMPLEMENTED — AWAITING LIVE EVIDENCE"
     },
     {
       "stage": 4,
@@ -119,28 +116,37 @@
     }
   ],
   "local_validation": {
-    "tests": 67,
-    "passed": 66,
+    "tests": 82,
+    "passed": 81,
     "skipped_browser": 1,
     "compileall": "passed",
     "dependency_check": "passed",
-    "clean_reference_runs": 3,
-    "compared_incumbent_values": 520,
-    "max_absolute_difference": 0.0,
     "forecast_rows_exactly_equal": 760,
-    "local_full_exports": "blocked by environment Chrome socket restriction; no test outputs published"
+    "full_exports": "Local browser launch blocked; actual GitHub CI/production required",
+    "real_archive_recovery": "9 archives / 510 labels / 90 verified entries; repeated restore identical"
   },
-  "software_acceptance": "Fixed-input incumbent reproduction and local regression tests passed; required GitHub checks enforced before merge",
-  "integration_status": "PR #131 is authoritative for current checks, merge and post-merge production delivery",
-  "github_evidence": {
-    "implementation_commit": "2a69f2d16d256893f3a091aaafdf9eaf25ecfa0e",
-    "pull_request": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/pull/131"
-  },
+  "software_acceptance": "Actual GitHub checks required before merge",
+  "integration_status": "Stage 3 PR is authoritative for merge and production results",
   "previous_stage_completion": {
-    "stage": 1,
-    "merge_commit": "cdb1c8d25bc4b4689893c9bc9c61a7a1941008f7",
-    "pr": 130,
-    "production_run": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/runs/47449988208",
-    "production_status": "success"
-  }
+    "selected_stage": 2,
+    "status": "IMPLEMENTED — AWAITING LIVE EVIDENCE",
+    "baseline_commit": "cdb1c8d25bc4b4689893c9bc9c61a7a1941008f7",
+    "github_evidence": {
+      "implementation_commit": "2a69f2d16d256893f3a091aaafdf9eaf25ecfa0e",
+      "pull_request": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/pull/131"
+    },
+    "local_validation": {
+      "tests": 67,
+      "passed": 66,
+      "skipped_browser": 1,
+      "compileall": "passed",
+      "dependency_check": "passed",
+      "clean_reference_runs": 3,
+      "compared_incumbent_values": 520,
+      "max_absolute_difference": 0.0,
+      "forecast_rows_exactly_equal": 760,
+      "local_full_exports": "blocked by environment Chrome socket restriction; no test outputs published"
+    }
+  },
+  "stage_acceptance": "PARTIAL: evidence software implemented; expanded historical permissions and genuine forward outcomes pending"
 }

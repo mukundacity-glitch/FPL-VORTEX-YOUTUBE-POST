@@ -19,3 +19,8 @@ Only Stage 1 is authorized in this run. Do not automatically start Stage 2. Pres
 | 13 | Independent Statistical Validation | NOT STARTED |
 | 14 | Automatic Model Selection and Self-Improvement | NOT STARTED |
 | 15 | Final Production Verification | NOT STARTED |
+
+
+## Stage 3
+
+Stage 3 implements original-evidence retention, database recovery and metric reproduction. Full stage acceptance remains partial pending additional source permissions and genuine future outcomes. Stage 4 requires a separate instruction. See STAGE_3_REPORT.md.

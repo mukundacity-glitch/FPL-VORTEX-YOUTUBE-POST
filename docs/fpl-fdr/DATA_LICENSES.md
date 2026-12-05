@@ -16,3 +16,8 @@ Reviewed 2026-12-04; permission statements are source-specific, not a legal clea
 | Graphics / club badges | Existing user branding and club marks retained under existing usage. No new rights inferred or visual edits made. | fpl_fdr/config.json; fpl_fdr/assets.py |
 
 Provider limits and terms can change; recheck at any later import. No paid service, subscription, new credential, expanded API collector or claim of unrestricted rights was introduced.
+
+
+## Stage 3
+
+Stage 3 grants no additional data rights. Expanded historical imports remain blocked under the existing registry. Existing production inputs are retained privately in the original evidence folder; no raw historical dataset is committed to the repository. Availability in a user-owned repository is not a licence.

@@ -1,0 +1,107 @@
+{
+  "run": "https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/runs/47454736677",
+  "commit": "7cdad0aebc7532c0f7dc7fdfc8f49399486da39a",
+  "artifact_id": 15903163846,
+  "artifact_sha256": "28db7ab64fc1c20186f445392c70c16ffe1b4fb0c2d2b8084ed6c0cad1f612c1",
+  "metrics_exactly_reproduced": true,
+  "baseline": {
+    "fixtures": 130,
+    "team_observations": 260,
+    "goals_mae": 0.9262050973395193,
+    "goals_rmse": 1.1605379701818346,
+    "cs_brier": 0.19498005346838848,
+    "cs_log_loss": 0.5779802016218389,
+    "home_goal_bias": 0.0022301792150251198,
+    "away_goal_bias": 0.11687698139458275,
+    "attack_fdr_vs_goals_scored_spearman": -0.24664311089826432,
+    "attack_fdr_vs_league_points_scored_spearman": -0.2788088252397256,
+    "defence_fdr_vs_goals_conceded_spearman": 0.20954793673355135,
+    "defence_fdr_vs_league_points_conceded_spearman": 0.27607337255559616,
+    "expected_vs_actual_league_points_spearman": 0.33310570955821417,
+    "cs_calibration": [
+      {
+        "lower": 0.0,
+        "upper": 0.125,
+        "count": 8,
+        "predicted": 0.11028046676828657,
+        "observed": 0.0
+      },
+      {
+        "lower": 0.125,
+        "upper": 0.25,
+        "count": 130,
+        "predicted": 0.19408304237405913,
+        "observed": 0.26153846153846155
+      },
+      {
+        "lower": 0.25,
+        "upper": 0.375,
+        "count": 100,
+        "predicted": 0.2978903836165204,
+        "observed": 0.27
+      },
+      {
+        "lower": 0.375,
+        "upper": 0.5,
+        "count": 19,
+        "predicted": 0.41131349788747207,
+        "observed": 0.42105263157894735
+      },
+      {
+        "lower": 0.5,
+        "upper": 0.625,
+        "count": 3,
+        "predicted": 0.5411450335919115,
+        "observed": 1.0
+      }
+    ]
+  },
+  "challenger": {
+    "fixtures": 130,
+    "team_observations": 260,
+    "goals_mae": 0.9353766425254275,
+    "goals_rmse": 1.1678077750538993,
+    "cs_brier": 0.19570909157945154,
+    "cs_log_loss": 0.5788188983378484,
+    "home_goal_bias": -0.03273981507536428,
+    "away_goal_bias": 0.04275380692189529,
+    "attack_fdr_vs_goals_scored_spearman": -0.1700712619025241,
+    "attack_fdr_vs_league_points_scored_spearman": -0.21935257876722164,
+    "defence_fdr_vs_goals_conceded_spearman": 0.21804373282839432,
+    "defence_fdr_vs_league_points_conceded_spearman": 0.23153003433268426,
+    "expected_vs_actual_league_points_spearman": 0.2863933592363911,
+    "cs_calibration": [
+      {
+        "lower": 0.0,
+        "upper": 0.125,
+        "count": 2,
+        "predicted": 0.11067503052866506,
+        "observed": 0.0
+      },
+      {
+        "lower": 0.125,
+        "upper": 0.25,
+        "count": 101,
+        "predicted": 0.2108374409950376,
+        "observed": 0.2376237623762376
+      },
+      {
+        "lower": 0.25,
+        "upper": 0.375,
+        "count": 146,
+        "predicted": 0.30047725565387334,
+        "observed": 0.2876712328767123
+      },
+      {
+        "lower": 0.375,
+        "upper": 0.5,
+        "count": 11,
+        "predicted": 0.4080994581571535,
+        "observed": 0.5454545454545454
+      }
+    ]
+  },
+  "fixtures": 130,
+  "team_observations": 260,
+  "gameweeks": 13
+}

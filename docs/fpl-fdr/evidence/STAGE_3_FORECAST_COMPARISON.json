@@ -1,0 +1,10 @@
+{
+  "baseline_commit": "7cdad0aebc7532c0f7dc7fdfc8f49399486da39a",
+  "before": "stage2-final-snapshot/forecasts.json",
+  "after": "stage3-snapshot/forecasts.json",
+  "compared_rows": 760,
+  "identical_except_generation_time": true,
+  "mathematical_changes": false,
+  "live_model": "baseline",
+  "full_export": "Local browser launch unavailable; actual GitHub CI/production verification required"
+}

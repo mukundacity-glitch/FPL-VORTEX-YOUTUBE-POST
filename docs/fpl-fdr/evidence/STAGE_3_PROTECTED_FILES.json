@@ -1,0 +1,23 @@
+{
+  "baseline_commit": "7cdad0aebc7532c0f7dc7fdfc8f49399486da39a",
+  "all_unchanged": true,
+  "sha256": {
+    "fpl_fdr/config.json": "7cd3128b1344db657069fa8194d94e3043e4fc55c5733874a76f0c001bc67540",
+    "fpl_fdr/strength.py": "3613a2fad4b7c57598a7e16a37f0948dacd77e4091f342e996db39e1b26a23eb",
+    "fpl_fdr/probabilities.py": "3b865c7acecf8362ae173e546c69685f43f3df5fbf26c9c112f1003ea51fa8ef",
+    "fpl_fdr/availability.py": "0fbae9fcbde57ad7576a3d8e6d1c6ad05b9849b7da52b0f088b359ea1eb9500f",
+    "fpl_fdr/source.py": "524c844cd3c285ac7ec50af626b018766e623f15b42088e0e347d2ce59689d03",
+    "fpl_fdr/render.py": "de3d038044c3a00f066d8c50b6a6d7a617c59eb953788ebeaa6c150f9c3551f9",
+    "fpl_fdr/assets.py": "4e6ed0f4519e9e65da264c5ef01f94e52946c709aad4c7c265f982283f2379d5",
+    "fpl_fdr/views.py": "2a040b13a910ddbca3b4df3ca0c1a0770d1318a0d8f1da829b971ec42c89d7bb",
+    "fpl_fdr/excel.py": "33ae65483a3bfda6e1b80339cf62095fb5598074a5778f0ee539a5b7033ea2a8",
+    ".github/workflows/day-1.yml": "3f3d19b3750bb748226c7b5f166f734073b248a31e372fda25d8033af8acea9d",
+    ".github/workflows/day-2.yml": "cca071ea79e62d3acaaa9c3d7b260cf73e89c7a27a352c819ae93743b28262a3",
+    ".github/workflows/day-3.yml": "341f2da4261eff21b09592a79d3e8c945b36e92c18c1ab664a849b949fa62902",
+    ".github/workflows/fpl-analytics-refresh.yml": "07a3efa4833c6096e393fd7f6f3aa66c9e49e8010d93b57e7ecdab3d5beae831",
+    ".github/workflows/fpl-fdr.yml": "00f6d5c4b745d2ff6a2c0f02615a4366669acf98810b0051dd7a5eb3847168d2",
+    ".github/workflows/security-scan.yml": "e2287cbf8ab812a2971e22659093cde3eb7c055734a3500c58a86ecc738be1ec",
+    ".github/workflows/wc-fh.yml": "e94e0015ae136c63136a256cb92f128f2e4ef0efe7bf624b4e80d30367009c1e",
+    ".github/workflows/xg-defcon.yml": "1901ff5e66ffaa85b8c7c5fff98fee17907ec011e87b848dd9ec0ebed72f3aa6"
+  }
+}
