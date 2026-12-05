@@ -5,18 +5,20 @@ import hashlib
 import json
 import math
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
 
+from .temporal import archive_feeds, validate_timing, instant as observation_time
 from . import MODEL_VERSION
 from . import availability, baseline_audit, calendar, odds, schedule as schedule_data, forward
 from .assets import load as load_assets
 from .backtest import metrics, run as backtest
 from .config import load
 from .excel import export as excel_export
-from .feeds import Client, Feed, bootstrap as validate_bootstrap, fixtures as validate_fixtures
+from .feeds import Client, bootstrap as validate_bootstrap, fixtures as validate_fixtures
 from .normalise import matches
 from .probabilities import band, calibrated, score_matrix, summary
 from .render import export as render_export
@@ -153,7 +155,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         try:
             news_feed = client.feed('player_news', base_url+'bootstrap-static/', 'news', validate_bootstrap)
         except RuntimeError:
-            news_feed = Feed(boot_feed.data,boot_feed.as_of_utc,True,base_url+'bootstrap-static/')
+            news_feed = replace(boot_feed,stale=True)
             client.feeds['player_news'] = news_feed
             warnings.append('Player-news refresh unavailable; last-good bootstrap availability retained and marked stale')
         boot, fixture_rows = dict(boot_feed.data), fixtures_feed.data
@@ -180,7 +182,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     training = matches(model.PHASE1_FPL_CORE_ROOT, model, boot)
     replay_dir = inputs/'replay'
     stage('Replay baseline and evaluate challenger without future matches')
-    baseline = baseline_audit.run(boot, fixture_rows, model, raw, replay_dir)
+    baseline = baseline_audit.run(boot, fixture_rows, model, raw, replay_dir, completion_hours=config['strength']['completion_buffer_hours'])
     report, calibration = backtest(baseline, training, boot, config, output)
     evaluated = json.loads((output/'backtest_predictions.json').read_text())
     report['archived_forecast_evaluation'] = archived_report(previous, fixture_rows, boot, config)
@@ -237,13 +239,18 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         pairs = forward.paired_records(fixture_rows,boot,incumbent,challenger,recorded_at,config)
         fresh = not any(f.stale for f in client.feeds.values())
         paired_index = forward.advance(previous,pairs) if fresh else paired_index
+        receipts = {k:{'as_of_utc':client.feeds[k].as_of_utc,**r} for k,r in archive_feeds(client,recorded_at).items()}
+        core_receipt = json.loads((inputs/'core_observation.json').read_text())
+        if validate_timing(core_receipt) > observation_time(recorded_at):
+            raise ValueError('Core collection observed after forecast information time')
+        receipts['core_inputs'] = core_receipt
         evidence = {'schema':forward.REVISION,'season':season,'as_of_utc':recorded_at.isoformat(),
                     'source_as_of_utc':source_stamp,'fingerprint':forward.fingerprint(config),
                     'selected':report['selected'],'eligible_for_scoring':fresh,'pairs':pairs,
                     'official_bootstrap':boot,'official_fixtures':fixture_rows,'availability':available,
                     'market':market,'schedule':supplement,'calibration':calibration,
                     'raw_match_sha256':hashlib.sha256((inputs/'matched_team_history.csv').read_bytes()).hexdigest(),
-                    'raw_match_csv':(inputs/'matched_team_history.csv').read_text(), 'training_matches':training,'source_receipts':{k:{'as_of_utc':v.as_of_utc,'stale':v.stale} for k,v in client.feeds.items()}}
+                    'raw_match_csv':(inputs/'matched_team_history.csv').read_text(), 'training_matches':training,'source_receipts':receipts}
         path,digest=forward.archive_file(cache,season,recorded_at,evidence)
         archive_receipt={'file':path.name,'sha256_uncompressed':digest,'pairs':len(pairs),'eligible_for_scoring':fresh}
         if drive:
@@ -261,6 +268,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     (output/'data_quality.json').write_text(json.dumps(health,indent=2))
     gameweeks = sorted(events)
     payload = {'season':season, 'model_version':config['model_version'], 'as_of_utc':source_stamp, 'generated_at_utc':generated_at,
+               'prediction_as_of_utc':recorded_at.isoformat() if not snapshot else now.isoformat(),
                'execution_mode':'saved-snapshot replay' if snapshot else 'live',
                'teams':boot['teams'], 'events':boot['events'], 'gameweeks':gameweeks, 'rows':rows, 'calendar':schedule, 'backtest':report,
                'selected_model':'VORTEX '+report['selected']+ (f" + market ({len(market)} fixtures)" if market else ' / no market odds'),

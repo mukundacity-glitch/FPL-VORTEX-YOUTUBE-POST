@@ -1,0 +1,9 @@
+{
+  "mode": "live, no publishing",
+  "pairs": 250,
+  "receipt_count": 50,
+  "all_availability_times_at_or_before_forecast": true,
+  "unknown_provider_times_kept_null": true,
+  "local_export": "Chrome socket restriction after forecasts and Excel generation",
+  "core_manifest_sha256": "e75f79d81547675be3990dff5e05314644dd4bbc0430e2051487562bbc089a34"
+}

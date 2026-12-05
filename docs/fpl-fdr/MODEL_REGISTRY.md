@@ -7,3 +7,5 @@
 | Paired forecast configuration | Fingerprint `ea5d930881c9f7e19ff5831a5a40fa4a9e560b761d9f0bdd9b6f51056b7eb2d0` in baseline artifact | 0 scored fixtures in each horizon; forward gate false. |
 
 Stage 1 adds no mathematics, coefficients, tuning, ensemble, player decision model or promotion change. Model code is inventoried as bytes without executing untrusted candidates. Other repositories’ xPTS/lineup outputs remain research references, not substitutes for validation.
+
+Stage 2 preserves both mathematical models and all selection thresholds. A hashed incumbent reference (130 fixtures / 520 values) is in `fpl_fdr/tests/fixtures/incumbent_reference.json`; its canonical reference SHA is `e8a25dc82fd0e24cdfcf4507a3a8e9ddacdf6ceacbc5398ce9f89f7e4d86ca45`. Two fresh local replay workspaces produced maximum absolute difference 0.0. Fixed verification tolerances are abs=1e-12, rel=1e-12. This is reproduction of reconstructed outputs, not certification of historical data availability.

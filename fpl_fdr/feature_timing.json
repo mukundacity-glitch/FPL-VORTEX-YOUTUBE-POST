@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "rule": "available_at_utc <= prediction_as_of_utc; source_as_of_utc <= fetched_at_utc <= available_at_utc when source time is known",
+  "unknown_source_time": "null; never substituted with event time",
+  "forbidden_features": ["xP", "ep_this"],
+  "sources": {
+    "match_results": {"fields": ["home_goals", "away_goals", "red_card"], "historical_policy": "timestamped revisions only in strict mode; old archive remains uncertified reconstruction"},
+    "match_expected_goals": {"fields": ["home_xg", "away_xg", "npxg_for", "npxga"], "historical_policy": "use latest revision actually available at cutoff; date of match is insufficient"},
+    "player_membership": {"fields": ["player_uid", "team_uid", "valid_from", "valid_to"], "historical_policy": "bitemporal membership; no present-day team fallback"},
+    "injuries_and_squads": {"fields": ["status", "news", "chance_of_playing_next_round", "team", "minutes"], "historical_policy": "excluded from incumbent historical replay; timestamped values required for future feature use"},
+    "fixture_schedule": {"fields": ["id", "event", "kickoff_time", "team_h", "team_a"], "historical_policy": "full immutable observed snapshots; never overwrite postponement revisions"},
+    "current_feeds": {"fields": ["bootstrap", "player_news", "fixtures", "element-summary", "market_odds", "schedule"], "historical_policy": "observed fetch timestamps and content-addressed revisions; source time null unless verified"}
+  }
+}

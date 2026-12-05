@@ -122,6 +122,9 @@ def run(baseline: list[dict], records: list[dict], boot: dict, config: dict, out
                   "selection_passed": passed, "relative_cs_log_loss_gain": gain,
                   "limitations": ["Not original archived forecasts: historical xG revisions may be present.", "Current FDR_2026 producer and archived forecasts are unavailable.", "Historical odds, pressers and point-in-time injuries unavailable: excluded from backtest.", "Evaluation selects a research model; GW14 onwards is the untouched forward confirmation window.", "Points here are team league points. Player FPL-points correlations require historical team/player membership and fixture-level totals."]}
         final = calibrator(probabilities, outcomes, config["calibration"], config["probability"]["epsilon"])
+    report['historical_timing'] = {'certified':False, 'availability_tagged_matches':sum(bool(r.get('available_at_utc') and r.get('fetched_at_utc')) for r in records),
+                                   'status':'Availability-tagged rows are filtered at each fold; untagged historical archives remain reconstructed diagnostics',
+                                   'limitation':'Original historical xG revisions and fixture/membership snapshots cannot be recovered from event dates'}
     report['data_quality'] = {'archive_matches':len(records), 'matches_missing_some_xg':sum(r['home_xg'] is None or r['away_xg'] is None for r in records),
                               'red_card_matches':sum(bool(r['red_card']) for r in records),
                               'red_card_policy':'challenger downweights; incumbent source may omit unverified historical incident timing'}

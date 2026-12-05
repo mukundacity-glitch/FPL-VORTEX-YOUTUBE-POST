@@ -1,0 +1,8 @@
+{
+  "baseline_commit": "cdb1c8d25bc4b4689893c9bc9c61a7a1941008f7",
+  "rows": 760,
+  "prediction_values_exactly_equal": true,
+  "excluded": "generated_at_utc only",
+  "canonical_sha256": "77a5d2dfc1b51e4c1be3147ccbbbb346801a7e3fb4badefb41bbc4975d2a8659",
+  "historical_certification": false
+}

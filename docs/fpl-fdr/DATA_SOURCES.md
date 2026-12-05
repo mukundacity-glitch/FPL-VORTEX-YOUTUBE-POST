@@ -76,3 +76,7 @@ python -m fpl_fdr.data_manifest --registry /path/to/approved-registry.json --inp
 ```
 
 Blobs are content-addressed; SQLite receipts are append-only through this API. Re-reading identical bytes/observation is idempotent; changed bytes or new observation times create new evidence. Existing blob corruption blocks acceptance. No retention/deletion or production hook is introduced. These commands cannot publish, select models or spend an API quota.
+
+## Stage 2 observation timestamps
+
+The existing sources and source rights are unchanged. Feed observations now preserve source/fetch/availability time and payload/receipt hashes; source time is null when unknown. Fixture revisions are append-only in the existing cache. Existing live forecast-evidence archives carry the new receipts. Legacy historical files are not retroactively stamped as pre-deadline-safe. See STAGE_2_REPORT.md and `fpl_fdr/feature_timing.json`.
