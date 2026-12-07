@@ -28,14 +28,14 @@ Engineering checklist verified with offline/CI evidence and merged in PR #138. M
 
 ## Phase 2 — INDEPENDENT ARCHITECTURE AND DATA FOUNDATION
 
-Engineering foundation verified and merged in PR #139 (294 passing test executions, real official snapshot and approved-media runtime PASS). P2.06 remains pending actual private historical archive access from the Day 1 Actions runner; merged branch cleanup also pending. Phase 4 handles full consumer integration and exact model/FDR parity. See DAY1_PROGRESS.md.
+Engineering foundation verified and merged in PR #139 (294 passing test executions, real official snapshot and approved-media runtime PASS). All 20 foundation checks verified, including P2.06 private historical archive access in trusted-main non-publishing run 47726772562 (job 146326762657). Only merged branch cleanup remains pending. Phase 4 handles full consumer integration and exact model/FDR parity. See DAY1_PROGRESS.md.
 
 - [x] P2.01 Inventory all current Day 1 data dependencies.
 - [x] P2.02 Inventory all current Day 1 mathematical models.
 - [x] P2.03 Inspect both authoritative source repositories.
 - [x] P2.04 Identify verified historical data sources.
 - [x] P2.05 Create the independent centralized data engine.
-- [ ] P2.06 Establish the historical data foundation.
+- [x] P2.06 Establish the historical data foundation.
 - [x] P2.07 Establish consistent player, team, fixture, season and gameweek identifiers.
 - [x] P2.08 Establish versioned data contracts.
 - [x] P2.09 Establish timestamped production snapshots.
