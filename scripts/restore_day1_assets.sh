@@ -10,7 +10,7 @@ if [[ -z "$DAY1_ASSET_DIR" ]]; then
 fi
 
 mkdir -p "$DAY1_ASSET_DIR"
-python -m day3.prepare_assets "$DAY1_ASSET_DIR"
+python -m vortex.day1_prepare_assets "$DAY1_ASSET_DIR"
 
 python - "$DAY1_ASSET_DIR" <<'PY'
 import json
@@ -37,8 +37,9 @@ if missing:
 for index in range(1, 11):
     name = str(index) + ".png"
     with Image.open(folder / name) as image:
-        if image.size != (3840, 2160):
-            raise SystemExit(name + " is not 16:9 3840x2160: " + str(image.size))
+        if image.format != "PNG" or image.size != (3840, 2160):
+            raise SystemExit(name + " is not a 16:9 3840x2160 PNG: " + str(image.size))
+        image.verify()
 
 def probe(path):
     data = subprocess.check_output(
@@ -76,7 +77,7 @@ for name in ("opening.mp3", "outro.mp3", "Background_music.mp3"):
     if name == "Background_music.mp3" and measured < 30.0:
         raise SystemExit("Background music is too short for production mixing")
 
-manifest = json.loads((folder / "day3_asset_manifest.json").read_text(encoding="utf-8"))
+manifest = json.loads((folder / "day1_asset_manifest.json").read_text(encoding="utf-8"))
 if manifest.get("aspect_ratio") != "16:9" or manifest.get("fps") != 30:
     raise SystemExit("Day 1 media manifest does not confirm 16:9 at 30fps")
 if manifest.get("all_required_assets_present") is not True:

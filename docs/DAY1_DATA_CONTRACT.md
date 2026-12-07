@@ -1,0 +1,7 @@
+# Day 1 data contract — requirements, not yet implemented
+
+Phase 1 establishes repair baseline only. Phase 2 defines the versioned independent engine; Phase 3 adds gameweek modes; Phase 4 integrates exact data/model parity. No schema, model revision, source authority, current snapshot or numerical parity has been approved yet.
+
+Required interface: one immutable timestamped season/GW-aware snapshot consumed by all 33 cells and five scenes. Stable player, team, fixture identifiers; source provenance, freshness, validation, model versions, review/preview status and revision identity. Reconcile player/team points, captaincy/vice-captain, transfer costs, bonus and substitution state; never treat provisional as final. Historical sources must be verified and retained. Missing/unreliable facts must be unavailable rather than fabricated.
+
+Authoritative sources: official FPL API and verified original implementations in https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST and https://github.com/mukundacity-glitch/MY-FPL-DATA. Exact FDR source https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/tree/main/fpl_fdr and workflow https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/fpl-fdr.yml. Determine metric-specific authority through inspection. Record pinned revisions and comparison evidence; no invented formulas or alternate FDR. Full requirements: master instructions sections 4–6.
