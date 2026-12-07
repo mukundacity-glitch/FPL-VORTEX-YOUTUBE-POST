@@ -13,7 +13,7 @@ def main():
     root = Path(__file__).resolve().parents[2]
     if args.output.resolve().is_relative_to(root):
         parser.error("Store data outside the repository checkout")
-    from vortex.day1_preflight import fetch_json
+    from .transport import fetch_json
     snapshot = refresh(fetch_json, gameweeks=args.gameweek).require_fresh()
     print(save_immutable(snapshot, args.output))
 

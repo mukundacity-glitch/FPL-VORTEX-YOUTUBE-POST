@@ -974,6 +974,17 @@ jobs:
               assert page.locator("h1").text_content() == "Day 1 renderer validation"
               browser.close()
           PY
+      - name: Generate and validate original public media without publishing
+        shell: bash
+        run: |
+          export DAY1_ASSET_DIR="${RUNNER_TEMP}/day1-approved-assets"
+          export DAY1_LOGO_FILE="${RUNNER_TEMP}/day1-approved-logo.png"
+          bash scripts/restore_day1_assets.sh
+          bash scripts/restore_day1_logo.sh
+          python -m unittest discover -s tests -p 'test_day1_asset_restore.py' -v
+          python -m unittest discover -s tests -p 'test_day1_logo_restore.py' -v
+          python -m unittest discover -s tests -p 'test_day1_foundation.py' -v
+          python -m unittest discover -s tests -p 'test_day1_market_desk.py' -v
       - name: Validate real official snapshot in temporary non-publishing storage
         shell: bash
         run: |
@@ -990,17 +1001,6 @@ jobs:
           snap = load_snapshot(paths[0]).require_fresh()
           print("Verified real official snapshot, identity and checksums: PASS")
           PY
-      - name: Generate and validate original public media without publishing
-        shell: bash
-        run: |
-          export DAY1_ASSET_DIR="${RUNNER_TEMP}/day1-approved-assets"
-          export DAY1_LOGO_FILE="${RUNNER_TEMP}/day1-approved-logo.png"
-          bash scripts/restore_day1_assets.sh
-          bash scripts/restore_day1_logo.sh
-          python -m unittest discover -s tests -p 'test_day1_asset_restore.py' -v
-          python -m unittest discover -s tests -p 'test_day1_logo_restore.py' -v
-          python -m unittest discover -s tests -p 'test_day1_foundation.py' -v
-          python -m unittest discover -s tests -p 'test_day1_market_desk.py' -v
 
   editorial-contracts:
     name: Day 1 editorial contracts

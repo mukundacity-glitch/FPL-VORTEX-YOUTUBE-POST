@@ -218,5 +218,26 @@ class FoundationTests(unittest.TestCase):
                 load_model_export(root)
 
 
+    def test_official_transport_uses_canonical_endpoint_and_fails_closed(self):
+        from unittest.mock import patch
+        from vortex.day1_engine.transport import fetch_json
+        from vortex.day1_engine.snapshot import API
+
+        with patch("vortex.day1_preflight._fetch_json", return_value={"events": []}) as reader:
+            self.assertEqual(fetch_json("/bootstrap-static/"), {"events": []})
+            request, label = reader.call_args.args
+            self.assertEqual(request.full_url, API + "/bootstrap-static/")
+            self.assertEqual(label, "FPL /bootstrap-static/")
+            self.assertNotIn("?", request.full_url)
+            with self.assertRaises(ValueError):
+                fetch_json("/bootstrap-static/?_vx=1")
+            with self.assertRaises(ValueError):
+                fetch_json("https://other.invalid/")
+            self.assertEqual(reader.call_count, 1)
+        with patch("vortex.day1_preflight._fetch_json", side_effect=RuntimeError("FPL HTTP 403")):
+            with self.assertRaisesRegex(RuntimeError, "403"):
+                fetch_json("/fixtures/")
+
+
 if __name__ == "__main__":
     unittest.main()
