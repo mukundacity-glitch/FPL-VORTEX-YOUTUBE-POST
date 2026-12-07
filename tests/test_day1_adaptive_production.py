@@ -116,9 +116,8 @@ class ProductionAdaptiveTests(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    __import__("os").environ.get("GITHUB_ACTIONS") == "true"
-    or __import__("os").environ.get("DAY1_VERIFY_RYAN_AUDIO") == "1",
-    "Actual Ryan network synthesis is CI-only or explicitly opted in",
+    __import__("os").environ.get("DAY1_VERIFY_RYAN_AUDIO") == "1",
+    "Actual Ryan network synthesis requires the explicit locked-runtime step",
 )
 class ActualRyanRuntimeTests(unittest.TestCase):
     """Non-publishing live synthesis of contextual production narration.
@@ -137,9 +136,12 @@ class ActualRyanRuntimeTests(unittest.TestCase):
         import math
         from pathlib import Path
         import subprocess
+        import shutil
         import sys
         import tempfile
 
+        for executable in ("ffmpeg", "ffprobe"):
+            self.assertIsNotNone(shutil.which(executable), executable + " is required for real Ryan audio QA")
         source = Path(__file__).resolve().parents[1] / "1_final_day1.py"
         tree = ast.parse(source.read_text(encoding="utf-8"))
         assignments = {"VOICE", "MOODS"}
