@@ -161,6 +161,39 @@ def analyze(bootstrap, fixtures, live, gameweek):
     return report
 
 
+def analyze_for_episode(bootstrap, fixtures, live, gameweek, *, review_status):
+    """Use original hero math whenever possible; otherwise show factual status.
+    
+    Fewer than three reconciled performers is expected before first full time
+    or during a small/blank gameweek. Do not hide malformed data or invent
+    substitute names. A finalized nonblank week retains the original gate.
+    """
+    if review_status not in ("FINAL", "LIVE/PARTIAL"):
+        raise ValueError("Invalid Day 1 hero review status")
+    matches = [f for f in fixtures if f.get("event") == gameweek]
+    try:
+        result = analyze(bootstrap, fixtures, live, gameweek)
+        if review_status != "FINAL":
+            result["provisional"] = True
+        return result
+    except ValueError as exc:
+        expected = str(exc) in (
+            "Hero analysis requires verified full-time fixtures",
+            "Fewer than three verified players reconcile to their official points breakdown",
+        )
+        locked = (next((e for e in bootstrap["events"] if e["id"] == gameweek), {}).get("finished") is True
+                  and next((e for e in bootstrap["events"] if e["id"] == gameweek), {}).get("data_checked") is True
+                  and all(f.get("finished") is True for f in matches))
+        if not expected or (review_status == "FINAL" and not locked):
+            raise
+    done = sum(verified_full_time(f) for f in matches)
+    return {"gameweek":gameweek, "players":[], "candidates_analyzed":0,
+            "provisional":review_status != "FINAL", "status_only":True,
+            "completed_count":done, "remaining_count":len(matches)-done,
+            "blank_gameweek":not matches,
+            "sources":["FPL bootstrap-static","FPL fixtures",f"FPL event/{gameweek}/live"]}
+
+
 def select_profiles(pool, bootstrap, matches, gameweek):
     def rank(candidate):
         return candidate["score"], candidate["points"], -candidate["player"]["id"]
@@ -265,6 +298,16 @@ def add_recent_context(profile, history, gameweek):
 
 
 def narration(analysis, spoken_names, *, compact=False):
+    if analysis.get("status_only"):
+        if spoken_names:
+            raise ValueError("Status-only hero cannot announce player profiles")
+        gw = analysis["gameweek"]
+        lead = (f"Gameweek {gw} has no assigned fixtures." if analysis["blank_gameweek"] else
+                f"Gameweek {gw} has {analysis['completed_count']} verified full-time results, "
+                f"with {analysis['remaining_count']} fixtures not yet at full time.")
+        return (lead + " There are not enough reconciled player performances for three verified profiles. "
+                "Rather than inventing a standout or treating an unfinished return as final, "
+                "we will use the available match information and revisit the numbers when the evidence is ready.")
     lines = [f"Three players from Gameweek {analysis['gameweek']} show how different performances earn Fantasy Premier League points."]
     if analysis.get("provisional"):
         lines.insert(0, "These are provisional returns from matches that have reached full time. Fantasy points may change.")
@@ -364,7 +407,20 @@ def _card(profile, portrait, crest):
 
 
 def render(analysis, cue_times, assets, logo):
-    profiles = "".join(_card(profile, *assets[profile["player_id"]]) for profile in analysis["players"])
+    if analysis.get("status_only"):
+        if assets or cue_times:
+            raise ValueError("Status-only hero must not use invented player assets or cues")
+        profiles = f"""<main class="profile">
+        <article class="without-portrait"><div class="identity">
+        <span class="category">OFFICIAL MATCH STATUS</span><h1>Gameweek {analysis['gameweek']}</h1>
+        <div class="returns"><div><strong>{analysis['completed_count']}</strong>Verified full time</div>
+        <div><strong>{analysis['remaining_count']}</strong>Not at full time</div></div></div></article>
+        <aside><h2>Player profiles not yet verified</h2>
+        <div class="rows"><p>Three reconciled performances are not available in this snapshot.</p></div>
+        <p class="takeaway">No speculative standout, score or captain return. Review the verified results when available.</p>
+        </aside></main>"""
+    else:
+        profiles = "".join(_card(profile, *assets[profile["player_id"]]) for profile in analysis["players"])
     style = Path(__file__).with_name("day1_player_hero.css").read_text()
     return f"""<!DOCTYPE html><html lang="en"><meta charset="utf-8"><style>{style}</style>
     <body><header>{logo}<div>FPL PLAYER HERO CARD<strong>The Numbers Behind the Points</strong></div>

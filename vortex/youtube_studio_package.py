@@ -276,6 +276,7 @@ def build_youtube_studio_package(output_root):
         "version": "FPL-VORTEX-YOUTUBE-PRIVATE-AUTO-V4",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "render_revision": os.environ.get("GITHUB_SHA") or None,
+        "snapshot_revision": review.get("snapshot_revision"),
         "manual_upload_only": False,
         "youtube_api_upload_enabled": True,
         "automatic_publication_enabled": False,

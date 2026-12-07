@@ -275,8 +275,18 @@ def _validate_package(output_root: Path) -> dict[str, Any]:
         if digest != video.get("sha256"):
             raise RuntimeError("YouTube MP4 differs from the verified final Day 1 export")
 
+    snapshot_revision = package.get("snapshot_revision")
+    if snapshot_revision is not None:
+        from .day1_engine.production import upload_revision
+        upload_revision(revision, snapshot_revision, metadata.get("review_status"))
+        review_file = output_root / "DATA" / "gw_review_package.json"
+        review = json.loads(review_file.read_text(encoding="utf-8"))
+        if (review.get("snapshot_revision") != snapshot_revision
+                or review.get("gw") != review_gw or review.get("status") != metadata.get("review_status")):
+            raise RuntimeError("YouTube package does not match the verified review snapshot")
     return {
         "render_revision": revision,
+        "snapshot_revision": snapshot_revision,
         "package_path": package_path,
         "video_path": video_path,
         "metadata": metadata,
@@ -505,7 +515,11 @@ def upload_day1_package(package, report_path, *, hero=False):
     legacy_marker = f"fpl-vortex-auto-gw{preview_gw:02d}-player-hero" if hero else _upload_marker(preview_gw)
     revision = package.get("render_revision")
     provisional_review = not hero and package["metadata"].get("review_status") == "LIVE/PARTIAL"
-    revision_key = f"{revision or 'default'}-provisional" if provisional_review else revision
+    if not hero and package.get("snapshot_revision") is not None:
+        from .day1_engine.production import upload_revision
+        revision_key = upload_revision(revision, package["snapshot_revision"], package["metadata"].get("review_status"))
+    else:
+        revision_key = f"{revision or 'default'}-provisional" if provisional_review else revision
     revision_tag = f"fpl-vortex-day1-{revision_key}" if revision_key else None
     identity_tags = [marker, revision_tag] if revision_tag else [marker]
     package["upload_tags"] = list(dict.fromkeys(package["upload_tags"] + identity_tags))
@@ -517,6 +531,7 @@ def upload_day1_package(package, report_path, *, hero=False):
         "season_id": season_id,
         "deduplication_tag": marker,
         "render_revision": revision,
+        "snapshot_revision": package.get("snapshot_revision") if not hero else None,
         "started_at": _utc_now(),
         "status": "starting",
         "package_file": str(package["package_path"]),
