@@ -334,7 +334,23 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
         canvas_class += ' approved-template'
     state='STALE INPUTS · ' if payload.get('stale') else ''
     definitions_text = ('MODEL ESTIMATES · H/A = HOME/AWAY · TOTAL GOALS COLOUR BASED ON PER-FIXTURE AVERAGE · GOALS 1.01–1.09 GREY' if kind=='rolling' else 'G = PROJECTED GOALS · CS = CLEAN SHEET PROBABILITY · H/A = HOME/AWAY · SEASON AVG EXCLUDES PLAYED FIXTURES' if kind=='season' else 'H HOME / A AWAY / N NEUTRAL · PL: OPPONENT / FDR / GOALS / CS% · NON-PL: VERIFIED COMPETITION ONLY · UTC DATES')
-    return f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FPL VORTEX {html.escape(title)} {period}</title><style>{css}</style><body class="{'capture' if capture else ''}"><main class="sheet {kind}{canvas_class}"><header><img class="vortex-logo" src="{assets['vortex']}" alt="FPL VORTEX"><div><p class="eyebrow">FPL VORTEX / {payload['season']}</p><h1>{html.escape(title)} <em>{period}</em></h1><p>{state}Updated {stamp} UTC · Source {payload['as_of_utc'][:19].replace('T',' ')} UTC</p></div><img class="epl-logo" src="{assets['epl']}" alt="Premier League"></header>{controls}<div class="context">{context}<span>{html.escape(odds)}</span></div><div class="scroll" tabindex="0" aria-label="{html.escape(title)} fixture table">{grid}</div><p id="empty-filter" hidden>No clubs match this filter.</p><div class="legend">{legend}</div><div class="definitions">{definitions_text}</div><footer>{footer}<small>{payload['model_version']} · {config['export_version']}</small></footer></main><dialog id="tooltip"><p></p><button id="close-tip">Close</button></dialog><script>{Path(__file__).with_name('table.js').read_text()}</script></body></html>'''
+    title_text = html.escape(title)
+    season_name = payload['season']
+    start_year, sep, end_year = season_name.partition('-')
+    if sep and len(start_year) == 4 and start_year.isascii() and start_year.isdigit() and end_year == str(int(start_year) + 1)[-2:]:
+        season_name = f'{start_year}/{int(start_year) + 1}'
+    season = html.escape(season_name)
+    if background:
+        first, _, accent = title.partition(' ')
+        heading = html.escape(first) + (f' <em>{html.escape(accent)}</em>' if accent else '')
+        header = f'<header aria-label="FPL VORTEX and Premier League"><div><h1>{heading}</h1><p class="season-sub">{season}</p></div></header>'
+    else:
+        header = f'<header><img class="vortex-logo" src="{assets.get("vortex", "")}" alt="FPL VORTEX"><div><h1>{title_text}</h1><p class="season-sub">{season}</p></div><img class="epl-logo" src="{assets.get("epl", "")}" alt="Premier League"></header>'
+    context = (f'<div class="context"><span>{context}</span><span>{html.escape(odds)} · '
+               f'{state}Updated {html.escape(stamp)} UTC</span></div>')
+    grid_block = f'<div class="scroll" tabindex="0" aria-label="{title_text} fixture table">{grid}</div>'
+    board_content = grid_block + context if capture else context + grid_block
+    return f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FPL VORTEX {title_text} {period}</title><style>{css}</style><body class="{'capture' if capture else ''}"><main class="sheet {kind}{canvas_class}">{header}{controls}{board_content}<p id="empty-filter" hidden>No clubs match this filter.</p><div class="legend">{legend}</div><div class="definitions">{definitions_text}</div><footer>{footer}<small>{payload['model_version']} · {config['export_version']}</small></footer></main><dialog id="tooltip"><p></p><button id="close-tip">Close</button></dialog><script>{Path(__file__).with_name('table.js').read_text()}</script></body></html>'''
 
 
 def caption(payload: dict, weeks: list[int], title: str, config: dict) -> str:
@@ -346,7 +362,7 @@ def caption(payload: dict, weeks: list[int], title: str, config: dict) -> str:
 
 
 def export(payload: dict, assets: dict, output: Path, config: dict) -> list[dict]:
-    """Keep every club together. Enlarge the 16:9 canvas rather than paginate clubs."""
+    """Export every club together on each of the three fixed 8K UHD boards."""
     from .views import definitions
     from playwright.sync_api import sync_playwright
     output.mkdir(parents=True,exist_ok=True)
@@ -364,32 +380,27 @@ def export(payload: dict, assets: dict, output: Path, config: dict) -> list[dict
         for view in views:
             slug,kind,weeks,title=view['slug'],view['kind'],view['weeks'],view['title']
             (output/f'{slug}.html').write_text(page(payload,weeks,assets,config,kind=kind,title=title))
-            width,height=(config['full_season_width'],config['full_season_height']) if kind in ('season','rolling','calendar') else (config['width'],config['height'])
-            if assets.get('background') and kind not in ('season','rolling','calendar'):
-                width,height=max(width,3200),max(height,1800)
-            pending=[(slug,weeks,payload,width,height)]
-            while pending:
-                name,window,shown,width,height=pending.pop(0)
-                tab.set_viewport_size({'width':width,'height':height})
-                tab.set_content(page(shown,window,assets,config,kind=kind,title=title,capture=True,width=width,height=height),wait_until='load')
-                tab.evaluate('document.fonts.ready')
-                overflow=tab.evaluate("""() => [...document.querySelectorAll('.sheet,.scroll,.team,.fixture,.number,.day-card,header>div,.legend,.context')].some(e => e.scrollHeight>e.clientHeight+2 || e.scrollWidth>e.clientWidth+2)""")
-                if overflow:
-                    if width >= 7680:
-                        raise ValueError(f'Full-club image content overflow: {name}')
-                    pending.insert(0, (name,window,shown,width+640,height+360))
-                    continue
-                count=tab.locator('tbody tr[data-team]').count()
-                if window and count != len(payload['teams']):
-                    raise ValueError(f'Club coverage failure: {name}: {count}')
-                if width*9 != height*16:
-                    raise ValueError(f'Invalid aspect ratio: {name}')
-                tab.screenshot(path=str(output/f'{name}.png'))
-                text=caption(payload,window,title,config)
-                (output/f'{name}-caption.txt').write_text(text)
-                (output/f'{name}-hashtags.txt').write_text(config['hashtags'])
-                captions.append({'image':name+'.png','caption':text,'hashtags':config['hashtags']})
-                manifest.append({'file':name+'.png','view':kind,'width':width,'height':height,'weeks':window,'team_ids':[t['id'] for t in shown['teams']]})
+            width, height = config['full_season_width'], config['full_season_height']
+            if (width, height) != (7680, 4320):
+                raise ValueError('FPL-FDR image exports require a 7680 × 4320 UHD canvas')
+            tab.set_viewport_size({'width':width,'height':height})
+            tab.set_content(page(payload,weeks,assets,config,kind=kind,title=title,capture=True,width=width,height=height),wait_until='load')
+            tab.evaluate('document.fonts.ready')
+            overflow = tab.evaluate("""() => [...document.querySelectorAll(
+                '.sheet,.scroll,.team,.fixture,.number,.day-card,header>div,.legend,.context'
+            )].filter(e => e.scrollHeight > e.clientHeight + 2 || e.scrollWidth > e.clientWidth + 2)
+              .map(e => e.tagName + '.' + e.className).slice(0, 5)""")
+            if overflow:
+                raise ValueError(f'Full-club image content overflow: {slug}: {", ".join(overflow)}')
+            count=tab.locator('tbody tr[data-team]').count()
+            if weeks and count != len(payload['teams']):
+                raise ValueError(f'Club coverage failure: {slug}: {count}')
+            tab.screenshot(path=str(output/f'{slug}.png'), animations='disabled')
+            text=caption(payload,weeks,title,config)
+            (output/f'{slug}-caption.txt').write_text(text)
+            (output/f'{slug}-hashtags.txt').write_text(config['hashtags'])
+            captions.append({'image':slug+'.png','caption':text,'hashtags':config['hashtags']})
+            manifest.append({'file':slug+'.png','view':kind,'width':width,'height':height,'weeks':weeks,'team_ids':[t['id'] for t in payload['teams']]})
         browser.close()
     with (output/'captions.csv').open('w',newline='') as handle:
         writer=csv.DictWriter(handle,fieldnames=['image','caption','hashtags']);writer.writeheader();writer.writerows(captions)

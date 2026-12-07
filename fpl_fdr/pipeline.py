@@ -26,6 +26,30 @@ from .source import collect, module
 from .strength import fit
 
 
+def write_source_package(output: Path, source_root: Path) -> None:
+    """Bundle original binary assets while keeping the readable code export UTF-8."""
+    import zipfile
+    docs = [source_root/'RESEARCH_AND_DESIGN.md',source_root/'README.md']
+    for document in docs:
+        (output/document.name).write_bytes(document.read_bytes())
+    files = sorted(p for p in source_root.rglob('*') if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc')
+    workflow = source_root.parent/'.github/workflows/fpl-fdr.yml'
+    files.append(workflow)
+    with zipfile.ZipFile(output/'FPL-FDR_SOURCE.zip','w',zipfile.ZIP_DEFLATED) as bundle:
+        for path in files:
+            bundle.write(path,path.relative_to(source_root.parent))
+    code = '# FPL-FDR — complete current source\n'
+    for path in files:
+        relative = path.relative_to(source_root.parent)
+        if path.suffix.lower() in {'.png', '.jpg', '.jpeg', '.webp'}:
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            code += f'\n## {relative}\n\nBinary artwork in FPL-FDR_SOURCE.zip (SHA-256: `{digest}`).\n'
+        else:
+            language = 'python' if path.suffix == '.py' else ''
+            code += f'\n## {relative}\n\n```{language}\n{path.read_text(encoding="utf-8")}\n```\n'
+    (output/'FPL-FDR_FULL_CODE.md').write_text(code)
+
+
 def season_of(boot: dict) -> str:
     """Use official deadlines, never the calendar year of the refresh host."""
     year = min(int(event['deadline_time'][:4]) for event in boot['events'])
@@ -289,7 +313,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
                'stale':any(f.stale for f in client.feeds.values()), 'warnings':warnings+client.errors, 'market_status':market_status}
     (output/'forecasts.json').write_text(json.dumps(payload,indent=2))
     stage('Generate Excel, HTML, images and captions')
-    assets = load_assets(client, cache/'assets', boot['teams'], config['presentation'], drive=drive)
+    assets = load_assets(client, cache/'assets', boot['teams'], config['presentation'])
     excel_export(payload, output, config['presentation'], assets)
     images = render_export(payload, assets, output, config['presentation'])
     # Preserve the latest pre-deadline forecast; completed/post-deadline forecasts cannot rewrite it.
@@ -307,20 +331,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         if (inputs/name).exists():
             (output/name).write_bytes((inputs/name).read_bytes())
     (output/'failure.json').unlink(missing_ok=True)
-    # Stable documentation/source package accompanies every replacement run.
-    import zipfile
-    source_root = Path(__file__).parent
-    docs = [source_root/'RESEARCH_AND_DESIGN.md',source_root/'README.md']
-    for document in docs:
-        (output/document.name).write_bytes(document.read_bytes())
-    files = sorted(p for p in source_root.rglob('*') if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc')
-    workflow = source_root.parent/'.github/workflows/fpl-fdr.yml'
-    files.append(workflow)
-    with zipfile.ZipFile(output/'FPL-FDR_SOURCE.zip','w',zipfile.ZIP_DEFLATED) as bundle:
-        for path in files:
-            bundle.write(path,path.relative_to(source_root.parent))
-    code = '# FPL-FDR — complete current source\n\n' + '\n\n'.join('## '+str(p.relative_to(source_root.parent))+'\n\n```'+('python' if p.suffix=='.py' else '')+'\n'+p.read_text()+'\n```' for p in files)
-    (output/'FPL-FDR_FULL_CODE.md').write_text(code)
+    write_source_package(output, Path(__file__).parent)
     checksums = {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(output.iterdir()) if p.is_file() and p.name not in ('manifest.json','run_summary.json','publication.json','drive_receipt.json')}
     (output/'manifest.json').write_text(json.dumps({'model_version':config['model_version'],'season':season,'as_of_utc':source_stamp,'sha256':checksums},indent=2))
     summary_report = {'status':'generated', 'season':season, 'rows_written':len(rows), 'images':len(images), 'html_views':len(list(output.glob('0[1-3]-*.html'))),

@@ -14,8 +14,8 @@ code or X credentials are used.
   inconsistent FDR_2026 workbook. The workbook's producer and a complete archive
   of its original forecasts have not been supplied.
 - Three coordinated views are exported: full-season FDR, rolling eight-GW
-  projections, and rolling schedule. The season master is 3840×2160 with
-  1920×1080 companion pages; rolling pages paginate clubs without shrinking type.
+  projections, and the all-competitions calendar. Every board is 7680×4320
+  and keeps all clubs together.
 - Blank assignments are automatic. An event-null fixture makes its team's blanks
   provisional; causes are `OTHER/unknown`, never guessed from the calendar.
 - The new model is a challenger, not an automatic claim of improvement. Research
@@ -244,7 +244,7 @@ https://fantasy.premierleague.com/api/fixtures/
 ## Version 1.1 annual replacement and schedule setup
 Only these three presentation views are now emitted: `01-full-season.html`,
 `02-rolling-8.html`, `03-rolling-schedule.html`. Current PNGs/captions use the same
-stable stems. The season master is 3840×2160; social/detail pages are 1920×1080.
+stable stems. The three published PNGs are 7680×4320.
 All are 16:9. Club pagination handles tall double-GW and schedule rows.
 Excel has the three views plus Fixture data, Calendar and Backtest audit tabs.
 
@@ -316,3 +316,8 @@ Every live refresh runs the original VORTEX and the existing calibrated challeng
 ## Stage 7: automatic supplemental fixture collection
 
 If a validated maintained schedule feed is unavailable, use the existing ODDS_API_KEY to discover active competitions and retrieve upcoming event listings (not odds) for UCL, UEL, UEC, FAC and EFL. Both discovery and event endpoints have zero usage-credit cost according to The Odds API v4 documentation. No new secret is required. Exact official club identities and explicit aliases only; H/A is the provider-designated side, not a certified physical venue. Each matched club gets an opponent-specific entry. Provider listings may omit fixtures, especially distant rounds, and do not establish complete club coverage, international duty or historical fatigue. Empty or failed sources do not prove REST. Stage 7 remains partial pending actual production verification and complete source coverage. Keep the fixture data for the team's private analytical use; do not redistribute raw feeds as standalone data products. See https://the-odds-api.com/liveapi/guides/v4/ and https://the-odds-api.com/terms-and-conditions.html.
+
+
+### Approved 8K template
+
+All three board PNGs (full season, rolling eight, and all competitions) are 7680 × 4320. The checked-in PNG named in `presentation.background_template_name` is the master. Its SHA-256 is checked before use; the few pixels of edge padding bring it to exact 16:9 without cropping. Both logos and the footer are embedded in that artwork. The repository always wins over the optional `FPL_FDR_BACKGROUND_TEMPLATE` path or the local cache, which must match the same approved checksum. Google Drive is still used for delivery and evidence but no longer supplies branding.

@@ -229,3 +229,62 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 
 .calendar .day.blank{font-weight:700;font-size:var(--small);text-align:center}
 .calendar .break-label{border-color:#8096aa!important;color:#b6c9da!important}
+
+/* The approved raster contains both marks and the footer. Keep these artwork
+   bands clear; the 8K table fills the rest of the canvas. */
+.approved-template header{aspect-ratio: 1600 / 96}
+.approved-template header>div{inset:8% 18% auto}
+.approved-template footer{aspect-ratio:1600 / 72;background-position:center bottom}
+.approved-template .season-sub{font-weight:800;letter-spacing:.04em;color:#e6f7ff}
+.approved-template h1 em{margin:0}
+.capture .approved-template{
+  padding:0 calc(var(--canvas-w)*.004) calc(var(--canvas-h)*.081);
+  gap:5px;
+}
+.capture .approved-template header{height:calc(var(--canvas-h)*.102)}
+.capture .sheet.approved-template header>div{inset:calc(var(--canvas-h)*.023) 18% auto}
+.capture .sheet.approved-template header h1{font-size:clamp(36px,calc(var(--canvas-w)*.023),176px);line-height:1;white-space:nowrap}
+.capture .sheet.approved-template header .season-sub{margin:8px 0 0;font-size:clamp(18px,calc(var(--canvas-w)*.008),60px)}
+.capture .approved-template .scroll{padding:3px}
+.capture .approved-template .scroll table{height:100%;min-width:0}
+.capture .approved-template .context,
+.capture .approved-template .legend,
+.capture .approved-template .definitions{font-size:29px}
+.capture .approved-template.full-season{--team:380px;--summary:120px;--label:31px;--num:35px;--small:28px}
+.capture .approved-template.full-season th.team{width:var(--team);min-width:var(--team)}
+.capture .approved-template.full-season th.avg{width:var(--summary);min-width:var(--summary)}
+.capture .approved-template.full-season thead th{font-size:27px}
+.capture .approved-template.full-season thead tr:first-child th{height:45px;font-size:32px}
+.capture .approved-template.full-season tbody tr{height:auto}
+.capture .approved-template.full-season .fixture b{font-size:30px}
+.capture .approved-template.full-season .season-metrics span{font-size:28px}
+.capture .approved-template.full-season .metric>.fixture:only-child{height:145px}
+.capture .approved-template.full-season .metric:has(>.fixture:nth-child(2))>.fixture{
+  height:69px;grid-template-rows:repeat(3,1fr)
+}
+.capture .approved-template.full-season .metric:has(>.fixture:nth-child(2))>.fixture :is(b,.fdr-value,.season-metrics span){
+  font-size:20px
+}
+.capture .approved-template.full-season .metric:has(>.fixture:nth-child(3))>.fixture{
+  height:45px;grid-template-rows:repeat(3,1fr)
+}
+.capture .approved-template.full-season .metric:has(>.fixture:nth-child(3))>.fixture :is(b,.fdr-value,.season-metrics span){
+  font-size:14px
+}
+.capture .approved-template.rolling{--team:520px;--summary:165px;--label:36px;--num:43px;--small:27px}
+.capture .approved-template.rolling .rolling-grid tbody tr{height:auto}
+.capture .approved-template.rolling .rolling-grid :is(.fixture,.number){height:145px;font-size:43px}
+.capture .approved-template.rolling .rolling-grid .fixture b{font-size:34px}
+.capture .approved-template.rolling .rolling-grid .fdr-value{font-size:39px}
+.capture .approved-template.rolling .rolling-grid [data-count="2"]>:is(.fixture,.number){height:69px;font-size:32px}
+.capture .approved-template.rolling .rolling-grid [data-count="2"] :is(.fixture b,.fdr-value){font-size:23px}
+.capture .approved-template.rolling .rolling-grid [data-count="3"]>:is(.fixture,.number){height:45px;font-size:23px}
+.capture .approved-template.rolling .rolling-grid [data-count="3"] :is(.fixture b,.fdr-value){font-size:16px}
+.capture .approved-template.calendar{--team:485px;--label:30px;--num:31px;--small:24px}
+.capture .approved-template.calendar .date-grid tbody tr{height:auto}
+.capture .approved-template.calendar .date-grid thead th{font-size:28px}
+.capture .approved-template.calendar .day-card{font-size:30px}
+.capture .approved-template.calendar .day-metrics{font-size:21px}
+@media(max-width:750px){
+  body:not(.capture) .approved-template header>div{inset:3% 18% auto}
+}

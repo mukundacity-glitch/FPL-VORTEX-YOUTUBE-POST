@@ -117,7 +117,7 @@ def audit_artifact(path):
         if manifest['season']!=publication['season'] or summary['season']!=manifest['season']:
             raise ValueError('Season mismatch')
         passed=(not mismatch and not receipt_mismatch and not missing_receipts and not missing_manifest
-                and boards==html==required and all(v==[3840,2160] for v in sizes.values())
+                and boards==html==required and all(v==[7680,4320] for v in sizes.values())
                 and summary['status']=='delivered' and summary['images']==summary['html_views']==3
                 and not summary['errors'])
         return {'passed':passed,'manifest_checked':len(manifest['sha256']),
