@@ -50,6 +50,7 @@ class LightCards(unittest.TestCase):
         from io import BytesIO
         config=load()['presentation']
         teams=[{'id':i,'name':f'CLUB {i:02d}','short_name':f'C{i:02d}'} for i in range(1,21)]
+        teams[0]['name'] = 'Nottingham Forest'
         weeks=list(range(1,39))
         rows=[]
         for team in teams:
@@ -73,6 +74,14 @@ class LightCards(unittest.TestCase):
              'opponent':'Test club','venue':'H',
              'start_utc':(datetime.fromisoformat(rows[13]['kickoff'])+timedelta(days=3)).isoformat(),'source':'synthetic test'}
         ]}
+        # Dense eight-week calendar, with Europe/cup games sharing busy dates.
+        busy_start = datetime.fromisoformat(rows[13]['kickoff'])
+        payload['supplemental_schedule']['events'] += [
+            {'team_codes':['C03'], 'type':'LEAGUE_CUP', 'competition_code':'EFL',
+             'opponent_code':'WWW', 'opponent':'Stress sample', 'venue':'N',
+             'start_utc':(busy_start + timedelta(days=i)).isoformat(), 'source':'synthetic test'}
+            for i in range(40)
+        ]
         buf=BytesIO()
         Image.new('RGB',(32,32),'white').save(buf,format='PNG')
         uri=data_uri(buf.getvalue())
@@ -95,6 +104,41 @@ class LightCards(unittest.TestCase):
                 self.assertNotIn('Updated', header)
                 with Image.open(output/image['file']) as png:
                     self.assertEqual(png.size,(image['width'],image['height']))
+
+
+            from playwright.sync_api import sync_playwright
+            from fpl_fdr.render import page
+            from fpl_fdr.views import definitions
+            with sync_playwright() as play:
+                options = {'headless': True, 'args': ['--no-sandbox']}
+                if os.environ.get('FPL_FDR_CHROMIUM'):
+                    options['executable_path'] = os.environ['FPL_FDR_CHROMIUM']
+                browser = play.chromium.launch(**options)
+                tab = browser.new_page(viewport={'width':7680,'height':4320})
+                for kind, view, min_font in zip(
+                    ('season', 'rolling', 'calendar'), definitions(payload, config), (40, 45, 40)
+                ):
+                    doc = page(payload, view['weeks'], assets, config, kind=kind, capture=True,
+                               title=view['title'], width=7680, height=4320)
+                    tab.set_content(doc, wait_until='load')
+                    self.assertGreaterEqual(tab.locator('tbody th.team').first.evaluate(
+                        'e => parseFloat(getComputedStyle(e).fontSize)'), min_font)
+                    self.assertEqual(tab.locator('tbody tr').count(), 20)
+                    worst = tab.locator('table').evaluate("""table => {
+                        const box = table.closest('.scroll').getBoundingClientRect();
+                        const last = table.tBodies[0].lastElementChild.getBoundingClientRect();
+                        return last.bottom - box.bottom;
+                    }""")
+                    self.assertLessEqual(worst, 1)
+                    if kind == 'calendar':
+                        self.assertGreaterEqual(tab.locator('thead th').count(), 41)
+                        cup = tab.locator('.day-card[data-competition="UCL"]')
+                        self.assertEqual(cup.evaluate('e => getComputedStyle(e).backgroundColor'), 'rgb(255, 244, 181)')
+                        icon = cup.locator('.cup-icon').bounding_box()
+                        self.assertGreaterEqual(icon['width'], 30)
+                        card = cup.bounding_box()
+                        self.assertLessEqual(icon['y'] + icon['height'], card['y'] + card['height'] + 1)
+                browser.close()
 
 
     def test_card_order_and_competition_labels(self):
@@ -129,7 +173,9 @@ class LightCards(unittest.TestCase):
         self.assertIn('TOT[H]',rolling)
         self.assertLess(rolling.index('>1.48</span>'),rolling.index('>36%</span>'))
         board=table(payload,[14],{'badges':{}},config,'calendar')
-        self.assertIn('RMA [A]<br><span class="cup-label">EUR',board)
+        self.assertIn('<b class="cup-matchup">RMA[A]</b>',board)
+        self.assertIn('class="cup-icon"',board)
+        self.assertIn('class="cup-label">EUR',board)
         self.assertIn('data-type="EUROPE"',board)
         self.assertIn('36%',board)
         self.assertIn('1.48',board)

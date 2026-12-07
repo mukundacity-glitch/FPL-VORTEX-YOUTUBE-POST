@@ -140,7 +140,10 @@ def rolling_table(payload, weeks, assets, config, mode):
         for metric,value,band_value in (('fdr',avg,avg),('goals',goals,avg_goals),('cs',cs,cs)):
             line += f'<td class="avg {"summary-start" if metric=="fdr" else ""} {metric_band(metric,band_value)}">{metric_text(metric,value)}</td>'
         body.append(line+'</tr>')
-    return '<table class="rolling-grid">'+head+''.join(body)+'</tbody></table>'
+    cols = ('<colgroup><col class="club-track">'
+            + '<col class="fixture-track"><col><col>' * len(weeks)
+            + '<col class="summary-track">' * 3 + '</colgroup>')
+    return f'<table class="rolling-grid" style="--rolling-weeks:{len(weeks)}">{cols}{head}'+''.join(body)+'</tbody></table>'
 
 
 def table(payload: dict, weeks: list[int], assets: dict, config: dict, kind: str = 'rolling', mode: str = 'overall') -> str:
@@ -184,6 +187,13 @@ def table(payload: dict, weeks: list[int], assets: dict, config: dict, kind: str
         if kind=='rolling':line+=f'<td class="avg {metric_band("cs", cs)}">{metric_text("cs", cs)}</td><td class="avg {metric_band("goals", goals)}">{metric_text("goals", goals)}</td>'
         body.append(line+'</tr>')
     return '<table>'+header+''.join(body)+'</tbody></table>'
+
+
+# Original, monochrome trophy glyph. The adjacent feed code identifies the competition.
+CUP_ICON = ('<svg class="cup-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+            '<path fill="currentColor" d="M6 2h12v2h4v3a6 6 0 0 1-5.2 6L13 16v3h4v3H7v-3h4v-3l-3.8-3'
+            'A6 6 0 0 1 2 7V4h4zm0 4H4v1a4 4 0 0 0 2.5 3.7L6 8zm12 0v2l-.5 2.7A4 4 0 0 0 20 7V6z"/>'
+            '</svg>')
 
 
 def competition_label(kind, event):
@@ -262,11 +272,20 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                         venue = r.get('venue')
                         tip = html.escape(f'{k} · {opponent or "TBC"} · {r["start_utc"]} · {r["source"]}',quote=True)
                         matchup = html.escape(code + (f' [{venue}]' if venue in ('H','A','N') else ''))
+                        if kind == 'calendar':
+                            matchup = html.escape(code + (f'[{venue}]' if venue in ('H','A','N') else ''))
                         if k == 'BREAK':
                             content.append(f'<span class="day-card event break-label" data-type="BREAK" title="{tip}">BRK</span>')
+                        elif kind == 'calendar':
+                            mark = '' if k in ('INTERNATIONAL', 'CHAMPIONSHIP') else CUP_ICON
+                            content.append(
+                                f'<span class="day-card event" data-type="{html.escape(k,quote=True)}" '
+                                f'data-competition="{label}" title="{tip}"><b class="cup-matchup">{matchup}</b>'
+                                f'<span class="cup-badge">{mark}<span class="cup-label">{label}</span></span></span>'
+                            )
                         else:
                             content.append(f'<span class="day-card event" data-type="{html.escape(k,quote=True)}" data-competition="{label}" title="{tip}">{matchup}<br><span class="cup-label">{label}</span></span>')
-                line+='<td class="day">'+''.join(content)+'</td>'
+                line+=f'<td class="day" data-games="{len(content)}">'+''.join(content)+'</td>'
             elif kind=='timeline':
                 before=[m for m in matchdays if m<d];after=[m for m in matchdays if m>d]
                 if before and after:
@@ -290,7 +309,7 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
         if not dates:
             line+='<td class="blank">DATE TBC</td>'
         body.append(line+'</tr>')
-    return '<table class="date-grid">'+header+'</tr></thead><tbody>'+''.join(body)+'</tbody></table>'
+    return f'<table class="date-grid" style="--date-count:{max(1,len(dates))}">'+header+'</tr></thead><tbody>'+''.join(body)+'</tbody></table>'
 
 
 def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: str = 'rolling', capture: bool = False, title: str = '', width: int | None = None, height: int | None = None) -> str:
@@ -325,7 +344,7 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     if kind=='calendar':
         context += ' · TBD = UNVERIFIED / REST = NO SCHEDULED CLUB MATCH'
     if kind=='calendar':
-        odds = 'BLACK / GOLD = NON-PL EVENTS'
+        odds = 'PALE YELLOW = NON-PL EVENTS'
     background = assets.get('background')
     if background:
         css += ':root{--approved-template:url("' + background + '")}'
