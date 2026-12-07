@@ -76,3 +76,8 @@ No tests, merge, production approval or FDR parity claimed by initialization. Pr
 
 ## Phase 2 final closeout / Phase 3 authorization
 - Verified merged branch feat/day1-phase-2-foundation absent in GitHub branch search after owner's cleanup. Phase 2 closed: 20/20 technical checks and administrative cleanup verified. Phase 3 explicitly authorized by owner. No Phase 4 authorization.
+
+## Phase 3 — adaptive gameweek candidate 1
+- Existing preflight requires at least one verified full-time match and a future preview; hero analysis requires three reconciled players and broadcast rails require review = preview - 1. These are real production restrictions. Do not simply disable them: existing five scenes need verified fallbacks and publishing revision binding before changing production admission.
+- Added pure adaptive snapshot consumer covering deadline selection, fixture state, provisional and finalized modes, blank/double/unassigned/rescheduled fixtures, current club remaining opportunities, observed net points from official picks multipliers and transfer deductions, factual narration and retrieval-time-independent candidate revision identity. No independent FPL math or existing visual/audio changes. Official entry points and rank only shown as finalized; missing points stay unavailable. Current club association is not proof of player availability.
+- Added offline scenario tests and wired the Day 1 non-publishing PR gates; actual official snapshot fact classification added to runtime check. CI results pending. Production preflight, 33 cells, five scenes, Ryan TTS and upload path unchanged. No checklist item marked complete until corresponding verification and integration. Phase 3 remains in progress; no Phase 4 authorization.
