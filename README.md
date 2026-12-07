@@ -1,21 +1,31 @@
 # FPL VORTEX AUTO
 
-## Actions workflows
+<a id="actions-workflows"></a>
 
-Open a workflow and select **Run workflow** on `main`.
+## Run FPL workflows
 
-| Workflow | Purpose |
+Use these **six** links for normal operation. Each opens the workflow without starting it. To launch a run, select **Run workflow** on `main`. First check whether the same gameweek is already running or already delivered.
+
+| Workflow | What it does |
 | --- | --- |
-| [Day 1](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-1.yml) | Five-scene gameweek review and value board. |
-| [Day 2](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-2.yml) | Day 2 video production. |
-| [Day 3](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-3.yml) | Transfer and chip plan video. |
-| [WC-FH](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/wc-fh.yml) | Wildcard and Free Hit videos. |
-| [XG-DEFCON](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/xg-defcon.yml) | xG and DEFCON video with public YouTube publishing. |
+| [Day 1](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-1.yml) | Gameweek review and value board. Select **`render_only`** for a first test without a Drive write or YouTube upload. Normal active-season production creates a **private** draft. |
+| [Day 2](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-2.yml) | Produce the Day 2 video, upload a **private** YouTube draft and save verified outputs to Drive. |
+| [Day 3](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-3.yml) | Check official FPL fixture results first. If ready, produce the transfer and chip plan as a **private** draft. |
+| [WC-FH](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/wc-fh.yml) | **Render and upload** creates private Wildcard and/or Free Hit drafts. **Refresh player picker** does not upload a video. The scheduled run checks for missing source videos for social posts; it does not publish to YouTube. |
+| [FPL-FDR](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/fpl-fdr.yml) | Refresh fixture difficulty ratings and deliver the output to Drive. Runs every 12 hours or on demand; not a YouTube upload. |
+| [XG-DEFCON](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/xg-defcon.yml) | Produce the xG and defensive-contribution video. **A successful manual run publishes publicly on YouTube.** |
 
-Day 1 and Day 2 run automated QA on relevant code changes. A manual Day 1 run
-renders the five-scene video and automatically uploads it to YouTube as Private
-after QA passes, with a gameweek-specific title, description, chapters, tags,
-and hashtags.
+<details>
+<summary>Why are there other entries in Actions?</summary>
+
+These are not extra video runs. Leave them alone during normal operation.
+
+- **Day 1 scheduler contracts (no production)** is a pull-request check for the proposed scheduler ([PR #85](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/pull/85)), not a separate Day 1 schedule on `main`.
+- **WC-FH offline contracts** checks changes without production credentials or rendering. It stays separate from the live WC-FH queue.
+- **FPL Analytics - Auto Refresh** is a separate, optional private data refresh. Its half-hourly schedule skips unless automatic refresh is enabled.
+- **Automated Security Scan** checks dependencies, secrets and configuration. **CodeQL**, **Dependency Graph** and **GitHub Advanced Security** are GitHub-managed entries. None is a video publisher.
+
+</details>
 
 ## Day 1 five-scene live production (Scene 05 integrated)
 
