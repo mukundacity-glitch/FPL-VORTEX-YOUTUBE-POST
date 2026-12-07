@@ -8,7 +8,7 @@ Use these **six** links for normal operation. Each opens the workflow without st
 
 | Workflow | What it does |
 | --- | --- |
-| [Day 1](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-1.yml) | Gameweek review and value board. A normal run creates a **private** YouTube draft when there is a supported gameweek to publish. No preview run required; leave optional checks off. Season-boundary previews do not upload. |
+| [Day 1](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-1.yml) | Gameweek review and value board. A normal run creates a **private** YouTube draft when there is a supported gameweek to publish. Click **Run workflow** on `main`; there are no options or separate preview runs. Season-boundary previews do not upload. |
 | [Day 2](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-2.yml) | Produce the Day 2 video, upload a **private** YouTube draft and save verified outputs to Drive. |
 | [Day 3](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-3.yml) | Check official FPL fixture results first. If ready, produce the transfer and chip plan as a **private** draft. |
 | [WC-FH](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/wc-fh.yml) | **Render and upload** creates private Wildcard and/or Free Hit drafts. **Refresh player picker** does not upload a video. The scheduled run checks for missing source videos for social posts; it does not publish to YouTube. |

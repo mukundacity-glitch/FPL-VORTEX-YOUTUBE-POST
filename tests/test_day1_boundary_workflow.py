@@ -83,8 +83,10 @@ class Day1WorkflowGates(unittest.TestCase):
                 self.assertNotEqual(code, 0)
                 self.assertEqual(out, {})
 
-    def test_no_boundary_or_render_only_upload_path(self):
-        manual = "github.event_name == 'workflow_dispatch' && !inputs.verify_history_only && github.ref == 'refs/heads/main'"
+    def test_input_free_dispatch_keeps_main_only_routes_and_boundary_has_no_upload(self):
+        self.assertRegex(WF, r"(?m)^  workflow_dispatch:\n  pull_request:$")
+        self.assertNotRegex(WF, r"\binputs\.")
+        manual = "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
         standard, boundary = JOBS["run-day-1"], JOBS["render-boundary"]
         self.assertIn(manual + " && needs.fpl-preflight.outputs.route == 'boundary'", boundary)
         self.assertIn(manual + " && needs.fpl-preflight.outputs.route == 'standard'", standard)
@@ -93,21 +95,22 @@ class Day1WorkflowGates(unittest.TestCase):
         for prohibited in ["secrets.", "upload-artifact", "rclone", "youtube_private_upload"]:
             self.assertNotIn(prohibited, boundary)
         self.assertIn('python -m vortex.day1_engine.boundary --mode "$MODE"', boundary)
+        self.assertIn(manual, JOBS["fpl-preflight"])
         self.assertIn("python -m vortex.day1_preflight --route-boundaries", JOBS["fpl-preflight"])
+        self.assertIn("needs: fpl-preflight", boundary)
+        self.assertIn("needs: fpl-preflight", standard)
         job_env = standard.split("    steps:", 1)[0]
         self.assertNotIn("YOUTUBE_", job_env)
         self.assertNotIn("GOOGLE_OAUTH_", job_env)
-        steps = re.split(r"^      - ", standard.split("    steps:", 1)[1], flags=re.M)[1:]
-        sensitive = [s for s in steps if any(t in s for t in
-                     ("secrets.YOUTUBE_", "rclone sync", 'rclone copy "${local_path}" "vortex-drive:',
-                      "rclone copyto", "actions/upload-artifact@", "vortex.youtube_private_upload",
-                      "python -m vortex.day1_upload_status"))]
-        self.assertGreaterEqual(len(sensitive), 8)
-        for step in sensitive:
-            self.assertRegex(step, r"(?m)^        if: .*![ ]*inputs\.render_only", step.splitlines()[0])
-        self.assertIn('rm -- "${RCLONE_CONFIG}"', standard)
-        self.assertLess(standard.index('rm -- "${RCLONE_CONFIG}"'), standard.index("Execute Day 1 cells"))
-        self.assertIn("Verify all five scenes", standard)
+        before_upload = [
+            "Verify private YouTube upload configuration",
+            "vortex.youtube_private_upload --check-credentials",
+            "Verify all five scenes",
+            "vortex.day1_preflight --verify-environment",
+            "python -m vortex.youtube_private_upload >/dev/null",
+        ]
+        order = [standard.index(gate) for gate in before_upload]
+        self.assertEqual(order, sorted(order))
 
     def test_offline_five_scene_replay_is_enabled_after_ffmpeg_install(self):
         job = JOBS["foundation-runtime"]
@@ -120,12 +123,12 @@ class Day1WorkflowGates(unittest.TestCase):
         self.assertLess(job.index("sudo apt-get install --yes ffmpeg"), job.index("DAY1_RUN_4K_BOUNDARY_REPLAY"))
         self.assertLess(job.index('bash scripts/restore_day1_assets.sh'), job.index("DAY1_RUN_4K_BOUNDARY_REPLAY"))
 
-    def test_render_only_does_not_consume_optional_live_odds(self):
+    def test_optional_live_odds_stays_scoped_to_notebook_execution(self):
         job = JOBS["run-day-1"]
         execution = job.split("- name: Execute Day 1 cells", 1)[1].split("- name:", 1)[0]
         self.assertNotIn("ODDS_API_KEY", job.split("    steps:", 1)[0])
-        self.assertIn("ODDS_API_KEY: ${{ !inputs.render_only && secrets.ODDS_API_KEY || '' }}", execution)
-        self.assertRegex(WF, r"(?m)^      render_only:\n[^\n]+\n        type: boolean\n        default: false$")
+        self.assertIn("ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}", execution)
+        self.assertNotIn("ODDS_API_KEY", JOBS["render-boundary"])
 
         notebook = ast.parse((Path(__file__).resolve().parents[1] / "1_final_day1.py").read_text())
         getter = next(n for n in notebook.body if isinstance(n, ast.FunctionDef)
@@ -154,21 +157,21 @@ class Day1WorkflowGates(unittest.TestCase):
                 self.assertEqual(ns["PHASE5_CAPTURE_STATUS"], expected)
                 self.assertEqual(calls, [key] if key else [])
 
-    def test_all_manual_modes_keep_notebook_output_off_actions_console(self):
+    def test_manual_run_keeps_notebook_output_off_actions_console(self):
         execution = JOBS["run-day-1"].split("- name: Execute Day 1 cells", 1)[1]
         preamble = dedent(execution.split("        run: |\n", 1)[1].split("          python - <<", 1)[0])
-        payload = 'printf "Notebook-only marker\\n"; exit 5'
-        script = preamble + f"bash -c '{payload}' 2>&1 | day1_log\n"
-        for dry_run in ["true", "false"]:
-            with self.subTest(dry_run=dry_run), TemporaryDirectory() as tmp:
-                env = {**os.environ, "DAY1_RENDER_ONLY": dry_run, "RUNNER_TEMP": tmp}
+        for exit_code in (0, 5):
+            payload = f'printf "Notebook-only marker\\n"; exit {exit_code}'
+            script = preamble + f"bash -c '{payload}' 2>&1 | day1_log\n"
+            with self.subTest(exit_code=exit_code), TemporaryDirectory() as tmp:
+                env = {**os.environ, "RUNNER_TEMP": tmp}
                 done = subprocess.run(["bash", "-eo", "pipefail", "-c", script], env=env,
                                       capture_output=True, text=True)
-                self.assertEqual(done.returncode, 5)
+                self.assertEqual(done.returncode, exit_code)
                 local = Path(tmp) / "day-1.log"
                 self.assertIn("Notebook-only marker", local.read_text())
                 self.assertNotIn("Notebook-only marker", done.stdout + done.stderr)
-                self.assertIn("detailed log stayed on the runner", done.stdout)
+                self.assertEqual("detailed log stayed on the runner" in done.stdout, bool(exit_code))
                 self.assertEqual(local.stat().st_mode & 0o777, 0o600)
 
     def test_normal_run_delivers_private_draft_without_public_media_or_log(self):
@@ -180,7 +183,7 @@ class Day1WorkflowGates(unittest.TestCase):
             guard = next(l for l in step.splitlines() if l.strip().startswith("if:"))
             self.assertIn("github.event.repository.private == true", guard)
         delivery = next(s for s in steps if "python -m vortex.youtube_private_upload >/dev/null" in s)
-        self.assertIn("if: ${{ !inputs.render_only }}", delivery)
+        self.assertNotRegex(delivery, r"(?m)^        if:")
         self.assertNotIn("github.event.repository.private", delivery)
         verification = next(s for s in steps if "GITHUB_STEP_SUMMARY=/dev/null python -m vortex.day1_upload_status" in s)
         self.assertIn(">/dev/null 2>&1 ||", verification)
