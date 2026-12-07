@@ -379,6 +379,7 @@ def capture_evidence(
     *,
     poll_interval_seconds: float = EVIDENCE_POLL_INTERVAL_SECONDS,
     max_wait_seconds: float = EVIDENCE_MAX_WAIT_SECONDS,
+    expected_target: tuple[int, str] | None = None,
 ) -> dict[str, Any]:
     """
     Capture consistent official evidence, waiting for started fixtures to be verified final.
@@ -406,6 +407,8 @@ def capture_evidence(
         cutoff = datetime.now(timezone.utc).isoformat()
         target = _upcoming_event(bootstrap, cutoff)
         current_next_gw = int(target["id"])
+        if expected_target is not None and (current_next_gw, target["deadline_time"]) != expected_target:
+            raise RuntimeError("Day 3 preflight target changed before capture; start a new run")
         if requested_next_gw is None:
             requested_next_gw = current_next_gw
         elif current_next_gw != requested_next_gw:
@@ -423,7 +426,7 @@ def capture_evidence(
             details = _describe_fixtures(unfinished, bootstrap)
             if remaining <= 0:
                 raise RuntimeError(
-                    f"Day 3 waited {max_wait_seconds / 60:.0f} minutes, but official FPL "
+                    f"DEFERRED: Day 3 waited {max_wait_seconds / 60:.0f} minutes, but official FPL "
                     f"still reports earlier-Gameweek fixture(s) without verified final "
                     f"statistics: {details}. No video was rendered from incomplete data."
                 )
