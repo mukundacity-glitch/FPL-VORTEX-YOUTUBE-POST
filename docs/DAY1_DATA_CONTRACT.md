@@ -1,4 +1,4 @@
-# Day 1 data contract — v1 foundation candidate
+# Day 1 data contract — v1 verified foundation
 
 Phase 2 introduces a reusable data interface in vortex/day1_engine. Phase 3 adds flexible gameweek modes; Phase 4 migrates the 33-cell/five-scene consumers and verifies model and exact FDR parity. Existing production consumers remain in place until replacement validated.
 
@@ -16,7 +16,7 @@ models.py exposes the original 18 model cells and SHA-256 without executing vide
 Exact FDR authority: fpl_fdr at ba6cb14f83068ae224ebd0cdc5b1d92acb90e458; config, source, strength, probabilities, pipeline, render, Excel and data provenance jointly define numerical and presentation contracts. Legacy notebook FDR and value-board official-difficulty proxy are distinct; neither may replace authoritative FDR during Phase 4. No FDR workflow/source edits or parity claim.
 
 ## Remaining
-Private archive admission, full historical foundation and dependency isolation/lock verification pending. Centralize all data/metrics and consumers in Phase 4 without discarding verified existing models. No Day 2/3 integration.
+Actual private cross-repository runner authorization/admission remains pending. Independent official snapshot capture and approved-media runtime passed real PR CI; model-export contract and historical import tested with offline fixtures. Centralize all data/metrics and consumers in Phase 4 without discarding verified existing models. No Day 2/3 integration.
 
 ### Private acquisition and media/runtime versioning
 A private operator can run `python -m vortex.day1_engine.history_import <exact-source-commit> /private/archive-directory` with `DAY1_HISTORY_READ_TOKEN` provided securely via environment. The CLI reads only the two pinned archive files, rejects redirects, validates before storing by checksum, refuses public-checkout destinations, does not print credentials or archive contents. No live credentialed import in public Actions or publishing changes. Approved audio and artwork source identities are locked, and the existing FFprobe and image checks remain. Direct Python pins plus verified historical constraints, exact Python/Node and npm lock are tested by the new non-publishing Day 1 runtime gate; FFmpeg/rclone security updates are retained within Ubuntu LTS and capabilities must pass.
@@ -28,3 +28,5 @@ The Day 1 asset contract additionally pins the exact original Inter font and OFL
 The `forecast.load_model_export` interface consumes the canonical MY-FPL-DATA producer's three-file export plus receipt, verifying file SHA-256 and original manifest digest, source identities, season/GW/deadline, original model versions and release flags. It preserves all original metric values and nulls. `legacy_notebook_team_fdr` is intentionally named separately from authoritative FPL-FDR. The original model is not reimplemented or substituted; current-use requires a matching, pre-deadline fresh forecast, and original non-actionable flags remain non-actionable. Fixture tests verify this contract; actual current private model exports still require authorization and verification.
 
 The engine transport requests canonical public API paths with existing production HTTP headers and bounded error handling; it does not append the legacy undocumented cache-busting query or substitute another provider after HTTP denial. A current-source verification failure is explicit, never a fabricated or historical fallback. The existing production notebook and preflight remain unchanged until later migration.
+
+Verified engineering head 6bb984398d9b583a0f3fd845b864b337abb48797, merged 14300454694e7b7266478bd96d9ef65a663fe681. Real official snapshot and locked media validation PASS in Day 1 run 47724801094. Private source was independently validated through GW14; private runner access remains unverified until the trusted-main `verify_history_only` dispatch succeeds. No full live model or publication approval.

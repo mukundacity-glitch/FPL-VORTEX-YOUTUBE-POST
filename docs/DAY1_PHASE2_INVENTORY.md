@@ -1,4 +1,4 @@
-# Day 1 Phase 2 dependency and model inventory (initial)
+# Day 1 Phase 2 dependency and model inventory
 
 Primary main ba6cb14f83068ae224ebd0cdc5b1d92acb90e458; MY-FPL-DATA revision 828d288b4dc82c38b0dfabc2b10a125487b3f4a4. Both repository trees inspected read-only. Primary public; secondary private. Do not transfer private data into public source.
 
@@ -43,3 +43,6 @@ Protected notebook blob c9071482f7e87865dd7b61512b34fcdf3b8f891d (identical to t
 | Exact FDR | fpl_fdr model version vortex-fdr-1.0.0; pinned incumbent, strength fit, score matrix, forward calibration, availability, odds, history, schedule, normalise, render and Excel. Source, configs, coefficients and colors remain unchanged |
 
 Remaining known live dependencies: current-season Core checkout is intentionally dynamic and revision-logged, not frozen to stale data; private Drive inputs and optional benchmark sources retained. The Day 1 market policy is independent. Scene 3 and 4 embed the exact same original Inter font from dedicated Day 1 assets (font and license copied by Git blob identity, not redrawn). Cross-workflow safety tests still inspect Day 2/3 publishing contracts, but production does not execute their code or use their assets. Exact all-metric output parity and consumer migration remain Phase 4, not claimed now. Private runner archive authentication remains unverified.
+
+## Verification
+PR #139 merged at 14300454694e7b7266478bd96d9ef65a663fe681. Final CI 47724801094 verified 294 passing test executions including model/source interface, original fonts, official live snapshot and real approved media. Private historical source through GW14 independently verified (140 fixtures), upstream refresh workflow passed. Private Day 1 runner credential validation remains pending; actual private files not published. No full model/FDR parity or 33-cell live render claim.

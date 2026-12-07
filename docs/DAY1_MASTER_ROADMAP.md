@@ -28,27 +28,27 @@ Engineering checklist verified with offline/CI evidence and merged in PR #138. M
 
 ## Phase 2 — INDEPENDENT ARCHITECTURE AND DATA FOUNDATION
 
-Partial verification: checks below reflect evidence at the previous candidate revision, not a complete merge or current production approval. Private archive runtime verification, remaining inventory/interface/isolation checks and final CI/merge remain pending. See DAY1_PROGRESS.md.
+Engineering foundation verified and merged in PR #139 (294 passing test executions, real official snapshot and approved-media runtime PASS). P2.06 remains pending actual private historical archive access from the Day 1 Actions runner; merged branch cleanup also pending. Phase 4 handles full consumer integration and exact model/FDR parity. See DAY1_PROGRESS.md.
 
-- [ ] P2.01 Inventory all current Day 1 data dependencies.
-- [ ] P2.02 Inventory all current Day 1 mathematical models.
+- [x] P2.01 Inventory all current Day 1 data dependencies.
+- [x] P2.02 Inventory all current Day 1 mathematical models.
 - [x] P2.03 Inspect both authoritative source repositories.
 - [x] P2.04 Identify verified historical data sources.
-- [ ] P2.05 Create the independent centralized data engine.
+- [x] P2.05 Create the independent centralized data engine.
 - [ ] P2.06 Establish the historical data foundation.
 - [x] P2.07 Establish consistent player, team, fixture, season and gameweek identifiers.
 - [x] P2.08 Establish versioned data contracts.
 - [x] P2.09 Establish timestamped production snapshots.
-- [ ] P2.10 Establish consistent mathematical interfaces.
-- [ ] P2.11 Isolate Day 1 from unstable Day 2 and Day 3 dependencies.
+- [x] P2.10 Establish consistent mathematical interfaces.
+- [x] P2.11 Isolate Day 1 from unstable Day 2 and Day 3 dependencies.
 - [x] P2.12 Establish versioned shared asset contracts.
 - [x] P2.13 Secure approved graphics and media dependencies.
 - [x] P2.14 Lock verified Python and Node.js dependencies.
 - [x] P2.15 Lock compatible rendering dependencies.
 - [x] P2.16 Pin external repository revisions where appropriate.
 - [x] P2.17 Validate required graphics, audio and video assets.
-- [ ] P2.18 Remove obsolete dependencies where verified safe.
-- [ ] P2.19 Prepare future Day 2 and Day 3 compatibility.
+- [x] P2.18 Remove obsolete dependencies where verified safe.
+- [x] P2.19 Prepare future Day 2 and Day 3 compatibility.
 - [x] P2.20 Do not migrate Day 2 or Day 3.
 
 **Solution:** Create an independent, reusable foundation so changes to other workflows cannot unexpectedly break Day 1. Ensure all future workflows can consume the same data and calculation engine.
