@@ -217,9 +217,22 @@ def verify_notebook_snapshot(namespace):
     print(f"Day 1 notebook confirmed GW{review} ({status}) and upcoming GW{preview}.", flush=True)
 
 
-def check_live(*, verify=False):
+def check_live(*, verify=False, route_boundaries=False):
     bootstrap = fetch_json("/bootstrap-static/")
     fixtures = fetch_json("/fixtures/")
+    if route_boundaries:
+        from .day1_engine.snapshot import create_snapshot
+        from .day1_engine.boundary_plan import boundary_mode
+        from .day1_engine.adaptive import gameweek_context
+        observed = datetime.now(timezone.utc).isoformat()
+        snap = create_snapshot(bootstrap, fixtures, {}, observed_at=observed,
+                               source_times={p:observed for p in ("/bootstrap-static/","/fixtures/")})
+        boundary = boundary_mode(snap)
+        if boundary:
+            ctx = gameweek_context(snap)
+            return {"route":"boundary", "boundary_mode":boundary, "review_gw":ctx["review_gw"],
+                    "preview_gw":ctx["preview_gw"], "preview_deadline_utc":ctx["preview_deadline_utc"],
+                    "review_status":ctx["mode"]}
     select_gameweeks = verify_run_gameweeks if verify else select_review
     review, preview, deadline, status = select_gameweeks(bootstrap, fixtures)
     if verify:
@@ -242,7 +255,7 @@ def check_live(*, verify=False):
     analyzed = analyze_for_episode(bootstrap, fixtures, live, review, review_status=status)
     print(f"Day 1 FPL data ready: GW{review} ({status}), preview GW{preview}, "
           f"deadline {deadline.isoformat()}, {analyzed['candidates_analyzed']} verified hero candidates.")
-    return {"review_gw": review, "review_status": status,
+    return {"route":"standard", "boundary_mode":"", "review_gw": review, "review_status": status,
             "adaptive_mode": context["mode"], "completed_count": context["completed_count"],
             "remaining_count": context["remaining_count"],
             "preview_gw": preview, "preview_deadline_utc": deadline.isoformat()}
@@ -254,6 +267,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check-drive", action="store_true")
     mode.add_argument("--verify-environment", action="store_true")
+    mode.add_argument("--route-boundaries", action="store_true")
     args = parser.parse_args()
     try:
         if args.check_drive:
@@ -262,7 +276,7 @@ def main():
                                 headers={"Authorization": "Bearer " + token["access_token"]}), "Google Drive API")
             print("Google Drive OAuth and read access: PASS")
             return
-        result = check_live(verify=args.verify_environment)
+        result = check_live(verify=args.verify_environment, route_boundaries=args.route_boundaries)
     except (RuntimeError, ValueError, KeyError, TypeError) as exc:
         raise SystemExit(f"Day 1 FPL preflight blocked production: {exc}") from exc
     if args.report and result is not None:

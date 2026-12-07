@@ -73,7 +73,7 @@ Owner authorized Phase 3. Adaptive engine PR #140 and active-season integration 
 - [x] P3.14 Calculate available provisional points correctly.
 - [x] P3.15 Handle pending bonus and substitution information.
 - [ ] P3.16 Adapt all five scenes to available verified data.
-- [ ] P3.17 Generate dynamic contextual Ryan narration.
+- [x] P3.17 Generate dynamic contextual Ryan narration (real Ryan audio QA for live and blank review; run 47734519653).
 - [x] P3.18 Display appropriate gameweek status.
 - [ ] P3.19 Allow manual execution at any gameweek stage.
 - [x] P3.20 Support separate provisional and finalized revisions.
