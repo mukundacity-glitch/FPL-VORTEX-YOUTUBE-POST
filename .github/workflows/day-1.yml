@@ -976,6 +976,10 @@ jobs:
               assert page.locator("h1").text_content() == "Day 1 renderer validation"
               browser.close()
           PY
+      - name: Verify contextual Ryan audio without publishing
+        env:
+          DAY1_VERIFY_RYAN_AUDIO: "1"
+        run: python -m unittest discover -s tests -p 'test_day1_adaptive_production.py' -k ActualRyanRuntimeTests -v
       - name: Generate and validate original public media without publishing
         shell: bash
         run: |

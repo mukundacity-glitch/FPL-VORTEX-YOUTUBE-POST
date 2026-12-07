@@ -113,3 +113,106 @@ class ProductionAdaptiveTests(unittest.TestCase):
         source=(Path(__file__).resolve().parents[1]/"1_final_day1.py").read_text()
         self.assertIn('url = f"{FPL_API_BASE}{path}"',source)
         self.assertNotIn('url = f"{FPL_API_BASE}{path}{sep}_vx=',source)
+
+
+@unittest.skipUnless(
+    __import__("os").environ.get("DAY1_VERIFY_RYAN_AUDIO") == "1",
+    "Actual Ryan network synthesis requires the explicit locked-runtime step",
+)
+class ActualRyanRuntimeTests(unittest.TestCase):
+    """Non-publishing live synthesis of contextual production narration.
+
+    Use the exact notebook TTS implementation and voice profile, not a mock
+    or substitute voice. Fixture inputs are synthetic regression scenarios.
+    This verifies audio runtime, not a complete five-scene video.
+    """
+
+    def test_actual_contextual_ryan_audio(self):
+        import array
+        import ast
+        import asyncio
+        import importlib
+        import inspect
+        import math
+        from pathlib import Path
+        import subprocess
+        import shutil
+        import sys
+        import tempfile
+
+        for executable in ("ffmpeg", "ffprobe"):
+            self.assertIsNotNone(shutil.which(executable), executable + " is required for real Ryan audio QA")
+        source = Path(__file__).resolve().parents[1] / "1_final_day1.py"
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        assignments = {"VOICE", "MOODS"}
+        functions = {
+            "vx_tts_profile", "_vx_edge_tts_supports_boundary_option",
+            "vx_load_edge_tts", "vx_edge_tts_stream", "vx_media_duration",
+        }
+        nodes = [
+            node for node in ast.walk(tree)
+            if (
+                isinstance(node, ast.Assign)
+                and any(isinstance(target, ast.Name) and target.id in assignments
+                        for target in node.targets)
+            ) or (
+                isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and node.name in functions
+            )
+        ]
+        self.assertEqual(len(nodes), len(assignments) + len(functions))
+        ns = {
+            "_vx_asyncio": asyncio, "_vx_importlib": importlib,
+            "_vx_inspect": inspect, "_vx_sys": sys, "subprocess": subprocess,
+        }
+        exec(compile(ast.fix_missing_locations(ast.Module(body=nodes, type_ignores=[])),
+                     str(source), "exec"), ns)
+        self.assertEqual(ns["VOICE"], "en-GB-RyanNeural")
+        importlib.import_module("edge_tts")  # require installed production dependency
+
+        cases = (
+            ("live", payload([match(1, started=True, minutes=25)]), "analysis"),
+            ("blank", payload([], points=0), "warning"),
+        )
+        with tempfile.TemporaryDirectory(prefix="day1-ryan-qa-") as directory:
+            for label, review, mood in cases:
+                with self.subTest(mode=label):
+                    observation = review_observation(review)
+                    script = provisional_headline(observation) + " " + provisional_close(
+                        observation, lambda player_id: "Player " + str(player_id)
+                    )
+                    audio, words = asyncio.run(asyncio.wait_for(
+                        ns["vx_edge_tts_stream"](script, ns["vx_tts_profile"](mood)),
+                        timeout=90,
+                    ))
+                    self.assertGreater(len(audio), 4096)
+                    self.assertGreater(len(words), 8)
+                    starts = [word["start"] for word in words]
+                    self.assertEqual(starts, sorted(starts))
+                    self.assertTrue(all(math.isfinite(word["start"]) and
+                                        math.isfinite(word["duration"]) and
+                                        word["start"] >= 0 and word["duration"] > 0
+                                        for word in words))
+                    spoken = " ".join(word["text"] for word in words).lower()
+                    for required in ("gameweek", "provisional", "substitutions"):
+                        self.assertRegex(spoken, r"\b" + required + r"\b")
+                    target = Path(directory) / (label + ".mp3")
+                    target.write_bytes(audio)
+                    seconds = ns["vx_media_duration"](target)
+                    self.assertTrue(math.isfinite(seconds) and 1 < seconds < 90)
+                    self.assertLessEqual(max(w["start"] + w["duration"] for w in words),
+                                         seconds + 0.5)
+                    decoded = subprocess.run(
+                        ["ffmpeg", "-v", "error", "-i", str(target), "-f", "s16le",
+                         "-ac", "1", "-ar", "16000", "pipe:1"],
+                        capture_output=True, check=True, timeout=30,
+                    ).stdout
+                    samples = array.array("h")
+                    samples.frombytes(decoded)
+                    if sys.byteorder != "little":
+                        samples.byteswap()
+                    self.assertGreater(len(samples), 16000)
+                    rms = math.sqrt(sum(sample * sample for sample in samples) / len(samples))
+                    self.assertGreater(rms, 50, "Decoded narration must not be silent")
+                    print(f"Ryan runtime {label}: {seconds:.2f}s, {len(words)} word boundaries, "
+                          f"{len(audio)} MP3 bytes, decoded non-silent audio; no publishing")
