@@ -4,23 +4,25 @@ Exactly eight phases. An unchecked item is pending until verified and recorded i
 
 ## Phase 1 — ROOT CAUSE AND REGRESSION REPAIR
 
-- [ ] P1.01 Inspect the latest failed Day 1 GitHub Actions run.
-- [ ] P1.02 Review previous failed weekly production runs.
-- [ ] P1.03 Identify all unresolved recurring root causes.
-- [ ] P1.04 Fix outdated test_day1_asset_restore.py contracts.
-- [ ] P1.05 Fix the outdated hardcoded numbered asset checks.
-- [ ] P1.06 Replace brittle source-text assertions with functional asset-generation tests.
-- [ ] P1.07 Resolve outdated TEMPLATE_URLS assumptions.
-- [ ] P1.08 Validate the actual generated 1.png through 10.png assets, not merely their appearance in source code.
-- [ ] P1.09 Resolve presenter points reconciliation failures.
-- [ ] P1.10 Resolve review and preview gameweek mismatches.
-- [ ] P1.11 Resolve narration duration contract regressions.
-- [ ] P1.12 Resolve editorial validation regressions.
-- [ ] P1.13 Resolve applicable historical production errors that remain present in the current implementation.
-- [ ] P1.14 Preserve legitimate safety and quality checks.
-- [ ] P1.15 Add regression tests for every confirmed defect.
-- [ ] P1.16 Verify previously working Day 1 components.
-- [ ] P1.17 Remove superseded Day 1 bug-fix code where safe.
+Engineering checklist verified with offline/CI evidence and merged in PR #138. Phase closeout remains pending deletion of the completed development branch; the approved-media full live render remains unverified and is not implied by these tests. See DAY1_PROGRESS.md.
+
+- [x] P1.01 Inspect the latest failed Day 1 GitHub Actions run.
+- [x] P1.02 Review previous failed weekly production runs.
+- [x] P1.03 Identify all unresolved recurring root causes.
+- [x] P1.04 Fix outdated test_day1_asset_restore.py contracts.
+- [x] P1.05 Fix the outdated hardcoded numbered asset checks.
+- [x] P1.06 Replace brittle source-text assertions with functional asset-generation tests.
+- [x] P1.07 Resolve outdated TEMPLATE_URLS assumptions.
+- [x] P1.08 Validate the actual generated 1.png through 10.png assets, not merely their appearance in source code.
+- [x] P1.09 Resolve presenter points reconciliation failures.
+- [x] P1.10 Resolve review and preview gameweek mismatches.
+- [x] P1.11 Resolve narration duration contract regressions.
+- [x] P1.12 Resolve editorial validation regressions.
+- [x] P1.13 Resolve applicable historical production errors that remain present in the current implementation.
+- [x] P1.14 Preserve legitimate safety and quality checks.
+- [x] P1.15 Add regression tests for every confirmed defect.
+- [x] P1.16 Verify previously working Day 1 components.
+- [x] P1.17 Remove superseded Day 1 bug-fix code where safe.
 
 **Solution:** Correct actual underlying defects instead of disabling tests or applying temporary patches. Establish a verified baseline for subsequent phases. Do not redesign existing graphics or modify unrelated workflows.
 
