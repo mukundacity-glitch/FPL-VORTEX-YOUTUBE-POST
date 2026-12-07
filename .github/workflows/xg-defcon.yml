@@ -1,20 +1,40 @@
 name: XG-DEFCON
-run-name: XG-DEFCON • Public YouTube • manual run
+run-name: "XG-DEFCON • ${{ github.event_name == 'pull_request' && 'offline checks' || 'private YouTube draft' }}"
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/xg-defcon.yml'
+      - 'xg_defcon_pipeline.py'
+      - 'xg_defcon_shorts.py'
+      - 'tests/test_xg_defcon*.py'
 
 permissions:
   contents: read
 
 concurrency:
-  group: fpl-vortex-xg-defcon-public
+  # Keep the existing manual queue identity across rollout; PR checks use a separate queue.
+  group: ${{ github.event_name == 'pull_request' && format('xg-defcon-qa-{0}', github.ref) || 'fpl-vortex-xg-defcon-public' }}
   cancel-in-progress: false
 
 jobs:
+  offline-contracts:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m unittest discover -s tests -p 'test_xg_defcon*.py' -v
+
   xg-defcon:
-    name: xG + DEFCON + GAME_STATE to public YouTube
-    if: github.ref == 'refs/heads/main'
+    name: Create private xG + DEFCON + GAME_STATE draft
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     env:
@@ -24,6 +44,8 @@ jobs:
     steps:
       - name: Checkout only the current repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -53,7 +75,7 @@ jobs:
 
       - name: Test horizontal 16:9 media and narration contract
         shell: bash
-        run: python -m unittest discover -s tests -p 'test_xg_defcon_16x9.py' -v
+        run: python -m unittest discover -s tests -p 'test_xg_defcon*.py' -v
 
       - name: Restore hash-pinned notebook and archived data; generate approved 16:9 media
         shell: bash
@@ -63,21 +85,21 @@ jobs:
           GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
         run: |
           set -euo pipefail
-          python xg_defcon_pipeline.py prepare
+          GITHUB_STEP_SUMMARY=/dev/null python xg_defcon_pipeline.py prepare >/dev/null 2>&1 || { echo "::error::Could not prepare approved production inputs."; exit 1; }
 
       - name: Execute xG DEFCON and GAME_STATE source (no OAuth credentials)
         shell: bash
         run: |
           set -euo pipefail
-          python xg_defcon_pipeline.py execute
+          GITHUB_STEP_SUMMARY=/dev/null python xg_defcon_pipeline.py execute >/dev/null 2>&1 || { echo "::error::Source notebook or required report checks failed."; exit 1; }
 
       - name: Render 16:9 FPL analysis video with British narration and Creative Claw audio
         shell: bash
         run: |
           set -euo pipefail
-          python xg_defcon_shorts.py
+          GITHUB_STEP_SUMMARY=/dev/null python xg_defcon_shorts.py >/dev/null 2>&1 || { echo "::error::Video rendering or final media checks failed."; exit 1; }
 
-      - name: Upload immediately as PUBLIC after this manual workflow dispatch
+      - name: Upload and independently verify an unscheduled private YouTube draft
         shell: bash
         env:
           GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
@@ -88,26 +110,5 @@ jobs:
           YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
         run: |
           set -euo pipefail
-          python xg_defcon_pipeline.py publish
-
-      - name: Make finished output downloadable in this workflow run
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: xg-defcon-video-and-graphics-${{ github.run_number }}
-          if-no-files-found: warn
-          retention-days: 14
-          path: |
-            ${{ env.XG_DEFCON_ROOT }}/FPL_VORTEX_XG_DEFCON_GAME_STATE_16x9.mp4
-            ${{ env.XG_DEFCON_ROOT }}/public_upload.json
-            ${{ env.XG_DEFCON_ROOT }}/video_manifest.json
-            ${{ env.XG_DEFCON_ROOT }}/video/captions.vtt
-            ${{ env.XG_DEFCON_ROOT }}/video/narration/*.txt
-            ${{ env.XG_DEFCON_ROOT }}/video/narration/*.mp3
-            ${{ env.XG_DEFCON_ROOT }}/source/public_media_manifest.json
-            ${{ env.XG_DEFCON_ROOT }}/output/xG/1.png
-            ${{ env.XG_DEFCON_ROOT }}/output/xG/1.txt
-            ${{ env.XG_DEFCON_ROOT }}/output/DEFCON/1.png
-            ${{ env.XG_DEFCON_ROOT }}/output/DEFCON/1.txt
-            ${{ env.XG_DEFCON_ROOT }}/output/GAME_STATE/1.png
-            ${{ env.XG_DEFCON_ROOT }}/output/GAME_STATE/1.txt
+          GITHUB_STEP_SUMMARY=/dev/null python xg_defcon_pipeline.py publish >/dev/null 2>&1 || { echo "::error::Private draft not confirmed. Check the configured channel in YouTube Studio before retrying an upload."; exit 1; }
+          echo "Private draft verified on the configured channel. Nothing was scheduled."

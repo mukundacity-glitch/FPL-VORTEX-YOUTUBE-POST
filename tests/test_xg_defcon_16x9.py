@@ -57,9 +57,9 @@ class XGDefcon16x9ContractTests(unittest.TestCase):
         self.assertIn('VOICE_RATE = "+6%"', renderer)
         self.assertIn('VOICE_PITCH = "-2Hz"', renderer)
         self.assertIn("edge-tts==7.2.8", workflow)
-        self.assertIn("captions.vtt", workflow)
-        self.assertIn("narration/*.txt", workflow)
-        self.assertIn("video_manifest.json", workflow)
+        self.assertIn("captions.vtt", renderer)
+        self.assertIn("narration_scripts", renderer)
+        self.assertIn("video_manifest.json", renderer)
 
     def test_day1_and_day2_reject_vertical_programs(self):
         day1 = self.read("vortex/day1_media.py")

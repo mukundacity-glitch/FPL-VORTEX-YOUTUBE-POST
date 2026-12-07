@@ -15,6 +15,7 @@ from typing import Any
 NOTEBOOK_ID = "1s_K8Cvdck5JrpoljjgQnWOtBXq49n9kR"
 NOTEBOOK_EXECUTABLE_SHA256 = "c26ab9d7cd406200962e4d01613b01e9530c43a4c31e5f4614649d80f7441318"
 REPORTS = ("xG", "DEFCON", "GAME_STATE")
+FINAL_MASTER = "FPL_VORTEX_XG_DEFCON_GAME_STATE_16x9.mp4"
 
 PUBLIC_MEDIA_URLS = {
     "opening.mp3": "https://cdn.creativeclaw.co/u/49ca4ab6/audio/9d005a6a-d0d9-43a2-8d29-1de37de99e81.mp3",
@@ -240,7 +241,7 @@ def read_report_metadata(root: Path) -> dict[str, Any]:
             picture.verify()
         with Image.open(image_path) as picture:
             if picture.width < 1920 or picture.height < 1080:
-                raise RuntimeError(f"{report} report is too small for a public YouTube video")
+                raise RuntimeError(f"{report} report is too small for the 16:9 YouTube draft")
         meta = json.loads(metadata_path.read_text(encoding="utf-8"))
         if int(meta.get("team_count", -1)) != 20:
             raise RuntimeError(f"{report} is missing a complete 20-team report")
@@ -305,17 +306,11 @@ def render_video() -> None:
         raise RuntimeError(f"The approved 16:9 renderer is missing: {renderer}")
     run_command([sys.executable, str(renderer)])
 
-def publish_public() -> None:
+def _youtube_service():
     from google.auth.transport.requests import Request as GoogleRequest
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
-    from googleapiclient.http import MediaFileUpload
 
-    root = root_path()
-    metas = read_report_metadata(root)
-    video_path = root / "FPL_VORTEX_XG_DEFCON_GAME_STATE.mp4"
-    if not video_path.is_file() or video_path.stat().st_size < 100_000:
-        raise RuntimeError("Cannot publish an absent or incomplete video")
     client_id = os.environ.get("YOUTUBE_OAUTH_CLIENT_ID") or required_env("GOOGLE_OAUTH_CLIENT_ID")
     client_secret = os.environ.get("YOUTUBE_OAUTH_CLIENT_SECRET") or required_env("GOOGLE_OAUTH_CLIENT_SECRET")
     credentials = Credentials(
@@ -328,15 +323,78 @@ def publish_public() -> None:
                 "https://www.googleapis.com/auth/youtube.readonly"],
     )
     credentials.refresh(GoogleRequest())
-    youtube = build("youtube", "v3", credentials=credentials, cache_discovery=False)
-    channel_response = youtube.channels().list(part="id", mine=True).execute()
-    channels = channel_response.get("items") or []
+    return build("youtube", "v3", credentials=credentials, cache_discovery=False)
+
+
+def _upload_media(path):
+    from googleapiclient.http import MediaFileUpload
+    return MediaFileUpload(str(path), mimetype="video/mp4", resumable=True, chunksize=8 * 1024 * 1024)
+
+
+def _prior_attempt(youtube, playlist, marker):
+    """Look up only IDs/tags on a retry; never edit prior uploads or use search indexing."""
+    if not playlist:
+        raise RuntimeError("Cannot check for an earlier upload from this run")
+    token, seen = None, set()
+    for _ in range(100):
+        params = {"part": "contentDetails", "playlistId": playlist, "maxResults": 50,
+                  "fields": "nextPageToken,items(contentDetails/videoId)"}
+        if token:
+            params["pageToken"] = token
+        page = youtube.playlistItems().list(**params).execute(num_retries=3)
+        ids = [item["contentDetails"]["videoId"] for item in page["items"]]
+        if ids:
+            listed = youtube.videos().list(part="snippet", id=",".join(ids),
+                                           fields="items(id,snippet/tags)").execute(num_retries=3)
+            videos = listed["items"]
+            if {item["id"] for item in videos} != set(ids):
+                raise RuntimeError("Incomplete owner inventory; cannot verify earlier attempt")
+            for item in videos:
+                if marker in (item.get("snippet", {}).get("tags") or []):
+                    return item["id"]
+        token = page.get("nextPageToken")
+        if not token:
+            break
+        if token in seen:
+            raise RuntimeError("Repeated owner inventory page")
+        seen.add(token)
+    # A previous insert may have succeeded without a response or been edited;
+    # an absent marker is not evidence that it is safe to upload again.
+    raise RuntimeError("No verifiable draft for the earlier attempt. Check YouTube Studio before starting a new run.")
+
+
+def _verify_private_draft(youtube, video_id, expected_channel, marker):
+    response = youtube.videos().list(
+        part="snippet,status", id=video_id,
+        fields="items(id,snippet(channelId,tags),status(privacyStatus,publishAt,uploadStatus))"
+    ).execute(num_retries=3)
+    items = response.get("items") or []
+    if len(items) != 1:
+        raise RuntimeError("Could not independently verify one uploaded video")
+    item = items[0]
+    snippet, status = item.get("snippet") or {}, item.get("status") or {}
+    if (item.get("id") != video_id or snippet.get("channelId") != expected_channel
+            or marker not in (snippet.get("tags") or [])
+            or status.get("privacyStatus") != "private" or status.get("publishAt")
+            or status.get("uploadStatus") not in {"uploaded", "processed"}):
+        raise RuntimeError("Expected an accepted, unscheduled private draft on the configured channel")
+
+
+def publish_private() -> None:
+    root = root_path()
+    metas = read_report_metadata(root)
+    video_path = root / FINAL_MASTER
+    if not video_path.is_file() or video_path.stat().st_size < 100_000:
+        raise RuntimeError("Cannot upload an absent or incomplete 16:9 master")
+    run_id = required_env("GITHUB_RUN_ID")
+    attempt = int(required_env("GITHUB_RUN_ATTEMPT"))
+    if not run_id.isascii() or not run_id.isdigit() or attempt < 1:
+        raise RuntimeError("Invalid manual workflow run identity")
+    marker = "fpl-vortex-xg-defcon-run-" + run_id
     expected_channel = required_env("YOUTUBE_CHANNEL_ID")
-    if len(channels) != 1 or channels[0].get("id") != expected_channel:
-        raise RuntimeError("Authenticated YouTube channel does not match configured channel")
     gameweek = int(metas["xG"]["gameweek"])
     season = str(metas["xG"]["season"])
-    # The public publisher accepts only the verified 16:9 narrated video package.
+    # The private uploader accepts only the verified 16:9 narrated video package.
     manifest_path = root / "video_manifest.json"
     if not manifest_path.is_file():
         raise RuntimeError("Missing verified 16:9 video manifest; refusing upload")
@@ -391,44 +449,37 @@ def publish_public() -> None:
             "description": "\n".join(descriptions),
             "tags": ["FPL", f"FPL GW{gameweek}", "Fantasy Premier League",
                      "Premier League", "Expected Goals", "xG", "DEFCON", "Defensive Contributions",
-                     "Game State", "FPL VORTEX"],
+                     "Game State", "FPL VORTEX", marker],
             "categoryId": "17",
             "defaultLanguage": "en",
         },
         "status": {
-            "privacyStatus": "public",
+            "privacyStatus": "private",
             "selfDeclaredMadeForKids": False,
         },
     }
-    request = youtube.videos().insert(
-        part="snippet,status", body=body, notifySubscribers=False,
-        media_body=MediaFileUpload(str(video_path), mimetype="video/mp4", resumable=True, chunksize=8 * 1024 * 1024),
-    )
-    response = None
-    while response is None:
-        progress, response = request.next_chunk()
-        if progress:
-            print(f"[XG-DEFCON] YouTube upload: {progress.progress() * 100:.1f}%")
-    video_id = (response or {}).get("id")
-    if not video_id:
-        raise RuntimeError("YouTube upload completed without returning a video ID")
-    verified = youtube.videos().list(part="status,snippet", id=video_id).execute()
-    items = verified.get("items") or []
-    if len(items) != 1:
-        raise RuntimeError(f"Uploaded video {video_id} could not be independently verified")
-    privacy = (items[0].get("status") or {}).get("privacyStatus")
-    owner = (items[0].get("snippet") or {}).get("channelId")
-    if privacy != "public" or owner != expected_channel:
-        raise RuntimeError(
-            f"YouTube upload failed public/channel verification: video={video_id}, privacy={privacy}"
+    youtube = _youtube_service()
+    channels = youtube.channels().list(part="id,contentDetails", mine=True).execute(num_retries=3).get("items") or []
+    if len(channels) != 1 or channels[0].get("id") != expected_channel:
+        raise RuntimeError("Authenticated YouTube channel does not match configured channel")
+    if attempt > 1:
+        playlist = (channels[0].get("contentDetails") or {}).get("relatedPlaylists", {}).get("uploads")
+        video_id = _prior_attempt(youtube, playlist, marker)
+    else:
+        request = youtube.videos().insert(
+            part="snippet,status", body=body, notifySubscribers=False,
+            media_body=_upload_media(video_path),
         )
-    report = {"video_id": video_id, "privacy_status": privacy, "channel_id": owner,
-              "gameweek": gameweek, "season": season,
-              "watch_url": f"https://www.youtube.com/watch?v={video_id}"}
-    (root / "public_upload.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
-    print(f"[XG-DEFCON] PUBLIC upload verified: {report['watch_url']}")
+        response = None
+        while response is None:
+            progress, response = request.next_chunk()
+            if progress:
+                print(f"[XG-DEFCON] YouTube upload: {progress.progress() * 100:.1f}%")
+        video_id = (response or {}).get("id")
+        if not video_id:
+            raise RuntimeError("YouTube upload completed without returning a video ID")
+    _verify_private_draft(youtube, video_id, expected_channel, marker)
+    print("[XG-DEFCON] Private draft verified on the configured YouTube channel. Not scheduled.")
 
 
 def main() -> None:
@@ -442,7 +493,7 @@ def main() -> None:
     elif arguments.command == "render":
         render_video()
     elif arguments.command == "publish":
-        publish_public()
+        publish_private()
 
 
 if __name__ == "__main__":
