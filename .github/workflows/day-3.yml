@@ -2953,7 +2953,7 @@ jobs:
           python-version: '3.12'
       - name: Install pinned notebook import dependency
         run: python -m pip install -c requirements-day1.constraints.txt 'ipython==9.18.1'
-      - run: python -m unittest -v day3.test_readiness day3.test_outro_contract
+      - run: python -m unittest -v day3.test_readiness day3.test_outro_contract day3.test_runtime_status day3.test_optional_lineups
 
   official-fixture-gate:
     if: github.event_name == 'workflow_dispatch'
@@ -3346,8 +3346,15 @@ jobs:
         id: run_notebook
         shell: bash
         run: |
-          python day3/run_notebook.py "$DAY3_NOTEBOOK_PATH" \
-            >/dev/null 2>&1 || { code=$?; echo "::error::Day 3 notebook failed (exit $code)."; exit "$code"; }
+          status_file="$(mktemp "$RUNNER_TEMP/day3-status.XXXXXX")"
+          trap 'rm -f -- "$status_file" "$status_file.tmp"' EXIT
+          python day3/run_notebook.py "$DAY3_NOTEBOOK_PATH" --status-file "$status_file" \
+            >/dev/null 2>&1 || {
+              code=$?
+              status="$(python -m day3.runtime_status "$status_file" 2>/dev/null)" || status="No safe checkpoint available."
+              echo "::error::Day 3 notebook failed (exit $code). $status"
+              exit "$code"
+            }
 
       - name: Verify Day 3 render evidence
         id: verify_evidence

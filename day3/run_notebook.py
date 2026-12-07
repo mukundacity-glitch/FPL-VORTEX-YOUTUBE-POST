@@ -29,6 +29,7 @@ from day3.popup_audio import patch_popup_audio_source
 from day3.evidence_pipeline import patch_evidence_pipeline
 from day3.frozen_fpl import FrozenFPL
 from day3.live_evidence import capture_evidence
+from day3.runtime_status import RuntimeStatus
 
 
 PLAN_VALUES = {"NEITHER", "ROLL", "TRANSFER"}
@@ -1393,15 +1394,18 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
     return prepared_cells
 
 
-def run_notebook(notebook_path: Path) -> None:
+def run_notebook(notebook_path: Path, *, status: RuntimeStatus | None = None) -> None:
     import requests
 
+    status = status if status is not None else RuntimeStatus(None)
+    status.checkpoint("prepare")
     cells = _prepare_code_cells(notebook_path)
     _install_colab_compatibility()
     shell = InteractiveShell.instance()
     shell.autoawait = True
     shell.user_ns["__name__"] = "__main__"
     shell.user_ns["__file__"] = str(notebook_path)
+    status.checkpoint("official_snapshot")
     preflight_gw = os.environ.get("DAY3_PREFLIGHT_GW")
     expected_target = (int(preflight_gw), os.environ["DAY3_PREFLIGHT_DEADLINE"]) if preflight_gw else None
     # Never wait hours on a production runner or reuse the public preflight's dataset.
@@ -1418,6 +1422,7 @@ def run_notebook(notebook_path: Path) -> None:
     frozen = FrozenFPL(snapshot)
     with frozen.installed():
         for cell_index, source in cells:
+            status.checkpoint("notebook_cell", cell_index)
             if cell_index == PITCH_SOURCE_CELL_INDEX:
                 namespace = shell.user_ns
                 namespace["DAY3_REVIEW_TRANSFERS"] = []
@@ -1434,7 +1439,9 @@ def run_notebook(notebook_path: Path) -> None:
                         namespace["DAY3_REVIEW_TRANSFERS"] = rows
                     except (requests.RequestException, ValueError) as error:
                         print(f"[DAY 3] Review transfer history unavailable ({type(error).__name__}); using the captured entry history count.")
+                status.checkpoint("freeze_inputs")
                 snapshot["frozen_endpoint_hash"] = frozen.seal()
+                status.checkpoint("notebook_cell", cell_index)
                 print("[DAY 3] Official FPL inputs sealed before graphics and narration.", flush=True)
             print(f"\n{'=' * 76}\n▶ DAY 3 NOTEBOOK CELL {cell_index}\n{'=' * 76}", flush=True)
             result = shell.run_cell(source, store_history=False, silent=False)
@@ -1443,10 +1450,13 @@ def run_notebook(notebook_path: Path) -> None:
                 raise RuntimeError(f"Day 3 notebook cell {cell_index} failed") from error
             if cell_index == NOTEBOOK_CONTROL_CELL_INDEX:
                 purge_shortlist_artifacts(shell.user_ns["OUTPUT_ROOT"], shell.user_ns["WORK_ROOT"])
+        status.checkpoint("verify_frozen")
         frozen.verify()
 
+    status.checkpoint("finalize")
     from day3.verify_evidence import finalize_evidence_bundle
     finalize_evidence_bundle(shell.user_ns)
+    status.checkpoint("finished")
     print("✅ Final Day 3 notebook execution completed.")
 
 
@@ -1454,6 +1464,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run the final Day 3 Colab notebook in GitHub Actions.")
     parser.add_argument("notebook", type=Path)
     parser.add_argument("--validate-only", action="store_true", help="Validate every patched cell without executing the notebook.")
+    parser.add_argument("--status-file", type=Path, help="Write only redacted workflow checkpoints.")
     args = parser.parse_args()
 
     notebook_path = args.notebook.resolve()
@@ -1463,7 +1474,12 @@ def main() -> None:
         cells = _prepare_code_cells(notebook_path)
         print(f"✅ Day 3 preflight passed: {len(cells)} patched code cells compile")
     else:
-        run_notebook(notebook_path)
+        status = RuntimeStatus(args.status_file)
+        try:
+            run_notebook(notebook_path, status=status)
+        except Exception as error:
+            status.fail(error)
+            raise
 
 
 if __name__ == "__main__":
