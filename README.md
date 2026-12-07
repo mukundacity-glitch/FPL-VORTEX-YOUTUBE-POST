@@ -13,7 +13,7 @@ Use these **six** links for normal operation. Each opens the workflow without st
 | [Day 3](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-3.yml) | Check official FPL fixture results first. If ready, produce the transfer and chip plan as a **private** draft. |
 | [WC-FH](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/wc-fh.yml) | **Render and upload** creates private Wildcard and/or Free Hit drafts. **Refresh player picker** does not upload a video. The scheduled run checks for missing source videos for social posts; it does not publish to YouTube. |
 | [FPL-FDR](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/fpl-fdr.yml) | Refresh fixture difficulty ratings and deliver the output to Drive. Runs every 12 hours or on demand; not a YouTube upload. |
-| [XG-DEFCON](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/xg-defcon.yml) | Produce the xG and defensive-contribution video. **A successful manual run publishes publicly on YouTube.** |
+| [XG-DEFCON](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/xg-defcon.yml) | Produce the xG and defensive-contribution video and upload a **private** YouTube draft. Nothing is scheduled. [Review guide](docs/XG_DEFCON_PRIVATE_REVIEW.md). |
 
 <details>
 <summary>Why are there other entries in Actions?</summary>

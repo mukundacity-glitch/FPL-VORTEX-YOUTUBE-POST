@@ -11,7 +11,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-from xg_defcon_pipeline import REPORTS, read_report_metadata, root_path
+from xg_defcon_pipeline import FINAL_MASTER, REPORTS, read_report_metadata, root_path
 
 WIDTH = 1920
 HEIGHT = 1080
@@ -484,7 +484,7 @@ def render() -> None:
         + OUTRO_SECONDS
         - (len(REPORTS) * SECTIONS_PER_REPORT + 1) * TRANSITION_SECONDS
     )
-    destination = root / "FPL_VORTEX_XG_DEFCON_GAME_STATE_16x9.mp4"
+    destination = root / FINAL_MASTER
     measured_length = assemble_video(
         clips,
         source / "Background_music.mp3",
