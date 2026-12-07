@@ -148,7 +148,7 @@ class FoundationTests(unittest.TestCase):
 
         root = Path(__file__).resolve().parents[1] / "vortex"
         font = (root / "scene3_assets/Inter.ttf").read_bytes()
-        blob_id = hashlib.sha1(("blob %d\\0" % len(font)).encode() + font).hexdigest()
+        blob_id = hashlib.sha1(f"blob {len(font)}".encode() + bytes([0]) + font, usedforsecurity=False).hexdigest()
         self.assertEqual(blob_id, "047c92f6e2212473dc436020afed689527076d44")
         self.assertTrue((root / "scene3_assets/Inter-OFL.txt").is_file())
         uri = "data:font/ttf;base64," + base64.b64encode(font).decode()
@@ -158,6 +158,64 @@ class FoundationTests(unittest.TestCase):
                                [], [], "", "", "")
         for html in (scene3, scene4):
             self.assertIn("font-family:Inter;src:url(" + uri + ")", html)
+
+
+    def test_canonical_model_export_preserves_values_and_release_flags(self):
+        from vortex.day1_engine.forecast import load_model_export, SOURCE_REPO
+        from vortex.day1_engine.snapshot import digest
+
+        flags = dict(phase7_validation_evidence_ready=False,
+                     phase10_decision_release_ready=False, phase11_actionable=False)
+        stamp = NOW.isoformat()
+        manifest = dict(schema_version=12, season="2026-27", gameweek=14,
+                        snapshot_id="test-forecast", forecast_timestamp=stamp,
+                        deadline_time=(NOW + timedelta(hours=1)).isoformat(),
+                        immutable_forecast_package=True, is_pre_deadline=True,
+                        phase_versions={"phase10": "original-player", "phase11": "original-decision"},
+                        production_flags=flags,
+                        contents=["player_gameweek_forecast.json", "team_fdr.json"])
+        manifest["package_sha256"] = digest(manifest)
+        values = {
+            "manifest.json": manifest,
+            "player_gameweek_forecast.json": [
+                dict(player_id=10, team_id=1, gameweek=14, gameweek_expected_points=4.321,
+                     expected_minutes=None)],
+            "team_fdr.json": [dict(fixture_id=50, gameweek=14, home_team_id=1, away_team_id=2,
+                                  attack_fdr_home=2.54, attack_fdr_away=3.1,
+                                  defence_fdr_home=2.7, defence_fdr_away=4.05)]
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def write():
+                hashes = {}
+                for name, payload in values.items():
+                    raw = json.dumps(payload).encode()
+                    (root / name).write_bytes(raw)
+                    hashes[name] = hashlib.sha256(raw).hexdigest()
+                (root / "producer_receipt.json").write_text(json.dumps(dict(
+                    source_repo=SOURCE_REPO, commit="a"*40, source_blob="b"*40,
+                    snapshot_id=manifest["snapshot_id"], forecast_timestamp=stamp,
+                    production_flags=flags, sha256=hashes)))
+            write()
+            export = load_model_export(root)
+            self.assertFalse(export.actionable)
+            self.assertEqual(export.table("player_gameweek")[0]["gameweek_expected_points"], 4.321)
+            self.assertIsNone(export.table("player_gameweek")[0]["expected_minutes"])
+            self.assertEqual(export.table("legacy_notebook_team_fdr")[0]["attack_fdr_home"], 2.54)
+            export.table("player_gameweek").clear()
+            self.assertEqual(len(export.table("player_gameweek")), 1)
+            self.assertIs(export.require_current(season="2026-27", gameweek=14, now=NOW), export)
+            with self.assertRaises(ValueError):
+                export.require_current(season="2026-27", gameweek=15, now=NOW)
+            with self.assertRaises(ValueError):
+                export.require_current(season="2026-27", gameweek=14, now=NOW + timedelta(hours=2))
+            (root / "team_fdr.json").write_text("[]")
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                load_model_export(root)
+            values["player_gameweek_forecast.json"].append(values["player_gameweek_forecast.json"][0])
+            write()
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                load_model_export(root)
 
 
 if __name__ == "__main__":

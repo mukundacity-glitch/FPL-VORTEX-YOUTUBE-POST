@@ -974,6 +974,22 @@ jobs:
               assert page.locator("h1").text_content() == "Day 1 renderer validation"
               browser.close()
           PY
+      - name: Validate real official snapshot in temporary non-publishing storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          snapshot_dir="$(mktemp -d "${RUNNER_TEMP}/day1-official.XXXXXXXX")"
+          trap 'rm -rf -- "$snapshot_dir"' EXIT
+          python -m vortex.day1_engine "$snapshot_dir"
+          python - "$snapshot_dir" <<'PY'
+          from pathlib import Path
+          import sys
+          from vortex.day1_engine.snapshot import load_snapshot
+          paths = list(Path(sys.argv[1]).glob("*.json"))
+          assert len(paths) == 1, "Expected one immutable official snapshot"
+          snap = load_snapshot(paths[0]).require_fresh()
+          print("Verified real official snapshot, identity and checksums: PASS")
+          PY
       - name: Generate and validate original public media without publishing
         shell: bash
         run: |
