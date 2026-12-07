@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 from fpl_fdr.config import load
 from fpl_fdr.drive import Drive
-from fpl_fdr.schedule import enrich, validate
+from fpl_fdr.schedule import enrich, recent_listings, remember_listings, validate
 from fpl_fdr.views import definitions, eligible
 from fpl_fdr.render import page, ordered_teams
 
@@ -54,6 +54,24 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(row['rest_basis'],'all club competitions')
         data['events'][0]['team_codes']=['NOT_A_CODE']
         with self.assertRaises(ValueError):validate(data,self.teams,self.c)
+
+    def test_recent_cup_listing_is_retained_but_withdrawn_future_is_not(self):
+        now = datetime(2026,12,4,20,tzinfo=timezone.utc)
+        e = {'id':'league-cup','type':'LEAGUE_CUP','team_codes':['AAA'],
+             'start_utc':'2026-12-03T20:00:00Z','venue':'A','source':'test-only'}
+        fresh = dict(e,id='fresh',start_utc='2026-12-10T20:00:00Z')
+        past = [e, dict(e,id='too-old',start_utc='2026-11-25T20:00:00Z'),
+                dict(e,id='withdrawn',start_utc='2026-12-05T20:00:00Z'),
+                dict(e,id='fresh',start_utc='2026-12-02T20:00:00Z')]
+        known, kept = recent_listings({'events':[fresh]},past,self.teams,now,self.c)
+        self.assertEqual(kept,1)
+        self.assertEqual([r['id'] for r in known['events']], ['fresh','league-cup'])
+        self.assertTrue(known['events'][1]['retained_listing'])
+        self.assertEqual(remember_listings(known,now),known['events'])
+        result = enrich([dict(self.row)],self.fixtures,self.teams,known,self.c)[0]
+        self.assertAlmostEqual(result['rest_days'],43/24)
+        self.assertTrue(result['short_rest'])
+
 
     def test_undated_fixture_never_invents_recovery(self):
         self.fixtures.append({'id':3,'team_h':1,'team_a':4,'kickoff_time':None,'finished':False})

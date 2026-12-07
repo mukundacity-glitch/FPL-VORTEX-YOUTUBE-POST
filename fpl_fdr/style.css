@@ -367,3 +367,36 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
   border:1px solid #c6b7df;border-radius:4px;font-weight:900;font-size:var(--label)
 }
 .capture .approved-template.calendar .pending-date{font-size:var(--date-type)}
+
+
+/* A quiet slate grid keeps positive fixture colours and the cream cup cards in focus. */
+.sheet.calendar .day.empty-fixture{
+  background:#1d344a;color:#91a9c0;border-color:#2a4359
+}
+.sheet.calendar tbody tr:nth-child(even) .day.empty-fixture{background:#1a3046}
+.calendar .date-grid .lead-in{background:#37465a;color:#ffefb5;border-bottom:3px solid #c7a252}
+.calendar .calendar-average{text-align:center;font-weight:900;border-left:2px solid #162e46}
+.calendar thead .calendar-average{background:#354b66!important;color:#f5f8fe!important}
+.calendar .calendar-fdr-line{display:flex;align-items:center;justify-content:center;gap:.22em}
+.calendar .rest-gap{
+  font-size:.68em;line-height:1.03;padding:.16em .22em;text-transform:none;
+  border-radius:.24em;color:#101d2d;background:#162b4222;white-space:nowrap
+}
+.calendar .pl-card.red .rest-gap:not(.short){color:#fff8f2;background:#47122f66}
+.calendar .rest-gap.short{color:#fff3f0;background:#7b2740}
+.capture .approved-template.calendar{--team:500px;--calendar-avg:133px}
+.capture .approved-template.calendar .calendar-club-track{width:var(--team)}
+.capture .approved-template.calendar .calendar-avg-track{width:var(--calendar-avg)}
+.capture .approved-template.calendar .date-grid{
+  --date-track:calc((var(--canvas-w) - var(--team) - var(--calendar-avg) - 72px) / var(--date-count) - 4px);
+  --type-track:calc((var(--canvas-w) - 635px - 72px) / var(--base-date-count) - 4px);
+  --date-type:clamp(18px,calc(var(--type-track) * .205),49px);
+  --metric-type:clamp(15px,calc(var(--type-track) * .17),42px)
+}
+.capture .approved-template.calendar tbody th.team>span:last-child{max-width:calc(100% - 126px)}
+.capture .approved-template.calendar .date-grid .rank{width:1.6em}
+.capture .approved-template.calendar .date-grid tbody th.team img{width:42px;height:42px;margin-right:8px}
+.capture .approved-template.calendar .date-grid tbody th.team{padding:0 8px}
+.capture .approved-template.calendar .date-grid :is(th,td).calendar-average{font-size:36px}
+.capture .approved-template.calendar .date-grid tbody td.calendar-average:not(.empty-fixture){font-size:51px}
+.capture .approved-template.calendar :is([data-games="2"],[data-games="3"]) .calendar-fdr-line{gap:0;flex-wrap:wrap}

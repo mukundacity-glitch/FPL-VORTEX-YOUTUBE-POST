@@ -1,4 +1,4 @@
-"""One HTML renderer for interactive sheets and exact 1920×1080 PNG exports."""
+"""One HTML renderer for interactive sheets and exact 8K UHD PNG exports."""
 from __future__ import annotations
 
 import csv
@@ -9,7 +9,7 @@ from pathlib import Path
 from statistics import mean
 from decimal import Decimal, ROUND_HALF_DOWN
 from datetime import timedelta
-from .schedule import instant
+from .schedule import LEAD_IN_DAYS, instant
 
 
 
@@ -233,7 +233,8 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
         last = max(instant(r['kickoff']).date() for r in rows)
         if (last-first).days > 90:
             raise ValueError('Date window too wide for daily calendar')
-        dates = [first+timedelta(days=i) for i in range((last-first).days+1)]
+        start = first - timedelta(days=LEAD_IN_DAYS) if kind == 'calendar' else first
+        dates = [start+timedelta(days=i) for i in range((last-start).days+1)]
     else:
         dates = []
     known = payload.get('supplemental_schedule',{}).get('events',[])
@@ -246,27 +247,46 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
             if t.get('short_name') not in e.get('team_codes',[]):
                 continue
             day = instant(e['start_utc']).date()
-            if day in dates:
+            if day in dates and (day >= first or e['type'] not in ('BREAK', 'INTERNATIONAL')):
                 by_day.setdefault((t['id'],day),[]).append((e['type'],e))
     if kind=='calendar':
         dates = [d for d in dates if any(k[1]==d for k in by_day)]
-    header = '<thead><tr><th class="team">RANK / CLUB / '+str(len(payload['teams']))+'</th>'
+    is_calendar = kind == 'calendar'
+    date_count = max(1, len(dates) + bool(undated))
+    # Compact club and average tracks fund the lead-in columns without lowering the date typography.
+    base_count = max(1, sum(d >= first for d in dates) + bool(undated)) if dates else 1
+    header = '<thead><tr><th class="team"># / CLUB</th>' if is_calendar else '<thead><tr><th class="team">RANK / CLUB / '+str(len(payload['teams']))+'</th>'
     for d in dates:
-        gws=sorted({r['gameweek'] for r in rows if instant(r['kickoff']).date()==d})
-        head=' / '.join('GW'+str(g) for g in gws) if gws else 'CUP/EUR'
-        header+=f'<th>{d:%d.%m}<br>{head}</th>'
+        gws = sorted({r['gameweek'] for r in rows if instant(r['kickoff']).date() == d})
+        if gws:
+            label = ' / '.join(f'GW{gw}' for gw in gws)
+        elif is_calendar:
+            scheduled = {kind for (_, day), items in by_day.items() if day == d for kind, _ in items}
+            label = 'CUP' if scheduled - {'BREAK','INTERNATIONAL'} else 'INT' if 'INTERNATIONAL' in scheduled else 'BREAK'
+        else:
+            label = 'CUP/EUR'
+        phase = ' class="lead-in"' if is_calendar and d < first else ''
+        header += f'<th scope="col"{phase}>{d:%d.%m}<br>{label}</th>'
     if undated:
         header += '<th scope="col" class="pending-heading">DATE<br>PENDING</th>'
     elif not dates:
         header += '<th scope="col">NO DATED<br>FIXTURES</th>'
+    if is_calendar:
+        header += '<th scope="col" class="calendar-average" title="Mean FDR of dated Premier League fixtures shown; cup fixtures excluded">AVG<br>FDR</th>'
+    averages = {}
+    for row in rows:
+        value = rating(row, mode)
+        if value is not None:
+            averages.setdefault(row['team_id'], []).append(value)
+    averages = {team_id: mean(values) for team_id, values in averages.items()}
+    roster = sorted(payload['teams'], key=lambda t: (averages.get(t['id'], float('inf')), t['name']))
     body=[]
-    for rank,t in enumerate(ordered_teams(payload,weeks,'rolling',mode),1):
+    for rank,t in enumerate(roster if is_calendar else ordered_teams(payload,weeks,'rolling',mode),1):
         badge=assets['badges'].get(str(t['id']))
         logo=f'<img src="{badge}" alt="">' if badge else ''
         name=html.escape(t['name'])
-        teamrows=[r for r in rows if r['team_id']==t['id']]
-        avg=mean(r['overall_fdr'] for r in teamrows) if teamrows else 99
-        line=f'<tr data-team="{t["id"]}" data-name="{html.escape(t["name"],quote=True)}" data-fdr="{avg}" data-goals="0" data-cs="0"><th class="team" scope="row"><span class="rank">{rank:02d}</span>{logo}<span>{name}</span></th>'
+        avg = averages.get(t['id'])
+        line=f'<tr data-team="{t["id"]}" data-name="{html.escape(t["name"],quote=True)}" data-fdr="{99 if avg is None else avg}" data-goals="0" data-cs="0"><th class="team" scope="row"><span class="rank">{rank:02d}</span>{logo}<span>{name}</span></th>'
         matchdays=sorted(d for d in dates if any(k not in ('INTERNATIONAL','BREAK') for k,r in by_day.get((t['id'],d),[])))
         for d in dates:
             items=by_day.get((t['id'],d),[])
@@ -276,7 +296,21 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                     if k=='PL':
                         value=rating(r,mode)
                         if kind == 'calendar':
-                            content.append(f'<span class="day-card pl-card {metric_band("fdr",value)}"><b>{html.escape(r["opponent"])}[{html.escape(r["venue"])}]</b><span>{metric_text("fdr",value)}</span><span class="day-metrics"><span class="{metric_band("goals",r["projected_goals"])}">{metric_text("goals",r["projected_goals"])}</span><span class="{metric_band("cs",r["cs_probability"])}">{metric_text("cs",r["cs_probability"])}</span></span></span>')
+                            rest = r.get('rest_days')
+                            rest_basis = r.get('rest_basis') or 'coverage incomplete'
+                            note = html.escape(f'{rest:.2f} days between listed club kickoffs · {rest_basis}', quote=True) if rest is not None else 'Previous kickoff interval unavailable'
+                            value_text = (f'{int(rest * 24)}h' if r.get('short_rest') else f'{rest:.1f}d') if rest is not None else ''
+                            gap = (f'<span class="rest-gap{" short" if r.get("short_rest") else ""}" '
+                                   f'title="{note}">{value_text}</span>') if value_text else ''
+                            content.append(
+                                f'<span class="day-card pl-card {metric_band("fdr",value)}" title="{note}">'
+                                f'<b>{html.escape(r["opponent"])}[{html.escape(r["venue"])}]</b>'
+                                f'<span class="calendar-fdr-line"><strong>{metric_text("fdr",value)}</strong>{gap}</span>'
+                                f'<span class="day-metrics"><span class="{metric_band("goals",r["projected_goals"])}">'
+                                f'{metric_text("goals",r["projected_goals"])}</span>'
+                                f'<span class="{metric_band("cs",r["cs_probability"])}">'
+                                f'{metric_text("cs",r["cs_probability"])}</span></span></span>'
+                            )
                         else:
                             content.append(f'<span class="day-card {metric_band("fdr",value)}">{html.escape(r["opponent"])} [{html.escape(r["venue"])}]<br>{metric_text("fdr",value)}</span>')
                     else:
@@ -288,7 +322,8 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                         if len(code)!=3 or not code.isalnum():
                             code = ''.join(c for c in opponent.upper() if c.isalnum())[:3] or 'TBC'
                         venue = r.get('venue')
-                        tip = html.escape(f'{k} · {opponent or "TBC"} · {r["start_utc"]} · {r["source"]}',quote=True)
+                        provenance = ' · previously listed kickoff; result not verified' if r.get('retained_listing') else ''
+                        tip = html.escape(f'{k} · {opponent or "TBC"} · {r["start_utc"]} · {r["source"]}{provenance}',quote=True)
                         matchup = html.escape(code + (f' [{venue}]' if venue in ('H','A','N') else ''))
                         if kind == 'calendar':
                             matchup = html.escape(code + (f'[{venue}]' if venue in ('H','A','N') else ''))
@@ -335,8 +370,16 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                 line += empty_fixture_cell('No known fixture awaiting a date', track='day')
         elif not dates:
             line += empty_fixture_cell('No dated fixture available in this view', track='day')
+        if is_calendar:
+            if avg is None:
+                line += empty_fixture_cell('No dated Premier League fixtures with FDR', track='calendar-average')
+            else:
+                line += f'<td class="calendar-average {metric_band("fdr",avg)}">{metric_text("fdr",avg)}</td>'
         body.append(line+'</tr>')
-    return f'<table class="date-grid" style="--date-count:{max(1,len(dates)+bool(undated))}">'+header+'</tr></thead><tbody>'+''.join(body)+'</tbody></table>'
+    tracks = ('<colgroup><col class="calendar-club-track">' + '<col>' * date_count
+              + '<col class="calendar-avg-track"></colgroup>') if is_calendar else ''
+    return (f'<table class="date-grid" style="--date-count:{date_count};--base-date-count:{base_count}">'
+            + tracks + header + '</tr></thead><tbody>' + ''.join(body) + '</tbody></table>')
 
 
 def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: str = 'rolling', capture: bool = False, title: str = '', width: int | None = None, height: int | None = None) -> str:
@@ -371,7 +414,7 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     if kind=='calendar':
         context += ' · — = NO FIXTURE LISTED · TBD = KNOWN FIXTURE, DATE PENDING'
     if kind=='calendar':
-        odds = 'PALE YELLOW = NON-PL EVENTS'
+        odds = 'PALE YELLOW = NON-PL EVENTS · RED REST CHIP = UNDER 72H'
     background = assets.get('background')
     if background:
         css += ':root{--approved-template:url("' + background + '")}'
@@ -379,7 +422,7 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     if background:
         canvas_class += ' approved-template'
     state='STALE INPUTS · ' if payload.get('stale') else ''
-    definitions_text = ('MODEL ESTIMATES · H/A = HOME/AWAY · TOTAL GOALS COLOUR BASED ON PER-FIXTURE AVERAGE · GOALS 1.01–1.09 GREY' if kind=='rolling' else 'G = PROJECTED GOALS · CS = CLEAN SHEET PROBABILITY · H/A = HOME/AWAY · SEASON AVG EXCLUDES PLAYED FIXTURES' if kind=='season' else 'H HOME / A AWAY / N NEUTRAL · PL: OPPONENT / FDR / GOALS / CS% · NON-PL: VERIFIED COMPETITION ONLY · UTC DATES')
+    definitions_text = ('MODEL ESTIMATES · H/A = HOME/AWAY · TOTAL GOALS COLOUR BASED ON PER-FIXTURE AVERAGE · GOALS 1.01–1.09 GREY' if kind=='rolling' else 'G = PROJECTED GOALS · CS = CLEAN SHEET PROBABILITY · H/A = HOME/AWAY · SEASON AVG EXCLUDES PLAYED FIXTURES' if kind=='season' else 'AVG FDR = DATED PL FIXTURES ONLY · h/d = HOURS/DAYS SINCE PREVIOUS LISTED CLUB KICKOFF; COVERAGE MAY BE INCOMPLETE · UTC DATES' if kind=='calendar' else 'H HOME / A AWAY / N NEUTRAL · PL: OPPONENT / FDR / GOALS / CS% · NON-PL: VERIFIED COMPETITION ONLY · UTC DATES')
     title_text = html.escape(title)
     season_name = payload['season']
     start_year, sep, end_year = season_name.partition('-')

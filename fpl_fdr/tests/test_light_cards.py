@@ -29,7 +29,7 @@ class LightCards(unittest.TestCase):
                 with self.subTest(kind=kind,count=count):
                     markup=table(payload,[14],assets,config,kind)
                     self.assertEqual(markup.count('<tr data-team='),count)
-                    self.assertIn(f'CLUB / {count}',markup)
+                    self.assertIn('# / CLUB' if kind=='calendar' else f'CLUB / {count}',markup)
                     doc=page(payload,[14],assets,config,kind=kind,capture=True,title='TEST')
                     if kind=='rolling':
                         self.assertIn('GOALS 1.01–1.09 GREY',doc)
@@ -82,6 +82,13 @@ class LightCards(unittest.TestCase):
              'start_utc':(busy_start + timedelta(days=i)).isoformat(), 'source':'synthetic test'}
             for i in range(40)
         ]
+        payload['supplemental_schedule']['events'].append({
+            'team_codes':['C02'], 'type':'EUROPE', 'competition_code':'UEL',
+            'opponent_code':'BVB', 'opponent':'Prelude case', 'venue':'A',
+            'start_utc':(busy_start-timedelta(days=2)).isoformat(),'source':'synthetic test'
+        })
+        # Add a short interval to a date that already contains busy rows.
+        rows[51].update(rest_days=2.75,short_rest=True,rest_basis='previous listed kickoffs')
         buf=BytesIO()
         Image.new('RGB',(32,32),'white').save(buf,format='PNG')
         uri=data_uri(buf.getvalue())
@@ -134,8 +141,12 @@ class LightCards(unittest.TestCase):
                         self.assertGreaterEqual(tab.locator('thead th').count(), 41)
                         empty = tab.locator('td.empty-fixture').first
                         self.assertEqual(empty.inner_text(), '—')
-                        self.assertEqual(empty.evaluate('e => getComputedStyle(e).backgroundColor'), 'rgb(237, 243, 250)')
+                        self.assertEqual(empty.evaluate('e => getComputedStyle(e).backgroundColor'), 'rgb(29, 52, 74)')
                         self.assertEqual(tab.locator('td.pending-date').count(), 0)
+                        self.assertEqual(tab.locator('td.calendar-average').count(), 20)
+                        self.assertEqual(tab.locator('th.lead-in').count(), 1)
+                        self.assertIn('CUP', tab.locator('th.lead-in').inner_text())
+                        self.assertEqual(tab.locator('.rest-gap.short').first.inner_text(), '66h')
                         cup = tab.locator('.day-card[data-competition="UCL"]')
                         self.assertEqual(cup.evaluate('e => getComputedStyle(e).backgroundColor'), 'rgb(255, 244, 181)')
                         icon = cup.locator('.cup-icon').bounding_box()
@@ -236,9 +247,38 @@ class LightCards(unittest.TestCase):
         no_fixture = {**payload, 'rows':[]}
         board = table(no_fixture,[15],{'badges':{}},load()['presentation'],'calendar')
         self.assertIn('NO DATED<br>FIXTURES',board)
-        self.assertEqual(board.count('>—</td>'),4)
+        self.assertEqual(board.count('>—</td>'),8)
         self.assertNotIn('TBD',board)
         for kind in ('season','rolling'):
             board = table(no_fixture,[16],{'badges':{}},load()['presentation'],kind)
             self.assertIn('No Premier League fixture assigned to this gameweek',board)
             self.assertNotIn('>TBC</td>',board)
+
+    def test_calendar_lead_in_and_rank_by_visible_pl_average(self):
+        teams = [{'id':i,'name':f'Club {i}','short_name':f'T{i}'} for i in (1,2,3)]
+        fixture = {'gameweek':15,'opponent':'T3','venue':'H','projected_goals':1.5,'cs_probability':.35}
+        rows = [
+            dict(fixture,team_id=1,kickoff='2026-12-12T15:00:00Z',overall_fdr=4.0,rest_days=2.8,short_rest=True),
+            dict(fixture,team_id=1,kickoff='2026-12-17T15:00:00Z',overall_fdr=2.0),
+            dict(fixture,team_id=2,kickoff='2026-12-12T20:00:00Z',overall_fdr=2.2),
+            dict(fixture,team_id=2,kickoff=None,overall_fdr=5.0),
+        ]
+        a = {'badges':{}}
+        e = {'team_codes':['T1'],'type':'EUROPE','competition_code':'UCL','venue':'H','opponent':'Real Madrid','source':'test'}
+        p = {'teams':teams,'rows':rows,'gameweeks':[15], 'supplemental_schedule':{'events':[
+            dict(e,start_utc='2026-12-09T20:00:00Z'),
+            dict(e,start_utc='2026-12-03T20:00:00Z'),
+            dict(e,type='INTERNATIONAL',start_utc='2026-12-10T20:00:00Z')
+        ]}}
+        markup = table(p,[15],a,load()['presentation'],'calendar')
+        self.assertIn('09.12<br>CUP',markup)
+        self.assertNotIn('CUP/EUR',markup)
+        for unused in ('10.12<br>','11.12<br>','03.12<br>'):
+            self.assertNotIn(unused,markup)
+        self.assertIn('class="rest-gap short"',markup)
+        self.assertIn('>67h</span>',markup)
+        self.assertIn('AVG<br>FDR',markup)
+        self.assertIn('class="calendar-average green">2.2</td>',markup)
+        self.assertIn('class="calendar-average cyan">3.0</td>',markup)
+        self.assertLess(markup.index('data-team="2"'),markup.index('data-team="1"'))
+        self.assertLess(markup.index('data-team="1"'),markup.index('data-team="3"'))
