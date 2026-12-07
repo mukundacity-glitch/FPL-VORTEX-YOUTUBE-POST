@@ -100,7 +100,8 @@ class StandaloneTests(unittest.TestCase):
         self.assertIn("python -m wc_fh.run_notebook", workflow)
         self.assertIn("python -m wc_fh.drive_io restore", workflow)
         self.assertNotIn("python -m wc_fh.standalone", workflow)
-        self.assertLess(workflow.index("Downloadable Final videos"),
-                        workflow.index("Save private YouTube videos"))
+        self.assertLess(workflow.index("id: render"), workflow.index("Save selected private YouTube drafts"))
+        self.assertLess(workflow.index("Save selected private YouTube drafts"),
+                        workflow.index("Save verified WC/FH outputs to private Drive"))
         self.assertNotIn("render_only", workflow)
         self.assertIn("success() && inputs.task == 'Render and upload'", workflow)

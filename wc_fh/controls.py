@@ -22,8 +22,11 @@ def request_controls(environment: Mapping[str, str] | None = None) -> dict[str, 
     selection = environment.get("WC_FH_SELECTION", "Auto").strip()
     if task not in TASKS or chip not in CHIP_OPTIONS or selection not in {"Auto", "Manual"}:
         raise ValueError("Select a valid WC- FH task, chip and Auto/Manual mode.")
-    raw = environment.get("WC_FH_INPUTS", "{}")
-    inputs = json.loads(raw)
+    # Do not put the dispatch JSON in workflow env: Actions echoes it on each step.
+    if "WC_FH_INPUTS" not in environment and environment.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        inputs = json.loads(Path(environment["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))["inputs"]
+    else:
+        inputs = json.loads(environment.get("WC_FH_INPUTS", "{}"))
     if not isinstance(inputs, dict):
         raise ValueError("WC_FH_INPUTS must be a JSON object.")
     def imported_ids(field: str) -> list[int]:
