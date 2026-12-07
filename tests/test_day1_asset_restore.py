@@ -5,6 +5,7 @@ The production restore script still ffprobes every real audio/video output.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import tempfile
 import unittest
@@ -41,6 +42,8 @@ class Day1AssetRecoveryTests(unittest.TestCase):
         Image.new("RGB", (20, 20)).save(self.root / "2.png")
         with (
             patch.object(assets, "_download", side_effect=download),
+            patch.dict(assets.AUDIO_SHA256, {name: hashlib.sha256(b"offline audio fixture").hexdigest()
+                                           for name in assets.AUDIO_SHA256}),
             patch.object(assets, "_render_ident", side_effect=render_ident) as ident,
             patch.object(assets, "_render_silent_still", side_effect=render_still) as still,
         ):
@@ -60,6 +63,7 @@ class Day1AssetRecoveryTests(unittest.TestCase):
             self.assertEqual((self.root / name).read_bytes(), (self.root / "template_a.png").read_bytes())
         for name in ("2.png", "5.png", "6.png", "7.png", "8.png", "10.png"):
             self.assertEqual((self.root / name).read_bytes(), (self.root / "template_b.png").read_bytes())
+        self.assertEqual(manifest["asset_contract_version"], 1)
         self.assertEqual(manifest["fps"], 30)
         self.assertEqual(manifest["aspect_ratio"], "16:9")
         self.assertTrue(manifest["all_required_assets_present"])

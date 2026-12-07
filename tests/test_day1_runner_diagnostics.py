@@ -107,20 +107,36 @@ class TestDay1Diagnostics(unittest.TestCase):
 
     def test_market_contract_runs_after_its_pandas_dependency_is_installed(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
-        production = workflow.split("\n  run-day-1:\n", 1)[1].split("\n  editorial-contracts:\n", 1)[0]
-        install = production.index("python -m pip install -r requirements-day1.txt")
+        production = workflow.split("\n  run-day-1:\n", 1)[1].split("\n  verify-private-history:\n", 1)[0]
+        install = production.index("python -m pip install -c requirements-day1.constraints.txt -r requirements-day1.txt")
         requirements = WORKFLOW.parents[2] / "requirements-day1.txt"
         self.assertIn("pandas==", requirements.read_text(encoding="utf-8"))
+        constraints = requirements.with_name("requirements-day1.constraints.txt")
+        self.assertIn("pandas==", constraints.read_text(encoding="utf-8"))
         market_check = production.index("test_day1_market_desk.py")
         self.assertLess(install, market_check)
         self.assertLess(market_check, production.index("Execute Day 1 cells once in order"))
 
     def test_checks_run_before_full_day1_video_generation(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
-        production = workflow.split("\n  run-day-1:\n", 1)[1].split("\n  editorial-contracts:\n", 1)[0]
+        production = workflow.split("\n  run-day-1:\n", 1)[1].split("\n  verify-private-history:\n", 1)[0]
         self.assertIn("test_day1_runner_diagnostics.py", production)
         self.assertLess(production.index("test_day1_runner_diagnostics.py"),
                         production.index("Execute Day 1 cells once in order"))
+
+    def test_private_history_dispatch_never_runs_video_or_upload(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        for name in ("fpl-preflight", "run-day-1"):
+            job = workflow.split(f"\n  {name}:\n", 1)[1]
+            guard = job.splitlines()[:5]
+            self.assertTrue(any("github.event_name == 'workflow_dispatch' && !inputs.verify_history_only" in line for line in guard))
+        check = workflow.split("\n  verify-private-history:\n", 1)[1].split("\n  foundation-runtime:\n", 1)[0]
+        self.assertIn("inputs.verify_history_only && github.ref == 'refs/heads/main'", check)
+        self.assertIn("secrets.DAY1_HISTORY_READ_TOKEN", check)
+        self.assertIn("python -m vortex.day1_engine.history_import", check)
+        self.assertIn("trap 'rm -rf --", check)
+        self.assertNotIn("upload-artifact", check)
+        self.assertNotIn("youtube_private_upload", check)
 
 
 if __name__ == "__main__":

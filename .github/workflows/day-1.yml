@@ -2,6 +2,12 @@ name: Day 1
 
 on:
   workflow_dispatch:
+    inputs:
+      verify_history_only:
+        description: "Verify private historical archive access only (NO VIDEO OR UPLOAD)"
+        type: boolean
+        default: false
+        required: true
   pull_request:
     paths:
       - "1_final_day1.py"
@@ -37,7 +43,6 @@ on:
       - "tests/test_day1_market_desk.py"
       - "tests/test_day1_season_dedup.py"
       - "tests/test_day1_soft_duration.py"
-      - "day3/transfer_desk.py"
       - "tools/hero_card_audit/**"
       - ".github/workflows/day-1.yml"
       - "vortex/day1_preflight.py"
@@ -45,6 +50,7 @@ on:
       - "tests/test_day1_preflight.py"
       - "tests/test_day1_notebook_runtime.py"
       - "requirements-day1.txt"
+      - "requirements-day1.constraints.txt"
       - "vortex/youtube_private_upload.py"
       - "vortex/day1_upload_status.py"
       - "day2/youtube.py"
@@ -58,9 +64,16 @@ on:
       - "tests/test_day1_upload_status.py"
       - "tests/test_day1_scene2_renderer_integration.py"
       - "vortex/day1_scene2_restore.py"
+      - "vortex/day1_scene3*"
+      - "vortex/day1_scene4*"
+      - "vortex/scene3_assets/**"
+      - "tests/test_day1_scene3.py"
+      - "tests/test_day1_scene4.py"
       - "vortex/day1_scene2_runtime.js"
       - "vortex/day1_scene2_data_panels.js"
       - "tests/test_day1_scene2_restore.py"
+      - "vortex/day1_engine/**"
+      - "tests/test_day1_foundation.py"
       - "vortex/day1_prepare_assets.py"
       - "scripts/restore_day1_assets.sh"
       - "tests/test_day1_asset_restore.py"
@@ -93,7 +106,7 @@ permissions:
 jobs:
   fpl-preflight:
     name: Check official FPL Gameweek readiness
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.verify_history_only
     runs-on: ubuntu-24.04
     timeout-minutes: 7
     outputs:
@@ -106,7 +119,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.11.18"
       - name: Validate official fixtures, score lock and review data
         id: readiness
         shell: bash
@@ -138,7 +151,7 @@ jobs:
 
   run-day-1:
     needs: fpl-preflight
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.verify_history_only
     concurrency:
       group: fpl-vortex-day-1
       cancel-in-progress: false
@@ -180,7 +193,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.11.18"
 
       - name: Verify the 33-cell Day 1 source and production contracts
         shell: bash
@@ -281,7 +294,7 @@ jobs:
 
       - name: Install Python dependencies
         shell: bash
-        run: python -m pip install -r requirements-day1.txt
+        run: python -m pip install -c requirements-day1.constraints.txt -r requirements-day1.txt
 
       - name: Test Day 1 asset and logo recovery contracts
         shell: bash
@@ -493,7 +506,7 @@ jobs:
       - name: Set up Day 1 broadcast renderer
         uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "22.23.5"
       - run: npm ci --no-audit --no-fund
         working-directory: tools/day1-broadcast
 
@@ -886,6 +899,109 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  verify-private-history:
+    name: Day 1 private historical archive access (non-publishing)
+    if: github.event_name == 'workflow_dispatch' && inputs.verify_history_only && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11.18"
+      - name: Verify pinned private archive in temporary runner storage
+        shell: bash
+        env:
+          DAY1_HISTORY_READ_TOKEN: ${{ secrets.DAY1_HISTORY_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${DAY1_HISTORY_READ_TOKEN:-}" ]]; then
+            echo "::error::DAY1_HISTORY_READ_TOKEN is not configured. A read-only MY-FPL-DATA credential is required."
+            exit 1
+          fi
+          umask 077
+          archive_dir="$(mktemp -d "${RUNNER_TEMP}/day1-history.XXXXXXXX")"
+          trap 'rm -rf -- "$archive_dir"' EXIT
+          python -m vortex.day1_engine.history_import 828d288b4dc82c38b0dfabc2b10a125487b3f4a4 "$archive_dir"
+          echo "Private historical archive validation: PASS (pinned historical replay only; no publication)." >> "${GITHUB_STEP_SUMMARY}"
+
+  foundation-runtime:
+    name: Day 1 locked runtime and approved media
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11.18"
+      - name: Install exact production Python dependency set
+        shell: bash
+        run: |
+          python -m venv "${RUNNER_TEMP}/day1-venv"
+          "${RUNNER_TEMP}/day1-venv/bin/python" -m pip install -c requirements-day1.constraints.txt -r requirements-day1.txt
+          "${RUNNER_TEMP}/day1-venv/bin/python" -m pip check
+          echo "${RUNNER_TEMP}/day1-venv/bin" >> "${GITHUB_PATH}"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.23.5"
+      - name: Install locked broadcast dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: tools/day1-broadcast
+      - name: Verify renderer runtime
+        shell: bash
+        run: |
+          python --version
+          node --version
+          npm --version
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg rclone
+          ffmpeg -version | head -n 1
+          rclone version
+          python -m playwright install --with-deps chromium
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              page = browser.new_page(viewport={"width": 3840, "height": 2160})
+              page.set_content("<h1>Day 1 renderer validation</h1>")
+              assert page.locator("h1").text_content() == "Day 1 renderer validation"
+              browser.close()
+          PY
+      - name: Generate and validate original public media without publishing
+        shell: bash
+        run: |
+          export DAY1_ASSET_DIR="${RUNNER_TEMP}/day1-approved-assets"
+          export DAY1_LOGO_FILE="${RUNNER_TEMP}/day1-approved-logo.png"
+          bash scripts/restore_day1_assets.sh
+          bash scripts/restore_day1_logo.sh
+          python -m unittest discover -s tests -p 'test_day1_asset_restore.py' -v
+          python -m unittest discover -s tests -p 'test_day1_logo_restore.py' -v
+          python -m unittest discover -s tests -p 'test_day1_foundation.py' -v
+          python -m unittest discover -s tests -p 'test_day1_market_desk.py' -v
+      - name: Validate real official snapshot in temporary non-publishing storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          snapshot_dir="$(mktemp -d "${RUNNER_TEMP}/day1-official.XXXXXXXX")"
+          trap 'rm -rf -- "$snapshot_dir"' EXIT
+          python -m vortex.day1_engine "$snapshot_dir"
+          python - "$snapshot_dir" <<'PY'
+          from pathlib import Path
+          import sys
+          from vortex.day1_engine.snapshot import load_snapshot
+          paths = list(Path(sys.argv[1]).glob("*.json"))
+          assert len(paths) == 1, "Expected one immutable official snapshot"
+          snap = load_snapshot(paths[0]).require_fresh()
+          print("Verified real official snapshot, identity and checksums: PASS")
+          PY
+
   editorial-contracts:
     name: Day 1 editorial contracts
     if: github.event_name == 'pull_request'
@@ -897,13 +1013,19 @@ jobs:
       - name: Configure Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.11.18"
       - name: Install existing source-loader test dependencies
         run: python -m pip install "pandas>=2.2,<3" "numpy>=2.0,<3" Pillow scipy requests edge-tts
       - name: Verify official Gameweek readiness and retry contracts
         run: python -m unittest discover -s tests -p 'test_day1_preflight.py' -v
+      - name: Test independent Day 1 data foundation (offline)
+        run: python -m unittest discover -s tests -p 'test_day1_foundation.py' -v
       - name: Test generated Day 1 artwork and media contract
         run: python -m unittest discover -s tests -p 'test_day1_asset_restore.py' -v
+      - name: Verify Day 1 Scene 3 and 4 rendering and metric contracts
+        run: |
+          python -m unittest discover -s tests -p 'test_day1_scene3.py' -v
+          python -m unittest discover -s tests -p 'test_day1_scene4.py' -v
       - name: Verify protected notebook FPL transport patch
         run: |
           python -m py_compile vortex/day1_notebook_runtime.py
@@ -976,7 +1098,7 @@ jobs:
       - name: Configure Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.11.18"
       - name: Install layout runtime
         run: |
           python -m pip install "playwright>=1.46,<2"
@@ -1003,7 +1125,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.11.18"
       - name: Verify private draft detection and preserve public uploads
         run: python -m unittest discover -s tests -p 'test_day1_season_dedup.py' -v
       - name: Reject successful workflows without a private YouTube draft
@@ -1023,7 +1145,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.11'
+          python-version: '3.11.18'
       - name: Scene 2 Python contract
         run: python -m unittest discover -s tests -p 'test_day1_scene2_restore.py' -v
       - name: Original full Day 1 renderer integration

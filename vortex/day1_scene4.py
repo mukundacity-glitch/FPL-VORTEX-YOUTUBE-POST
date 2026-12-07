@@ -317,7 +317,7 @@ def render_outlook(scene, cues, captions, original_css, original_js, logo, metri
     js = (ASSETS / "day1_scene4.js").read_text()
     for name, asset, mime in (
         ("Rajdhani", ASSETS/"scene3_assets/rajdhani-bold.woff2", "font/woff2"),
-        ("Inter", ASSETS.parent/"day2/assets/Inter.ttf", "font/ttf"),
+        ("Inter", ASSETS/"scene3_assets/Inter.ttf", "font/ttf"),
     ):
         uri = base64.b64encode(asset.read_bytes()).decode()
         css += f"@font-face{{font-family:{name};src:url(data:{mime};base64,{uri});font-weight:700}}"
