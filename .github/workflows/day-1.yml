@@ -2,6 +2,12 @@ name: Day 1
 
 on:
   workflow_dispatch:
+    inputs:
+      verify_history_only:
+        description: "Verify private historical archive access only (NO VIDEO OR UPLOAD)"
+        type: boolean
+        default: false
+        required: true
   pull_request:
     paths:
       - "1_final_day1.py"
@@ -96,7 +102,7 @@ permissions:
 jobs:
   fpl-preflight:
     name: Check official FPL Gameweek readiness
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.verify_history_only
     runs-on: ubuntu-24.04
     timeout-minutes: 7
     outputs:
@@ -141,7 +147,7 @@ jobs:
 
   run-day-1:
     needs: fpl-preflight
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.verify_history_only
     concurrency:
       group: fpl-vortex-day-1
       cancel-in-progress: false
@@ -888,6 +894,36 @@ jobs:
           path: ${{ runner.temp }}/day-1.log
           if-no-files-found: warn
           retention-days: 14
+
+  verify-private-history:
+    name: Day 1 private historical archive access (non-publishing)
+    if: github.event_name == 'workflow_dispatch' && inputs.verify_history_only && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11.18"
+      - name: Verify pinned private archive in temporary runner storage
+        shell: bash
+        env:
+          DAY1_HISTORY_READ_TOKEN: ${{ secrets.DAY1_HISTORY_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${DAY1_HISTORY_READ_TOKEN:-}" ]]; then
+            echo "::error::DAY1_HISTORY_READ_TOKEN is not configured. A read-only MY-FPL-DATA credential is required."
+            exit 1
+          fi
+          umask 077
+          archive_dir="$(mktemp -d "${RUNNER_TEMP}/day1-history.XXXXXXXX")"
+          trap 'rm -rf -- "$archive_dir"' EXIT
+          python -m vortex.day1_engine.history_import 828d288b4dc82c38b0dfabc2b10a125487b3f4a4 "$archive_dir"
+          echo "Private historical archive validation: PASS (pinned historical replay only; no publication)." >> "${GITHUB_STEP_SUMMARY}"
 
   foundation-runtime:
     name: Day 1 locked runtime and approved media
