@@ -15,8 +15,8 @@ WORKFLOW = ROOT / ".github/workflows/day-2.yml"
 def recovery_command():
     workflow = WORKFLOW.read_text(encoding="utf-8")
     command = "bash day2/restore_logo.sh"
-    if workflow.count(command) != 1:
-        raise AssertionError("Day 2 logo recovery command missing or duplicated")
+    if command not in workflow:
+        raise AssertionError("Day 2 logo recovery command missing")
     return command
 
 
@@ -110,9 +110,11 @@ class Day2WorkflowTests(unittest.TestCase):
     def test_media_and_logo_are_generated_before_notebook_execution(self):
         source = WORKFLOW.read_text(encoding="utf-8")
         self.assertNotIn("day2-shared-assets", source)
-        self.assertIn("python -m day3.prepare_assets", source)
+        self.assertNotIn("day3.prepare_assets", source)
+        self.assertIn('DAY1_ASSET_DIR="$DAY2_ASSET_DIR" bash scripts/restore_day1_assets.sh',
+                      (ROOT / "day2/restore_assets.sh").read_text())
         self.assertIn("bash day2/restore_logo.sh", source)
-        self.assertLess(source.index("day3.prepare_assets"), source.index("bash day2/restore_logo.sh"))
+        self.assertLess(source.index("bash day2/restore_assets.sh"), source.index("bash day2/restore_logo.sh"))
         self.assertLess(source.index("bash day2/restore_logo.sh"), source.index("Execute fresh Day 2 notebook"))
 
 

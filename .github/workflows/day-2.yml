@@ -7,6 +7,8 @@ on:
       - ".github/workflows/day-2.yml"
       - "day2/**"
       - "scripts/restore_day1_logo.sh"
+      - "scripts/restore_day1_assets.sh"
+      - "vortex/day1_prepare_assets.py"
       - "tests/test_day2_editorial_release.py"
       - "vortex/day1_live_editorial.py"
 
@@ -87,14 +89,14 @@ jobs:
 
       - name: Configure private Google Drive connection
         shell: bash
-        run: python -m day2.drive_io configure
+        run: bash day2/run_private_step.sh drive-configure python -m day2.drive_io configure
 
       - name: Restore isolated Day 2 inputs
         shell: bash
         run: |
           sudo mkdir -p /content/drive/MyDrive
           sudo chown -R "$(id -u):$(id -g)" /content
-          python -m day2.drive_io restore
+          bash day2/run_private_step.sh drive-restore python -m day2.drive_io restore
 
       - name: Install fresh Day 2 render dependencies
         shell: bash
@@ -111,30 +113,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m day3.prepare_assets "$DAY2_ASSET_DIR"
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          from PIL import Image
-
-          folder = Path(os.environ["DAY2_ASSET_DIR"])
-          required = ("opening.mp4", "outro.mp4", "popup.mp4", "trans.mp4",
-                      "opening.mp3", "outro.mp3", "Background_music.mp3",
-                      "1.png", "2.png", "3.png", "4.png", "5.png",
-                      "6.png", "7.png", "8.png", "9.png", "10.png")
-          missing = [name for name in required if not (folder / name).is_file() or (folder / name).stat().st_size == 0]
-          if missing:
-              raise SystemExit("Missing generated Day 2 media: " + ", ".join(missing))
-          for name in required:
-              if name.endswith(".png"):
-                  with Image.open(folder / name) as image:
-                      if image.size != (3840, 2160):
-                          raise SystemExit(f"{name} must be 16:9 3840x2160, received {image.size}")
-          manifest = json.loads((folder / "day3_asset_manifest.json").read_text())
-          assert manifest["aspect_ratio"] == "16:9" and manifest["fps"] == 30
-          print("Day 2 media assets are present and verified 16:9.")
-          PY
+          bash day2/restore_assets.sh
           bash day2/restore_logo.sh
 
       - name: Collect next-Gameweek AllAboutFPL author recommendations
@@ -148,25 +127,28 @@ jobs:
           echo "[DAY 2] Source manifest archived; player selection stays model-led."
 
       - name: Execute fresh Day 2 notebook
+        id: notebook
         shell: bash
         run: |
-          set -o pipefail
-          python -m day2.run_notebook \
+          bash day2/run_private_step.sh notebook python -m day2.run_notebook \
             --notebook /content/drive/MyDrive/Colab\ Notebooks/DAY2_FINAL.ipynb \
-            --quality FINAL \
-            2>&1 | tee "${RUNNER_TEMP}/day2.log"
+            --quality FINAL
 
       - name: Mix shared opening background and outro into Day 2
-        shell: bash
-        run: python -m day2.media --output-root "${DAY2_OUTPUT_ROOT}" --asset-dir "${DAY2_ASSET_DIR}"
-
-      - name: Build and validate private Day 2 metadata
+        id: media
         shell: bash
         run: |
-          python -m day2.youtube build \
+          bash day2/run_private_step.sh media python -m day2.media \
+            --output-root "${DAY2_OUTPUT_ROOT}" --asset-dir "${DAY2_ASSET_DIR}"
+
+      - name: Build and validate private Day 2 metadata
+        id: metadata
+        shell: bash
+        run: |
+          bash day2/run_private_step.sh metadata python -m day2.youtube build \
             --output-root "${DAY2_OUTPUT_ROOT}" \
             --config day2/metadata.json
-          python - <<'PY'
+          bash day2/run_private_step.sh metadata-qa python - <<'PY'
           import json, os
           from pathlib import Path
           root = Path(os.environ["DAY2_OUTPUT_ROOT"]).resolve()
@@ -227,15 +209,17 @@ jobs:
             "google-auth-httplib2>=0.2,<1"
 
       - name: Upload fresh Day 2 privately to YouTube
+        id: youtube
         shell: bash
         run: |
-          python -m day2.youtube upload --output-root "${DAY2_OUTPUT_ROOT}"
-          echo "[DAY 2] Fresh YouTube upload completed and verified as Private"
+          bash day2/run_private_step.sh youtube python -m day2.youtube upload \
+            --output-root "${DAY2_OUTPUT_ROOT}"
 
       - name: Require a new verified Private YouTube video
+        id: youtube_verify
         shell: bash
         run: |
-          python - <<'PY'
+          bash day2/run_private_step.sh youtube-verify python - <<'PY'
           import json, os
           from pathlib import Path
           root = Path(os.environ["DAY2_OUTPUT_ROOT"])
@@ -245,39 +229,46 @@ jobs:
           youtube = report.get("youtube") or {}
           if youtube.get("privacy_status") != "private" or not youtube.get("video_id"):
               raise SystemExit("Day 2 YouTube upload is missing a verified Private video ID")
-          print(f"[DAY 2] Verified new Private YouTube video: {youtube['video_id']}")
+          print("[DAY 2] Verified new Private YouTube video")
           PY
 
       - name: Publish Day 2 outputs to Google Drive
+        id: drive_publish
+        if: success()
+        shell: bash
+        run: bash day2/run_private_step.sh drive-publish python -m day2.drive_io publish
+
+      - name: Summarize Day 2 production without private data
         if: always()
         shell: bash
-        run: python -m day2.drive_io publish
+        env:
+          NOTEBOOK_RESULT: ${{ steps.notebook.outcome }}
+          MEDIA_RESULT: ${{ steps.media.outcome }}
+          METADATA_RESULT: ${{ steps.metadata.outcome }}
+          UPLOAD_RESULT: ${{ steps.youtube.outcome }}
+          VERIFY_RESULT: ${{ steps.youtube_verify.outcome }}
+          DRIVE_RESULT: ${{ steps.drive_publish.outcome }}
+        run: |
+          {
+            echo '### Day 2 production'
+            printf -- '- Notebook render: %s\n' "${NOTEBOOK_RESULT:-not run}"
+            printf -- '- Media mix: %s\n' "${MEDIA_RESULT:-not run}"
+            printf -- '- Metadata checks: %s\n' "${METADATA_RESULT:-not run}"
+            printf -- '- Private YouTube upload: %s\n' "${UPLOAD_RESULT:-not run}"
+            printf -- '- Private YouTube status check: %s\n' "${VERIFY_RESULT:-not run}"
+            printf -- '- Private Drive copy: %s\n' "${DRIVE_RESULT:-not run}"
+            echo 'No private files, video identifiers, or raw execution logs are attached to this run.'
+          } >> "${GITHUB_STEP_SUMMARY}"
 
-      - name: Upload Day 2 build artifact
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: day2-video-output-${{ github.run_number }}
-          path: /content/drive/MyDrive/FPL_VORTEX/Day_2
-          if-no-files-found: warn
-          compression-level: 0
-          retention-days: 14
-
-      - name: Upload Day 2 execution log
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: day2-video-log-${{ github.run_number }}
-          path: ${{ runner.temp }}/day2.log
-          if-no-files-found: warn
-          retention-days: 14
   asset-recovery:
     name: Day 2 asset recovery
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -285,6 +276,14 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes ffmpeg
       - name: Verify isolated logo recovery without Drive or upload credentials
         run: python -m unittest discover -s day2 -p 'test_asset_recovery.py' -v
+
+      - name: Build and probe all approved Day 2 assets (no Drive, TTS, or YouTube)
+        shell: bash
+        run: |
+          python -m pip install "Pillow>=10.4,<12"
+          export DAY2_ASSET_DIR="${RUNNER_TEMP}/public-day2-assets"
+          bash day2/restore_assets.sh
+          bash day2/restore_logo.sh
 
   day2-editorial:
     name: Day 2 editorial contracts
@@ -301,6 +300,8 @@ jobs:
           python -m py_compile day2/run_notebook.py day2/editorial.py day2/release_contract.py day2/youtube.py day2/visuals.py
       - name: Verify automatic live opinions, model identity, private metadata and broadcast design
         run: python -m unittest discover -s tests -p 'test_day2_editorial_release.py' -v
+      - name: Verify private production output and failure isolation
+        run: python -m unittest discover -s day2 -p 'test_production_privacy.py' -v
       - name: Verify no static GW10 recommendations in Day 2 runtime
         run: |
           python - <<'PY'
