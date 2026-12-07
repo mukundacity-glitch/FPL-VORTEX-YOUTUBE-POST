@@ -136,7 +136,6 @@ class ActualRyanRuntimeTests(unittest.TestCase):
         import inspect
         import math
         from pathlib import Path
-        import re
         import subprocess
         import sys
         import tempfile
@@ -194,7 +193,7 @@ class ActualRyanRuntimeTests(unittest.TestCase):
                                         for word in words))
                     spoken = " ".join(word["text"] for word in words).lower()
                     for required in ("gameweek", "provisional", "substitutions"):
-                        self.assertRegex(spoken, r"\\b" + required + r"\\b")
+                        self.assertRegex(spoken, r"\b" + required + r"\b")
                     target = Path(directory) / (label + ".mp3")
                     target.write_bytes(audio)
                     seconds = ns["vx_media_duration"](target)
