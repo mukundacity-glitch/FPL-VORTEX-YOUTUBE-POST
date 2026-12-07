@@ -45,7 +45,7 @@ class LightCards(unittest.TestCase):
         from datetime import datetime, timedelta, timezone
         from pathlib import Path
         from fpl_fdr.render import export
-        from fpl_fdr.assets import data_uri
+        from fpl_fdr.assets import data_uri, load as load_assets
         from PIL import Image
         from io import BytesIO
         config=load()['presentation']
@@ -62,7 +62,7 @@ class LightCards(unittest.TestCase):
                              'kickoff':(datetime(2026,8,22,15,tzinfo=timezone.utc)+timedelta(days=7*(gw-1))).isoformat(),'rest_days':4,
                              'rest_basis':'PL only','status':'synthetic test','finished':gw<14})
         rows.append(dict(rows[13],opponent='DEF',kickoff=(datetime.fromisoformat(rows[13]['kickoff'])+timedelta(days=2)).isoformat()))
-        payload={'teams':teams,'rows':rows,'gameweeks':weeks,'season':'test',
+        payload={'teams':teams,'rows':rows,'gameweeks':weeks,'season':'2026-27',
                  'as_of_utc':'2026-12-04T18:00:00Z','model_version':'test',
                  'events':[{'id':gw,'finished':gw<14} for gw in weeks]}
         payload['supplemental_schedule'] = {'events': [
@@ -76,22 +76,23 @@ class LightCards(unittest.TestCase):
         buf=BytesIO()
         Image.new('RGB',(32,32),'white').save(buf,format='PNG')
         uri=data_uri(buf.getvalue())
-        template=BytesIO()
-        Image.new('RGB',(1536,864),'#C6F5FD').save(template,format='PNG')
-        assets={'badges':{str(t['id']):uri for t in teams},'vortex':uri,'epl':uri,'background':data_uri(template.getvalue())}
+        rows.append(dict(rows[13],opponent='GHI',kickoff=(datetime.fromisoformat(rows[13]['kickoff'])+timedelta(days=4)).isoformat()))
         with tempfile.TemporaryDirectory() as directory:
-            output=Path(directory)
+            output=Path(os.environ.get('FPL_FDR_TEST_PREVIEW_DIR', directory))
+            assets = load_assets(None, Path(directory)/'assets', [], config)
+            assets['badges'] = {str(t['id']):uri for t in teams}
             manifest=export(payload,assets,output,config)
             self.assertEqual(len(list(output.glob('*.html'))),3)
             self.assertEqual(len(manifest),3)
-            season = next(x for x in manifest if x['view']=='season')
-            self.assertEqual((season['width'],season['height']),(3840,2160))
-            rolling = next(x for x in manifest if x['view']=='rolling')
-            self.assertEqual((rolling['width'],rolling['height']),(3840,2160))
             self.assertEqual({x['file'] for x in manifest},{'01-full-season.png','02-rolling-8.png','03-all-competitions.png'})
             for image in manifest:
                 self.assertEqual(set(image['team_ids']),set(range(1,21)))
-                self.assertEqual(image['width']*9,image['height']*16)
+                self.assertEqual((image['width'],image['height']), (7680,4320))
+                doc = (output/Path(image['file']).with_suffix('.html')).read_text()
+                header = doc.split('<header ',1)[1].split('</header>',1)[0]
+                self.assertIn('<p class="season-sub">2026/2027</p>', header)
+                self.assertIn('<em>', header)
+                self.assertNotIn('Updated', header)
                 with Image.open(output/image['file']) as png:
                     self.assertEqual(png.size,(image['width'],image['height']))
 

@@ -26,45 +26,65 @@ def background_uri(data: bytes) -> str:
     return data_uri(data, mime)
 
 
-def load(client, root: Path, teams: list[dict], config: dict, *, drive=None) -> dict:
-    """Verify original artwork and cache badges; missing badges use a labelled abbreviation."""
+def _normalised_background(data: bytes, approved_size: tuple[int, int]) -> str:
+    """Pad the pinned original to exact 16:9, extending edge pixels without cropping."""
+    with Image.open(io.BytesIO(data)) as source:
+        if source.format != "PNG" or source.size != approved_size:
+            raise ValueError("Unexpected dimensions or format for approved background")
+        image = source.convert("RGB")
+    w, h = image.size
+    if w * 9 == h * 16:
+        return background_uri(data)
+    n = max((w + 15) // 16, (h + 8) // 9)
+    target_w, target_h = n * 16, n * 9
+    x, y = (target_w - w) // 2, (target_h - h) // 2
+    expanded = Image.new("RGB", (target_w, h))
+    expanded.paste(image, (x, 0))
+    if x:
+        expanded.paste(image.crop((0, 0, 1, h)).resize((x, h)), (0, 0))
+    right = target_w - w - x
+    if right:
+        expanded.paste(image.crop((w - 1, 0, w, h)).resize((right, h)), (x + w, 0))
+    canvas = Image.new("RGB", (target_w, target_h))
+    canvas.paste(expanded, (0, y))
+    if y:
+        canvas.paste(expanded.crop((0, 0, target_w, 1)).resize((target_w, y)), (0, 0))
+    bottom = target_h - h - y
+    if bottom:
+        canvas.paste(expanded.crop((0, h - 1, target_w, h)).resize((target_w, bottom)), (0, y + h))
+    buf = io.BytesIO()
+    canvas.save(buf, format="PNG")
+    return background_uri(buf.getvalue())
+
+
+def load(client, root: Path, teams: list[dict], config: dict) -> dict:
+    """Load pinned repo artwork; only club badges can require an external fetch."""
     root.mkdir(parents=True, exist_ok=True)
-    path = root / "approved_master.png"
-    data = path.read_bytes() if path.exists() else b""
-    if hashlib.sha256(data).hexdigest() != config["artwork_sha256"]:
-        data = client.request(config["artwork_url"], binary=True)
-        if hashlib.sha256(data).hexdigest() != config["artwork_sha256"]:
-            raise ValueError("Approved VORTEX artwork checksum mismatch")
-        path.write_bytes(data)
-    artwork = Image.open(io.BytesIO(data)).convert("RGBA")
-    assets, receipt = {}, {"master_sha256": config["artwork_sha256"], "master_source": config["artwork_url"], "badges": []}
-    for key, box in (("vortex", config["vortex_crop"]), ("epl", config["epl_crop"])):
-        crop = artwork.crop(tuple(round(v * (artwork.width if i % 2 == 0 else artwork.height)) for i, v in enumerate(box)))
-        buf = io.BytesIO()
-        crop.save(buf, format="PNG")
-        assets[key] = data_uri(buf.getvalue())
-    # Permanent user-approved artwork is outside the annual output folder.
-    # Do not silently publish a different background if the asset is unavailable.
-    expected = config.get('background_template_sha256')
-    if expected:
-        template = root / config['background_template_name']
-        explicit = os.getenv('FPL_FDR_BACKGROUND_TEMPLATE')
-        if explicit:
-            template_bytes = Path(explicit).read_bytes()
-        elif drive is not None:
-            template_bytes = drive.execute(drive.files.get_media(fileId=config['background_template_drive_id']))
-        elif template.exists():
-            template_bytes = template.read_bytes()
-        else:
-            raise RuntimeError('Approved background missing; set FPL_FDR_BACKGROUND_TEMPLATE for offline runs')
-        if not isinstance(template_bytes, bytes) or hashlib.sha256(template_bytes).hexdigest() != expected:
-            raise ValueError('Approved background template checksum mismatch')
-        # Drive filenames and declared MIME types can differ from the actual encoding.
-        # Keep the pinned original bytes, using their verified image format for HTML.
-        assets['background'] = background_uri(template_bytes)
-        template.write_bytes(template_bytes)
-        receipt['background_sha256'] = expected
-        receipt['background_source'] = config['background_template_name']
+    name = config["background_template_name"]
+    expected = config["background_template_sha256"]
+    repo_template = Path(__file__).with_name(name)
+    cached = root / name
+    explicit = os.getenv("FPL_FDR_BACKGROUND_TEMPLATE")
+    if repo_template.is_file():
+        path, source = repo_template, "repository"
+    elif explicit:
+        path, source = Path(explicit), "manual"
+    elif cached.is_file():
+        path, source = cached, "cache"
+    else:
+        raise RuntimeError("Approved background template missing")
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected:
+        raise ValueError("Approved background template checksum mismatch")
+    assets = {"background": _normalised_background(data, tuple(config["background_template_size"]))}
+    if path != cached:
+        cached.write_bytes(data)
+    receipt = {
+        "background_sha256": expected,
+        "background_source": name,
+        "background_origin": source,
+        "badges": [],
+    }
     assets["badges"] = {}
     for team in teams:
         url = f"https://resources.premierleague.com/premierleague/badges/50/t{int(team['code'])}.png"
