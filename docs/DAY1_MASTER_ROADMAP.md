@@ -55,7 +55,7 @@ Engineering foundation verified and merged in PR #139 (294 passing test executio
 
 ## Phase 3 — ADAPTIVE GAMEWEEK INTELLIGENCE
 
-Owner authorized Phase 3; implementation and verification in progress. No Phase 4 authorization.
+Owner authorized Phase 3. Independent adaptive engine checkpoint merged in PR #140, CI 47729739602 passed all five non-publishing jobs and nine new tests. Production integration remains pending; only the independently verified fixture-detection contracts are checked below. No Phase 4 authorization.
 
 - [ ] P3.01 Remove mandatory completed-gameweek restrictions from provisional production modes.
 - [ ] P3.02 Implement automatic gameweek detection.
@@ -64,11 +64,11 @@ Owner authorized Phase 3; implementation and verification in progress. No Phase 
 - [ ] P3.05 Implement live gameweek mode.
 - [ ] P3.06 Implement provisional review mode.
 - [ ] P3.07 Implement finalized review mode.
-- [ ] P3.08 Detect completed and remaining fixtures.
-- [ ] P3.09 Detect teams and players still to play.
-- [ ] P3.10 Track additional double-gameweek fixtures.
+- [x] P3.08 Detect completed and remaining fixtures.
+- [x] P3.09 Detect teams and players still to play.
+- [x] P3.10 Track additional double-gameweek fixtures.
 - [ ] P3.11 Support blank gameweeks.
-- [ ] P3.12 Support postponed and rescheduled matches.
+- [x] P3.12 Support postponed and rescheduled matches.
 - [ ] P3.13 Handle season opening and closing.
 - [ ] P3.14 Calculate available provisional points correctly.
 - [ ] P3.15 Handle pending bonus and substitution information.
