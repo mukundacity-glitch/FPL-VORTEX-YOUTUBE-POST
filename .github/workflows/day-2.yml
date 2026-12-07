@@ -7,6 +7,8 @@ on:
       - ".github/workflows/day-2.yml"
       - "day2/**"
       - "scripts/restore_day1_logo.sh"
+      - "scripts/restore_day1_assets.sh"
+      - "vortex/day1_prepare_assets.py"
       - "tests/test_day2_editorial_release.py"
       - "vortex/day1_live_editorial.py"
 
@@ -111,30 +113,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m day3.prepare_assets "$DAY2_ASSET_DIR"
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          from PIL import Image
-
-          folder = Path(os.environ["DAY2_ASSET_DIR"])
-          required = ("opening.mp4", "outro.mp4", "popup.mp4", "trans.mp4",
-                      "opening.mp3", "outro.mp3", "Background_music.mp3",
-                      "1.png", "2.png", "3.png", "4.png", "5.png",
-                      "6.png", "7.png", "8.png", "9.png", "10.png")
-          missing = [name for name in required if not (folder / name).is_file() or (folder / name).stat().st_size == 0]
-          if missing:
-              raise SystemExit("Missing generated Day 2 media: " + ", ".join(missing))
-          for name in required:
-              if name.endswith(".png"):
-                  with Image.open(folder / name) as image:
-                      if image.size != (3840, 2160):
-                          raise SystemExit(f"{name} must be 16:9 3840x2160, received {image.size}")
-          manifest = json.loads((folder / "day3_asset_manifest.json").read_text())
-          assert manifest["aspect_ratio"] == "16:9" and manifest["fps"] == 30
-          print("Day 2 media assets are present and verified 16:9.")
-          PY
+          bash day2/restore_assets.sh
           bash day2/restore_logo.sh
 
       - name: Collect next-Gameweek AllAboutFPL author recommendations
@@ -275,9 +254,11 @@ jobs:
     name: Day 2 asset recovery
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -285,6 +266,14 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes ffmpeg
       - name: Verify isolated logo recovery without Drive or upload credentials
         run: python -m unittest discover -s day2 -p 'test_asset_recovery.py' -v
+
+      - name: Build and probe all approved Day 2 assets (no Drive, TTS, or YouTube)
+        shell: bash
+        run: |
+          python -m pip install "Pillow>=10.4,<12"
+          export DAY2_ASSET_DIR="${RUNNER_TEMP}/public-day2-assets"
+          bash day2/restore_assets.sh
+          bash day2/restore_logo.sh
 
   day2-editorial:
     name: Day 2 editorial contracts
