@@ -2948,7 +2948,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: python3 -m unittest -v day3.test_readiness
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install pinned notebook import dependency
+        run: python -m pip install -c requirements-day1.constraints.txt 'ipython==9.18.1'
+      - run: python -m unittest -v day3.test_readiness day3.test_outro_contract
 
   official-fixture-gate:
     if: github.event_name == 'workflow_dispatch'
