@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 
@@ -14,6 +14,8 @@ def instant(value: str) -> datetime:
         raise ValueError('Schedule timestamps require a timezone')
     return result.astimezone(timezone.utc)
 
+
+LEAD_IN_DAYS = 7
 
 def validate(data: dict, teams: list[dict], config: dict) -> None:
     """Require exact official club codes, provenance and bounded coverage assertions."""
@@ -199,6 +201,43 @@ def collect(client, teams: list[dict], now: datetime, config: dict) -> tuple[dic
     if count:
         return supplemental, f'Listed cup/European fixtures: {count} club entries; coverage incomplete'
     return supplemental, 'PL-only: no fresh supplemental fixtures available; coverage incomplete'
+
+
+def recent_listings(supplement: dict, previous: list, teams: list[dict], now: datetime, config: dict) -> tuple[dict, int]:
+    """Recover recently listed cup kickoffs without restoring withdrawn upcoming fixtures."""
+    fresh = list(supplement.get('events', []))
+    if not isinstance(previous, list):
+        return supplement, 0
+    ids = {e['id'] for e in fresh}
+
+    def fingerprint(e):
+        return (e['type'], str(e.get('competition_code') or '').upper(),
+                tuple(sorted(e['team_codes'])), instant(e['start_utc']).date(),
+                _club_key(str(e.get('opponent') or '')))
+
+    fingerprints = {fingerprint(e) for e in fresh}
+    added = 0
+    for event in previous:
+        try:
+            validate({'as_of_utc':now.isoformat(), 'events':[event]}, teams, config)
+            start = instant(event['start_utc'])
+            if (event['type'] in ('BREAK','INTERNATIONAL') or
+                not now - timedelta(days=LEAD_IN_DAYS) <= start <= now or
+                event['id'] in ids or fingerprint(event) in fingerprints):
+                continue
+            fresh.append({**event, 'retained_listing': True})
+            ids.add(event['id'])
+            fingerprints.add(fingerprint(event))
+            added += 1
+        except (ValueError, TypeError, KeyError, AttributeError):
+            continue
+    return {**supplement, 'events':fresh}, added
+
+
+def remember_listings(supplement: dict, now: datetime) -> list[dict]:
+    """Keep a bounded schedule handoff for the next run, not a completed-results archive."""
+    return [e for e in supplement.get('events', []) if e['type'] not in ('BREAK','INTERNATIONAL')
+            and now - timedelta(days=LEAD_IN_DAYS) <= instant(e['start_utc']) <= now + timedelta(days=14)]
 
 
 def enrich(rows: list[dict], fixtures: list[dict], teams: list[dict], supplemental: dict, config: dict) -> list[dict]:

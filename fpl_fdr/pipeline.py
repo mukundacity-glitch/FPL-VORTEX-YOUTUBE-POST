@@ -258,6 +258,14 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     for row in rows:
         row['generated_at_utc'] = generated_at
     supplement, schedule_status = schedule_data.collect(client, boot['teams'], now, config['schedule']) if not snapshot else ({'events':[], 'complete_club_coverage':[]}, 'PL-only: saved replay; supplemental schedule not requested')
+    if not snapshot:
+        supplement, retained = schedule_data.recent_listings(
+            supplement, previous.get('recent_competition_listings', []), boot['teams'], now, config['schedule'])
+        if retained:
+            if schedule_status.startswith('PL-only'):
+                schedule_status = 'No fresh supplemental fixtures; recent listed club kickoffs retained; coverage incomplete'
+            else:
+                schedule_status += f' · {retained} recent listed club kickoffs retained'
     rows = schedule_data.enrich(rows, fixture_rows, boot['teams'], supplement, config['schedule'])
     schedule = calendar.build(boot['teams'], boot['events'], fixture_rows, previous, source_stamp)
     pairs = []
@@ -324,6 +332,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         if not snapshot and entry and fixture.get('event') is not None and fixture.get('kickoff_time') and recorded_at < min(deadlines[fixture['event']], schedule_data.instant(fixture['kickoff_time'])):
             ledger[str(fixture['id'])] = {**entry,'as_of_utc':recorded_at.isoformat()}
     new_state = {'season':season, 'model_version':config['model_version'], 'forecast_ledger':ledger, 'paired_forecast_index':paired_index,
+                 'recent_competition_listings':schedule_data.remember_listings(supplement, now),
                  'calendar':{r['key']:r for r in schedule}, 'fixtures':{str(f['id']):{k:f.get(k) for k in ('event','kickoff_time','finished')} for f in fixture_rows}}
     (output/'state.json').write_text(json.dumps(new_state,indent=2))
     (output/'config_used.json').write_text(json.dumps(config,indent=2))
