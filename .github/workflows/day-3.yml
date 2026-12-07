@@ -3,6 +3,10 @@ name: Day 3
 run-name: Day 3 • ${{ inputs.plan || 'ROLL' }}
 
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/day-3.yml'
+      - 'day3/**'
   workflow_dispatch:
     inputs:
       plan:
@@ -2910,7 +2914,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fpl-vortex-day-3
+  group: fpl-vortex-day-3${{ github.event_name == 'pull_request' && format('-pr-{0}', github.event.pull_request.number) || '' }}
   cancel-in-progress: false
 
 env:
@@ -2935,7 +2939,19 @@ env:
   DAY1_ASSET_DIR: "/content/drive/MyDrive/FPL_VORTEX/Assets"
 
 jobs:
+  day3-offline-checks:
+    name: Day 3 offline readiness tests
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest -v day3.test_readiness
+
   official-fixture-gate:
+    if: github.event_name == 'workflow_dispatch'
     name: Official fixture readiness (no production or upload)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -2951,6 +2967,7 @@ jobs:
         run: python3 -m day3.readiness
 
   run-day-3:
+    if: github.event_name == 'workflow_dispatch'
     name: Run final Day 3
     needs: official-fixture-gate
     env:
@@ -3324,17 +3341,15 @@ jobs:
         id: run_notebook
         shell: bash
         run: |
-          set -o pipefail
           python day3/run_notebook.py "$DAY3_NOTEBOOK_PATH" \
-            2>&1 | tee "$RUNNER_TEMP/day-3.log"
+            >/dev/null 2>&1 || { code=$?; echo "::error::Day 3 notebook failed (exit $code)."; exit "$code"; }
 
       - name: Verify Day 3 render evidence
         id: verify_evidence
         shell: bash
         run: |
-          set -o pipefail
           python -m day3.verify_evidence --output-root "$DAY3_OUTPUT_ROOT" \
-            --rerender-notebook "$DAY3_NOTEBOOK_PATH" 2>&1 | tee -a "$RUNNER_TEMP/day-3.log"
+            --rerender-notebook "$DAY3_NOTEBOOK_PATH" >/dev/null 2>&1 || { code=$?; echo "::error::Day 3 evidence verification failed (exit $code)."; exit "$code"; }
 
       - name: Upload one private YouTube draft with matching thumbnail
         shell: bash
@@ -3342,18 +3357,7 @@ jobs:
           python day3/publish_private.py \
             --output-root "$DAY3_OUTPUT_ROOT" \
             --plan "$DAY3_PLAN" \
-            --transfer-mode "$DAY3_TRANSFER_MODE"
-
-      - name: Save failed render diagnostics
-        if: ${{ failure() && (steps.run_notebook.outcome == 'failure' || steps.verify_evidence.outcome == 'failure') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: day3-render-diagnostics-${{ github.run_id }}
-          path: |
-            /content/FPL_VORTEX_DAY3_WORK/html
-            ${{ runner.temp }}/day-3.log
-          if-no-files-found: ignore
-          retention-days: 7
+            --transfer-mode "$DAY3_TRANSFER_MODE" >/dev/null 2>&1 || { code=$?; echo "::error::Private YouTube upload failed (exit $code)."; exit "$code"; }
 
       - name: Sync Day 3 output and persistent model state back to Drive
         if: ${{ always() && steps.restore_state.outcome == 'success' && steps.run_notebook.outcome == 'success' }}
@@ -3386,7 +3390,7 @@ jobs:
 
       - name: Stage final downloadable files
         id: stage_final
-        if: ${{ !cancelled() && steps.verify_evidence.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event.repository.private == true && steps.verify_evidence.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -3405,7 +3409,7 @@ jobs:
           # Thumbnail/report remain in Drive and the thumbnail is applied to YouTube.
 
       - name: Upload Day 3 artifact
-        if: ${{ !cancelled() && steps.stage_final.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event.repository.private == true && steps.stage_final.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: day-3-final-${{ github.run_number }}
