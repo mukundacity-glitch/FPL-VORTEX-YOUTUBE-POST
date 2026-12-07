@@ -55,29 +55,29 @@ Engineering foundation verified and merged in PR #139 (294 passing test executio
 
 ## Phase 3 — ADAPTIVE GAMEWEEK INTELLIGENCE
 
-Owner authorized Phase 3. Independent adaptive engine checkpoint merged in PR #140, CI 47729739602 passed all five non-publishing jobs and nine new tests. Merged checkpoint branch deletion verified; main Day 1 run 47730184878 and security scan 47730184798 passed. Production integration remains pending; only the independently verified fixture-detection contracts are checked below. No Phase 4 authorization.
+Owner authorized Phase 3. Adaptive engine PR #140 and active-season integration PR #141 merged; CI 47732048755 passed all five non-publishing jobs, 311 test executions (including repeats), real official entry observation and security. Checked items are implemented and tested to active-season contract scope, not a full 33-cell MP4 render. Season-boundary/entire blank preview, full five-scene/Ryan runtime and all-stage publishing validation remain outstanding; Phase 4 unauthorized.
 
-- [ ] P3.01 Remove mandatory completed-gameweek restrictions from provisional production modes.
-- [ ] P3.02 Implement automatic gameweek detection.
-- [ ] P3.03 Implement pre-match production mode.
-- [ ] P3.04 Implement partially completed gameweek mode.
-- [ ] P3.05 Implement live gameweek mode.
-- [ ] P3.06 Implement provisional review mode.
-- [ ] P3.07 Implement finalized review mode.
+- [x] P3.01 Remove mandatory completed-gameweek restrictions from provisional production modes.
+- [x] P3.02 Implement automatic gameweek detection.
+- [x] P3.03 Implement pre-match production mode.
+- [x] P3.04 Implement partially completed gameweek mode.
+- [x] P3.05 Implement live gameweek mode.
+- [x] P3.06 Implement provisional review mode.
+- [x] P3.07 Implement finalized review mode.
 - [x] P3.08 Detect completed and remaining fixtures.
 - [x] P3.09 Detect teams and players still to play.
 - [x] P3.10 Track additional double-gameweek fixtures.
 - [ ] P3.11 Support blank gameweeks.
 - [x] P3.12 Support postponed and rescheduled matches.
 - [ ] P3.13 Handle season opening and closing.
-- [ ] P3.14 Calculate available provisional points correctly.
-- [ ] P3.15 Handle pending bonus and substitution information.
+- [x] P3.14 Calculate available provisional points correctly.
+- [x] P3.15 Handle pending bonus and substitution information.
 - [ ] P3.16 Adapt all five scenes to available verified data.
 - [ ] P3.17 Generate dynamic contextual Ryan narration.
-- [ ] P3.18 Display appropriate gameweek status.
+- [x] P3.18 Display appropriate gameweek status.
 - [ ] P3.19 Allow manual execution at any gameweek stage.
-- [ ] P3.20 Support separate provisional and finalized revisions.
-- [ ] P3.21 Prevent duplicate snapshot uploads.
+- [x] P3.20 Support separate provisional and finalized revisions.
+- [x] P3.21 Prevent duplicate snapshot uploads.
 - [ ] P3.22 Test all supported gameweek conditions.
 
 **Solution:** An unfinished gameweek becomes a valid editorial mode. Day 1 must generate and privately upload an accurate video whenever manually triggered and sufficient verified information is available. The workflow must adapt to the owner's schedule.
