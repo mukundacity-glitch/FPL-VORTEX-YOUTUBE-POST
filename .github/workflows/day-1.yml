@@ -630,12 +630,10 @@ jobs:
           VORTEX_DAY1_PREMIUM_BROADCAST: "1"
         run: |
           set -o pipefail
-          if [[ "${DAY1_RENDER_ONLY}" == "true" ]]; then
-            day1_log() { (umask 077; cat > "${RUNNER_TEMP}/day-1.log"); }
-            trap 'echo "::error::Day 1 render-only notebook failed; its detailed log stayed on the runner."' ERR
-          else
-            day1_log() { tee "${RUNNER_TEMP}/day-1.log"; }
-          fi
+          # The normal manual run also creates a private draft. Never tee its
+          # raw notebook output into public Actions logs.
+          day1_log() { (umask 077; cat > "${RUNNER_TEMP}/day-1.log"); }
+          trap 'echo "::error::Day 1 notebook failed; its detailed log stayed on the runner."' ERR
           python - <<'PY' 2>&1 | day1_log
           import asyncio
           import hashlib
@@ -791,7 +789,10 @@ jobs:
 
       - name: Verify all five scenes in the final MP4 and build YouTube chapters
         shell: bash
-        run: python -m vortex.youtube_studio_package
+        run: |
+          python -m vortex.youtube_studio_package >/dev/null 2>&1 || {
+            echo "::error::Day 1 verified chapters and private metadata package could not be built."; exit 1;
+          }
 
       - name: Validate Day 1 output
         id: validate_day1_output
@@ -993,12 +994,19 @@ jobs:
           YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
           YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
           VORTEX_DAY1_UPLOAD_JOURNAL: vortex-drive:FPL_VORTEX/DAY1_UPLOAD_JOURNAL
-        run: python -m vortex.youtube_private_upload
+        run: |
+          python -m vortex.youtube_private_upload >/dev/null 2>&1 || {
+            echo "::error::Day 1 private upload did not complete. Check the receipt in private Drive before retrying."; exit 1;
+          }
 
-      - name: Confirm PRIVATE YouTube draft and show Studio link
+      - name: Confirm private YouTube draft without publishing its ID
         if: ${{ !inputs.render_only }}
         shell: bash
-        run: python -m vortex.day1_upload_status
+        run: |
+          GITHUB_STEP_SUMMARY=/dev/null python -m vortex.day1_upload_status >/dev/null 2>&1 || {
+            echo "::error::A verified private YouTube receipt was not found."; exit 1;
+          }
+          echo "Private draft verified. Review it in YouTube Studio > Content." >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Save YouTube private-upload receipt to Google Drive
         if: ${{ always() && !inputs.render_only }}
@@ -1015,7 +1023,7 @@ jobs:
           fi
 
       - name: Save the complete five-scene Day 1 MP4
-        if: ${{ !cancelled() && !inputs.render_only && steps.validate_day1_output.outcome == 'success' }}
+        if: ${{ !cancelled() && !inputs.render_only && github.event.repository.private == true && steps.validate_day1_output.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           path: /content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO/MP4/*COMBINED*.mp4
@@ -1023,8 +1031,8 @@ jobs:
           archive: false
           retention-days: 14
 
-      - name: Upload Day 1 execution log
-        if: ${{ always() && !inputs.render_only }}
+      - name: Keep the Day 1 execution log in private repositories only
+        if: ${{ always() && !inputs.render_only && github.event.repository.private == true }}
         uses: actions/upload-artifact@v7
         with:
           name: day-1-log-${{ github.run_number }}

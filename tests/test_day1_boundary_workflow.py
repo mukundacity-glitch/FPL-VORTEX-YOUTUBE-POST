@@ -101,7 +101,7 @@ class Day1WorkflowGates(unittest.TestCase):
         sensitive = [s for s in steps if any(t in s for t in
                      ("secrets.YOUTUBE_", "rclone sync", 'rclone copy "${local_path}" "vortex-drive:',
                       "rclone copyto", "actions/upload-artifact@", "vortex.youtube_private_upload",
-                      "run: python -m vortex.day1_upload_status"))]
+                      "python -m vortex.day1_upload_status"))]
         self.assertGreaterEqual(len(sensitive), 8)
         for step in sensitive:
             self.assertRegex(step, r"(?m)^        if: .*![ ]*inputs\.render_only", step.splitlines()[0])
@@ -154,7 +154,7 @@ class Day1WorkflowGates(unittest.TestCase):
                 self.assertEqual(ns["PHASE5_CAPTURE_STATUS"], expected)
                 self.assertEqual(calls, [key] if key else [])
 
-    def test_render_only_keeps_notebook_output_off_actions_console(self):
+    def test_all_manual_modes_keep_notebook_output_off_actions_console(self):
         execution = JOBS["run-day-1"].split("- name: Execute Day 1 cells", 1)[1]
         preamble = dedent(execution.split("        run: |\n", 1)[1].split("          python - <<", 1)[0])
         payload = 'printf "Notebook-only marker\\n"; exit 5'
@@ -167,10 +167,25 @@ class Day1WorkflowGates(unittest.TestCase):
                 self.assertEqual(done.returncode, 5)
                 local = Path(tmp) / "day-1.log"
                 self.assertIn("Notebook-only marker", local.read_text())
-                self.assertEqual("Notebook-only marker" in done.stdout, dry_run == "false")
-                if dry_run == "true":
-                    self.assertIn("detailed log stayed on the runner", done.stdout)
-                    self.assertEqual(local.stat().st_mode & 0o777, 0o600)
+                self.assertNotIn("Notebook-only marker", done.stdout + done.stderr)
+                self.assertIn("detailed log stayed on the runner", done.stdout)
+                self.assertEqual(local.stat().st_mode & 0o777, 0o600)
+
+    def test_normal_run_delivers_private_draft_without_public_media_or_log(self):
+        job = JOBS["run-day-1"]
+        steps = re.split(r"^      - ", job.split("    steps:", 1)[1], flags=re.M)[1:]
+        artifacts = [s for s in steps if "uses: actions/upload-artifact@" in s]
+        self.assertEqual(len(artifacts), 2)
+        for step in artifacts:
+            guard = next(l for l in step.splitlines() if l.strip().startswith("if:"))
+            self.assertIn("github.event.repository.private == true", guard)
+        delivery = next(s for s in steps if "python -m vortex.youtube_private_upload >/dev/null" in s)
+        self.assertIn("if: ${{ !inputs.render_only }}", delivery)
+        self.assertNotIn("github.event.repository.private", delivery)
+        verification = next(s for s in steps if "GITHUB_STEP_SUMMARY=/dev/null python -m vortex.day1_upload_status" in s)
+        self.assertIn(">/dev/null 2>&1 ||", verification)
+        self.assertIn("exit 1", verification)
+        self.assertIn("YouTube Studio > Content", verification)
 
 
 if __name__ == "__main__":
