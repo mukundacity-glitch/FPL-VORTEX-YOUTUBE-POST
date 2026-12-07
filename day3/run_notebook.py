@@ -347,7 +347,7 @@ def _patch_outro_narration(source: str) -> str:
          "Before the Gameweek {NEXT_GW} deadline, make these checks."),
         ("Keep the decision grounded: secure minutes, then role, fixtures, and projected returns. "
          "Ownership tells you the risk; it should not make the decision for you.",
-         "Keep the decision grounded. Check minutes first, then role, fixtures and projected returns. "
+         "Keep the decision grounded. Prioritise secure minutes, then role, fixtures and projected returns. "
          "Use ownership to weigh the risk."),
         ("Before you go, this is only the current picture. Before the next deadline, I will be back with "
          "updated projections, transfer moves, captaincy calls, and changes after the latest team news. "
@@ -361,6 +361,28 @@ def _patch_outro_narration(source: str) -> str:
     for before, after in replacements:
         source = _replace_once(source, re.escape(before), after, "Day 3 outro narration")
     return source
+
+
+def _with_outro_editorial(script: str, note: str) -> str:
+    """Optional commentary must not invalidate the required timed outro."""
+    if not note or not script:
+        return script
+    candidate = note.strip() + "\n\n" + script
+    banned = r"\b(?:model|first|second|third|fourth|fifth|sixth|final takeaway)\b"
+    word_count = len(re.findall(r"\b[\w’'-]+\b", candidate))
+    cues = (
+        "Before the Gameweek", "For attacking upside", "For clean sheets",
+        "Looking at the fixture run", "On captaincy", "Where I would be cautious",
+        "For all-round strength", "Keep the decision grounded", "Before you go",
+        "Thank you for watching",
+    )
+    # An earlier occurrence in the commentary would steal a visual timing cue.
+    if (re.search(banned, candidate, flags=re.I)
+            or not 130 <= word_count <= 260
+            or any(cue.casefold() in note.casefold() for cue in cues)):
+        print("[DAY 3] Independent editorial note omitted from timed outro: wording or pacing contract; source credits remain available.")
+        return script
+    return candidate
 
 
 def _patch_intro_motion(source: str) -> str:
@@ -1353,7 +1375,8 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
                 "    from vortex.expert_editorial import narrator_note as _vx_external_note",
                 "    _vx_author_comparison = _vx_external_note(int(NEXT_GW), topics=('transfers', 'captaincy'), max_items=2)",
                 "    if _vx_author_comparison and scripts.get('05_outro'):",
-                "        scripts['05_outro'] = _vx_author_comparison + '\\n\\n' + scripts['05_outro']",
+                "        from day3.run_notebook import _with_outro_editorial",
+                "        scripts['05_outro'] = _with_outro_editorial(scripts['05_outro'], _vx_author_comparison)",
             ])
             source = source.replace(audio_anchor, audio_anchor + "\n" + external_note, 1)
         if PREVIEW_CELL_MARKER in source:
@@ -1379,7 +1402,10 @@ def run_notebook(notebook_path: Path) -> None:
     shell.autoawait = True
     shell.user_ns["__name__"] = "__main__"
     shell.user_ns["__file__"] = str(notebook_path)
-    snapshot = capture_evidence()
+    preflight_gw = os.environ.get("DAY3_PREFLIGHT_GW")
+    expected_target = (int(preflight_gw), os.environ["DAY3_PREFLIGHT_DEADLINE"]) if preflight_gw else None
+    # Never wait hours on a production runner or reuse the public preflight's dataset.
+    snapshot = capture_evidence(expected_target=expected_target, max_wait_seconds=0)
     deadline = datetime.fromisoformat(snapshot["deadline"].replace("Z", "+00:00"))
     if datetime.now(timezone.utc) >= deadline:
         raise RuntimeError("Day 3 planning deadline passed during capture; rendering skipped")

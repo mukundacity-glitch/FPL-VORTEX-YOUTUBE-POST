@@ -3,6 +3,10 @@ name: Day 3
 run-name: Day 3 • ${{ inputs.plan || 'ROLL' }}
 
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/day-3.yml'
+      - 'day3/**'
   workflow_dispatch:
     inputs:
       plan:
@@ -2910,7 +2914,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fpl-vortex-day-3
+  group: fpl-vortex-day-3${{ github.event_name == 'pull_request' && format('-pr-{0}', github.event.pull_request.number) || '' }}
   cancel-in-progress: false
 
 env:
@@ -2933,18 +2937,55 @@ env:
   DAY3_OUTPUT_ROOT: "/content/drive/MyDrive/FPL_VORTEX/Day_3_3"
   DAY3_DRIVE_PATH: "FPL_VORTEX/Day_3_3"
   DAY1_ASSET_DIR: "/content/drive/MyDrive/FPL_VORTEX/Assets"
-  GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
-  GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
-  GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
-  YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
-  YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
-  YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
-  YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
-  ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
 
 jobs:
+  day3-offline-checks:
+    name: Day 3 offline readiness tests
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install pinned notebook import dependency
+        run: python -m pip install -c requirements-day1.constraints.txt 'ipython==9.18.1'
+      - run: python -m unittest -v day3.test_readiness day3.test_outro_contract
+
+  official-fixture-gate:
+    if: github.event_name == 'workflow_dispatch'
+    name: Official fixture readiness (no production or upload)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      gw: ${{ steps.check.outputs.gw }}
+      deadline: ${{ steps.check.outputs.deadline }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check for final statistics or report DEFERRED
+        id: check
+        run: python3 -m day3.readiness
+
   run-day-3:
+    if: github.event_name == 'workflow_dispatch'
     name: Run final Day 3
+    needs: official-fixture-gate
+    env:
+      DAY3_PREFLIGHT_GW: ${{ needs.official-fixture-gate.outputs.gw }}
+      DAY3_PREFLIGHT_DEADLINE: ${{ needs.official-fixture-gate.outputs.deadline }}
+      GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+      GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
+      YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
+      YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
+      YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
+      YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
+      ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
     runs-on: ubuntu-24.04
     timeout-minutes: 360
 
@@ -3305,17 +3346,15 @@ jobs:
         id: run_notebook
         shell: bash
         run: |
-          set -o pipefail
           python day3/run_notebook.py "$DAY3_NOTEBOOK_PATH" \
-            2>&1 | tee "$RUNNER_TEMP/day-3.log"
+            >/dev/null 2>&1 || { code=$?; echo "::error::Day 3 notebook failed (exit $code)."; exit "$code"; }
 
       - name: Verify Day 3 render evidence
         id: verify_evidence
         shell: bash
         run: |
-          set -o pipefail
           python -m day3.verify_evidence --output-root "$DAY3_OUTPUT_ROOT" \
-            --rerender-notebook "$DAY3_NOTEBOOK_PATH" 2>&1 | tee -a "$RUNNER_TEMP/day-3.log"
+            --rerender-notebook "$DAY3_NOTEBOOK_PATH" >/dev/null 2>&1 || { code=$?; echo "::error::Day 3 evidence verification failed (exit $code)."; exit "$code"; }
 
       - name: Upload one private YouTube draft with matching thumbnail
         shell: bash
@@ -3323,21 +3362,10 @@ jobs:
           python day3/publish_private.py \
             --output-root "$DAY3_OUTPUT_ROOT" \
             --plan "$DAY3_PLAN" \
-            --transfer-mode "$DAY3_TRANSFER_MODE"
-
-      - name: Save failed render diagnostics
-        if: ${{ failure() && (steps.run_notebook.outcome == 'failure' || steps.verify_evidence.outcome == 'failure') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: day3-render-diagnostics-${{ github.run_id }}
-          path: |
-            /content/FPL_VORTEX_DAY3_WORK/html
-            ${{ runner.temp }}/day-3.log
-          if-no-files-found: ignore
-          retention-days: 7
+            --transfer-mode "$DAY3_TRANSFER_MODE" >/dev/null 2>&1 || { code=$?; echo "::error::Private YouTube upload failed (exit $code)."; exit "$code"; }
 
       - name: Sync Day 3 output and persistent model state back to Drive
-        if: ${{ always() && steps.restore_state.outcome == 'success' && steps.run_notebook.outcome != 'skipped' }}
+        if: ${{ always() && steps.restore_state.outcome == 'success' && steps.run_notebook.outcome == 'success' }}
         shell: bash
         env:
           DAY3_EVIDENCE_OUTCOME: ${{ steps.verify_evidence.outcome }}
@@ -3367,7 +3395,7 @@ jobs:
 
       - name: Stage final downloadable files
         id: stage_final
-        if: ${{ !cancelled() && steps.verify_evidence.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event.repository.private == true && steps.verify_evidence.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -3386,7 +3414,7 @@ jobs:
           # Thumbnail/report remain in Drive and the thumbnail is applied to YouTube.
 
       - name: Upload Day 3 artifact
-        if: ${{ !cancelled() && steps.stage_final.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event.repository.private == true && steps.stage_final.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: day-3-final-${{ github.run_number }}
