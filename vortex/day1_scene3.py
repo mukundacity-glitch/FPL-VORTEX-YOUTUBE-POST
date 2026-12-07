@@ -213,7 +213,7 @@ def render_html(scene, cues, captions, original_css, original_js, logo, handoff=
     css = (ROOT / "day1_scene3.css").read_text()
     market = "targets" in scene
     js = (ROOT / ("day1_scene3_market.js" if market else "day1_scene3.js")).read_text()
-    for family, asset in (("Inter", ROOT.parent / "day2/assets/Inter.ttf"),
+    for family, asset in (("Inter", ROOT / "scene3_assets/Inter.ttf"),
                           ("Rajdhani", ROOT / "scene3_assets/rajdhani-bold.woff2"),
                           ("Sora", ROOT / "scene3_assets/sora-semibold.woff2")):
         if asset.is_file():

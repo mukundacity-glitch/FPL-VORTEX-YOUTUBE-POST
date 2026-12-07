@@ -141,5 +141,24 @@ class FoundationTests(unittest.TestCase):
             model_source("missing cells")
 
 
+    def test_day1_scenes_embed_frozen_inter_bytes_without_day2(self):
+        import base64
+        from vortex.day1_scene3 import render_html
+        from vortex.day1_scene4 import render_outlook
+
+        root = Path(__file__).resolve().parents[1] / "vortex"
+        font = (root / "scene3_assets/Inter.ttf").read_bytes()
+        blob_id = hashlib.sha1(("blob %d\\0" % len(font)).encode() + font).hexdigest()
+        self.assertEqual(blob_id, "047c92f6e2212473dc436020afed689527076d44")
+        self.assertTrue((root / "scene3_assets/Inter-OFL.txt").is_file())
+        uri = "data:font/ttf;base64," + base64.b64encode(font).decode()
+        scene3 = render_html({"gw": 14, "targets": []}, [], [], "", "", "")
+        scene4 = render_outlook({"gw": 14, "weeks": [], "board": [],
+                                "stamp": "test", "model_mode": "research"},
+                               [], [], "", "", "")
+        for html in (scene3, scene4):
+            self.assertIn("font-family:Inter;src:url(" + uri + ")", html)
+
+
 if __name__ == "__main__":
     unittest.main()

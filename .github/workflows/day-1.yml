@@ -43,7 +43,6 @@ on:
       - "tests/test_day1_market_desk.py"
       - "tests/test_day1_season_dedup.py"
       - "tests/test_day1_soft_duration.py"
-      - "day3/transfer_desk.py"
       - "tools/hero_card_audit/**"
       - ".github/workflows/day-1.yml"
       - "vortex/day1_preflight.py"
@@ -65,6 +64,11 @@ on:
       - "tests/test_day1_upload_status.py"
       - "tests/test_day1_scene2_renderer_integration.py"
       - "vortex/day1_scene2_restore.py"
+      - "vortex/day1_scene3*"
+      - "vortex/day1_scene4*"
+      - "vortex/scene3_assets/**"
+      - "tests/test_day1_scene3.py"
+      - "tests/test_day1_scene4.py"
       - "vortex/day1_scene2_runtime.js"
       - "vortex/day1_scene2_data_panels.js"
       - "tests/test_day1_scene2_restore.py"
@@ -1002,6 +1006,10 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_day1_foundation.py' -v
       - name: Test generated Day 1 artwork and media contract
         run: python -m unittest discover -s tests -p 'test_day1_asset_restore.py' -v
+      - name: Verify Day 1 Scene 3 and 4 rendering and metric contracts
+        run: |
+          python -m unittest discover -s tests -p 'test_day1_scene3.py' -v
+          python -m unittest discover -s tests -p 'test_day1_scene4.py' -v
       - name: Verify protected notebook FPL transport patch
         run: |
           python -m py_compile vortex/day1_notebook_runtime.py
