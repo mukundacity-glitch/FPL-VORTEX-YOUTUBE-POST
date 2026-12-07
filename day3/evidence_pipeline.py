@@ -83,6 +83,42 @@ if failed_missing or failed_retained:
 '''
     return replace_once(source, anchor, addition + "\n" + anchor)
 
+def patch_optional_lineup_refresh(source: str) -> str:
+    """Missing optional lineups must not trigger the required-source safety gate."""
+    source = replace_once(source, 'optional_missing = []', 'optional_missing = []\nDAY3_OMITTED_OPTIONAL_LINEUPS = set()')
+    old = '''        if optional:
+            optional_missing.append((str(dest), f"{type(exc).__name__}: {exc}"))
+            print(
+                f"  ⚠️ OPTIONAL {dest.relative_to(DRIVE_ROOT)} "
+                f"(not published or unavailable; no local lineup data)"
+            )
+            return "optional_missing"
+'''
+    source = replace_once(source, old, "")
+    return replace_once(source, "    except Exception as exc:\n        if _local_has_real_data(dest):",
+                        '''    except Exception as exc:
+        if optional:
+            DAY3_OMITTED_OPTIONAL_LINEUPS.add(str(dest.resolve()))
+            optional_missing.append((str(dest), type(exc).__name__))
+            print("Optional lineup source unavailable; using verified player-match evidence.")
+            return "optional_missing"
+        if _local_has_real_data(dest):''')
+
+
+def patch_omit_unverified_lineup_reads(source: str) -> str:
+    # Do not delete or reuse a previously restored optional file if fresh verification failed.
+    source = replace_once(source, '            lu = _vx_phase10_read_csv(gw_dir / "lineups.csv")',
+                          '''            _lineup_path = gw_dir / "lineups.csv"
+            lu = (pd.DataFrame() if str(_lineup_path.resolve()) in DAY3_OMITTED_OPTIONAL_LINEUPS
+                  else _vx_phase10_read_csv(_lineup_path))''')
+    return replace_once(source, '        for path in candidates:\n            try:\n                st = path.stat()',
+                        '''        for path in candidates:
+            if path.name == "lineups.csv" and str(path.resolve()) in DAY3_OMITTED_OPTIONAL_LINEUPS:
+                continue
+            try:
+                st = path.stat()''')
+
+
 def patch_evidence_pipeline(cell_index: int, source: str) -> str:
     if cell_index == 5:
         source = replace_once(source, 'EXPECTED_REVIEW_GW = int(NEXT_GW) - 1 if int(NEXT_GW) > 1 else None',
@@ -99,11 +135,12 @@ def patch_evidence_pipeline(cell_index: int, source: str) -> str:
         source = replace_once(source, 'data_snapshot_timestamp = datetime.now(timezone.utc).isoformat()',
                               'data_snapshot_timestamp = DAY3_EVIDENCE["cutoff"]')
     if cell_index == 6:
-        source = patch_phase1_archive_refresh(source)
+        source = patch_phase1_archive_refresh(patch_optional_lineup_refresh(source))
         source += '\nif failed_retained or failed_missing:\n    raise RuntimeError("Current-season source refresh failed; stale files may not feed narration")\n'
     if cell_index == 29:
         source = replace_once(source, "fetch_entry_transfers(_review_entry_id)", "DAY3_REVIEW_TRANSFERS")
     if cell_index == 18:
+        source = patch_omit_unverified_lineup_reads(source)
         source = replace_once(source, 'PHASE10_VERSION = "VORTEX-V2.7-PLAYER-XPTS-CUMULATIVE-DEFCON-70"',
                               'PHASE10_VERSION = "VORTEX-V3-LIVE-ROLE-VERIFIED-DEFCON"')
         source = replace_function(source, "_vx_phase10_defcon_forecast", '''
