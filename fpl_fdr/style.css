@@ -212,9 +212,6 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 .calendar .pl-card{display:grid;grid-template-rows:auto auto auto;gap:0;padding:2px 0;line-height:1.05}
 .calendar .day-metrics{display:grid;grid-template-columns:1fr 1fr;gap:1px;font-size:var(--small)}
 .calendar .day-metrics>span{padding:2px 0;white-space:nowrap}
-.calendar .event,.calendar .key.event{background:#080b12!important;color:#ffda72!important;border:1px solid #d2ad51}
-.calendar .cup-label{display:block;line-height:1.05;font-weight:800;font-size:.85em}
-.calendar .cup-label::before{content:'';display:block;width:1em;height:1em;margin:1px auto;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f6c84d' d='M7 2h10v2h5v3a7 7 0 0 1-6 7l-2 2v3h4v3H6v-3h4v-3l-2-2a7 7 0 0 1-6-7V4h5zm0 4H4v1a5 5 0 0 0 3 4zm10 0v5a5 5 0 0 0 3-4V6z'/%3E%3C/svg%3E")}
 .calendar .day.blank{background:#182c42;color:#8096aa}
 .capture .approved-template.calendar{--team:360px;--row:70px;--label:23px;--num:24px;--small:16px}
 .capture .calendar .date-grid{height:auto;min-width:0}
@@ -228,7 +225,6 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 .capture .approved-template.calendar .context,.capture .approved-template.calendar .legend,.capture .approved-template.calendar .definitions{font-size:18px}
 
 .calendar .day.blank{font-weight:700;font-size:var(--small);text-align:center}
-.calendar .break-label{border-color:#8096aa!important;color:#b6c9da!important}
 
 /* The approved raster contains both marks and the footer. Keep these artwork
    bands clear; the 8K table fills the rest of the canvas. */
@@ -247,44 +243,116 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 .capture .sheet.approved-template header .season-sub{margin:8px 0 0;font-size:clamp(18px,calc(var(--canvas-w)*.008),60px)}
 .capture .approved-template .scroll{padding:3px}
 .capture .approved-template .scroll table{height:100%;min-width:0}
-.capture .approved-template .context,
-.capture .approved-template .legend,
-.capture .approved-template .definitions{font-size:29px}
-.capture .approved-template.full-season{--team:380px;--summary:120px;--label:31px;--num:35px;--small:28px}
+/* One pale-yellow treatment keeps all verified non-league fixtures recognizable. */
+.calendar .event,.calendar .key.event{
+  background:#fff4b5!important;color:#261b08!important;border:1px solid #b99337
+}
+.calendar .cup-badge{
+  display:flex;align-items:center;justify-content:center;gap:.3em;
+  width:100%;background:#ffe38a;color:#493207;font-weight:900;line-height:1
+}
+.calendar .cup-icon{display:block;width:1.08em;height:1.08em;flex:none}
+.calendar .cup-matchup,.calendar .cup-label{line-height:1;white-space:nowrap}
+.calendar .day-card.event{overflow:hidden;padding:0}
+.calendar .cup-matchup{display:block;padding:.24em 0}
+.calendar .cup-badge{padding:.14em 0}
+.calendar .break-label{padding:.25em .1em!important}
+
+/* Set the text to the available tracks, rather than merely scaling the canvas. */
+.capture .approved-template:is(.full-season,.rolling,.calendar) :is(.context,.legend,.definitions){font-size:33px}
+.capture .approved-template table{line-height:1.06}
+.capture .approved-template:is(.full-season,.rolling,.calendar) tbody th.team img{width:57px;height:57px;margin-right:12px}
+.capture .approved-template tbody th.team,.capture .approved-template thead th.team{
+  font-size:var(--label);padding:0 12px
+}
+.capture .approved-template tbody th.team>span:last-child{
+  display:inline-block;vertical-align:middle;max-width:calc(100% - 72px);
+  white-space:normal;overflow-wrap:anywhere;line-height:1.08
+}
+.capture .approved-template:is(.rolling,.calendar) tbody th.team>span:last-child{
+  max-width:calc(100% - 174px)
+}
+.capture .approved-template.full-season{--team:535px;--summary:142px;--label:43px;--num:52px;--small:33px}
 .capture .approved-template.full-season th.team{width:var(--team);min-width:var(--team)}
 .capture .approved-template.full-season th.avg{width:var(--summary);min-width:var(--summary)}
-.capture .approved-template.full-season thead th{font-size:27px}
-.capture .approved-template.full-season thead tr:first-child th{height:45px;font-size:32px}
+.capture .approved-template.full-season thead th{font-size:29px}
+.capture .approved-template.full-season thead tr:first-child th{height:54px;font-size:41px}
 .capture .approved-template.full-season tbody tr{height:auto}
-.capture .approved-template.full-season .fixture b{font-size:30px}
-.capture .approved-template.full-season .season-metrics span{font-size:28px}
-.capture .approved-template.full-season .metric>.fixture:only-child{height:145px}
+.capture .approved-template.full-season .fixture b{font-size:40px;letter-spacing:-.035em}
+.capture .approved-template.full-season .fdr-value{font-size:var(--num)}
+.capture .approved-template.full-season .season-metrics{grid-template-columns:1.07fr 1fr;gap:5px}
+.capture .approved-template.full-season .season-metrics span{font-size:35px;letter-spacing:-.05em}
+.capture .approved-template.full-season .season-metrics span+span{border-left:2px solid #18364e99}
+.capture .approved-template.full-season .metric>.fixture:only-child{height:156px}
 .capture .approved-template.full-season .metric:has(>.fixture:nth-child(2))>.fixture{
-  height:69px;grid-template-rows:repeat(3,1fr)
+  height:76px;grid-template:1fr 1fr / 1.15fr 1fr;column-gap:4px
 }
+.capture .approved-template.full-season .metric:has(>.fixture:nth-child(2))>.fixture .season-metrics{grid-column:1/-1}
 .capture .approved-template.full-season .metric:has(>.fixture:nth-child(2))>.fixture :is(b,.fdr-value,.season-metrics span){
-  font-size:20px
+  font-size:27px
 }
-.capture .approved-template.full-season .metric:has(>.fixture:nth-child(3))>.fixture{
-  height:45px;grid-template-rows:repeat(3,1fr)
-}
+.capture .approved-template.full-season .metric:has(>.fixture:nth-child(3))>.fixture{height:50px}
 .capture .approved-template.full-season .metric:has(>.fixture:nth-child(3))>.fixture :is(b,.fdr-value,.season-metrics span){
-  font-size:14px
+  font-size:21px
 }
-.capture .approved-template.rolling{--team:520px;--summary:165px;--label:36px;--num:43px;--small:27px}
+
+.capture .approved-template.rolling{--team:625px;--summary:164px;--label:45px;--num:61px;--small:34px}
+.capture .approved-template.rolling .club-track{width:var(--team)}
+.capture .approved-template.rolling .summary-track{width:var(--summary)}
+.capture .approved-template.rolling .fixture-track{
+  width:clamp(275px,calc((var(--canvas-w) - var(--team) - 3 * var(--summary)) / var(--rolling-weeks) * .39),1050px)
+}
+.capture .approved-template.rolling .rolling-grid thead th{font-size:36px}
+.capture .approved-template.rolling .rolling-grid thead tr:first-child th{height:54px;font-size:44px}
+.capture .approved-template.rolling .rolling-grid thead tr:first-child th.avg{font-size:33px}
 .capture .approved-template.rolling .rolling-grid tbody tr{height:auto}
-.capture .approved-template.rolling .rolling-grid :is(.fixture,.number){height:145px;font-size:43px}
-.capture .approved-template.rolling .rolling-grid .fixture b{font-size:34px}
-.capture .approved-template.rolling .rolling-grid .fdr-value{font-size:39px}
-.capture .approved-template.rolling .rolling-grid [data-count="2"]>:is(.fixture,.number){height:69px;font-size:32px}
-.capture .approved-template.rolling .rolling-grid [data-count="2"] :is(.fixture b,.fdr-value){font-size:23px}
-.capture .approved-template.rolling .rolling-grid [data-count="3"]>:is(.fixture,.number){height:45px;font-size:23px}
-.capture .approved-template.rolling .rolling-grid [data-count="3"] :is(.fixture b,.fdr-value){font-size:16px}
-.capture .approved-template.calendar{--team:485px;--label:30px;--num:31px;--small:24px}
+.capture .approved-template.rolling .rolling-grid :is(.fixture,.number){height:154px;font-size:61px}
+.capture .approved-template.rolling .rolling-grid .fixture b{font-size:47px}
+.capture .approved-template.rolling .rolling-grid .fdr-value{font-size:57px}
+.capture .approved-template.rolling .rolling-grid .avg{font-size:54px}
+.capture .approved-template.rolling .rolling-grid [data-count="2"]>:is(.fixture,.number){height:75px;font-size:46px}
+.capture .approved-template.rolling .rolling-grid [data-count="2"] .fixture{flex-direction:row;gap:7px}
+.capture .approved-template.rolling .rolling-grid [data-count="2"] :is(.fixture b,.fdr-value){font-size:36px}
+.capture .approved-template.rolling .rolling-grid [data-count="3"]>:is(.fixture,.number){height:49px;font-size:36px}
+.capture .approved-template.rolling .rolling-grid [data-count="3"] .fixture{flex-direction:row;gap:6px}
+.capture .approved-template.rolling .rolling-grid [data-count="3"] :is(.fixture b,.fdr-value){font-size:29px}
+
+.capture .approved-template.calendar{--team:635px;--label:42px;--num:45px;--small:29px}
+.capture .approved-template.calendar .date-grid{
+  --date-track:calc((var(--canvas-w) - var(--team) - 72px) / var(--date-count) - 4px);
+  --date-type:clamp(18px,calc(var(--date-track) * .205),49px);
+  --metric-type:clamp(15px,calc(var(--date-track) * .17),42px)
+}
 .capture .approved-template.calendar .date-grid tbody tr{height:auto}
-.capture .approved-template.calendar .date-grid thead th{font-size:28px}
-.capture .approved-template.calendar .day-card{font-size:30px}
-.capture .approved-template.calendar .day-metrics{font-size:21px}
+.capture .approved-template.calendar .date-grid thead th:not(.team){font-size:var(--date-type);padding:6px 0}
+.capture .approved-template.calendar .day-card{
+  font-size:var(--date-type);height:152px;align-content:center;padding:0
+}
+.capture .approved-template.calendar .day-card.pl-card{grid-template-rows:1fr 1fr 1fr;align-items:center}
+.capture .approved-template.calendar .day-card.pl-card>b{letter-spacing:-.035em}
+.capture .approved-template.calendar .day-metrics{font-size:var(--metric-type);gap:4px;align-self:stretch}
+.capture .approved-template.calendar .day-metrics>span{align-content:center;padding:0}
+.capture .approved-template.calendar .day.blank{font-size:var(--metric-type);color:#adbed2}
+.capture .approved-template.calendar .day-card.event:not(.break-label){
+  display:grid;grid-template-rows:1fr 1fr;align-items:center
+}
+.capture .approved-template.calendar .cup-badge{align-self:stretch;padding:0}
+.capture .approved-template.calendar .cup-icon{
+  width:clamp(24px,calc(var(--date-track) * .31),76px);
+  height:clamp(24px,calc(var(--date-track) * .31),76px)
+}
+.capture .approved-template.calendar [data-games="2"] .cup-icon{width:36px;height:36px}
+.capture .approved-template.calendar [data-games="3"] .cup-icon{width:23px;height:23px}
+.capture .approved-template.calendar .day-card + .day-card{margin-top:3px}
+.capture .approved-template.calendar [data-games="2"] .day-card{height:74px;font-size:calc(var(--date-type) * .82)}
+.capture .approved-template.calendar [data-games="3"] .day-card{height:48px;font-size:calc(var(--date-type) * .66)}
+.capture .approved-template.calendar :is([data-games="2"],[data-games="3"]) .pl-card{
+  grid-template:1fr 1fr / 1.25fr 1fr
+}
+.capture .approved-template.calendar :is([data-games="2"],[data-games="3"]) .pl-card>b{font-size:.86em}
+.capture .approved-template.calendar :is([data-games="2"],[data-games="3"]) .day-metrics{
+  grid-column:1/-1;font-size:calc(var(--metric-type) * .74)
+}
 @media(max-width:750px){
   body:not(.capture) .approved-template header>div{inset:3% 18% auto}
 }
