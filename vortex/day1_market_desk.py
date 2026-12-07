@@ -1,4 +1,4 @@
-"""Post-review market watchlist, using the existing Day 3 selection policy.
+"""Post-review market watchlist, using the frozen original selection policy.
 
 Event transfer counts describe manager activity, not a legal personal transfer.
 The review's fifteen-player scoring timeline remains a separate contract.
@@ -17,7 +17,7 @@ def _number(value):
 
 def build_market_desk(bootstrap):
     import pandas as pd
-    from day3.transfer_desk import select_transfer_desk
+    from .day1_engine.market_policy import select_transfer_desk
     players = bootstrap.get('elements') or []
     if not players:
         raise ValueError('Market desk requires the current official player snapshot')

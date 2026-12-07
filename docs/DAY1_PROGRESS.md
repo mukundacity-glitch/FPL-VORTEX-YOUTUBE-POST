@@ -4,8 +4,8 @@ Initialized 2026-12-06. Authorization: Phase 1 only. Baseline main: cadfa87600bf
 
 | Phase | Status |
 |---|---|
-| 1 — ROOT CAUSE AND REGRESSION REPAIR | Engineering verified and merged; administrative closeout pending |
-| 2 — INDEPENDENT ARCHITECTURE AND DATA FOUNDATION | Not authorized |
+| 1 — ROOT CAUSE AND REGRESSION REPAIR | Complete; merged branch absence verified |
+| 2 — INDEPENDENT ARCHITECTURE AND DATA FOUNDATION | In progress |
 | 3 — ADAPTIVE GAMEWEEK INTELLIGENCE | Not authorized |
 | 4 — DATA INTEGRITY AND EXACT FPL-FDR INTEGRATION | Not authorized |
 | 5 — AUTOMATIC RECOVERY AND FAULT TOLERANCE | Not authorized |
@@ -36,3 +36,9 @@ No tests, merge, production approval or FDR parity claimed by initialization. Pr
 - GitHub merge confirmed: 65d72204fd7fbb19c9f25d2897d8bd9a3bf53119; main SHA and nine-file diff verified. Changed only .github/workflows/day-1.yml, scripts/restore_day1_assets.sh, tests/test_day1_asset_restore.py, vortex/day1_prepare_assets.py and five requested docs. [Main Day 1 CI 47719800513](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/runs/47719800513) succeeded; private upload dedup job passed, PR-only and production jobs skipped as configured. No new YouTube upload, no schedule or visibility change. Post-merge security scan 47719800611 was still running when checked.
 - Rollback: revert PR #138 via normal reviewed Git workflow if necessary; original pre-repair main cadfa87600bff1cf1292d19e14a3b10415c0e39e is audit reference, NOT a known-good current production revision. Do not roll back current GW facts.
 - Closeout blocker: merged development branch fix/day1-phase-1-reliability still exists. Repository auto-delete is disabled; the connected GitHub interface has no delete-branch operation. Delete only this merged branch from PR #138 or GitHub branches page, then verify absence. No need to keep PR open; it is merged/closed. Phase 2 remains unauthorized. No phase counted fully closed until required cleanup is verified.
+
+## Phase 2 authorized — initial foundation candidate
+- Phase 1 merged branch no longer exists, confirmed by branch search; main security scan 47719800611 passed.
+- Source inventories at primary ba6cb14f83068ae224ebd0cdc5b1d92acb90e458 and MY-FPL-DATA 828d288b4dc82c38b0dfabc2b10a125487b3f4a4 inspected. MY-FPL-DATA is PRIVATE; primary repository is PUBLIC. Do not copy private archive/forecast files into public git or artifacts. Local verified import is implemented; production authorized private archive transfer remains outstanding. The connector cannot pass its private access into Actions.
+- Candidate immutable official snapshot API, local historical archive validation, original model boundary selection, and frozen market selection policy. Day 1 market import no longer depends on Day 3 transfer_desk. No model equations changed; full shared snapshot consumer migration and exact FDR integration deferred to Phase 4. Media artwork source pinned to da00456477983494bd7fcd64d927852bc23c4d86; audio CDN unchanged. Existing rendering pins preserved.
+- Tests pending CI; no current production or full Phase 2 completion claimed. Remaining: actual historical archive admission to private runtime, complete source/metric inventory, dependency isolation audit and lock verification, live approved media validation. No production uploads. No other workflows modified.

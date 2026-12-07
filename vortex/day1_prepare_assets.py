@@ -17,8 +17,8 @@ from PIL import Image
 
 # Only these verified landscape 16:9 master templates are used. Portrait artwork is excluded.
 TEMPLATE_URLS = {
-    "A": "https://raw.githubusercontent.com/mukundacity-glitch/FPL-SHORTS-1/main/file_00000000086c81f9a74e655be7455c0c.png",
-    "B": "https://raw.githubusercontent.com/mukundacity-glitch/FPL-SHORTS-1/main/file_000000000bac81f99f529f38efcd282a.png",
+    "A": "https://raw.githubusercontent.com/mukundacity-glitch/FPL-SHORTS-1/da00456477983494bd7fcd64d927852bc23c4d86/file_00000000086c81f9a74e655be7455c0c.png",
+    "B": "https://raw.githubusercontent.com/mukundacity-glitch/FPL-SHORTS-1/da00456477983494bd7fcd64d927852bc23c4d86/file_000000000bac81f99f529f38efcd282a.png",
 }
 
 # FPL VORTEX music assets created in Creative Claw for this workflow.
@@ -242,6 +242,7 @@ def prepare_assets(asset_dir: Path) -> dict[str, Any]:
     manifest = {
         "version": 2,
         "source_repository": "https://github.com/mukundacity-glitch/FPL-SHORTS-1",
+        "source_revision": "da00456477983494bd7fcd64d927852bc23c4d86",
         "aspect_ratio": "16:9",
         "image_size": [WIDTH, HEIGHT],
         "fps": FPS,
