@@ -1,0 +1,24 @@
+name: WC-FH offline contracts
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/wc-fh.yml'
+      - '.github/workflows/wc-fh-checks.yml'
+      - 'wc_fh/controls.py'
+      - 'wc_fh/social_source.py'
+      - 'wc_fh/test_social_source.py'
+      - 'wc_fh/tiktok_source_gate.py'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m unittest -v wc_fh.test_social_source
