@@ -252,7 +252,6 @@ jobs:
       VORTEX_DAY1_PREVIEW_GW: ${{ needs.fpl-preflight.outputs.preview }}
       VORTEX_DAY1_PREVIEW_DEADLINE: ${{ needs.fpl-preflight.outputs.deadline }}
       DAY1_ASSET_DIR: /content/drive/MyDrive/FPL_VORTEX/Assets
-      ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
     name: ${{ inputs.render_only && 'Verify full Day 1 render (no upload)' || 'Generate and upload the private Day 1 video' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -625,11 +624,19 @@ jobs:
       - name: Execute Day 1 cells once in order
         shell: bash
         env:
+          DAY1_RENDER_ONLY: ${{ inputs.render_only && 'true' || 'false' }}
+          ODDS_API_KEY: ${{ !inputs.render_only && secrets.ODDS_API_KEY || '' }}
           VORTEX_DAY1_COMPACT: "1"
           VORTEX_DAY1_PREMIUM_BROADCAST: "1"
         run: |
           set -o pipefail
-          python - <<'PY' 2>&1 | tee "${RUNNER_TEMP}/day-1.log"
+          if [[ "${DAY1_RENDER_ONLY}" == "true" ]]; then
+            day1_log() { (umask 077; cat > "${RUNNER_TEMP}/day-1.log"); }
+            trap 'echo "::error::Day 1 render-only notebook failed; its detailed log stayed on the runner."' ERR
+          else
+            day1_log() { tee "${RUNNER_TEMP}/day-1.log"; }
+          fi
+          python - <<'PY' 2>&1 | day1_log
           import asyncio
           import hashlib
           import os

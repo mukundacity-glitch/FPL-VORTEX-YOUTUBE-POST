@@ -1,7 +1,9 @@
 """Run the actual public preflight output handoff and audit where mutations can happen."""
+import ast
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from textwrap import dedent
+from types import SimpleNamespace
 import json
 import os
 import re
@@ -117,6 +119,58 @@ class Day1WorkflowGates(unittest.TestCase):
             self.assertNotIn(prohibited, check)
         self.assertLess(job.index("sudo apt-get install --yes ffmpeg"), job.index("DAY1_RUN_4K_BOUNDARY_REPLAY"))
         self.assertLess(job.index('bash scripts/restore_day1_assets.sh'), job.index("DAY1_RUN_4K_BOUNDARY_REPLAY"))
+
+    def test_render_only_does_not_consume_optional_live_odds(self):
+        job = JOBS["run-day-1"]
+        execution = job.split("- name: Execute Day 1 cells", 1)[1].split("- name:", 1)[0]
+        self.assertNotIn("ODDS_API_KEY", job.split("    steps:", 1)[0])
+        self.assertIn("ODDS_API_KEY: ${{ !inputs.render_only && secrets.ODDS_API_KEY || '' }}", execution)
+        self.assertRegex(WF, r"(?m)^      render_only:\n[^\n]+\n        type: boolean\n        default: false$")
+
+        notebook = ast.parse((Path(__file__).resolve().parents[1] / "1_final_day1.py").read_text())
+        getter = next(n for n in notebook.body if isinstance(n, ast.FunctionDef)
+                      and n.name == "_vx_phase5_get_secret")
+        key_assignment = next(n for n in notebook.body if isinstance(n, ast.Assign)
+                              and any(isinstance(t, ast.Name) and t.id == "_api_key" for t in n.targets))
+        capture = next(n for n in notebook.body if isinstance(n, ast.If)
+                       and ast.unparse(n.test) == "_enable_market and _api_key")
+        snippet = compile(ast.Module(body=[getter, key_assignment, capture], type_ignores=[]),
+                          "<Day 1 live odds capture>", "exec")
+        for key, expected in [("", "NO_ODDS_API_KEY"), ("fixture-token", "LIVE_SNAPSHOT_CAPTURED")]:
+            calls = []
+
+            def provider(token):
+                calls.append(token)
+                return {}, {}, {}
+
+            ns = dict(os=os, _enable_market=True, _capture_timestamp="fixture-clock",
+                      _vx_phase5_request_odds=provider,
+                      _vx_phase5_normalize_payload=lambda *_: (SimpleNamespace(empty=False), None),
+                      _vx_phase5_persist_snapshot=lambda *_: (None,) * 4,
+                      print=lambda *_: None)
+            with self.subTest(key_configured=bool(key)), patch.dict(os.environ, {"ODDS_API_KEY": key}), \
+                    patch.dict(sys.modules, {"google.colab": None}):
+                exec(snippet, ns)
+                self.assertEqual(ns["PHASE5_CAPTURE_STATUS"], expected)
+                self.assertEqual(calls, [key] if key else [])
+
+    def test_render_only_keeps_notebook_output_off_actions_console(self):
+        execution = JOBS["run-day-1"].split("- name: Execute Day 1 cells", 1)[1]
+        preamble = dedent(execution.split("        run: |\n", 1)[1].split("          python - <<", 1)[0])
+        payload = 'printf "Notebook-only marker\\n"; exit 5'
+        script = preamble + f"bash -c '{payload}' 2>&1 | day1_log\n"
+        for dry_run in ["true", "false"]:
+            with self.subTest(dry_run=dry_run), TemporaryDirectory() as tmp:
+                env = {**os.environ, "DAY1_RENDER_ONLY": dry_run, "RUNNER_TEMP": tmp}
+                done = subprocess.run(["bash", "-eo", "pipefail", "-c", script], env=env,
+                                      capture_output=True, text=True)
+                self.assertEqual(done.returncode, 5)
+                local = Path(tmp) / "day-1.log"
+                self.assertIn("Notebook-only marker", local.read_text())
+                self.assertEqual("Notebook-only marker" in done.stdout, dry_run == "false")
+                if dry_run == "true":
+                    self.assertIn("detailed log stayed on the runner", done.stdout)
+                    self.assertEqual(local.stat().st_mode & 0o777, 0o600)
 
 
 if __name__ == "__main__":
