@@ -77,7 +77,9 @@ def build_brief(snapshot, *, next_gw, now=None, forecasts=None,
         raise ValueError("Gameweek absent from official event snapshot")
     event = events[gw]
     fixtures = [f for f in snapshot.get("fixtures", []) if f.get("event") == gw]
-    final = bool(fixtures) and bool(event.get("finished")) and bool(event.get("data_checked")) and all(
+    locked_blank = (not fixtures and snapshot.get("adaptive", {}).get("blank_gameweek") is True
+                    and snapshot["adaptive"].get("score_locked") is True)
+    final = (bool(fixtures) or locked_blank) and bool(event.get("finished")) and bool(event.get("data_checked")) and all(
         f.get("finished") and f.get("team_h_score") is not None
         and f.get("team_a_score") is not None for f in fixtures)
     status = "FINAL" if final and snapshot.get("status") == "FINAL" else "PROVISIONAL"

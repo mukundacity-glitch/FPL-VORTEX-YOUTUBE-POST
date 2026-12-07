@@ -1007,6 +1007,49 @@ jobs:
           print(f"Verified adaptive gameweek facts: GW{ctx['focus_gw']} {ctx['mode']}")
           print("Verified real official snapshot, identity and checksums: PASS")
           PY
+      - name: Verify real Day 1 entry observation without publishing
+        shell: bash
+        run: |
+          python - <<'PY'
+          import ast
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from vortex.day1_engine.transport import fetch_json
+          from vortex.day1_engine.snapshot import create_snapshot
+          from vortex.day1_engine.adaptive import gameweek_context
+          from vortex.day1_engine.production import review_observation
+          from vortex.day1_preflight import fetch_json as get_public
+          tree = ast.parse(Path("1_final_day1.py").read_text())
+          entry = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+                       and any(isinstance(t,ast.Name) and t.id=="FPL_TEAM_ID" for t in n.targets))
+          meta={}
+          def get(key,path,fetch=fetch_json):
+              value=fetch(path)
+              meta[key]={"retrievedAt":datetime.now(timezone.utc).isoformat()}
+              return value
+          boot=get("bootstrap","/bootstrap-static/")
+          fixtures=get("fixtures","/fixtures/")
+          now=datetime.now(timezone.utc).isoformat()
+          initial=create_snapshot(boot,fixtures,{},observed_at=now,source_times={
+              "/bootstrap-static/":meta["bootstrap"]["retrievedAt"],
+              "/fixtures/":meta["fixtures"]["retrievedAt"]})
+          ctx=gameweek_context(initial)
+          gw=ctx["review_gw"]
+          if gw is None:
+              print("Season opening has no public deadline picks to verify; synthetic mode tests cover this condition.")
+          else:
+              live=get("live",f"/event/{gw}/live/")
+              picks=get("picks",f"/entry/{entry}/event/{gw}/picks/",get_public)
+              history=get("history",f"/entry/{entry}/history/",get_public)
+              # Observe provisionally here, without claiming the production
+              # two-poll final entry reconciliation or exposing raw entry data.
+              clean=[{k:v for k,v in f.items() if k not in ("team_h_difficulty","team_a_difficulty")} for f in fixtures]
+              observation=review_observation(dict(gw=gw,status="LIVE/PARTIAL",bootstrap=boot,
+                  fixtures=clean,live=live,picks=picks,history=history,provenance=meta))
+              assert observation["score"]["observed_net"] is not None
+              assert len(observation["revision"])==64
+              print("Real official entry observation and content revision: PASS (no publishing)")
+          PY
 
   editorial-contracts:
     name: Day 1 editorial contracts

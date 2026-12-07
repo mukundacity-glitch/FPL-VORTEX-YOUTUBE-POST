@@ -99,3 +99,17 @@ class ProductionAdaptiveTests(unittest.TestCase):
         self.assertTrue(observation["score_locked"])
         self.assertEqual(observation["history_view"]["overall_rank"],30)
         self.assertEqual(adapt_provisional_pitch("locked art",observation),"locked art")
+
+    def test_blank_review_has_consistent_final_brief(self):
+        from vortex.day1_brief import build_brief
+        data=payload([],locked=True,points=0)
+        data["picks"]["entry_history"]["points"]=0
+        data["history"]["current"]=[dict(data["picks"]["entry_history"])]
+        data["adaptive"]=review_observation(data)
+        self.assertEqual(build_brief(data,next_gw=2,now=NOW)["status"],"FINAL")
+
+    def test_legacy_notebook_uses_canonical_public_endpoint(self):
+        from pathlib import Path
+        source=(Path(__file__).resolve().parents[1]/"1_final_day1.py").read_text()
+        self.assertIn('url = f"{FPL_API_BASE}{path}"',source)
+        self.assertNotIn('url = f"{FPL_API_BASE}{path}{sep}_vx=',source)

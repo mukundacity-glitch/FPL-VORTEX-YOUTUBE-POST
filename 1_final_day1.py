@@ -778,8 +778,10 @@ def _vx_get_json(session: requests.Session, path: str) -> Any:
     if cache_key in _VX_RUN_JSON_CACHE:
         return copy.deepcopy(_VX_RUN_JSON_CACHE[cache_key])
 
-    sep = "&" if "?" in path else "?"
-    url = f"{FPL_API_BASE}{path}{sep}_vx={time.time_ns()}"
+    # Use the verified canonical endpoint URL. Unrecognized cache-busting
+    # parameters can trigger an official API 403; run-cache and no-cache
+    # headers already control freshness.
+    url = f"{FPL_API_BASE}{path}"
     response = session.get(
         url,
         timeout=30,
@@ -16155,7 +16157,8 @@ if len(_review_final_players) != 11 or _review_formation_counts["GK"] != 1 or no
 formation = "-".join(str(_review_formation_counts[position]) for position in ("DEF", "MID", "FWD"))
 
 _review_points_available = vx_review_number(current_hist.get("points")) is not None
-_review_score_text = f" and {gw_points} points" if _review_points_available else ""
+_review_score_text = (f" and {gw_points} {'provisional net ' if GW_REVIEW_PARTIAL else ''}points"
+                      if _review_points_available else "")
 _review_opening = f"Let's review Gameweek {REVIEW_GW}: a {formation}{_review_score_text}."
 if _review_final_ids != _review_selected_ids and _review_final_available:
     _review_opening = f"Gameweek {REVIEW_GW}: the final {formation}{_review_score_text}."

@@ -181,7 +181,10 @@ def analyze_for_episode(bootstrap, fixtures, live, gameweek, *, review_status):
             "Hero analysis requires verified full-time fixtures",
             "Fewer than three verified players reconcile to their official points breakdown",
         )
-        if not expected or (review_status == "FINAL" and matches):
+        locked = (next((e for e in bootstrap["events"] if e["id"] == gameweek), {}).get("finished") is True
+                  and next((e for e in bootstrap["events"] if e["id"] == gameweek), {}).get("data_checked") is True
+                  and all(f.get("finished") is True for f in matches))
+        if not expected or (review_status == "FINAL" and not locked):
             raise
     done = sum(verified_full_time(f) for f in matches)
     return {"gameweek":gameweek, "players":[], "candidates_analyzed":0,

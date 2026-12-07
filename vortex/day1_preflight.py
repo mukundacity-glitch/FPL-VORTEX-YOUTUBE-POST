@@ -229,12 +229,22 @@ def check_live(*, verify=False):
     if not isinstance(live, dict):
         raise ValueError(f"Official FPL GW{review} live feed must be a JSON object")
     _rows(live.get("elements"), f"GW{review} live.elements")
-    from .day1_engine.snapshot import validate_official
-    validate_official(bootstrap, fixtures, {str(review): live})
+    from .day1_engine.snapshot import create_snapshot
+    from .day1_engine.adaptive import gameweek_context
+    observed = datetime.now(timezone.utc).isoformat()
+    # This receipt describes preflight inspection, not the later immutable
+    # notebook review. Production records the actual per-endpoint times.
+    context = gameweek_context(create_snapshot(
+        bootstrap, fixtures, {str(review):live}, observed_at=observed,
+        source_times={p:observed for p in ("/bootstrap-static/","/fixtures/",f"/event/{review}/live/")}))
+    if (context["review_gw"],context["preview_gw"]) != (review,preview):
+        raise NotReady("Official deadline selection disagrees with the current preview")
     analyzed = analyze_for_episode(bootstrap, fixtures, live, review, review_status=status)
     print(f"Day 1 FPL data ready: GW{review} ({status}), preview GW{preview}, "
           f"deadline {deadline.isoformat()}, {analyzed['candidates_analyzed']} verified hero candidates.")
     return {"review_gw": review, "review_status": status,
+            "adaptive_mode": context["mode"], "completed_count": context["completed_count"],
+            "remaining_count": context["remaining_count"],
             "preview_gw": preview, "preview_deadline_utc": deadline.isoformat()}
 
 
