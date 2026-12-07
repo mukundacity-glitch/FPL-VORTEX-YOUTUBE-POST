@@ -132,6 +132,10 @@ class LightCards(unittest.TestCase):
                     self.assertLessEqual(worst, 1)
                     if kind == 'calendar':
                         self.assertGreaterEqual(tab.locator('thead th').count(), 41)
+                        empty = tab.locator('td.empty-fixture').first
+                        self.assertEqual(empty.inner_text(), '—')
+                        self.assertEqual(empty.evaluate('e => getComputedStyle(e).backgroundColor'), 'rgb(237, 243, 250)')
+                        self.assertEqual(tab.locator('td.pending-date').count(), 0)
                         cup = tab.locator('.day-card[data-competition="UCL"]')
                         self.assertEqual(cup.evaluate('e => getComputedStyle(e).backgroundColor'), 'rgb(255, 244, 181)')
                         icon = cup.locator('.cup-icon').bounding_box()
@@ -204,5 +208,37 @@ class LightCards(unittest.TestCase):
         board=table(payload,[14],{'badges':{}},load()['presentation'],'calendar')
         self.assertIn('class="cup-label">UEC</span>',board)
         self.assertIn('class="cup-label">FAC</span>',board)
-        self.assertIn('>REST</td>',board)
-        self.assertIn('>TBD</td>',board)
+        self.assertIn('Verified schedule coverage: no match listed',board)
+        self.assertIn('No fixture listed for this date; other competitions may be incomplete',board)
+        self.assertIn('>—</td>',board)
+        self.assertNotIn('>REST</td>',board)
+        self.assertNotIn('>TBD</td>',board)
+
+    def test_only_a_known_undated_fixture_has_tbd(self):
+        teams = [{'id':i,'name':f'Club {i}','short_name':f'T{i}'} for i in range(1,5)]
+        match = {'team_id':1,'gameweek':15,'team':'Club 1','opponent':'T2','venue':'A',
+                 'overall_fdr':2,'projected_goals':1.5,'cs_probability':.3}
+        rows = [
+            dict(match, kickoff='2026-12-12T15:00:00Z'),
+            dict(match, team_id=2, opponent='T4', kickoff=None),
+            dict(match, team_id=3, kickoff=None, finished=True),
+            dict(match, team_id=4, kickoff=None, gameweek=16),
+        ]
+        payload = {'teams':teams, 'rows':rows, 'gameweeks':[15,16],
+                   'calendar':[{'team_id':1, 'gameweek':16, 'unassigned_fixture_ids':[99]}]}
+        board = table(payload,[15],{'badges':{}},load()['presentation'],'calendar')
+        self.assertEqual(board.count('>TBD</td>'),1)
+        self.assertIn('Kickoff date pending: GW15 vs T4',board)
+        self.assertIn('DATE<br>PENDING',board)
+        self.assertIn('12.12<br>GW15',board)
+        self.assertIn('T2[A]',board)
+        self.assertIn('No known fixture awaiting a date',board)
+        no_fixture = {**payload, 'rows':[]}
+        board = table(no_fixture,[15],{'badges':{}},load()['presentation'],'calendar')
+        self.assertIn('NO DATED<br>FIXTURES',board)
+        self.assertEqual(board.count('>—</td>'),4)
+        self.assertNotIn('TBD',board)
+        for kind in ('season','rolling'):
+            board = table(no_fixture,[16],{'badges':{}},load()['presentation'],kind)
+            self.assertIn('No Premier League fixture assigned to this gameweek',board)
+            self.assertNotIn('>TBC</td>',board)

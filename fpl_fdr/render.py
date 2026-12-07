@@ -74,6 +74,13 @@ def metric_text(metric, value):
     return '—' if v is None else str(v) + ('%' if metric == 'cs' else '')
 
 
+def empty_fixture_cell(description: str, *, track: str = '', span: int = 1) -> str:
+    """Use one neutral marker for an empty grid cell, with context available in HTML."""
+    detail = html.escape(description, quote=True)
+    return (f'<td colspan="{span}" class="blank empty-fixture {track}" '
+            f'title="{detail}" aria-label="{detail}">—</td>')
+
+
 def fixture_cell(row: dict, mode: str, config: dict, schedule: bool = False, kind: str = 'rolling') -> str:
     """Opponent, explicit venue and number carry meaning independently of colour."""
     value = rating(row, mode)
@@ -129,9 +136,8 @@ def rolling_table(payload, weeks, assets, config, mode):
         for week in weeks:
             games = sorted((r for r in rows if r['gameweek']==week),key=lambda r:r.get('kickoff') or '')
             if not games:
-                cal = next((c for c in payload.get('calendar',[]) if c['team_id']==team['id'] and c['gameweek']==week),{})
-                label = 'TBC' if cal.get('unassigned_fixture_ids') else 'BLANK'
-                line += f'<td colspan="3" class="blank gw-start {label.lower()}">{label}</td>'
+                line += empty_fixture_cell('No Premier League fixture assigned to this gameweek',
+                                           track='gw-start', span=3)
                 continue
             n = len(games)
             line += f'<td class="rolling-metric gw-start" data-count="{n}">' + ''.join(fixture_cell(r,mode,config,kind='rolling-fdr') for r in games) + '</td>'
@@ -176,9 +182,8 @@ def table(payload: dict, weeks: list[int], assets: dict, config: dict, kind: str
             fixtures=sorted([r for r in rows if r['gameweek']==week],key=lambda r:r['kickoff'] or '')
             edge=payload.get('swings',{}).get(f"{team['id']}:{week}",{}).get('direction','')
             if not fixtures:
-                cal=next((c for c in payload.get('calendar',[]) if c['team_id']==team['id'] and c['gameweek']==week),{})
-                blank='TBC' if cal.get('unassigned_fixture_ids') else 'BLANK'
-                line+=f'<td colspan="{span}" class="blank {blank.lower()}">{blank}</td>';continue
+                line += empty_fixture_cell('No Premier League fixture assigned to this gameweek')
+                continue
             cell=''.join(fixture_cell(r,mode,config,kind=='schedule',kind) for r in fixtures)
             line+=f'<td class="metric group-start {"current" if week==current else ""}" data-swing="{edge}">' + cell + '</td>'
 
@@ -209,9 +214,20 @@ def competition_label(kind, event):
             'BREAK':'BRK'}.get(kind,'TBD')
 
 
+def pending_kickoffs(rows: list[dict], weeks: set[int]) -> dict[int, list[dict]]:
+    """A known, unfinished fixture without a kickoff may be pending, not an empty date."""
+    by_team = {}
+    for row in rows:
+        if row['gameweek'] in weeks and 'kickoff' in row and not row['kickoff'] and not row.get('finished'):
+            by_team.setdefault(row['team_id'], []).append(row)
+    return by_team
+
+
 def calendar_table(payload, weeks, assets, config, kind, mode):
     """Chronological match-day and recovery boards, from verified dates only."""
-    rows = [r for r in payload['rows'] if r['gameweek'] in weeks and r.get('kickoff')]
+    window = set(weeks)
+    rows = [r for r in payload['rows'] if r['gameweek'] in window and r.get('kickoff')]
+    undated = pending_kickoffs(payload['rows'], window) if kind == 'calendar' else {}
     if rows:
         first = min(instant(r['kickoff']).date() for r in rows)
         last = max(instant(r['kickoff']).date() for r in rows)
@@ -239,8 +255,10 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
         gws=sorted({r['gameweek'] for r in rows if instant(r['kickoff']).date()==d})
         head=' / '.join('GW'+str(g) for g in gws) if gws else 'CUP/EUR'
         header+=f'<th>{d:%d.%m}<br>{head}</th>'
-    if not dates:
-        header+='<th>DATES UNAVAILABLE</th>'
+    if undated:
+        header += '<th scope="col" class="pending-heading">DATE<br>PENDING</th>'
+    elif not dates:
+        header += '<th scope="col">NO DATED<br>FIXTURES</th>'
     body=[]
     for rank,t in enumerate(ordered_teams(payload,weeks,'rolling',mode),1):
         badge=assets['badges'].get(str(t['id']))
@@ -295,21 +313,30 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                 else:
                     line+='<td class="day blank">—</td>'
             else:
-                # A calendar cell without a PL match is not proof of a cup or rest.
-                # Only full-day, source-asserted club coverage confirms no club fixture.
+                # An empty date shows no listed fixture, without promising no cup match or rest.
+                day_start = instant(d.isoformat() + 'T00:00:00Z')
+                day_end = day_start + timedelta(days=1)
                 covered = any(c.get('team_code') == t.get('short_name')
-                              and instant(c['from_utc']).date() <= d
-                              and instant(c['from_utc']) <= instant(d.isoformat()+'T00:00:00Z')
-                              and instant(c['through_utc']) >= instant((d+timedelta(days=1)).isoformat()+'T00:00:00Z')
+                              and instant(c['from_utc']) <= day_start
+                              and instant(c['through_utc']) >= day_end
                               for c in payload.get('supplemental_schedule',{}).get('complete_club_coverage',[]))
-                # REST here means no scheduled club match, not measured player recovery.
-                label = 'REST' if covered else 'TBD'
-                tip = 'Verified coverage: no scheduled club match' if covered else 'No verified match; other competitions unknown'
-                line+=f'<td class="day blank" title="{tip}">{label}</td>'
-        if not dates:
-            line+='<td class="blank">DATE TBC</td>'
+                detail = ('Verified schedule coverage: no match listed' if covered
+                          else 'No fixture listed for this date; other competitions may be incomplete')
+                line += empty_fixture_cell(detail, track='day')
+        if undated:
+            pending = undated.get(t['id'], [])
+            if pending:
+                detail = 'Kickoff date pending: ' + ', '.join(
+                    f"GW{r['gameweek']} vs {r['opponent']}" for r in pending
+                )
+                detail = html.escape(detail, quote=True)
+                line += f'<td class="day pending-date" title="{detail}" aria-label="{detail}">TBD</td>'
+            else:
+                line += empty_fixture_cell('No known fixture awaiting a date', track='day')
+        elif not dates:
+            line += empty_fixture_cell('No dated fixture available in this view', track='day')
         body.append(line+'</tr>')
-    return f'<table class="date-grid" style="--date-count:{max(1,len(dates))}">'+header+'</tr></thead><tbody>'+''.join(body)+'</tbody></table>'
+    return f'<table class="date-grid" style="--date-count:{max(1,len(dates)+bool(undated))}">'+header+'</tr></thead><tbody>'+''.join(body)+'</tbody></table>'
 
 
 def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: str = 'rolling', capture: bool = False, title: str = '', width: int | None = None, height: int | None = None) -> str:
@@ -325,7 +352,7 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     grid=''.join(f'<section data-panel="{mode}" {"hidden" if mode!="overall" else ""}>'+table(payload,weeks,assets,config,kind,mode)+'</section>' for mode in modes)
     odds=payload.get('odds_updated_utc');odds='Odds updated '+odds[:19].replace('T',' ')+' UTC' if odds else 'ODDS UNAVAILABLE · MODEL ONLY'
     context=('RANKED BY REMAINING FIXTURES · HISTORICAL FORECASTS RECONSTRUCTED · FT AVAILABLE IN TOOLTIP' if kind=='season' else '20 CLUBS / RANKED BY AVERAGE FDR / GOALS SUMMED · FDR & CS PER FIXTURE' if kind=='rolling' else html.escape(payload.get('schedule_status','PL-only: supplemental fixtures unavailable')) if kind in ('schedule','calendar','timeline') else '8-GW HORIZON · PER-FIXTURE MODEL ESTIMATES · ALL CLUBS')
-    keys = [('green','FDR 1.0–2.6 / GOALS &gt;1.50 / CS &gt;40%'), ('cyan','FDR 2.7–3.5 / GOALS 1.10–1.50 / CS 29–40%'), ('grey','FDR 3.6–4.0 / GOALS 0.61–1.00 / CS 16–28%'), ('red','FDR 4.1–5.0 / GOALS 0–0.60 / CS 0–15%'), ('blank','BLANK GW'), ('tbc','TBC'), ('unknown','UNKNOWN')]
+    keys = [('green','FDR 1.0–2.6 / GOALS &gt;1.50 / CS &gt;40%'), ('cyan','FDR 2.7–3.5 / GOALS 1.10–1.50 / CS 29–40%'), ('grey','FDR 3.6–4.0 / GOALS 0.61–1.00 / CS 16–28%'), ('red','FDR 4.1–5.0 / GOALS 0–0.60 / CS 0–15%'), ('empty-fixture','— NO FIXTURE LISTED'), ('unknown','UNKNOWN METRIC')]
     if kind not in ('rolling','season','calendar'):
         keys = [(colour,label.split(' / GOALS')[0]) for colour,label in keys]
     legend = ''.join(f'<span class="key {colour}">{label}</span>' for colour,label in keys)
@@ -342,7 +369,7 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     if kind in ('calendar','timeline'):
         context += ' · KNOWN MATCHES ONLY; NON-PL FDR NOT ESTIMATED'
     if kind=='calendar':
-        context += ' · TBD = UNVERIFIED / REST = NO SCHEDULED CLUB MATCH'
+        context += ' · — = NO FIXTURE LISTED · TBD = KNOWN FIXTURE, DATE PENDING'
     if kind=='calendar':
         odds = 'PALE YELLOW = NON-PL EVENTS'
     background = assets.get('background')

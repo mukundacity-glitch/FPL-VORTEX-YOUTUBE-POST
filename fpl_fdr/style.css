@@ -212,7 +212,6 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 .calendar .pl-card{display:grid;grid-template-rows:auto auto auto;gap:0;padding:2px 0;line-height:1.05}
 .calendar .day-metrics{display:grid;grid-template-columns:1fr 1fr;gap:1px;font-size:var(--small)}
 .calendar .day-metrics>span{padding:2px 0;white-space:nowrap}
-.calendar .day.blank{background:#182c42;color:#8096aa}
 .capture .approved-template.calendar{--team:360px;--row:70px;--label:23px;--num:24px;--small:16px}
 .capture .calendar .date-grid{height:auto;min-width:0}
 .capture .calendar .date-grid th.team{width:var(--team);min-width:var(--team);padding:0 7px}
@@ -224,7 +223,6 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 .capture .approved-template.calendar h1{font-size:56px}
 .capture .approved-template.calendar .context,.capture .approved-template.calendar .legend,.capture .approved-template.calendar .definitions{font-size:18px}
 
-.calendar .day.blank{font-weight:700;font-size:var(--small);text-align:center}
 
 /* The approved raster contains both marks and the footer. Keep these artwork
    bands clear; the 8K table fills the rest of the canvas. */
@@ -332,7 +330,7 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 .capture .approved-template.calendar .day-card.pl-card>b{letter-spacing:-.035em}
 .capture .approved-template.calendar .day-metrics{font-size:var(--metric-type);gap:4px;align-self:stretch}
 .capture .approved-template.calendar .day-metrics>span{align-content:center;padding:0}
-.capture .approved-template.calendar .day.blank{font-size:var(--metric-type);color:#adbed2}
+.capture .approved-template.calendar .day.empty-fixture{font-size:var(--metric-type)}
 .capture .approved-template.calendar .day-card.event:not(.break-label){
   display:grid;grid-template-rows:1fr 1fr;align-items:center
 }
@@ -356,3 +354,16 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 @media(max-width:750px){
   body:not(.capture) .approved-template header>div{inset:3% 18% auto}
 }
+
+
+/* Empty is not uncertain: use near-white date fields and a muted violet pending chip. */
+.sheet .empty-fixture{
+  background:#edf3fa;color:#172a41;text-align:center;
+  border:1px solid #c7d3e1;font-weight:800
+}
+.sheet td.empty-fixture{font-size:var(--small);line-height:1}
+.sheet .pending-date{
+  background:#ede5f8;color:#453265;text-align:center;
+  border:1px solid #c6b7df;border-radius:4px;font-weight:900;font-size:var(--label)
+}
+.capture .approved-template.calendar .pending-date{font-size:var(--date-type)}
