@@ -74,6 +74,7 @@ on:
       - "tests/test_day1_scene2_restore.py"
       - "vortex/day1_engine/**"
       - "tests/test_day1_foundation.py"
+      - "tests/test_day1_adaptive.py"
       - "vortex/day1_prepare_assets.py"
       - "scripts/restore_day1_assets.sh"
       - "tests/test_day1_asset_restore.py"
@@ -999,6 +1000,10 @@ jobs:
           paths = list(Path(sys.argv[1]).glob("*.json"))
           assert len(paths) == 1, "Expected one immutable official snapshot"
           snap = load_snapshot(paths[0]).require_fresh()
+          from vortex.day1_engine.adaptive import gameweek_context
+          ctx = gameweek_context(snap)
+          assert ctx["completed_count"] + ctx["remaining_count"] == len(ctx["fixture_states"])
+          print(f"Verified adaptive gameweek facts: GW{ctx['focus_gw']} {ctx['mode']}")
           print("Verified real official snapshot, identity and checksums: PASS")
           PY
 
@@ -1020,6 +1025,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_day1_preflight.py' -v
       - name: Test independent Day 1 data foundation (offline)
         run: python -m unittest discover -s tests -p 'test_day1_foundation.py' -v
+      - name: Test adaptive gameweek facts and provisional scoring (offline)
+        run: python -m unittest discover -s tests -p 'test_day1_adaptive.py' -v
       - name: Test generated Day 1 artwork and media contract
         run: python -m unittest discover -s tests -p 'test_day1_asset_restore.py' -v
       - name: Verify Day 1 Scene 3 and 4 rendering and metric contracts
