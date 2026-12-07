@@ -2,17 +2,6 @@ name: Day 1
 
 on:
   workflow_dispatch:
-    inputs:
-      render_only:
-        description: "Verify the complete video on the runner without saving media, updating Drive, or uploading to YouTube"
-        type: boolean
-        default: false
-        required: false
-      verify_history_only:
-        description: "Verify private historical archive access only (NO VIDEO OR UPLOAD)"
-        type: boolean
-        default: false
-        required: true
   pull_request:
     paths:
       - "1_final_day1.py"
@@ -114,7 +103,7 @@ permissions:
 jobs:
   fpl-preflight:
     name: Check official FPL Gameweek readiness
-    if: github.event_name == 'workflow_dispatch' && !inputs.verify_history_only && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 7
     outputs:
@@ -187,7 +176,7 @@ jobs:
   render-boundary:
     name: Verify actual Day 1 boundary film (no upload)
     needs: fpl-preflight
-    if: github.event_name == 'workflow_dispatch' && !inputs.verify_history_only && github.ref == 'refs/heads/main' && needs.fpl-preflight.outputs.route == 'boundary'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.fpl-preflight.outputs.route == 'boundary'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -239,7 +228,7 @@ jobs:
 
   run-day-1:
     needs: fpl-preflight
-    if: github.event_name == 'workflow_dispatch' && !inputs.verify_history_only && github.ref == 'refs/heads/main' && needs.fpl-preflight.outputs.route == 'standard'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.fpl-preflight.outputs.route == 'standard'
     concurrency:
       group: fpl-vortex-day-1
       cancel-in-progress: false
@@ -252,7 +241,7 @@ jobs:
       VORTEX_DAY1_PREVIEW_GW: ${{ needs.fpl-preflight.outputs.preview }}
       VORTEX_DAY1_PREVIEW_DEADLINE: ${{ needs.fpl-preflight.outputs.deadline }}
       DAY1_ASSET_DIR: /content/drive/MyDrive/FPL_VORTEX/Assets
-    name: ${{ inputs.render_only && 'Verify full Day 1 render (no upload)' || 'Generate and upload the private Day 1 video' }}
+    name: Generate and upload the private Day 1 video
     runs-on: ubuntu-24.04
     timeout-minutes: 360
 
@@ -325,7 +314,6 @@ jobs:
           python -m unittest discover -s tests -p 'test_day1_value_board.py' -v
 
       - name: Verify private YouTube upload configuration
-        if: ${{ !inputs.render_only }}
         env:
           GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
           GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
@@ -402,7 +390,6 @@ jobs:
           python -m unittest discover -s tests -p 'test_day1_broadcast.py' -v
 
       - name: Verify YouTube OAuth grant and private channel before rendering
-        if: ${{ !inputs.render_only }}
         env:
           GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
           GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
@@ -519,15 +506,6 @@ jobs:
           # the approved FPL-SHORTS-1 master artwork. Never invent a brand image.
           bash scripts/restore_day1_logo.sh
 
-      - name: Discard Drive authorization after restoring inputs for render-only
-        if: inputs.render_only
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "${RCLONE_CONFIG:?}" = "${RUNNER_TEMP}/rclone/rclone.conf"
-          rm -- "${RCLONE_CONFIG}"
-          echo 'RCLONE_CONFIG=/dev/null' >> "${GITHUB_ENV}"
-
       - name: Reset previous Day 1 outputs locally
         shell: bash
         run: |
@@ -624,14 +602,13 @@ jobs:
       - name: Execute Day 1 cells once in order
         shell: bash
         env:
-          DAY1_RENDER_ONLY: ${{ inputs.render_only && 'true' || 'false' }}
-          ODDS_API_KEY: ${{ !inputs.render_only && secrets.ODDS_API_KEY || '' }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           VORTEX_DAY1_COMPACT: "1"
           VORTEX_DAY1_PREMIUM_BROADCAST: "1"
         run: |
           set -o pipefail
-          # The normal manual run also creates a private draft. Never tee its
-          # raw notebook output into public Actions logs.
+          # This run creates a private draft. Keep raw notebook output off
+          # the public Actions console.
           day1_log() { (umask 077; cat > "${RUNNER_TEMP}/day-1.log"); }
           trap 'echo "::error::Day 1 notebook failed; its detailed log stayed on the runner."' ERR
           python - <<'PY' 2>&1 | day1_log
@@ -942,16 +919,10 @@ jobs:
           print("Day 1 output structure, final QA, and private YouTube package: PASS")
           PY
 
-      - name: Confirm local render verification without publishing
-        if: inputs.render_only
-        run: echo 'Day 1 full render and output validation passed; no Drive writes, YouTube upload, or media/log artifact.' >> "${GITHUB_STEP_SUMMARY}"
-
       - name: Recheck official Gameweek and preview deadline before publishing
-        if: ${{ !inputs.render_only }}
         run: python -m vortex.day1_preflight --verify-environment
 
       - name: Publish outputs and persistent state to Google Drive
-        if: ${{ !inputs.render_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -984,7 +955,6 @@ jobs:
           publish_if_present "FPL_VORTEX_DATA/07_LOGS"
 
       - name: Upload final 4K video privately to YouTube
-        if: ${{ !inputs.render_only }}
         shell: bash
         env:
           GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
@@ -1000,7 +970,6 @@ jobs:
           }
 
       - name: Confirm private YouTube draft without publishing its ID
-        if: ${{ !inputs.render_only }}
         shell: bash
         run: |
           GITHUB_STEP_SUMMARY=/dev/null python -m vortex.day1_upload_status >/dev/null 2>&1 || {
@@ -1009,7 +978,7 @@ jobs:
           echo "Private draft verified. Review it in YouTube Studio > Content." >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Save YouTube private-upload receipt to Google Drive
-        if: ${{ always() && !inputs.render_only }}
+        if: ${{ always() }}
         shell: bash
         run: |
           receipt="/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO/DATA/youtube_private_upload.json"
@@ -1023,7 +992,7 @@ jobs:
           fi
 
       - name: Save the complete five-scene Day 1 MP4
-        if: ${{ !cancelled() && !inputs.render_only && github.event.repository.private == true && steps.validate_day1_output.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event.repository.private == true && steps.validate_day1_output.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           path: /content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO/MP4/*COMBINED*.mp4
@@ -1032,43 +1001,13 @@ jobs:
           retention-days: 14
 
       - name: Keep the Day 1 execution log in private repositories only
-        if: ${{ always() && !inputs.render_only && github.event.repository.private == true }}
+        if: ${{ always() && github.event.repository.private == true }}
         uses: actions/upload-artifact@v7
         with:
           name: day-1-log-${{ github.run_number }}
           path: ${{ runner.temp }}/day-1.log
           if-no-files-found: warn
           retention-days: 14
-
-  verify-private-history:
-    name: Day 1 private historical archive access (non-publishing)
-    if: github.event_name == 'workflow_dispatch' && inputs.verify_history_only && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 7
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.11.18"
-      - name: Verify pinned private archive in temporary runner storage
-        shell: bash
-        env:
-          DAY1_HISTORY_READ_TOKEN: ${{ secrets.DAY1_HISTORY_READ_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [[ -z "${DAY1_HISTORY_READ_TOKEN:-}" ]]; then
-            echo "::error::DAY1_HISTORY_READ_TOKEN is not configured. A read-only MY-FPL-DATA credential is required."
-            exit 1
-          fi
-          umask 077
-          archive_dir="$(mktemp -d "${RUNNER_TEMP}/day1-history.XXXXXXXX")"
-          trap 'rm -rf -- "$archive_dir"' EXIT
-          python -m vortex.day1_engine.history_import 828d288b4dc82c38b0dfabc2b10a125487b3f4a4 "$archive_dir"
-          echo "Private historical archive validation: PASS (pinned historical replay only; no publication)." >> "${GITHUB_STEP_SUMMARY}"
 
   foundation-runtime:
     name: Day 1 locked runtime and approved media

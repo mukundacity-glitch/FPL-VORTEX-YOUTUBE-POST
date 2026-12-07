@@ -19,9 +19,23 @@ Exact FDR authority: fpl_fdr at ba6cb14f83068ae224ebd0cdc5b1d92acb90e458; config
 Actual private cross-repository runner authorization/admission passed in trusted-main non-publishing run 47726772562, job 146326762657. Independent official snapshot capture and approved-media runtime passed real PR CI; model-export contract and historical import tested with offline fixtures. Centralize all data/metrics and consumers in Phase 4 without discarding verified existing models. No Day 2/3 integration.
 
 ### Private acquisition and media/runtime versioning
-A private operator can run `python -m vortex.day1_engine.history_import <exact-source-commit> /private/archive-directory` with `DAY1_HISTORY_READ_TOKEN` provided securely via environment. The CLI reads only the two pinned archive files, rejects redirects, validates before storing by checksum, refuses public-checkout destinations, does not print credentials or archive contents. Credentialed import is restricted to the trusted-main non-publishing verification job; no public archive artifacts or publishing changes. Approved audio and artwork source identities are locked, and the existing FFprobe and image checks remain. Direct Python pins plus verified historical constraints, exact Python/Node and npm lock are tested by the new non-publishing Day 1 runtime gate; FFmpeg/rclone security updates are retained within Ubuntu LTS and capabilities must pass.
+A maintainer can verify the pinned historical archive on a trusted computer using the read-only `DAY1_HISTORY_READ_TOKEN` injected securely into the environment. From the repository root, run the following in a private shell without shell tracing. It does not touch Drive, render video, or use YouTube.
 
-The Day 1 manual workflow has a `verify_history_only` input (default false). On trusted main, true runs only the private history validation job, imports the known historical source revision using the read-only secret into temporary private storage, validates it, and removes it. It deliberately cannot produce or publish a video. This is a runtime access verification path, not ongoing historical-data synchronization or a live production snapshot. The actual runner test requires a configured credential and a successful run.
+```bash
+(
+    set -eu
+    umask 077
+    archive_dir="$(mktemp -d /tmp/day1-history.XXXXXXXX)"
+    trap 'rm -rf -- "$archive_dir"' EXIT
+    python -m vortex.day1_engine.history_import 828d288b4dc82c38b0dfabc2b10a125487b3f4a4 "$archive_dir"
+)
+```
+
+The CLI reads only the two pinned archive files, rejects redirects, validates before storing by checksum, refuses public-checkout destinations, and does not print credentials or archive contents.
+
+Approved audio and artwork source identities are locked, and the existing FFprobe and image checks remain. Direct Python pins plus verified historical constraints, exact Python/Node and npm lock are tested by the new non-publishing Day 1 runtime gate; FFmpeg/rclone security updates are retained within Ubuntu LTS and capabilities must pass.
+
+The Day 1 Actions form has no verification or render-only options. The maintainer command above replaces the old credentialed archive check in Actions; it verifies archive access on that computer, not runner credentials, ongoing synchronization, or a live snapshot.
 
 The Day 1 asset contract additionally pins the exact original Inter font and OFL license by Git blob identity in vortex/scene3_assets; Scene 3/4 embed identical bytes independently of Day 2. Retained cross-workflow tests are safety audits only, not production data imports.
 
