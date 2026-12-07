@@ -18,3 +18,5 @@ Primary main ba6cb14f83068ae224ebd0cdc5b1d92acb90e458; MY-FPL-DATA revision 828d
 | Publication | day1_media, youtube_studio_package, youtube_private_upload, private Drive/YouTube OAuth, receipts | no changes; no private upload in Phase 2 |
 
 This is an initial dependency inventory, not proof that every notebook model/input has been fully traced. Existing Phase 1 tests and new offline foundation tests must pass. No other repository or workflow changed. Private historical source access and real media/runner verification remain unresolved.
+
+Additional evidence: pinned private archive bytes were read and verified independently against source receipt and reconciled historical fixtures/timelines without exposing contents. Runtime import still needs private read authorization. Historical production Python package versions and CPython/Node versions captured from successful run 46306984141 and applied to Day 1 only; new PR checks exercise exact dependency installation and actual approved media. Ubuntu LTS apt versions are capability-tested, not frozen to an old security patch.

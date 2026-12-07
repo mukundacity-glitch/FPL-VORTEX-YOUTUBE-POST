@@ -17,3 +17,6 @@ Exact FDR authority: fpl_fdr at ba6cb14f83068ae224ebd0cdc5b1d92acb90e458; config
 
 ## Remaining
 Private archive admission, full historical foundation and dependency isolation/lock verification pending. Centralize all data/metrics and consumers in Phase 4 without discarding verified existing models. No Day 2/3 integration.
+
+### Private acquisition and media/runtime versioning
+A private operator can run `python -m vortex.day1_engine.history_import <exact-source-commit> /private/archive-directory` with `DAY1_HISTORY_READ_TOKEN` provided securely via environment. The CLI reads only the two pinned archive files, rejects redirects, validates before storing by checksum, refuses public-checkout destinations, does not print credentials or archive contents. No live credentialed import in public Actions or publishing changes. Approved audio and artwork source identities are locked, and the existing FFprobe and image checks remain. Direct Python pins plus verified historical constraints, exact Python/Node and npm lock are tested by the new non-publishing Day 1 runtime gate; FFmpeg/rclone security updates are retained within Ubuntu LTS and capabilities must pass.

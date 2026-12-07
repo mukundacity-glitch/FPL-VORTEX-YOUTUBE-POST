@@ -1,3 +1,4 @@
+import base64
 import gzip
 import hashlib
 import json
@@ -8,6 +9,7 @@ from pathlib import Path
 
 from vortex.day1_engine.snapshot import refresh, save_immutable, load_snapshot
 from vortex.day1_engine.history import load_history
+from vortex.day1_engine.history_import import acquire
 from vortex.day1_engine.models import model_source, MODEL_LABELS
 
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
@@ -106,6 +108,20 @@ class FoundationTests(unittest.TestCase):
                     sha256=hashlib.sha256(raw).hexdigest(), verified_fixtures=1, expected_fixtures=1)))
             write()
             self.assertEqual(load_history(path, receipt)["through_gameweek"], 1)
+            def getter(url, token):
+                self.assertEqual(token, "fixture-token")
+                value = receipt.read_bytes() if "/status.json?" in url else path.read_bytes()
+                return {"type": "file", "encoding": "base64",
+                        "content": base64.b64encode(value).decode()}
+            root = Path(tmp) / "private"
+            target = acquire("a"*40, root, "fixture-token", getter=getter)
+            self.assertEqual(target, acquire("a"*40, root, "fixture-token", getter=getter))
+            self.assertEqual((target/"latest.json.gz").read_bytes(), path.read_bytes())
+            self.assertEqual((target/"latest.json.gz").stat().st_mode & 0o777, 0o600)
+            with self.assertRaises(ValueError):
+                acquire("main", root, "fixture-token", getter=getter)
+            with self.assertRaises(ValueError):
+                acquire("a"*40, Path(__file__).resolve().parents[1]/"private", "fixture-token", getter=getter)
             path.write_bytes(b"tampered")
             with self.assertRaisesRegex(ValueError, "checksum"):
                 load_history(path, receipt)

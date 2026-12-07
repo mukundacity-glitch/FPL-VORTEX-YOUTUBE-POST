@@ -28,6 +28,15 @@ AUDIO_URLS = {
     "Background_music.mp3": "https://cdn.creativeclaw.co/u/49ca4ab6/audio/56f496d2-86f2-4c8f-8e2f-4dba9c591c49.mp3",
 }
 
+# Approved audio byte identities are taken from the same Creative Claw asset IDs
+# recorded in the repository's 0603f229996f50b5f9728b3f344401f6c7605b94 media source.
+AUDIO_SHA256 = {
+    "opening.mp3": "4f14399d07aa80f1314329541032b44261ea1f9468741c33dd92abc56fe85f3f",
+    "outro.mp3": "9e0a84bc61d40fa618b7f471fcee651b1ce1d0e01a7c24505c49745f4dafcb16",
+    "Background_music.mp3": "355c7956f7f1e7af4c622b19e7ae48ab4f8798de239a1294d169e6904f52312b",
+}
+ASSET_CONTRACT_VERSION = 1
+
 # Reuse only the approved master artwork; never fabricate or redraw the logos.
 PNG_TEMPLATE_MAP = {
     "1.png": "A",
@@ -206,6 +215,8 @@ def prepare_assets(asset_dir: Path) -> dict[str, Any]:
     for filename, url in AUDIO_URLS.items():
         destination = asset_dir / filename
         _download(url, destination, minimum_bytes=10_000)
+        if _sha256(destination) != AUDIO_SHA256[filename]:
+            raise RuntimeError(f"Approved Day 1 audio checksum mismatch: {filename}")
         downloaded_audio[filename] = destination
 
     # Replace any stale local numbered PNGs with the approved repository artwork.
@@ -241,6 +252,7 @@ def prepare_assets(asset_dir: Path) -> dict[str, Any]:
 
     manifest = {
         "version": 2,
+        "asset_contract_version": ASSET_CONTRACT_VERSION,
         "source_repository": "https://github.com/mukundacity-glitch/FPL-SHORTS-1",
         "source_revision": "da00456477983494bd7fcd64d927852bc23c4d86",
         "aspect_ratio": "16:9",
