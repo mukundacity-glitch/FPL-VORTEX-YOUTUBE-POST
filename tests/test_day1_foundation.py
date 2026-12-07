@@ -152,7 +152,7 @@ class FoundationTests(unittest.TestCase):
         self.assertEqual(blob_id, "047c92f6e2212473dc436020afed689527076d44")
         self.assertTrue((root / "scene3_assets/Inter-OFL.txt").is_file())
         uri = "data:font/ttf;base64," + base64.b64encode(font).decode()
-        scene3 = render_html({"gw": 14, "targets": []}, [], [], "", "", "")
+        scene3 = render_html({"gw": 14, "targets": [], "stamp": "test"}, [], [], "", "", "")
         scene4 = render_outlook({"gw": 14, "weeks": [], "board": [],
                                 "stamp": "test", "model_mode": "research"},
                                [], [], "", "", "")
