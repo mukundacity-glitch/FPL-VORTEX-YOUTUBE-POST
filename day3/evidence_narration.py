@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from day3.live_evidence import DC_THRESHOLDS, number, player_projection, team_context
+from day3.speech_contract import optional_spoken_note
 
 
 def forecast_text(value: Any) -> str:
@@ -60,7 +61,8 @@ def next_fixture_packs(snapshot: dict[str, Any], model_fdr: Any, team_id: int, p
 
 
 def player_analysis(snapshot: dict[str, Any], player_id: int, rank: int,
-                    displayed: dict[str, Any] | None = None) -> tuple[str, str]:
+                    displayed: dict[str, Any] | None = None,
+                    *, normalize_note=None) -> tuple[str, str]:
     player = snapshot["players"][int(player_id)]
     projection = player_projection(snapshot, player_id)
     if displayed is not None:
@@ -80,7 +82,12 @@ def player_analysis(snapshot: dict[str, Any], player_id: int, rank: int,
         parts.append("There is no fixture assigned to his club in the next Gameweek. That explains the zero; it is not an injury diagnosis. Plan cover if you already own him.")
     elif reason in {"SUSPENDED", "INJURED", "UNAVAILABLE"}:
         status = {"SUSPENDED": "suspended", "INJURED": "injured", "UNAVAILABLE": "unavailable"}[reason]
-        news = player["news"].strip().rstrip(".")
+        # The structured status remains the authority. Provider prose can
+        # contain a non-PL club abbreviation or an unexpanded medical acronym.
+        # Speak it only if it passes the same strict narration validator.
+        news = (optional_spoken_note(player["news"], normalize_note,
+                                    context="optional official FPL availability note")
+                if normalize_note is not None else "").rstrip(".")
         parts.append(f"The official FPL snapshot lists him as {status}" + (f": {news}." if news else "."))
         if projection["expected_minutes"] == 0:
             parts.append("His next-round availability is zero in that snapshot, so the estimate gives him no playing time. Avoid a new transfer in until an official update clears him.")
@@ -175,7 +182,8 @@ def defcon_narration(namespace: dict[str, Any]) -> str:
              "These are historical action leaders, not five automatic transfers. The forecasts are our independent estimates, not official FPL predictions."]
     individuals = []
     for rank, row in enumerate(top, 1):
-        cue, text = player_analysis(snapshot, int(row["player_id"]), rank, row)
+        cue, text = player_analysis(snapshot, int(row["player_id"]), rank, row,
+                                    normalize_note=namespace["vx_full_word_narration"])
         individuals.append({"player_id": int(row["player_id"]), "anchor": spoken_anchor(cue)})
         parts.append(text)
     team_intro = "Now let's examine every club on the defensive-workload board."

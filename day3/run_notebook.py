@@ -386,6 +386,26 @@ def _with_outro_editorial(script: str, note: str) -> str:
     return candidate
 
 
+def _patch_shared_speech_errors(source: str) -> str:
+    """Keep strict speech QA; emit only safe scene and rule labels."""
+    before = (
+        '            _full_word_errors.append(f"{key}: {exc}")\n'
+        '    if _full_word_errors:\n'
+        '        raise RuntimeError(\n'
+        '            "Cell 18 full-word preflight found narration problems:\\n - "\n'
+        '            + "\\n - ".join(_full_word_errors)\n'
+        '        )'
+    )
+    after = (
+        '            from day3.speech_contract import speech_reason\n'
+        '            _full_word_errors.append((key, speech_reason(exc)))\n'
+        '    if _full_word_errors:\n'
+        '        from day3.speech_contract import SharedSpeechError\n'
+        '        raise SharedSpeechError(_full_word_errors)'
+    )
+    return _replace_once(source, re.escape(before), after, "Day 3 safe speech check")
+
+
 def _patch_intro_motion(source: str) -> str:
     """Keep the agenda panels and tighten their cue-driven entrances."""
     replacements = (
@@ -1372,6 +1392,7 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = _patch_player_club_cues(source, word_boundaries=False)
             source = _patch_outro_narration(source)
             source = _patch_benching_narration(source)
+            source = _patch_shared_speech_errors(source)
             source = patch_transfer_desk_audio_source(source)
         if cell_index == SCENE_DESIGN_CELL_INDEX:
             source = _patch_defcon_gameweek_contract(source)
@@ -1404,7 +1425,9 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
                 "    from vortex.expert_editorial import narrator_note as _vx_external_note",
                 "    _vx_author_comparison = _vx_external_note(int(NEXT_GW), topics=('transfers', 'captaincy'), max_items=2)",
                 "    if _vx_author_comparison and scripts.get('05_outro'):",
+                "        from day3.speech_contract import optional_spoken_note",
                 "        from day3.run_notebook import _with_outro_editorial",
+                "        _vx_author_comparison = optional_spoken_note(_vx_author_comparison, vx_full_word_narration, context='optional independent editorial')",
                 "        scripts['05_outro'] = _with_outro_editorial(scripts['05_outro'], _vx_author_comparison)",
             ])
             source = source.replace(audio_anchor, audio_anchor + "\n" + external_note, 1)

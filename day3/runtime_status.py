@@ -9,6 +9,8 @@ import json
 import subprocess
 from pathlib import Path
 
+from day3.speech_contract import REASONS, SCENES, SharedSpeechError
+
 PHASES = {
     "prepare": "prepare notebook",
     "official_snapshot": "capture official FPL snapshot",
@@ -84,14 +86,26 @@ class RuntimeStatus:
         self._write(None)
 
     def fail(self, exc: BaseException) -> None:
+        seen = set()
+        current = exc
+        while current is not None and id(current) not in seen and len(seen) < 10:
+            if isinstance(current, SharedSpeechError):
+                self._write("narration_text", current.failures)
+                return
+            seen.add(id(current))
+            current = current.__cause__ or current.__context__
         self._write(failure_kind(exc))
 
-    def _write(self, kind: str | None) -> None:
+    def _write(self, kind: str | None, speech=()) -> None:
         if self.path is None:
             return
         path = self.path
         temp = path.with_name(path.name + ".tmp")
-        temp.write_text(json.dumps({"phase": self.phase, "cell": self.cell, "kind": kind}), encoding="utf-8")
+        payload = {"phase": self.phase, "cell": self.cell, "kind": kind}
+        if speech:
+            payload["speech"] = [(scene, reason) for scene, reason in speech
+                                 if scene in SCENES and reason in REASONS]
+        temp.write_text(json.dumps(payload), encoding="utf-8")
         temp.replace(path)
 
 
@@ -102,7 +116,8 @@ def public_summary(path: Path) -> str:
             status = json.loads(f.read(2048))
     except (OSError, ValueError, TypeError):
         return fallback
-    if not isinstance(status, dict) or set(status) != {"phase", "cell", "kind"}:
+    if not isinstance(status, dict) or set(status) not in (
+            {"phase", "cell", "kind"}, {"phase", "cell", "kind", "speech"}):
         return fallback
     phase, cell, kind = status["phase"], status["cell"], status["kind"]
     if not isinstance(phase, str) or phase not in PHASES:
@@ -113,7 +128,18 @@ def public_summary(path: Path) -> str:
         return fallback
     number = f" (cell {cell})" if cell is not None else ""
     reason = KINDS[kind] if kind else "process stopped before reporting an error"
-    return f"{PHASES[phase]}{number}: {reason}."
+    result = f"{PHASES[phase]}{number}: {reason}."
+    if "speech" in status:
+        details = status["speech"]
+        if (kind != "narration_text" or cell != 32 or type(details) is not list
+                or len(details) > 8 or any(
+                    type(pair) is not list or len(pair) != 2
+                    or not all(isinstance(label, str) for label in pair)
+                    or pair[0] not in SCENES or pair[1] not in REASONS for pair in details)):
+            return fallback
+        if details:
+            result += " " + "; ".join(f"{SCENES[scene]}: {REASONS[rule]}" for scene, rule in details) + "."
+    return result
 
 
 if __name__ == "__main__":
