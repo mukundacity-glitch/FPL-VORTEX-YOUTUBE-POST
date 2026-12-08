@@ -20,7 +20,8 @@ from .standalone_support import (
     _write_captions,
 )
 
-W,H,FPS = 3840,2160,24
+from design_system.landscape import enabled as landscape_enabled, profile as landscape_profile
+W,H,FPS = 3840,2160,landscape_profile()["fps"] if landscape_enabled() else 24
 PANEL=(210,510,3630,1790)
 ACCENTS={"Wildcard":(155,215,193),"Free Hit":(222,192,130)}
 
@@ -236,15 +237,15 @@ def render_plan(root,assets,masters,plan):
     joined=work/"joined.mp4"
     concat(clips,joined,work,"video.txt")
     # A final constant-frame-rate pass removes concat timestamp discontinuities.
-    _run_ffmpeg(["-i",str(joined),"-vf","fps=24,setsar=1,format=yuv420p","-r","24",
+    _run_ffmpeg(["-i",str(joined),"-vf",f"fps={FPS},setsar=1,format=yuv420p","-r",str(FPS),
                  "-fps_mode","cfr","-c:v","libx264","-preset","veryfast","-crf","20",
                  "-threads","4","-c:a","aac","-b:a","192k","-movflags","+faststart",str(output)],timeout=1800)
     caption_modes = _write_captions(caption_texts,speech_lengths,padded_lengths,
         start_offset=_probe_duration(opening),destination=analysis/f"{key}_captions.srt",word_timings=timings)
     (analysis/f"{key}_narration.txt").write_text("\n\n".join(caption_texts)+"\n",encoding="utf-8")
     probe = _probe_video(output)
-    if (probe["width"], probe["height"]) != (W, H) or probe["frame_rate"] not in {"24/1", "24000/1001"}:
-        raise RuntimeError("WC/FH output must be 4K at 24fps")
+    if (probe["width"], probe["height"]) != (W, H) or probe["frame_rate"] not in ({f"{FPS}/1"} if landscape_enabled() else {"24/1", "24000/1001"}):
+        raise RuntimeError(f"WC/FH output must be 4K at {FPS}fps")
     # Decode all frames to catch truncated/corrupt output.
     _run_ffmpeg(["-v","error","-xerror","-i",str(output),"-f","null","-"],timeout=1200)
     write_json(analysis/f"{key}_scene_manifest.json",timeline)

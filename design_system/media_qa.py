@@ -38,8 +38,12 @@ def measure(path: Path, *, final: bool = True) -> dict:
     fps = float(Fraction(v['avg_frame_rate']))
     if not math.isfinite(duration) or duration <= 0 or not math.isfinite(fps) or fps <= 0:
         raise ValueError('Invalid media duration or frame rate')
-    if final and ((v['width'], v['height']) != (3840, 2160) or abs(fps-24) > 0.01 or v['codec_name'] != 'h264' or v.get('pix_fmt') != 'yuv420p' or a['codec_name'] != 'aac' or int(a['sample_rate']) != 48000 or a['channels'] != 2):
-        raise ValueError('Final media must be 4K24 H.264 yuv420p and 48kHz stereo AAC')
+    from .landscape import enabled as landscape_enabled, profile as landscape_profile, require_video_stream
+    expected_fps = landscape_profile()["fps"] if landscape_enabled() else 24
+    if final and landscape_enabled():
+        require_video_stream(v)
+    if final and ((v['width'], v['height']) != (3840, 2160) or abs(fps-expected_fps) > 0.01 or v['codec_name'] != 'h264' or v.get('pix_fmt') != 'yuv420p' or a['codec_name'] != 'aac' or int(a['sample_rate']) != 48000 or a['channels'] != 2):
+        raise ValueError(f'Final media must be 4K{expected_fps} H.264 yuv420p and 48kHz stereo AAC')
     vd, ad = float(v.get('duration', duration)), float(a.get('duration', duration))
     if not all(math.isfinite(x) and x > 0 for x in (vd, ad)) or abs(vd-ad) > max(0.25, 2/fps):
         raise ValueError('Audio/video stream duration mismatch')

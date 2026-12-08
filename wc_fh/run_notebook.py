@@ -42,8 +42,11 @@ def replace_assignments(source: str, replacements: dict[str, Any]) -> str:
 
 
 def patch_setup(source: str, controls: dict[str, Any]) -> str:
+    from design_system.landscape import enabled as landscape_enabled, profile as landscape_profile
+    from design_system.landscape_runtime import patch_wc_setup
+    source = patch_wc_setup(source)
     source = replace_assignments(source, dict(VX_VIDEO_MODE="Final", VX_CHIPS="Both",
-        VX_SELECTION_MODE="Auto", VX_FINAL_FPS=24, VX_RENDER_VIDEOS=True,
+        VX_SELECTION_MODE="Auto", VX_FINAL_FPS=landscape_profile()["fps"] if landscape_enabled() else 24, VX_RENDER_VIDEOS=True,
         VX_INTRO_PREVIEW_ONLY=False, VX_INCLUDE_POPUPS=True, VX_BACKGROUND_MUSIC_VOLUME=0.03))
     lines = source.splitlines(keepends=True)
     functions = [node for node in ast.parse(source).body
@@ -429,7 +432,9 @@ def execute(notebook_path: Path, *, validate_only: bool = False) -> None:
         if hashlib.sha256(notebook_bytes).hexdigest() != voice_config()["notebook_sha256"]:
             raise ValueError("Unreviewed WC-FH notebook revision")
     cells = prepare_cells(json.loads(notebook_bytes), controls)
-    print(f"WC- FH preflight: {len(cells)} cells compile; Final / 3840×2160 / 24fps", flush=True)
+    from design_system.landscape import enabled as landscape_enabled, profile as landscape_profile
+    fps = landscape_profile()["fps"] if landscape_enabled() else 24
+    print(f"WC- FH preflight: {len(cells)} cells compile; Final / 3840×2160 / {fps}fps", flush=True)
     if validate_only:
         return
     from IPython.core.interactiveshell import InteractiveShell
@@ -455,7 +460,8 @@ def execute(notebook_path: Path, *, validate_only: bool = False) -> None:
         for index, label, source in cells:
             run_cell(index, label, source)
             if label == "0":
-                if shell.user_ns["VX_VIDEO_MODE"] != "Final" or shell.user_ns["VX_VIDEO_PROFILE"]["height"] != 2160:
+                render_profile = shell.user_ns["VX_VIDEO_PROFILE"]
+                if shell.user_ns["VX_VIDEO_MODE"] != "Final" or (render_profile["width"], render_profile["height"], render_profile["fps"]) != (3840, 2160, fps):
                     raise RuntimeError("WC- FH only permits Final 4K rendering.")
             if label == "11":
                 catalog = catalog_from_namespace(shell.user_ns)
