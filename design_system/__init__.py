@@ -1,0 +1,1 @@
+"""Shared Vortex visual contract."""

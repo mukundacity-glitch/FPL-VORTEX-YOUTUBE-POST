@@ -89,7 +89,11 @@ def install_visual_polish(namespace: dict[str, Any]) -> None:
     async def wait_with_visual_polish(page: Any, *args: Any, **kwargs: Any) -> Any:
         # This hook runs before every existing PNG/video capture and safe-frame check.
         if not await page.locator("#day2-visual-polish").count():
-            style = await page.add_style_tag(content=visual_css())
+            from design_system.theme import enabled, css_variables
+            css = visual_css()
+            if enabled():
+                css += css_variables() + """html body .vx-channelName,html body .sceneTitle h1{color:var(--vx-text-primary)!important}html body .vx-channelSub,html body .sceneSub{color:var(--vx-text-secondary)!important}html body .vx-gwPill{background:var(--vx-semantic-highlight-gold)!important;color:var(--vx-text-inverse)!important}"""
+            style = await page.add_style_tag(content=css)
             await style.evaluate("element => element.id = 'day2-visual-polish'")
         result = await original(page, *args, **kwargs)
         await page.evaluate(FIT_TEXT)

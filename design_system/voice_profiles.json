@@ -1,0 +1,51 @@
+{
+  "provider": "Microsoft Edge TTS",
+  "voice_id": "en-GB-RyanNeural",
+  "source_commit": "6082b5b1fcca2cec26c879b3fbb69d451f075f7c",
+  "notebook_sha256": "a957497ae389656268fad32b92e8833b30e568e25313423db5956eaf13061d23",
+  "profiles": {
+    "production_fixed": {
+      "rate": "+7%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "pause_processing": {
+        "mode": "max-one-second-pauses-v2",
+        "threshold_db": -50,
+        "detect_min_seconds": 0.5,
+        "retained_silence_seconds": 0.25,
+        "max_silence_seconds": 1,
+        "output_sample_rate_hz": 48000,
+        "output_channels": 2
+      }
+    },
+    "production_scene": {
+      "rate": "+16%",
+      "pitch": "+4Hz",
+      "volume": "+0%",
+      "pause_processing": {
+        "mode": "preserve_raw_natural_pauses"
+      }
+    }
+  },
+  "selection": {
+    "production_scene_visual_types": [
+      "wc_blueprint",
+      "fh_blueprint",
+      "wc_analysis",
+      "fixture_heatmap",
+      "wc_squad_plan"
+    ],
+    "default_profile": "production_fixed",
+    "selected_profile": "production_scene",
+    "word_boundary_visual_types": [
+      "wc_blueprint"
+    ],
+    "default_boundary": "SentenceBoundary",
+    "highlight_policy": "Require measured cue offsets in final processed audio; do not reuse stale raw offsets after silence editing."
+  },
+  "rollout": {
+    "enabled": false,
+    "require_runtime_receipt": true,
+    "do_not_change_rate_to_fit_duration": true
+  }
+}

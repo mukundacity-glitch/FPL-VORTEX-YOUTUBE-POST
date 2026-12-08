@@ -87,7 +87,9 @@ def graphic(master, destination, plan, scene, index):
         image=src.convert("RGB").resize((W,H),Image.Resampling.LANCZOS)
     original=image.copy()
     d=ImageDraw.Draw(image)
-    accent=ACCENTS[plan["chip"]]
+    from design_system.theme import enabled, palette
+    theme = palette() if enabled() else {}
+    accent=theme.get("primary_accent", ACCENTS[plan["chip"]])
     def text(x,y,value,size=50,maxw=1000,anchor="lt",color=(245,248,252),bold=True):
         value=str(value)
         while size>28 and d.textlength(value,font=_font(size,bold))>maxw:
@@ -96,13 +98,13 @@ def graphic(master, destination, plan, scene, index):
         if d.textlength(value,font=f)>maxw:
             raise ValueError("Graphic text does not fit: "+value)
         d.text((x,y),value,font=f,fill=color,anchor=anchor)
-    d.rounded_rectangle(PANEL,radius=45,fill=(10,18,28),outline=accent,width=5)
+    d.rounded_rectangle(PANEL,radius=45,fill=theme.get('canvas_primary',(10,18,28)),outline=accent,width=5)
     text(290,550,scene["subtitle"],50,2900,color=accent)
     text(3550,550,f"{index+1:02d} / 04",45,250,anchor="rt",color=accent)
     text(290,625,scene["title"],100,3180)
     d.line((290,755,3550,755),fill=accent,width=3)
     def card(x,y,width,height,player,captain=False,vice=False):
-        d.rounded_rectangle((x,y,x+width,y+height),radius=24,fill=(23,36,49),outline=accent,width=3)
+        d.rounded_rectangle((x,y,x+width,y+height),radius=24,fill=theme.get('elevated_surface',(23,36,49)),outline=accent,width=3)
         text(x+width/2,y+18,player["name"]+(" (C)" if captain else " (VC)" if vice else ""),56,width-35,anchor="mt")
         text(x+width/2,y+90,f"{player['club']} • £{player['price_tenths']/10:.1f}m",42,width-35,anchor="mt",color=accent)
     if scene["kind"]=="squad":
@@ -129,7 +131,7 @@ def graphic(master, destination, plan, scene, index):
         step=min(155,850//len(lines))
         for row,line in enumerate(lines):
             y=800+row*step
-            d.rounded_rectangle((290,y,3550,y+step-10),radius=16,fill=(22,34,47))
+            d.rounded_rectangle((290,y,3550,y+step-10),radius=16,fill=theme.get('card_surface',(22,34,47)))
             text(330,y+18,line,58,3100,bold=row==0)
     d.rounded_rectangle((290,1735,3550,1750),radius=6,fill=(55,65,77))
     # Check the entire immutable exterior, not just four pixels.

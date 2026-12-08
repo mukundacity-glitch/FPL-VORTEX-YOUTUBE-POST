@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FPL Vortex measured scene manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "snapshot_id",
+    "audio_sample_rate_hz",
+    "audio_total_samples",
+    "voice_profiles",
+    "scenes"
+  ],
+  "properties": {
+    "contract_version": {
+      "const": "1.0.1"
+    },
+    "snapshot_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "audio_sample_rate_hz": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "audio_total_samples": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scene_id",
+          "template_archetype",
+          "start_sec",
+          "end_sec",
+          "narration_text",
+          "voice_rate_match_wc_fh",
+          "snapshot_id",
+          "bound_metrics",
+          "highlight_targets",
+          "start_sample",
+          "end_sample",
+          "voice_profile_id"
+        ],
+        "properties": {
+          "scene_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "template_archetype": {
+            "enum": [
+              "hero_spotlight_card",
+              "ranked_comparison_strip",
+              "split_dilemma_frame",
+              "fixture_tier_matrix"
+            ]
+          },
+          "start_sec": {
+            "type": "number",
+            "minimum": 0
+          },
+          "end_sec": {
+            "type": "number",
+            "minimum": 0
+          },
+          "start_sample": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "end_sample": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "narration_text": {
+            "type": "string"
+          },
+          "voice_rate_match_wc_fh": {
+            "const": true
+          },
+          "snapshot_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "bound_metrics": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "metric_id",
+                "value",
+                "unit",
+                "minimum",
+                "maximum"
+              ],
+              "properties": {
+                "metric_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "value": {
+                  "type": "number"
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minimum": {
+                  "type": "number"
+                },
+                "maximum": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "highlight_targets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "target_id",
+                "start_sample",
+                "end_sample"
+              ],
+              "properties": {
+                "target_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "start_sample": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_sample": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "voice_profile_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "voice_profiles": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "provider",
+          "voice_id",
+          "rate",
+          "pitch",
+          "source_commit",
+          "audio_sha256",
+          "volume",
+          "notebook_sha256"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "minLength": 1
+          },
+          "voice_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rate": {
+            "type": "string",
+            "minLength": 1
+          },
+          "pitch": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_commit": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}$"
+          },
+          "audio_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "volume": {
+            "type": "string"
+          },
+          "notebook_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,3 @@
+# Universal design integration 1.0.1
+
+Opt-in preview only. Set VORTEX_UNIVERSAL_DESIGN=1 for supported Python rendering paths. No changes to forecast math, upload schedules or locked artwork. The source lock pins the immutable canonical token and schema Git blob identities. For a render, supply real processed PCM sample counts and voice metadata to timeline.write_manifest; do not invent cues. Full rollout requires font assets, renderer screenshots, actual voice receipts and final media checks. The four-band website forecast classifications are unchanged; five-tier tokens are available for explicit future adoption.

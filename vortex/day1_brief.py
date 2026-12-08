@@ -388,4 +388,8 @@ def render_brief(brief, *, logo_html="", cards=(), timeline=None, review_uri=Non
                        "STATUS": escape(brief["status"]), "STAMP": escape(badge(brief["reviewSource"])),
                        "PLAYERS": "".join(player_rows), "PAYLOAD": payload}.items():
         template = template.replace("__"+key+"__", value)
+    from design_system.theme import enabled, css_variables
+    if enabled():
+        override = ":root{--night:var(--vx-surface-canvas-primary);--black:var(--vx-surface-canvas-primary);--panel:var(--vx-surface-card-surface);--line:var(--vx-surface-border-subtle);--cyan:var(--vx-semantic-secondary-accent);--white:var(--vx-text-primary);--muted:var(--vx-text-secondary);--green:var(--vx-semantic-positive);--amber:var(--vx-semantic-warning)}.broadcast{background:var(--night)}.agenda-card.active{background:var(--vx-surface-elevated-surface)}"
+        template = template.replace("</head>", "<style>" + css_variables() + override + "</style></head>", 1)
     return template
