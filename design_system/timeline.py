@@ -3,7 +3,8 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
-from .theme import ROOT, _blob_hash, load_tokens
+from .theme import ROOT, _blob_hash
+from .voice import voice_config
 
 def validate_manifest(manifest: dict) -> None:
     from jsonschema import Draft202012Validator
@@ -12,7 +13,7 @@ def validate_manifest(manifest: dict) -> None:
     if _blob_hash(raw) != pin["schema_git_blob_sha"]:
         raise ValueError("Scene schema checksum mismatch")
     Draft202012Validator(json.loads(raw)).validate(manifest)
-    cfg = json.loads((ROOT / "voice_profiles.json").read_text())
+    cfg = voice_config()
     rate = manifest["audio_sample_rate_hz"]
     total = manifest["audio_total_samples"]
     profiles = manifest["voice_profiles"]

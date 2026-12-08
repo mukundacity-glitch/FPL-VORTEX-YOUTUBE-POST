@@ -12,6 +12,16 @@ VOICE = "en-GB-RyanNeural"
 PROFILE = {"rate": "+7%", "pitch": "+0Hz", "volume": "+0%"}
 INTRO_PROFILE = {"rate": "+16%", "pitch": "+4Hz", "volume": "+0%"}
 
+# The approved legacy values remain the default; preview uses the pinned source.
+from design_system.theme import enabled as _universal_enabled
+if _universal_enabled():
+    from design_system.voice import voice_profile as _universal_voice_profile
+    VOICE, PROFILE = _universal_voice_profile("production_fixed")
+    _intro_voice, INTRO_PROFILE = _universal_voice_profile("production_scene")
+    if _intro_voice != VOICE:
+        raise RuntimeError("Universal Ryan profile identity mismatch")
+
+
 ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
 TENS = "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split()
 
