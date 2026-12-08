@@ -43,6 +43,21 @@ class OutroContractTests(unittest.TestCase):
         self.assertIsNotNone(re.search(BANNED, broken, flags=re.I))
         self.assert_contract(self.script)
 
+    def test_run_208_outro_cannot_form_a_false_player_initial(self):
+        # Use the notebook's initial/surname rule on the assembled script, not
+        # individual lines: the previous CTA ended in X just before Thank.
+        initials = re.compile(
+            r"(?<![A-Za-z0-9])(?:[A-Z]\.\s*)+[A-Z][A-Za-z'’\-]+"
+            r"(?:\s+[A-Z][A-Za-z'’\-]+)*(?![A-Za-z0-9])"
+        )
+        self.assertIn("on X for updates.", self.script)
+        broken = self.script.replace("on X for updates.", "on X.")
+        self.assertEqual(initials.findall(broken), ["X.\nThank"])
+        for text in (self.script, " ".join(self.script.split())):
+            self.assertEqual(initials.findall(text), [])
+            self.assertEqual(initials.findall(text + " Captain A. Example."), ["A. Example"])
+        self.assert_contract(self.script)
+
     def test_compatible_editorial_note_is_preserved(self):
         note = "For perspective, an independent writer favours banking a transfer."
         result = runner._with_outro_editorial(self.script, note)
