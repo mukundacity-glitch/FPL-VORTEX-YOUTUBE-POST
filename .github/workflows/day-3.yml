@@ -2953,7 +2953,7 @@ jobs:
           python-version: '3.12'
       - name: Install pinned notebook import dependency
         run: python -m pip install -c requirements-day1.constraints.txt 'ipython==9.18.1'
-      - run: python -m unittest -v day3.test_readiness day3.test_outro_contract day3.test_runtime_status day3.test_optional_lineups day3.test_voice_loader
+      - run: python -m unittest -v day3.test_readiness day3.test_outro_contract day3.test_runtime_status day3.test_optional_lineups day3.test_voice_loader day3.test_speech_contract day3.test_wc_fh_delivery
 
   official-fixture-gate:
     if: github.event_name == 'workflow_dispatch'

@@ -135,12 +135,26 @@ class EvidenceTests(unittest.TestCase):
         snapshot = self.snapshot()
         self.assertEqual(player_projection(snapshot, 11)["reason"], "SUSPENDED")
         self.assertEqual(player_projection(snapshot, 11)["actions"], 0)
-        _, text = player_analysis(snapshot, 11, 1)
+        _, text = player_analysis(snapshot, 11, 1, normalize_note=lambda note, **_: note)
         self.assertIn("Suspended until next month", text)
         self.assertNotIn("injured", text)
         self.fixtures[1]["event"] = None
         snapshot = self.snapshot()
         self.assertEqual(player_projection(snapshot, 11)["reason"], "BLANK_GAMEWEEK")
+
+    def test_optional_unspoken_provider_club_does_not_remove_verified_status(self):
+        self.bootstrap["elements"][0].update(
+            status="u", chance_of_playing_next_round=0,
+            news="Has joined FC Barcelona permanently.",
+        )
+        def check(note, **_):
+            if "FC" in note:
+                raise RuntimeError("FULL-WORD NARRATION: capital abbreviations: FC")
+            return note
+        _, narration = player_analysis(self.snapshot(), 11, 1, normalize_note=check)
+        self.assertIn("lists him as unavailable", narration)
+        self.assertNotIn("FC Barcelona", narration)
+        self.assertNotIn("lists him as injured", narration)
 
     def test_conflicting_availability_does_not_invent_an_injury(self) -> None:
         player = dict(self.bootstrap["elements"][0], chance_of_playing_next_round=0)
