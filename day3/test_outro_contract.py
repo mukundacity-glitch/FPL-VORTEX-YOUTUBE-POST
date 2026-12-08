@@ -46,7 +46,10 @@ class OutroContractTests(unittest.TestCase):
     def test_run_208_outro_cannot_form_a_false_player_initial(self):
         # Use the notebook's initial/surname rule on the assembled script, not
         # individual lines: the previous CTA ended in X just before Thank.
-        initials = re.compile(r"\b[A-Z]\.\s+[A-Z][A-Za-z'’-]+\b")
+        initials = re.compile(
+            r"(?<![A-Za-z0-9])(?:[A-Z]\.\s*)+[A-Z][A-Za-z'’\-]+"
+            r"(?:\s+[A-Z][A-Za-z'’\-]+)*(?![A-Za-z0-9])"
+        )
         self.assertIn("on X for updates.", self.script)
         broken = self.script.replace("on X for updates.", "on X.")
         self.assertEqual(initials.findall(broken), ["X.\nThank"])
