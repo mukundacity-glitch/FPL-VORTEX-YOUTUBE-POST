@@ -23,7 +23,8 @@
       "pitch": "+4Hz",
       "volume": "+0%",
       "pause_processing": {
-        "mode": "preserve_raw_natural_pauses"
+        "mode": "scene_dependent",
+        "selection_key": "preserve_raw_pause_visual_types"
       }
     }
   },
@@ -41,7 +42,14 @@
       "wc_blueprint"
     ],
     "default_boundary": "SentenceBoundary",
-    "highlight_policy": "Require measured cue offsets in final processed audio; do not reuse stale raw offsets after silence editing."
+    "highlight_policy": "Require measured cue offsets in final processed audio; do not reuse stale raw offsets after silence editing.",
+    "preserve_raw_pause_visual_types": [
+      "wc_blueprint",
+      "wc_analysis",
+      "fixture_heatmap",
+      "wc_squad_plan"
+    ],
+    "pause_policy": "Pause processing is independent of rate: preserve raw audio for listed types; all other types, including fh_blueprint, use max-one-second-pauses-v2."
   },
   "rollout": {
     "enabled": false,

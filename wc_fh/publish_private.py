@@ -90,6 +90,10 @@ def build_package(root: Path, key: str | None = None) -> dict[str, Any]:
         raise ValueError("YouTube upload requires the matching squad and selected Final chip video.")
     delivery = manifest[key]
     video = inside(root, delivery["final_mp4"])
+    from design_system.theme import enabled as universal_enabled
+    if universal_enabled():
+        from .universal_media import verify_receipt
+        verify_receipt(root, key, video)
     probe = _probe_video(video)
     if (probe["width"], probe["height"]) != (3840, 2160) or probe["duration"] <= 0:
         raise ValueError("WC- FH upload requires a valid 3840×2160 Final video.")

@@ -50,6 +50,13 @@ def polish_visual_settings(scene: dict[str, Any]) -> None:
     theme = scene.get("theme")
     if isinstance(theme, dict) and theme.get("primary") == "#FF6B00":
         theme["primary"] = "#FF8A35"
+    from design_system.theme import enabled, palette
+    if enabled() and isinstance(theme, dict):
+        colors = palette()
+        for field, token in (("primary", "primary_accent"), ("positive", "positive"), ("captain", "highlight_gold")):
+            if field in theme:
+                theme[field] = colors[token]
+        scene["universal_design_version"] = "1.0.1"
     animation = scene.get("animation")
     if isinstance(animation, dict):
         if animation.get("card_entry_seconds") == 0.45:
