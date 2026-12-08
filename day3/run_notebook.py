@@ -355,7 +355,7 @@ def _patch_outro_narration(source: str) -> str:
          "Subscribe to Fantasy Premier League Vortex so you do not miss it. Drop your transfer and "
          "captaincy call in the comments, and follow Fantasy Premier League Vortex M on X for updates.",
          "Before you go, subscribe for the team-news update. Share your transfer and captain in the "
-         "comments, and follow Fantasy Premier League Vortex M on X."),
+         "comments, and follow Fantasy Premier League Vortex M on X for updates."),
         ("Thank you for watching. Good luck in Gameweek {NEXT_GW}. I will see you before the next deadline.",
          "Thank you for watching. Recheck your captain's minutes after the team news."),
     )
