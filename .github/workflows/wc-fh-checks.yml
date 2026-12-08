@@ -8,12 +8,18 @@ on:
       - 'wc_fh/social_source.py'
       - 'wc_fh/test_social_source.py'
       - 'wc_fh/tiktok_source_gate.py'
+      - 'wc_fh/universal_*.py'
+      - 'wc_fh/render_qa.py'
+      - 'wc_fh/run_notebook.py'
+      - 'wc_fh/publish_private.py'
+      - 'design_system/**'
+      - 'tests/test_universal*.py'
 permissions:
   contents: read
 jobs:
   offline:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -21,4 +27,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+      - run: python -m pip install -r design_system/requirements-qa.txt
+      - run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+      - run: python -m design_system.export_theme --check
       - run: python -m unittest -v wc_fh.test_social_source
+      - run: python -m unittest discover -s tests -p 'test_universal*.py' -v
