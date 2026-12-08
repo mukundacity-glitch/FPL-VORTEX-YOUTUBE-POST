@@ -59,5 +59,49 @@ def polish_narration_cue(text: str) -> str:
                          "Captaincy matters across these six Gameweeks."))
 
 
+# Supplemental spoken equivalents for confirmed provider club labels outside
+# the live Premier League roster. The notebook's dynamic FPL dictionary still
+# resolves every current league team code before this speech-only pass.
+_CLUB_SPEECH = {
+    "FC Barcelona": "Barcelona",
+    "Hamburger SV": "Hamburg",
+    "Hamburg SV": "Hamburg",
+    "MK Dons": "Milton Keynes Dons",
+    "RC Strasbourg": "Strasbourg",
+    "RB Leipzig": "Leipzig",
+    "KVC Westerlo": "Westerlo",
+    "FC Cologne": "Cologne",
+    "FC Köln": "Cologne",
+    "Getafe CF": "Getafe",
+    "Omonoia FC": "Omonoia",
+    "ACF Fiorentina": "Fiorentina",
+    "TSV Hartberg": "Hartberg",
+    "Willem II": "Willem the Second",
+    "FC Kaiserslautern": "Kaiserslautern",
+    "AC Milan": "Milan",
+    "FC Porto": "Porto",
+    "KV Mechelen": "Mechelen",
+}
+_CLUB_LABEL = re.compile(
+    r"(?<!\w)(?:" + "|".join(map(re.escape, sorted(_CLUB_SPEECH, key=lambda name: (-len(name), name)))) + r")(?!\w)",
+    re.IGNORECASE,
+)
+_CLUB_LABELS_FOLDED = {source.casefold(): spoken for source, spoken in _CLUB_SPEECH.items()}
+# FC/CF/SC/AFC inside a proper club name are institutional designators, not
+# part of its spoken name. Do not relax the guard for isolated acronyms.
+_CLUB_DESIGNATOR_BEFORE = re.compile(r"(?<![\w.])(?:FC|CF|SC|AFC)\s+(?=[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ])")
+_CLUB_DESIGNATOR_AFTER = re.compile(r"(?<!\w)([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ’'-]+)\s+(?:FC|CF|SC|AFC)(?!\w)")
+
+
+def speak_club_names(text: str) -> str:
+    named = _CLUB_LABEL.sub(lambda match: _CLUB_LABELS_FOLDED[match[0].casefold()], text)
+    named = _CLUB_DESIGNATOR_BEFORE.sub("", named)
+    return _CLUB_DESIGNATOR_AFTER.sub(lambda match: match[1], named)
+
+
+def match_spoken_cue(text: str) -> str:
+    return speak_numbers(speak_club_names(text))
+
+
 def speak_delivery(text: str) -> str:
-    return speak_numbers(polish_narration_cue(text))
+    return match_spoken_cue(polish_narration_cue(text))

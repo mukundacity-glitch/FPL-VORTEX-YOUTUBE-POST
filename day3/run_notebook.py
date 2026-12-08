@@ -823,8 +823,8 @@ def _patch_wc_fh_speech_text(source: str) -> str:
 def _patch_wc_fh_sync_numbers(source: str) -> str:
     before = 'def vx_norm_text(value):\n    text=unicodedata.normalize("NFKD",str(value or ""))'
     after = ('def vx_norm_text(value):\n'
-             '    from day3.wcfh_delivery import speak_numbers\n'
-             '    text=unicodedata.normalize("NFKD", speak_numbers(str(value or "")))')
+             '    from day3.wcfh_delivery import match_spoken_cue\n'
+             '    text=unicodedata.normalize("NFKD", match_spoken_cue(str(value or "")))')
     return _replace_once(source, re.escape(before), after, "Day 3 WC/FH numeric timing cues")
 
 
