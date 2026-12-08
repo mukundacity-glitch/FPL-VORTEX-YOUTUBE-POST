@@ -790,22 +790,42 @@ MOODS = {
     "warning":  dict(RYAN_BASE_PROFILE),
     "outro":    dict(RYAN_BASE_PROFILE),
 }'''
-    new = '''# Keep room for pauses and let measured word boundaries drive the scenes.
-RYAN_BASE_PROFILE = {"rate": "+6%", "pitch": "-2Hz", "volume": "+0%"}
+    new = '''# Match the approved production WC/FH voice and profiles.
+from day3.wcfh_delivery import VOICE as WC_FH_RYAN, PROFILE as WC_FH_BODY, INTRO_PROFILE as WC_FH_INTRO
+
+VOICE = WC_FH_RYAN
+RYAN_BASE_PROFILE = dict(WC_FH_BODY)
 
 MOODS = {
-    "intro":    dict(RYAN_BASE_PROFILE, rate="+8%"),
+    "intro":    dict(WC_FH_INTRO),
     "analysis": dict(RYAN_BASE_PROFILE),
-    "key_stat": dict(RYAN_BASE_PROFILE, rate="+7%", pitch="+0Hz"),
-    "warning":  dict(RYAN_BASE_PROFILE, rate="+3%"),
-    "outro":    dict(RYAN_BASE_PROFILE, rate="+3%"),
+    "key_stat": dict(RYAN_BASE_PROFILE),
+    "warning":  dict(RYAN_BASE_PROFILE),
+    "outro":    dict(RYAN_BASE_PROFILE),
 }'''
     count = source.count(old)
     if count != 1:
         raise RuntimeError(f"TTS profile: expected exactly one match, found {count}")
     source = source.replace(old, new, 1)
-    print("✅ Ryan delivery uses a conversational pace and measured word boundaries")
+    print("✅ Ryan delivery uses the approved WC/FH profiles and measured word boundaries")
     return source
+
+
+def _patch_wc_fh_speech_text(source: str) -> str:
+    before = "    return vx_assert_full_word_narration(value, context=context)"
+    after = (
+        "    from day3.wcfh_delivery import speak_delivery\n"
+        "    return vx_assert_full_word_narration(speak_delivery(value), context=context)"
+    )
+    return _replace_once(source, re.escape(before), after, "Day 3 WC/FH speech wording")
+
+
+def _patch_wc_fh_sync_numbers(source: str) -> str:
+    before = 'def vx_norm_text(value):\n    text=unicodedata.normalize("NFKD",str(value or ""))'
+    after = ('def vx_norm_text(value):\n'
+             '    from day3.wcfh_delivery import speak_numbers\n'
+             '    text=unicodedata.normalize("NFKD", speak_numbers(str(value or "")))')
+    return _replace_once(source, re.escape(before), after, "Day 3 WC/FH numeric timing cues")
 
 
 def player_club_context(text: str, players, clubs) -> str:
@@ -1371,6 +1391,7 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = _patch_tts_profile(source)
             source = _patch_tts_retries(source)
             source = _patch_local_fonts(source)
+            source = _patch_wc_fh_sync_numbers(source)
             source = _patch_player_club_cues(source, word_boundaries=True)
         if cell_index == PLAYER_CARD_DESIGN_CELL_INDEX:
             source = _patch_player_card_sample(source)
@@ -1378,6 +1399,7 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = _patch_narration_tone(source)
             source = _patch_narration_name_aliases(source)
             source = _patch_player_club_context(source)
+            source = _patch_wc_fh_speech_text(source)
         if cell_index == PITCH_SOURCE_CELL_INDEX:
             source = _patch_pitch_player_names(source)
         if cell_index == INTRO_OUTRO_SOURCE_CELL_INDEX:

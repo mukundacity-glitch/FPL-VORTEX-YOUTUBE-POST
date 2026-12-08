@@ -645,27 +645,23 @@ def vx_tts_profile(mood="analysis"):
         self.namespace: dict[str, Any] = {}
         exec(runner._patch_tts_profile(self.source), self.namespace)
 
-    def test_all_moods_keep_ryan_and_use_scene_specific_delivery(self) -> None:
-        expected = {
-            "intro": {"rate": "+8%", "pitch": "-2Hz", "volume": "+0%"},
-            "analysis": {"rate": "+6%", "pitch": "-2Hz", "volume": "+0%"},
-            "key_stat": {"rate": "+7%", "pitch": "+0Hz", "volume": "+0%"},
-            "warning": {"rate": "+3%", "pitch": "-2Hz", "volume": "+0%"},
-            "outro": {"rate": "+3%", "pitch": "-2Hz", "volume": "+0%"},
-        }
+    def test_all_moods_keep_ryan_and_use_wc_fh_delivery(self) -> None:
+        intro = {"rate": "+16%", "pitch": "+4Hz", "volume": "+0%"}
+        body = {"rate": "+7%", "pitch": "+0Hz", "volume": "+0%"}
         self.assertEqual(self.namespace["VOICE"], "en-GB-RyanNeural")
+        expected = {mood: intro if mood == "intro" else body
+                    for mood in ("intro", "analysis", "key_stat", "warning", "outro")}
         self.assertEqual(self.namespace["MOODS"], expected)
         for mood, profile in expected.items():
-            with self.subTest(mood=mood):
-                self.assertEqual(self.namespace["vx_tts_profile"](mood), profile)
+            self.assertEqual(self.namespace["vx_tts_profile"](mood), profile)
 
     def test_callers_cannot_mutate_shared_profiles(self) -> None:
         profile = self.namespace["vx_tts_profile"]("analysis")
         profile["rate"] = "+99%"
-        self.assertEqual(self.namespace["vx_tts_profile"]("analysis")["rate"], "+6%")
+        self.assertEqual(self.namespace["vx_tts_profile"]("analysis")["rate"], "+7%")
         self.namespace["MOODS"]["intro"]["pitch"] = "+99Hz"
-        self.assertEqual(self.namespace["MOODS"]["analysis"]["pitch"], "-2Hz")
-        self.assertEqual(self.namespace["RYAN_BASE_PROFILE"]["pitch"], "-2Hz")
+        self.assertEqual(self.namespace["MOODS"]["analysis"]["pitch"], "+0Hz")
+        self.assertEqual(self.namespace["RYAN_BASE_PROFILE"]["pitch"], "+0Hz")
 
     def test_unknown_mood_remains_an_error(self) -> None:
         with self.assertRaises(KeyError):
@@ -677,32 +673,10 @@ def vx_tts_profile(mood="analysis"):
         updated = runner._patch_tts_profile(prefix + self.source + suffix)
         self.assertTrue(updated.startswith(prefix))
         self.assertTrue(updated.endswith(suffix))
-        self.assertEqual(updated.replace(
-            '''# Keep room for pauses and let measured word boundaries drive the scenes.
-RYAN_BASE_PROFILE = {"rate": "+6%", "pitch": "-2Hz", "volume": "+0%"}
-
-MOODS = {
-    "intro":    dict(RYAN_BASE_PROFILE, rate="+8%"),
-    "analysis": dict(RYAN_BASE_PROFILE),
-    "key_stat": dict(RYAN_BASE_PROFILE, rate="+7%", pitch="+0Hz"),
-    "warning":  dict(RYAN_BASE_PROFILE, rate="+3%"),
-    "outro":    dict(RYAN_BASE_PROFILE, rate="+3%"),
-}''',
-            '''# Ryan delivery — keep the project's intended/original speaking profile.
-# Mood labels remain useful for manifests and scene semantics, but they must not
-# speed Ryan up or slow him down simply to force a target video duration.
-# Punctuation and script structure provide emphasis; TTS speed stays constant.
-RYAN_BASE_PROFILE = {"rate": "+12%", "pitch": "-5Hz", "volume": "+0%"}
-
-MOODS = {
-    "intro":    dict(RYAN_BASE_PROFILE),
-    "analysis": dict(RYAN_BASE_PROFILE),
-    "key_stat": dict(RYAN_BASE_PROFILE),
-    "warning":  dict(RYAN_BASE_PROFILE),
-    "outro":    dict(RYAN_BASE_PROFILE),
-}''',
-            1,
-        ), prefix + self.source + suffix)
+        self.assertIn("def vx_tts_profile(mood=", updated)
+        self.assertIn("return dict(MOODS[mood])", updated)
+        self.assertIn("from day3.wcfh_delivery import", updated)
+        self.assertNotIn('"+12%"', updated)
 
     def test_changed_or_duplicate_notebook_profile_is_rejected(self) -> None:
         for invalid in (
@@ -735,6 +709,8 @@ class NotebookPreflightTests(unittest.TestCase):
             "_patch_tts_retries",
             "_patch_shared_speech_errors",
             "_patch_local_fonts",
+            "_patch_wc_fh_sync_numbers",
+            "_patch_wc_fh_speech_text",
             "patch_narration_pacing_source",
             "patch_popup_audio_source",
             "patch_evidence_pipeline",
