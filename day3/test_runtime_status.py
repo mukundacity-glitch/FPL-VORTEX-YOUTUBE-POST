@@ -51,6 +51,25 @@ class SafeRuntimeStatusTests(unittest.TestCase):
                     path.write_text(json.dumps(v))
                     self.assertIn("No valid safe", public_summary(path))
 
+    def test_shared_narration_failures_are_actionable_and_safe(self):
+        cases = (
+            ("Ryan TTS failed after package-compatible setup and retries: trace PRIVATE",
+             "voice service did not return usable audio"),
+            ("Cell 18 exact-sync preflight found narration/animation drift: PRIVATE",
+             "required narration and animation cues"),
+            ("Cell 18 full-word preflight found narration problems: PRIVATE",
+             "narration text did not pass"),
+        )
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "safe.json"
+            for message, public in cases:
+                with self.subTest(public=public):
+                    status = RuntimeStatus(path)
+                    status.checkpoint("notebook_cell", 32)
+                    status.fail(RuntimeError(message))
+                    self.assertIn(public, public_summary(path))
+                    self.assertNotIn("PRIVATE", path.read_text())
+
     def test_workflow_keeps_tracebacks_private_and_does_not_change_upload_gate(self):
         workflow = Path(".github/workflows/day-3.yml").read_text(encoding="utf-8")
         body = workflow.split("- name: Run final Day 3 notebook", 1)[1].split(

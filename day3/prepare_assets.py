@@ -5,33 +5,38 @@ import hashlib
 import json
 import shutil
 import subprocess
-import urllib.request
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageEnhance
 
-ARTWORK = (
-    "https://raw.githubusercontent.com/mukundacity-glitch/Vortexnews-bot-Xpost/"
-    "4be24d3dbcc5ba158bc02a04240228544c722165/assets/branding/"
-    "file_000000000bac81f99f529f38efcd282a.png",
-    "67b52ffaefbe6530420f9857d818e75252a9b50baf4b49660e42e98f9129ad03",
-)
-AUDIO_ROOT = "https://cdn.creativeclaw.co/u/49ca4ab6/audio"
+SOURCE = Path(__file__).resolve().parent / "assets"
+ARTWORK = "67b52ffaefbe6530420f9857d818e75252a9b50baf4b49660e42e98f9129ad03"
 AUDIO = {
-    "opening.mp3": (
-        "9d005a6a-d0d9-43a2-8d29-1de37de99e81",
-        "4f14399d07aa80f1314329541032b44261ea1f9468741c33dd92abc56fe85f3f",
-    ),
-    "outro.mp3": (
-        "fe539d51-2024-41e6-bdc2-221e92234201",
-        "9e0a84bc61d40fa618b7f471fcee651b1ce1d0e01a7c24505c49745f4dafcb16",
-    ),
-    "Background_music.mp3": (
-        "56f496d2-86f2-4c8f-8e2f-4dba9c591c49",
-        "355c7956f7f1e7af4c622b19e7ae48ab4f8798de239a1294d169e6904f52312b",
-    ),
+    "opening.mp3": "4f14399d07aa80f1314329541032b44261ea1f9468741c33dd92abc56fe85f3f",
+    "outro.mp3": "9e0a84bc61d40fa618b7f471fcee651b1ce1d0e01a7c24505c49745f4dafcb16",
+    "Background_music.mp3": "355c7956f7f1e7af4c622b19e7ae48ab4f8798de239a1294d169e6904f52312b",
 }
+FONT_DIGESTS = {
+    'BarlowCondensed-Bold.ttf': 'e476562ec9c1e16cf16475895b511f08c804f438cc9a9f80a44ea50a0eeb5b65',
+    'BarlowCondensed-ExtraBold.ttf': '724c9c25952d5f4a2d87185d9767aa006144c5f0d944dc05bf7d5d603551c260',
+    'BarlowCondensed-Medium.ttf': '262bd143292ce479ee0cd09a42b47ab173fca8e9c6eb5ed0b5c8a845bc371d17',
+    'BarlowCondensed-Regular.ttf': '583cec5da3b84bc4dc7c9c72e2a565c94d34e431518b19d7e250b7830ad5f996',
+    'BarlowCondensed-SemiBold.ttf': '7b619d14bc2327509a9ef32b0890f709626f7ecc9ff61191c2a4314c5499d2d9',
+    'Montserrat[wght].ttf': '0f7b311b2f3279e4eef9b2f968bcdbab6e28f4daeb1f049f4f278a902bcd82f7',
+}
+
+
+def approved_font(filename: str) -> Path:
+    if filename not in FONT_DIGESTS:
+        raise ValueError("Unapproved Day 3 font")
+    path = SOURCE / "fonts" / filename
+    with path.open("rb") as font:
+        if hashlib.file_digest(font, "sha256").hexdigest() != FONT_DIGESTS[filename]:
+            raise RuntimeError("Bundled Day 3 font checksum mismatch")
+    return path
+
+
 # One restrained tint per existing notebook asset slot. Card HTML stays unchanged.
 BACKGROUNDS = (
     "#0c1420", "#151a27", "#122021", "#201b2b", "#161f2c",
@@ -41,14 +46,12 @@ WIDTH, HEIGHT, FPS = 3840, 2160, 24
 SIZE = (WIDTH, HEIGHT)
 
 
-def _download(url: str, digest: str, target: Path) -> None:
-    request = urllib.request.Request(url, headers={"User-Agent": "FPL-VORTEX-Day3"})
-    with urllib.request.urlopen(request, timeout=45) as response, target.open("wb") as output:
-        shutil.copyfileobj(response, output)
+def _copy_verified(source: Path, digest: str, target: Path) -> None:
+    with source.open("rb") as supplied, target.open("wb") as output:
+        shutil.copyfileobj(supplied, output)
     with target.open("rb") as supplied:
-        actual = hashlib.file_digest(supplied, "sha256").hexdigest()
-    if actual != digest:
-        raise RuntimeError(f"Unexpected contents for Day 3 media file {target.name}")
+        if hashlib.file_digest(supplied, "sha256").hexdigest() != digest:
+            raise RuntimeError(f"Unexpected contents for Day 3 media file {target.name}")
 
 
 def _backgrounds(source: Path, staging: Path) -> None:
@@ -92,9 +95,9 @@ def prepare_assets(asset_dir: Path) -> None:
     with TemporaryDirectory(prefix=".day3-media-", dir=asset_dir) as temporary:
         staging = Path(temporary)
         artwork = staging / "master.png"
-        _download(*ARTWORK, artwork)
-        for filename, (identifier, digest) in AUDIO.items():
-            _download(f"{AUDIO_ROOT}/{identifier}.mp3", digest, staging / filename)
+        _copy_verified(SOURCE / "master.png", ARTWORK, artwork)
+        for filename, digest in AUDIO.items():
+            _copy_verified(SOURCE / filename, digest, staging / filename)
         _backgrounds(artwork, staging)
 
         _render(staging / "ident.png", staging / "opening.mp4", 2, staging / "opening.mp3")
@@ -112,15 +115,15 @@ def prepare_assets(asset_dir: Path) -> None:
             (staging / name).replace(asset_dir / name)
         manifest = staging / "day3_asset_manifest.json"
         manifest.write_text(json.dumps({
-            "artwork": ARTWORK[0],
-            "artwork_sha256": ARTWORK[1],
+            "artwork": "day3/assets/master.png",
+            "artwork_sha256": ARTWORK,
             "background_tints": dict(zip(output_names[:10], BACKGROUNDS)),
-            "audio_sha256": {name: spec[1] for name, spec in AUDIO.items()},
+            "audio_sha256": AUDIO,
             "video_fps": FPS,
             "files": output_names,
         }, indent=2) + "\n", encoding="utf-8")
         manifest.replace(asset_dir / manifest.name)
-    print(f"Prepared {len(output_names)} Day 3 media files from GitHub and Creative Claw.")
+    print(f"Prepared {len(output_names)} Day 3 media files from checksum-verified repository assets.")
 
 
 if __name__ == "__main__":

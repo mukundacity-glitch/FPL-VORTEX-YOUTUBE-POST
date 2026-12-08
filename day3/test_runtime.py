@@ -733,6 +733,7 @@ class NotebookPreflightTests(unittest.TestCase):
             "_patch_intro_motion",
             "_patch_tts_profile",
             "_patch_tts_retries",
+            "_patch_local_fonts",
             "patch_narration_pacing_source",
             "patch_popup_audio_source",
             "patch_evidence_pipeline",
