@@ -1,0 +1,3 @@
+# Landscape Final 4K40 contract
+
+User-requested 3840x2160 native full-bleed landscape at 40 FPS. Apply to Day 1, Day 2, Day 3, Wildcard/Free Hit and any other explicitly scoped landscape video. Keep 9:16 Shorts and existing schedules unchanged. Native graphics rasterization at 4K, 40 FPS animated motion, no 1080p video upscale or framing crop. Existing prerecorded branded opening assets require separate native-resolution verification. Output metadata is necessary but cannot prove native rasterization, safe layout or true motion cadence. Release requires actual per-render evidence; math and historical scripts untouched.

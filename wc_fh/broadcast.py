@@ -20,7 +20,8 @@ from .standalone_support import (
     _write_captions,
 )
 
-W,H,FPS = 3840,2160,24
+from design_system.landscape import enabled as landscape_enabled, profile as landscape_profile
+W,H,FPS = 3840,2160,landscape_profile()["fps"] if landscape_enabled() else 24
 PANEL=(210,510,3630,1790)
 ACCENTS={"Wildcard":(155,215,193),"Free Hit":(222,192,130)}
 
@@ -87,7 +88,9 @@ def graphic(master, destination, plan, scene, index):
         image=src.convert("RGB").resize((W,H),Image.Resampling.LANCZOS)
     original=image.copy()
     d=ImageDraw.Draw(image)
-    accent=ACCENTS[plan["chip"]]
+    from design_system.theme import enabled, palette
+    theme = palette() if enabled() else {}
+    accent=theme.get("primary_accent", ACCENTS[plan["chip"]])
     def text(x,y,value,size=50,maxw=1000,anchor="lt",color=(245,248,252),bold=True):
         value=str(value)
         while size>28 and d.textlength(value,font=_font(size,bold))>maxw:
@@ -96,13 +99,13 @@ def graphic(master, destination, plan, scene, index):
         if d.textlength(value,font=f)>maxw:
             raise ValueError("Graphic text does not fit: "+value)
         d.text((x,y),value,font=f,fill=color,anchor=anchor)
-    d.rounded_rectangle(PANEL,radius=45,fill=(10,18,28),outline=accent,width=5)
+    d.rounded_rectangle(PANEL,radius=45,fill=theme.get('canvas_primary',(10,18,28)),outline=accent,width=5)
     text(290,550,scene["subtitle"],50,2900,color=accent)
     text(3550,550,f"{index+1:02d} / 04",45,250,anchor="rt",color=accent)
     text(290,625,scene["title"],100,3180)
     d.line((290,755,3550,755),fill=accent,width=3)
     def card(x,y,width,height,player,captain=False,vice=False):
-        d.rounded_rectangle((x,y,x+width,y+height),radius=24,fill=(23,36,49),outline=accent,width=3)
+        d.rounded_rectangle((x,y,x+width,y+height),radius=24,fill=theme.get('elevated_surface',(23,36,49)),outline=accent,width=3)
         text(x+width/2,y+18,player["name"]+(" (C)" if captain else " (VC)" if vice else ""),56,width-35,anchor="mt")
         text(x+width/2,y+90,f"{player['club']} • £{player['price_tenths']/10:.1f}m",42,width-35,anchor="mt",color=accent)
     if scene["kind"]=="squad":
@@ -129,7 +132,7 @@ def graphic(master, destination, plan, scene, index):
         step=min(155,850//len(lines))
         for row,line in enumerate(lines):
             y=800+row*step
-            d.rounded_rectangle((290,y,3550,y+step-10),radius=16,fill=(22,34,47))
+            d.rounded_rectangle((290,y,3550,y+step-10),radius=16,fill=theme.get('card_surface',(22,34,47)))
             text(330,y+18,line,58,3100,bold=row==0)
     d.rounded_rectangle((290,1735,3550,1750),radius=6,fill=(55,65,77))
     # Check the entire immutable exterior, not just four pixels.
@@ -234,15 +237,15 @@ def render_plan(root,assets,masters,plan):
     joined=work/"joined.mp4"
     concat(clips,joined,work,"video.txt")
     # A final constant-frame-rate pass removes concat timestamp discontinuities.
-    _run_ffmpeg(["-i",str(joined),"-vf","fps=24,setsar=1,format=yuv420p","-r","24",
+    _run_ffmpeg(["-i",str(joined),"-vf",f"fps={FPS},setsar=1,format=yuv420p","-r",str(FPS),
                  "-fps_mode","cfr","-c:v","libx264","-preset","veryfast","-crf","20",
                  "-threads","4","-c:a","aac","-b:a","192k","-movflags","+faststart",str(output)],timeout=1800)
     caption_modes = _write_captions(caption_texts,speech_lengths,padded_lengths,
         start_offset=_probe_duration(opening),destination=analysis/f"{key}_captions.srt",word_timings=timings)
     (analysis/f"{key}_narration.txt").write_text("\n\n".join(caption_texts)+"\n",encoding="utf-8")
     probe = _probe_video(output)
-    if (probe["width"], probe["height"]) != (W, H) or probe["frame_rate"] not in {"24/1", "24000/1001"}:
-        raise RuntimeError("WC/FH output must be 4K at 24fps")
+    if (probe["width"], probe["height"]) != (W, H) or probe["frame_rate"] not in ({f"{FPS}/1"} if landscape_enabled() else {"24/1", "24000/1001"}):
+        raise RuntimeError(f"WC/FH output must be 4K at {FPS}fps")
     # Decode all frames to catch truncated/corrupt output.
     _run_ffmpeg(["-v","error","-xerror","-i",str(output),"-f","null","-"],timeout=1200)
     write_json(analysis/f"{key}_scene_manifest.json",timeline)

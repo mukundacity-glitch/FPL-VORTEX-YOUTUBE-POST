@@ -1,0 +1,21 @@
+{
+  "version": "1.0.0",
+  "profile": "landscape_final_4k40",
+  "width": 3840,
+  "height": 2160,
+  "fps": 40,
+  "display_aspect": "16:9",
+  "sample_aspect": "1:1",
+  "video_codec": "h264",
+  "pixel_format": "yuv420p",
+  "audio_codec": "aac",
+  "audio_sample_rate": 48000,
+  "audio_channels": 2,
+  "native_graphics": true,
+  "full_bleed": true,
+  "allow_encoded_graphics_upscale": false,
+  "motion_capture_fps": 40,
+  "exclude_vertical_shorts": true,
+  "activation_env": "VORTEX_LANDSCAPE_4K40",
+  "activation": "staged_until_native_render_verified"
+}

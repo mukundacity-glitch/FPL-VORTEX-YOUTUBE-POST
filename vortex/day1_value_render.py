@@ -273,6 +273,11 @@ def integrate(output_root, *, remotion_root):
     master = originals[0]
     if video_size(master) != (3840, 2160):
         raise RuntimeError("Canonical first-four-scene program is not true 3840x2160")
+    from design_system.landscape import enabled as landscape_enabled, profile as landscape_profile, require_video_stream
+    native = landscape_enabled()
+    fps = landscape_profile()["fps"] if native else 30
+    if native:
+        require_video_stream(next(s for s in probe(master)["streams"] if s["codec_type"] == "video"))
     before_seconds = duration(master)
     with tempfile.TemporaryDirectory(prefix="vortex-scene5-") as staging:
         work = Path(staging)
@@ -294,19 +299,27 @@ def integrate(output_root, *, remotion_root):
         shutil.copy2(voice, assets / "scene-5-narration.mp3")
         board["narrationCues"] = [dict(playerId=c["playerId"], start=c["start"], end=c["end"])
                                  for c in cues if c["playerId"] is not None]
-        props = {"board": board,
-                 "durationInFrames": int(math.ceil((voice_duration + .5) * 30))}
+        props = {"board": board, "fps": fps,
+                 "durationInFrames": int(math.ceil((voice_duration + .5) * fps))}
         props_path = work / "value-board-props.json"
         write_json(props_path, props)
-        clip_1080 = work / "value-board-1080.mp4"
-        run("npx", "remotion", "render", "index.jsx", "ValueBoardStandalone",
-            clip_1080, "--props", props_path, "--codec", "h264", cwd=remotion_root)
-        clip = work / "value-board-4k.mp4"
-        run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-            "-i", clip_1080, "-vf", "scale=3840:2160:flags=lanczos,setsar=1",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
-            "-ar", "48000", "-movflags", "+faststart", clip)
+        if native:
+            # Rasterize vector HTML at 2x device scale, not upscale an encoded 1080p movie.
+            clip = work / "value-board-4k.mp4"
+            run("npx", "remotion", "render", "index.jsx", "ValueBoardStandalone",
+                clip, "--props", props_path, "--codec", "h264", "--scale=2", f"--fps={fps}",
+                cwd=remotion_root)
+            require_video_stream(next(s for s in probe(clip)["streams"] if s["codec_type"] == "video"))
+        else:
+            clip_1080 = work / "value-board-1080.mp4"
+            run("npx", "remotion", "render", "index.jsx", "ValueBoardStandalone",
+                clip_1080, "--props", props_path, "--codec", "h264", cwd=remotion_root)
+            clip = work / "value-board-4k.mp4"
+            run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-i", clip_1080, "-vf", "scale=3840:2160:flags=lanczos,setsar=1",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+                "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+                "-ar", "48000", "-movflags", "+faststart", clip)
         if video_size(clip) != (3840, 2160):
             raise RuntimeError("Scene 05 video dimensions invalid")
         scene_duration = duration(clip)
@@ -316,8 +329,8 @@ def integrate(output_root, *, remotion_root):
         try:
             run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
                 "-i", master, "-i", clip, "-filter_complex",
-                "[0:v]fps=30,scale=3840:2160,setsar=1,format=yuv420p[v0];"
-                "[1:v]fps=30,scale=3840:2160,setsar=1,format=yuv420p[v1];"
+                f"[0:v]fps={fps},setsar=1,format=yuv420p[v0];"
+                f"[1:v]fps={fps},setsar=1,format=yuv420p[v1];"
                 "[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];"
                 "[1:a]aresample=48000,aformat=channel_layouts=stereo[a1];"
                 "[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]",
@@ -357,7 +370,7 @@ def integrate(output_root, *, remotion_root):
             "bench": 4, "budget": board["totalCost"],
             "video_seconds": scene_duration, "narration_seconds": voice_duration,
             "generation_method": board["method"],
-            "frame_size": [3840, 2160],
+            "frame_size": [3840, 2160], "fps": fps, "native_rasterization": native,
             "sha256": hashlib.sha256(master.read_bytes()).hexdigest(),
         }
         write_json(qa_file, qa)

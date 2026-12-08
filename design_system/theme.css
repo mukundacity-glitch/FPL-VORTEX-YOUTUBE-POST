@@ -1,0 +1,42 @@
+/* Generated from MY-FPL-DATA design_tokens.json 1.0.1; source 1d0ffcb7cc65f09412cc01334c432ef02c90b190; blob 38df5d5eabc86dfd5940f2b98200b864993859ba. */
+:root {
+  --vx-surface-canvas-primary: #090E1A;
+  --vx-surface-card-surface: #111827;
+  --vx-surface-elevated-surface: #1A2438;
+  --vx-surface-overlay-scrim: rgba(9, 14, 26, 0.84);
+  --vx-surface-border-subtle: rgba(148, 163, 184, 0.16);
+  --vx-surface-border-active: rgba(16, 185, 129, 0.55);
+  --vx-text-primary: #F8FAFC;
+  --vx-text-secondary: #94A3B8;
+  --vx-text-muted: #9CA3AF;
+  --vx-text-inverse: #090E1A;
+  --vx-semantic-primary-accent: #10B981;
+  --vx-semantic-secondary-accent: #38BDF8;
+  --vx-semantic-highlight-gold: #FBBF24;
+  --vx-semantic-positive: #10B981;
+  --vx-semantic-warning: #F59E0B;
+  --vx-semantic-danger: #F43F5E;
+  --vx-fdr-1-fill: #065F46;
+  --vx-fdr-1-accent-fill: #A7F3D0;
+  --vx-fdr-1-text-on-fill: #F8FAFC;
+  --vx-fdr-1-text-on-accent: #090E1A;
+  --vx-fdr-2-fill: #047857;
+  --vx-fdr-2-accent-fill: #6EE7B7;
+  --vx-fdr-2-text-on-fill: #F8FAFC;
+  --vx-fdr-2-text-on-accent: #090E1A;
+  --vx-fdr-3-fill: #1E293B;
+  --vx-fdr-3-accent-fill: #FDE68A;
+  --vx-fdr-3-text-on-fill: #F8FAFC;
+  --vx-fdr-3-text-on-accent: #090E1A;
+  --vx-fdr-4-fill: #9A3412;
+  --vx-fdr-4-accent-fill: #FDBA74;
+  --vx-fdr-4-text-on-fill: #F8FAFC;
+  --vx-fdr-4-text-on-accent: #090E1A;
+  --vx-fdr-5-fill: #881337;
+  --vx-fdr-5-accent-fill: #FDA4AF;
+  --vx-fdr-5-text-on-fill: #F8FAFC;
+  --vx-fdr-5-text-on-accent: #090E1A;
+  --vx-font-display: "Barlow Condensed", Oswald, Arial Narrow, sans-serif;
+  --vx-font-body: "Plus Jakarta Sans", "Inter Variable", Inter, system-ui, sans-serif;
+  --vx-font-numeric: "JetBrains Mono", Inter, monospace;
+}

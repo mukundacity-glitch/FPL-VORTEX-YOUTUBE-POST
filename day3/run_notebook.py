@@ -1437,6 +1437,8 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = patch_popup_audio_source(source)
         source = remove_shortlist_cell(cell_index, source)
         source = patch_evidence_pipeline(cell_index, source)
+        from design_system.landscape_runtime import patch_day3 as patch_landscape
+        source = patch_landscape(cell_index, source)
         # Add dated independent-author comparison only to the existing
         # final-verdict speech. Never touch player-card art or motion.
         if cell_index == SHARED_NARRATION_CELL_INDEX and os.environ.get("VORTEX_EDITORIAL_BRIEF"):

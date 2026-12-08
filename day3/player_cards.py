@@ -193,5 +193,8 @@ def readable_player_cards(css: str, js: str, team_metadata: dict) -> tuple[str, 
         js, count = re.subn(r'  function ' + name + r'\([^\n]*\)\{.*?\n  \}', lambda _: replacement, js, count=1, flags=re.DOTALL)
         if count != 1:
             raise RuntimeError(f'Shared player-card {name}: expected one function, found {count}')
+    from design_system.theme import enabled, css_variables
+    if enabled():
+        css += '<style id="vx-universal-card-theme">' + css_variables() + "\n:root{font-variant-numeric:tabular-nums lining-nums}\n" + "</style>"
     return css + READABLE_CARD_CSS, js + _READY_JS
 

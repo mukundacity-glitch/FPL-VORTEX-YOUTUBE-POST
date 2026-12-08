@@ -1,0 +1,196 @@
+{
+  "title": "FPL Vortex Universal Design System & Scene Timeline Contract",
+  "version": "1.0.1",
+  "description": "Canonical cross-platform design tokens and measured scene timeline contract; opt-in pending consumer QA.",
+  "agent_directive": {
+    "before_proceeding": "Audit conflicts; report and resolve gaps before downstream rollout.",
+    "never_guess_contrast": true,
+    "enforce_tabular_numbers": true
+  },
+  "color_system": {
+    "surfaces": {
+      "canvas_primary": "#090E1A",
+      "card_surface": "#111827",
+      "elevated_surface": "#1A2438",
+      "overlay_scrim": "rgba(9, 14, 26, 0.84)",
+      "border_subtle": "rgba(148, 163, 184, 0.16)",
+      "border_active": "rgba(16, 185, 129, 0.55)"
+    },
+    "text": {
+      "primary": "#F8FAFC",
+      "secondary": "#94A3B8",
+      "muted": "#9CA3AF",
+      "inverse": "#090E1A"
+    },
+    "brand_and_semantic": {
+      "primary_accent": "#10B981",
+      "secondary_accent": "#38BDF8",
+      "highlight_gold": "#FBBF24",
+      "positive": "#10B981",
+      "warning": "#F59E0B",
+      "danger": "#F43F5E"
+    },
+    "fdr_and_probability_scale": {
+      "tier_1_very_easy": {
+        "label": "Very Easy / High Prob",
+        "fill": "#065F46",
+        "accent_fill": "#A7F3D0",
+        "text_on_fill": "#F8FAFC",
+        "text_on_accent": "#090E1A"
+      },
+      "tier_2_easy": {
+        "label": "Easy / Favorable",
+        "fill": "#047857",
+        "accent_fill": "#6EE7B7",
+        "text_on_fill": "#F8FAFC",
+        "text_on_accent": "#090E1A"
+      },
+      "tier_3_neutral": {
+        "label": "Neutral / Moderate",
+        "fill": "#1E293B",
+        "accent_fill": "#FDE68A",
+        "text_on_fill": "#F8FAFC",
+        "text_on_accent": "#090E1A"
+      },
+      "tier_4_hard": {
+        "label": "Tough / Caution",
+        "fill": "#9A3412",
+        "accent_fill": "#FDBA74",
+        "text_on_fill": "#F8FAFC",
+        "text_on_accent": "#090E1A"
+      },
+      "tier_5_very_hard": {
+        "label": "Brutal / Avoid",
+        "fill": "#881337",
+        "accent_fill": "#FDA4AF",
+        "text_on_fill": "#F8FAFC",
+        "text_on_accent": "#090E1A"
+      }
+    },
+    "contrast_guardrails": {
+      "min_text_contrast_ratio": 4.5,
+      "min_large_text_contrast_ratio": 3,
+      "rule": "All text pairs must pass 4.5:1 against their actual composited background. Use inverse ink on light/accent fills; verify semantic foregrounds before use. Color never conveys meaning alone. Muted hierarchy is achieved through weight and placement, not opacity."
+    }
+  },
+  "typography_system": {
+    "families": {
+      "display": {
+        "primary": "Barlow Condensed",
+        "fallback": "Oswald, Arial Narrow, sans-serif",
+        "weights": [
+          600,
+          700,
+          800
+        ],
+        "case": "uppercase"
+      },
+      "body": {
+        "primary": "Plus Jakarta Sans",
+        "fallback": "Inter, system-ui, sans-serif",
+        "weights": [
+          400,
+          500,
+          600,
+          700
+        ]
+      },
+      "numeric": {
+        "primary": "JetBrains Mono",
+        "fallback": "Inter, monospace",
+        "weights": [
+          500,
+          600,
+          700
+        ],
+        "font_variant_numeric": "tabular-nums lining-nums"
+      }
+    },
+    "scales_px": {
+      "video_4k_3840x2160": {
+        "hero_kpi": 132,
+        "page_title": 72,
+        "section_heading": 46,
+        "card_title": 36,
+        "table_header": 26,
+        "table_cell": 30,
+        "caption_subtitle": 28
+      },
+      "video_short_1080x1920": {
+        "hero_kpi": 96,
+        "page_title": 56,
+        "section_heading": 38,
+        "card_title": 30,
+        "table_header": 22,
+        "table_cell": 26,
+        "caption_subtitle": 26
+      }
+    },
+    "font_policy": "Bundle licensed font files with pinned checksums; preflight actual font face and glyph coverage offline. Reject implicit bitmap/default font fallback. Measure rendered text bounds; use explicit tested fallback or fail QA."
+  },
+  "layout_and_pacing": {
+    "grid_columns": 12,
+    "max_rows_per_table_frame": 6,
+    "spacing_px": [
+      4,
+      8,
+      12,
+      16,
+      20,
+      24,
+      32,
+      40,
+      48,
+      64
+    ],
+    "safe_zones_percent": {
+      "landscape_4k": {
+        "top": 5,
+        "bottom": 5,
+        "left": 5,
+        "right": 5
+      },
+      "vertical_short": {
+        "top": 9,
+        "bottom": 16,
+        "left": 6,
+        "right": 8
+      }
+    },
+    "safe_zone_policy": "Baseline only; intersect with target platform overlay mask and validate every essential text/card bound. Paginate rather than shrink below approved minimum.",
+    "scene_manifest_schema": {
+      "schema_file": "scene_manifest.schema.json",
+      "description": "Measured audio and visual timeline. Each render records snapshot, effective voice and bounded metrics.",
+      "required_scene_fields": [
+        "scene_id",
+        "template_archetype",
+        "start_sec",
+        "end_sec",
+        "narration_text",
+        "voice_rate_match_wc_fh",
+        "snapshot_id",
+        "bound_metrics",
+        "highlight_targets",
+        "start_sample",
+        "end_sample",
+        "voice_profile_id"
+      ],
+      "allowed_archetypes": [
+        "hero_spotlight_card",
+        "ranked_comparison_strip",
+        "split_dilemma_frame",
+        "fixture_tier_matrix"
+      ],
+      "timing_policy": "Derive timing from actual synthesized and processed audio, not estimated reading speed. Integer sample offsets are authoritative. No overlaps, negative durations, out-of-scene highlights or snapshot mixing. Explicitly account for pauses, intro/outro and transitions. Verify final media duration.",
+      "metric_policy": "Probability values use unit interval; FDR 1–5; other metrics declare units and domain-specific bounds. Do not clamp invalid forecasts into validity.",
+      "voice_policy": "Use verified scene-specific production notebook profiles from configs/voice_narration.yaml. Never substitute the standalone voice profile. Resolve voice_profile_id and verify actual segment metadata against the pinned notebook and runner; a boolean parity assertion alone is insufficient."
+    }
+  },
+  "migration": {
+    "mode": "opt_in",
+    "preserve_legacy_brand_assets": true,
+    "preserve_web_light_mode": true,
+    "preserve_math_and_publishing": true,
+    "consumer_version_policy": "Pin immutable source commit and token checksum; stage locally cached exports; no unpinned runtime network fetch."
+  }
+}

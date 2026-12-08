@@ -363,6 +363,9 @@ def integrate_media(output_root: Path, asset_dir: Path) -> dict[str, Any]:
     opening_width = int(opening_video.get("width") or 0)
     opening_height = int(opening_video.get("height") or 0)
     fps = _fps(program_video)
+    from design_system.landscape import enabled as landscape_enabled, require_video_stream
+    if landscape_enabled():
+        require_video_stream(program_video)
     if width <= 0 or height <= 0:
         raise RuntimeError("The final program resolution is invalid")
     if abs((width / height) - (16 / 9)) > 0.003:

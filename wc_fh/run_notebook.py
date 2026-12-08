@@ -42,8 +42,11 @@ def replace_assignments(source: str, replacements: dict[str, Any]) -> str:
 
 
 def patch_setup(source: str, controls: dict[str, Any]) -> str:
+    from design_system.landscape import enabled as landscape_enabled, profile as landscape_profile
+    from design_system.landscape_runtime import patch_wc_setup
+    source = patch_wc_setup(source)
     source = replace_assignments(source, dict(VX_VIDEO_MODE="Final", VX_CHIPS="Both",
-        VX_SELECTION_MODE="Auto", VX_FINAL_FPS=24, VX_RENDER_VIDEOS=True,
+        VX_SELECTION_MODE="Auto", VX_FINAL_FPS=landscape_profile()["fps"] if landscape_enabled() else 24, VX_RENDER_VIDEOS=True,
         VX_INTRO_PREVIEW_ONLY=False, VX_INCLUDE_POPUPS=True, VX_BACKGROUND_MUSIC_VOLUME=0.03))
     lines = source.splitlines(keepends=True)
     functions = [node for node in ast.parse(source).body
@@ -280,7 +283,8 @@ def patch_render(source: str) -> str:
                         line.replace(expression, f"_wc_fh_verified_visual(vx_visual_from_manifest, {arguments})", 1)))
     for start, stop, replacement in sorted(changes, reverse=True):
         lines[start:stop] = [replacement]
-    return "from wc_fh.render_qa import verified_visual as _wc_fh_verified_visual\n" + "".join(lines)
+    from .universal_runtime import patch_voice_profile
+    return patch_voice_profile("from wc_fh.render_qa import verified_visual as _wc_fh_verified_visual\n" + "".join(lines))
 
 
 def prepare_cells(notebook: dict[str, Any], controls: dict[str, Any]) -> list[tuple[int, str, str]]:
@@ -422,8 +426,15 @@ def validate_delivery(manifest: dict[str, Any], controls: dict[str, Any]) -> Non
 def execute(notebook_path: Path, *, validate_only: bool = False) -> None:
     controls = request_controls()
     notebook_bytes = notebook_path.read_bytes()
+    from design_system.theme import enabled as universal_enabled
+    if universal_enabled():
+        from design_system.voice import voice_config
+        if hashlib.sha256(notebook_bytes).hexdigest() != voice_config()["notebook_sha256"]:
+            raise ValueError("Unreviewed WC-FH notebook revision")
     cells = prepare_cells(json.loads(notebook_bytes), controls)
-    print(f"WC- FH preflight: {len(cells)} cells compile; Final / 3840×2160 / 24fps", flush=True)
+    from design_system.landscape import enabled as landscape_enabled, profile as landscape_profile
+    fps = landscape_profile()["fps"] if landscape_enabled() else 24
+    print(f"WC- FH preflight: {len(cells)} cells compile; Final / 3840×2160 / {fps}fps", flush=True)
     if validate_only:
         return
     from IPython.core.interactiveshell import InteractiveShell
@@ -449,7 +460,8 @@ def execute(notebook_path: Path, *, validate_only: bool = False) -> None:
         for index, label, source in cells:
             run_cell(index, label, source)
             if label == "0":
-                if shell.user_ns["VX_VIDEO_MODE"] != "Final" or shell.user_ns["VX_VIDEO_PROFILE"]["height"] != 2160:
+                render_profile = shell.user_ns["VX_VIDEO_PROFILE"]
+                if shell.user_ns["VX_VIDEO_MODE"] != "Final" or (render_profile["width"], render_profile["height"], render_profile["fps"]) != (3840, 2160, fps):
                     raise RuntimeError("WC- FH only permits Final 4K rendering.")
             if label == "11":
                 catalog = catalog_from_namespace(shell.user_ns)
@@ -469,6 +481,9 @@ def execute(notebook_path: Path, *, validate_only: bool = False) -> None:
         manifest = json.loads((root / "delivery_manifest.json").read_text(encoding="utf-8"))
         validate_delivery(manifest, controls)
         verify_exported_visuals(root, manifest)
+        if universal_enabled():
+            from .universal_media import audit_delivery
+            audit_delivery(root, manifest)
         print(f"WC- FH: verified {controls['chip']} / {controls['selection']} / Final 4K", flush=True)
     finally:
         active_error = sys.exc_info()[1]
