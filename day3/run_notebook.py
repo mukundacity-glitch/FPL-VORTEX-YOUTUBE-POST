@@ -26,7 +26,7 @@ from day3.transfer_desk import (
 from day3.remove_shortlists import purge_shortlist_artifacts, remove_shortlist_cell
 from day3.narration_pacing import patch_narration_pacing_source
 from day3.popup_audio import patch_popup_audio_source
-from day3.evidence_pipeline import patch_evidence_pipeline
+from day3.evidence_pipeline import patch_evidence_pipeline, replace_function
 from day3.frozen_fpl import FrozenFPL
 from day3.live_evidence import capture_evidence
 from day3.runtime_status import RuntimeStatus
@@ -708,7 +708,34 @@ def edge_tts_retry_delay(error: Exception, attempt: int) -> float:
     return max(fallback, wait)
 
 
+def _patch_local_fonts(source: str) -> str:
+    """Keep the approved font families without a GitHub download at runtime."""
+    original = """        path = cache / relative.split('/')[-1]
+        if not path.exists():
+            response = requests.get('https://raw.githubusercontent.com/google/fonts/main/ofl/' + relative, timeout=45)
+            response.raise_for_status()
+            ImageFont.truetype(_premium_io.BytesIO(response.content), 24)
+            path.write_bytes(response.content)
+"""
+    source = _replace_once(
+        source, re.escape(original),
+        "        from day3.prepare_assets import approved_font\n"
+        "        path = approved_font(relative.split('/')[-1])\n",
+        "Day 3 local premium fonts",
+    )
+    cache = """    cache = _PremiumPath(globals().get('HTML_WORK_DIR', '/content/FPL_VORTEX_DAY3_WORK/html')).parent / 'premium_fonts'
+    cache.mkdir(parents=True, exist_ok=True)
+"""
+    return _replace_once(source, re.escape(cache), "", "Day 3 retired premium font cache")
+
+
 def _patch_tts_retries(source: str) -> str:
+    # Day 3's old Colab loader replaced the installed client's endpoint and
+    # headers. A runner must use the pinned package's own connection setup,
+    # not mutate package internals or install a different version on failure.
+    source = replace_function(source, "vx_load_edge_tts", """        def vx_load_edge_tts():
+            return _vx_importlib.import_module("edge_tts")
+    """)
     replacements = (
         ('async def vx_edge_tts_stream(text, profile, attempts=3):',
          'from day3.run_notebook import edge_tts_retry_delay\n\n'
@@ -1323,6 +1350,7 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
         if cell_index == TTS_PROFILE_CELL_INDEX:
             source = _patch_tts_profile(source)
             source = _patch_tts_retries(source)
+            source = _patch_local_fonts(source)
             source = _patch_player_club_cues(source, word_boundaries=True)
         if cell_index == PLAYER_CARD_DESIGN_CELL_INDEX:
             source = _patch_player_card_sample(source)

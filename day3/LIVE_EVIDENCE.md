@@ -67,3 +67,19 @@ The regression suite covers blanks and doubles, missing forecasts, bad joins,
 duplicate names and IDs, official history reconciliation, position/club changes,
 confirmed and uncertain availability, minutes/distribution arithmetic, misleading
 team-workload conclusions and stale or changed publication artifacts.
+
+## Runtime ownership and remaining inputs
+
+The workflow uses the pinned Edge TTS package's own connection settings for
+Ryan's voice. It does not write replacement endpoint or header values into
+the package. A failure in shared narration is reported as a voice service,
+speech validation, or cue alignment problem where the exception is known.
+Public logs still exclude the notebook traceback, private inputs, and scripts.
+
+Fixed artwork, music, intro/outro sound and the production fonts are
+checksum-verified local assets. Their original URLs are not needed to render.
+Live official FPL responses and FPL-Core-Insights match aggregates still
+provide current match evidence. The Drive notebook and existing Drive model
+state are separate authorized inputs, not substitutes for verified FPL data.
+There is no fall back to stale match aggregates and no change to the private
+YouTube upload gate.
