@@ -1,8 +1,6 @@
 """Reuse the user's pinned WC/FH fixture equations and verified match archive."""
 from __future__ import annotations
 
-import hashlib
-import importlib.util
 import json
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -20,17 +18,13 @@ from wc_fh.forecast_compat import install_forecast_source, install_team_aliases
 
 def module(client, root: Path, config: dict) -> ModuleType:
     """Load only checksum-verified model code, without executing a notebook or video cell."""
-    path = root / "vortex_fixture_model.py"
-    expected = config["vortex_sha256"]
-    data = path.read_bytes() if path.exists() else b""
-    if hashlib.sha256(data).hexdigest() != expected:
-        data = client.request(config["vortex_url"], binary=True)
-        if hashlib.sha256(data).hexdigest() != expected:
-            raise ValueError("VORTEX model checksum mismatch")
-        path.write_bytes(data)
-    spec = importlib.util.spec_from_file_location("fpl_fdr_vortex_baseline", path)
-    model = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(model)
+    from .vendor import SOURCE_PATH, verified_source
+
+    data = verified_source(config["vortex_sha256"])
+    model = ModuleType("fpl_fdr_vortex_baseline")
+    model.__file__ = str(SOURCE_PATH)
+    # Execute precisely the bytes validated above, never a mutable cache/pyc.
+    exec(compile(data, str(SOURCE_PATH), "exec"), model.__dict__)
     install_team_aliases(model)
     install_forecast_source(model)
     # The original parallel CSV reader also goes through the shared courtesy limiter.

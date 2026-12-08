@@ -114,6 +114,26 @@ def install_forecast_source(model: ModuleType) -> None:
 
 def patch_forecast_loader(source: str) -> str:
     """Install compatibility after the notebook verifies and imports its model."""
+    if "VX_DAY3_MODEL_URL" in source:
+        # The original notebook remains private and unchanged. Replace only
+        # its single identified code fetch, retaining its independent SHA pin,
+        # module import, and all downstream equations and provenance checks.
+        tree = ast.parse(source)
+        fetches = [node for node in tree.body if isinstance(node, ast.Try) and
+                   any(isinstance(c, ast.Call)
+                       and isinstance(c.func, ast.Attribute) and c.func.attr == "get"
+                       and isinstance(c.func.value, ast.Name) and c.func.value.id == "_vx_model_requests"
+                       and len(c.args) == 1 and isinstance(c.args[0], ast.Name)
+                       and c.args[0].id == "VX_DAY3_MODEL_URL" for c in ast.walk(node))]
+        if len(fetches) != 1 or source.count("_vx_model_response.content") != 2:
+            raise ValueError("WC/FH model code-fetch contract changed")
+        block = fetches[0]
+        lines = source.splitlines(keepends=True)
+        lines[block.lineno-1:block.end_lineno] = [
+            "from fpl_fdr.vendor import verified_source as _wc_fh_verified_source\n",
+            "_wc_fh_model_bytes = _wc_fh_verified_source(VX_DAY3_MODEL_SHA256)\n",
+        ]
+        source = "".join(lines).replace("_vx_model_response.content", "_wc_fh_model_bytes")
     imports = [node for node in ast.parse(source).body
                if isinstance(node, ast.Import)
                and any(alias.name == "vortex_upstream_fdr" and alias.asname is None
