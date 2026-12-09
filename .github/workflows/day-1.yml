@@ -339,25 +339,6 @@ jobs:
           print("Day 1 integrity and 33-cell syntax check: PASS")
           PY
 
-          python -m unittest discover -s tests -p 'test_day1_narration_sync.py' -v
-          python -m unittest discover -s tests -p 'test_day1_market_opening.py' -v
-          python -m unittest discover -s tests -p 'test_day1_voice.py' -v
-          python -m unittest discover -s tests -p 'test_day1_design.py' -v
-          python -m unittest discover -s tests -p 'test_day1_render_mode.py' -v
-          python -m unittest discover -s tests -p 'test_day1_review_opening.py' -v
-          python -m unittest discover -s tests -p 'test_day1_review_contract.py' -v
-          python -m unittest discover -s tests -p 'test_day1_editorial.py' -v
-          python -m unittest discover -s tests -p 'test_day1_agenda.py' -v
-          python -m unittest discover -s tests -p 'test_day1_brief.py' -v
-          python -m unittest discover -s tests -p 'test_day1_intro_voice_gate.py' -v
-          python -m unittest discover -s tests -p 'test_day1_editorial_integration.py' -v
-          python -m unittest discover -s tests -p 'test_day1_soft_duration.py' -v
-          python -m unittest discover -s tests -p 'test_day1_runner_diagnostics.py' -v
-          python -m unittest discover -s tests -p 'test_day1_publish_contract.py' -v
-          python -m unittest discover -s tests -p 'test_day1_season_dedup.py' -v
-          python -m unittest discover -s tests -p 'test_day1_player_card.py' -v
-          python -m unittest discover -s tests -p 'test_day1_value_board.py' -v
-
       - name: Verify private YouTube upload configuration
         env:
           GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
@@ -418,6 +399,28 @@ jobs:
       - name: Install Python dependencies
         shell: bash
         run: python -m pip install -c requirements-day1.constraints.txt -r requirements-day1.txt
+
+      - name: Verify Day 1 production contracts after dependencies install
+        shell: bash
+        run: |
+          python -m unittest discover -s tests -p 'test_day1_narration_sync.py' -v
+          python -m unittest discover -s tests -p 'test_day1_market_opening.py' -v
+          python -m unittest discover -s tests -p 'test_day1_voice.py' -v
+          python -m unittest discover -s tests -p 'test_day1_design.py' -v
+          python -m unittest discover -s tests -p 'test_day1_render_mode.py' -v
+          python -m unittest discover -s tests -p 'test_day1_review_opening.py' -v
+          python -m unittest discover -s tests -p 'test_day1_review_contract.py' -v
+          python -m unittest discover -s tests -p 'test_day1_editorial.py' -v
+          python -m unittest discover -s tests -p 'test_day1_agenda.py' -v
+          python -m unittest discover -s tests -p 'test_day1_brief.py' -v
+          python -m unittest discover -s tests -p 'test_day1_intro_voice_gate.py' -v
+          python -m unittest discover -s tests -p 'test_day1_editorial_integration.py' -v
+          python -m unittest discover -s tests -p 'test_day1_soft_duration.py' -v
+          python -m unittest discover -s tests -p 'test_day1_runner_diagnostics.py' -v
+          python -m unittest discover -s tests -p 'test_day1_publish_contract.py' -v
+          python -m unittest discover -s tests -p 'test_day1_season_dedup.py' -v
+          python -m unittest discover -s tests -p 'test_day1_player_card.py' -v
+          python -m unittest discover -s tests -p 'test_day1_value_board.py' -v
 
       - name: Test Day 1 asset and logo recovery contracts
         shell: bash
