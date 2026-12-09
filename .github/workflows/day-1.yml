@@ -46,6 +46,8 @@ on:
       - "tests/test_day1_preflight.py"
       - "tests/test_day1_notebook_runtime.py"
       - "tests/test_day1_market_opening.py"
+      - "vortex/day1_review_opening.py"
+      - "tests/test_day1_review_opening.py"
       - "requirements-day1.txt"
       - "requirements-day1.constraints.txt"
       - "vortex/youtube_private_upload.py"
@@ -307,6 +309,7 @@ jobs:
 
           python -m unittest discover -s tests -p 'test_day1_narration_sync.py' -v
           python -m unittest discover -s tests -p 'test_day1_market_opening.py' -v
+          python -m unittest discover -s tests -p 'test_day1_review_opening.py' -v
           python -m unittest discover -s tests -p 'test_day1_review_contract.py' -v
           python -m unittest discover -s tests -p 'test_day1_editorial.py' -v
           python -m unittest discover -s tests -p 'test_day1_agenda.py' -v

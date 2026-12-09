@@ -112,4 +112,18 @@ def patch_market_opening(source: str) -> str:
                  '                         "events": market_motion_events(cues),')
     replace_once('from vortex.day1_market_opening import producer_package',
                  'from vortex.day1_market_opening import producer_package, market_motion_events')
+    # The retrospective uses its own GW and observed points, never the upcoming
+    # Market Outlook GW. Set this after the compact/provisional editorial pass.
+    replace_once('_bench_line = next((beat for beat in segments if beat["id"] == "bench_intro"), None)',
+                 'from vortex.day1_review_opening import review_handoff\n'
+                 'next(beat for beat in segments if beat["id"] == "headline")["text"] = review_handoff(\n'
+                 '    int(REVIEW_GW), int(gw_points) if _review_points_available else None,\n'
+                 '    partial=GW_REVIEW_PARTIAL,\n'
+                 ')\n'
+                 '_bench_line = next((beat for beat in segments if beat["id"] == "bench_intro"), None)')
+    replace_once('f"Gameweek {REVIEW_GW}: {formation}{_review_score_text}."\n    )\n    await make_segment',
+                 'f"How did my Gameweek {REVIEW_GW} go?" if not GW_REVIEW_PARTIAL\n'
+                 '        else f"How is my Gameweek {REVIEW_GW} going?"\n    )\n    await make_segment')
+    replace_once('f"Gameweek {REVIEW_GW}, {formation}{_review_score_text}."\n    )\n    await make_segment',
+                 'f"Now, my Gameweek {REVIEW_GW} review."\n    )\n    await make_segment')
     return source
