@@ -2,6 +2,15 @@ name: Day 1
 
 on:
   workflow_dispatch:
+    inputs:
+      quality:
+        description: "Private YouTube output: Draft (480p / 10 fps) or Final (4K / 30 fps)"
+        type: choice
+        required: true
+        default: final
+        options:
+          - draft
+          - final
   pull_request:
     paths:
       - "1_final_day1.py"
@@ -43,6 +52,8 @@ on:
       - ".github/workflows/day-1.yml"
       - "vortex/day1_preflight.py"
       - "vortex/day1_notebook_runtime.py"
+      - "vortex/day1_render_mode.py"
+      - "tests/test_day1_render_mode.py"
       - "vortex/day1_voice.py"
       - "vortex/day1_design.py"
       - "vortex/day1_master_surfaces.css"
@@ -264,6 +275,7 @@ jobs:
     env:
       PYTHONUNBUFFERED: "1"
       VORTEX_DAY1_VIDEO_TARGET_SECONDS: "330"
+      VORTEX_DAY1_RENDER_MODE: ${{ inputs.quality || 'final' }}
       SOURCE_FILE: 1_final_day1.py
       VORTEX_DAY1_REVIEW_GW: ${{ needs.fpl-preflight.outputs.review }}
       VORTEX_DAY1_PREVIEW_GW: ${{ needs.fpl-preflight.outputs.preview }}
@@ -327,24 +339,6 @@ jobs:
           print("Day 1 integrity and 33-cell syntax check: PASS")
           PY
 
-          python -m unittest discover -s tests -p 'test_day1_narration_sync.py' -v
-          python -m unittest discover -s tests -p 'test_day1_market_opening.py' -v
-          python -m unittest discover -s tests -p 'test_day1_voice.py' -v
-          python -m unittest discover -s tests -p 'test_day1_design.py' -v
-          python -m unittest discover -s tests -p 'test_day1_review_opening.py' -v
-          python -m unittest discover -s tests -p 'test_day1_review_contract.py' -v
-          python -m unittest discover -s tests -p 'test_day1_editorial.py' -v
-          python -m unittest discover -s tests -p 'test_day1_agenda.py' -v
-          python -m unittest discover -s tests -p 'test_day1_brief.py' -v
-          python -m unittest discover -s tests -p 'test_day1_intro_voice_gate.py' -v
-          python -m unittest discover -s tests -p 'test_day1_editorial_integration.py' -v
-          python -m unittest discover -s tests -p 'test_day1_soft_duration.py' -v
-          python -m unittest discover -s tests -p 'test_day1_runner_diagnostics.py' -v
-          python -m unittest discover -s tests -p 'test_day1_publish_contract.py' -v
-          python -m unittest discover -s tests -p 'test_day1_season_dedup.py' -v
-          python -m unittest discover -s tests -p 'test_day1_player_card.py' -v
-          python -m unittest discover -s tests -p 'test_day1_value_board.py' -v
-
       - name: Verify private YouTube upload configuration
         env:
           GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
@@ -405,6 +399,28 @@ jobs:
       - name: Install Python dependencies
         shell: bash
         run: python -m pip install -c requirements-day1.constraints.txt -r requirements-day1.txt
+
+      - name: Verify Day 1 production contracts after dependencies install
+        shell: bash
+        run: |
+          python -m unittest discover -s tests -p 'test_day1_narration_sync.py' -v
+          python -m unittest discover -s tests -p 'test_day1_market_opening.py' -v
+          python -m unittest discover -s tests -p 'test_day1_voice.py' -v
+          python -m unittest discover -s tests -p 'test_day1_design.py' -v
+          python -m unittest discover -s tests -p 'test_day1_render_mode.py' -v
+          python -m unittest discover -s tests -p 'test_day1_review_opening.py' -v
+          python -m unittest discover -s tests -p 'test_day1_review_contract.py' -v
+          python -m unittest discover -s tests -p 'test_day1_editorial.py' -v
+          python -m unittest discover -s tests -p 'test_day1_agenda.py' -v
+          python -m unittest discover -s tests -p 'test_day1_brief.py' -v
+          python -m unittest discover -s tests -p 'test_day1_intro_voice_gate.py' -v
+          python -m unittest discover -s tests -p 'test_day1_editorial_integration.py' -v
+          python -m unittest discover -s tests -p 'test_day1_soft_duration.py' -v
+          python -m unittest discover -s tests -p 'test_day1_runner_diagnostics.py' -v
+          python -m unittest discover -s tests -p 'test_day1_publish_contract.py' -v
+          python -m unittest discover -s tests -p 'test_day1_season_dedup.py' -v
+          python -m unittest discover -s tests -p 'test_day1_player_card.py' -v
+          python -m unittest discover -s tests -p 'test_day1_value_board.py' -v
 
       - name: Test Day 1 asset and logo recovery contracts
         shell: bash
@@ -727,8 +743,8 @@ jobs:
           source = source_bytes.decode("utf-8")
           # Keep the protected 33-cell notebook intact; patch its public FPL
           # session in memory to use the same browser-style headers as preflight.
-          from vortex.day1_notebook_runtime import patch_day1_fpl_session, patch_market_opening, patch_day1_voice
-          source = patch_day1_voice(patch_market_opening(patch_day1_fpl_session(source)))
+          from vortex.day1_notebook_runtime import patch_day1_fpl_session, patch_market_opening, patch_day1_voice, patch_day1_render_mode
+          source = patch_day1_render_mode(patch_day1_voice(patch_market_opening(patch_day1_fpl_session(source))))
 
           marker = re.compile(
               r"(?m)(?=^# ={20,}\n# [^\n]*\bCELL\s+\d+[A-Za-z]?\b[^\n]*\n)"
@@ -913,8 +929,11 @@ jobs:
           scene5_qa = qa.get("scene05_verified") or {}
           if scene5_qa.get("squad") != 15 or scene5_qa.get("start_xi") != 11 or scene5_qa.get("bench") != 4:
               raise SystemExit("Scene 05 fifteen-player squad verification missing")
-          if scene5_qa.get("frame_size") != [3840, 2160] or not scene5_qa.get("sha256"):
-              raise SystemExit("Scene 05 4K source and hash verification missing")
+          from vortex.day1_render_mode import render_mode, video_title
+
+          mode = render_mode()
+          if scene5_qa.get("frame_size") != list(mode.size) or not scene5_qa.get("sha256"):
+              raise SystemExit("Value Board format and hash verification missing")
 
           final_mp4s = [
               path for path in (root / "MP4").glob("*COMBINED*.mp4")
@@ -1001,7 +1020,7 @@ jobs:
               )
           from vortex.day1_market_opening import episode_title
 
-          if metadata.get("title") != episode_title(metadata["market_player"]):
+          if metadata.get("title") != video_title(episode_title(metadata["market_player"]), mode.name):
               raise SystemExit("YouTube title does not match the rendered Market Outlook subject")
           if metadata.get("recommended_visibility") != "Private":
               raise SystemExit("YouTube Studio visibility must default to Private")
@@ -1013,6 +1032,7 @@ jobs:
         run: python -m vortex.day1_preflight --verify-environment
 
       - name: Persist model state only (no Day 1 output backup)
+        if: inputs.quality != 'draft'
         shell: bash
         run: |
           set -euo pipefail

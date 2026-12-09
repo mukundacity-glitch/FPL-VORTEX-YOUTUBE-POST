@@ -168,3 +168,26 @@ def patch_day1_voice(source: str) -> str:
     substitute('    if key == "00_intro":\n        profile["rate"] = "+0%"\n'
                '    if rate_override is not None:\n        profile["rate"]=str(rate_override)\n', '')
     return source
+
+
+
+def patch_day1_render_mode(source: str) -> str:
+    """Bridge the hosted selector onto legacy notebook video settings."""
+    old = 'MP4_QUALITY = "FINAL"  # @param ["DRAFT", "FINAL"]'
+    replacement = ('from vortex.day1_render_mode import render_mode as _day1_render_mode\n'
+                   'MP4_QUALITY = _day1_render_mode().name.upper()')
+    def change(before, after):
+        nonlocal source
+        if source.count(before) != 1:
+            raise RuntimeError("Day 1 draft runtime marker drift: " + before.splitlines()[0])
+        source = source.replace(before, after, 1)
+    change(old, replacement)
+    change('    VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FPS = 854, 480, 5',
+           '    _draft = _day1_render_mode()\n'
+           '    VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FPS = _draft.width, _draft.height, _draft.fps')
+    change('    if W * 9 != H * 16:', '    if W * 9 != H * 16 and MP4_QUALITY != "DRAFT":')
+    change('                viewport={"width": DESIGN_W, "height": DESIGN_H},\n'
+           '                device_scale_factor=1,',
+           '                viewport={"width": DESIGN_W, "height": DESIGN_H},\n'
+           '                device_scale_factor=H / DESIGN_H if MP4_QUALITY == "DRAFT" else 1,')
+    return source

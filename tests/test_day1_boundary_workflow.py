@@ -83,9 +83,15 @@ class Day1WorkflowGates(unittest.TestCase):
                 self.assertNotEqual(code, 0)
                 self.assertEqual(out, {})
 
-    def test_input_free_dispatch_keeps_main_only_routes_and_boundary_has_no_upload(self):
-        self.assertRegex(WF, r"(?m)^  workflow_dispatch:\n  pull_request:$")
-        self.assertNotRegex(WF, r"\binputs\.")
+    def test_quality_choice_keeps_main_only_routes_and_boundary_has_no_upload(self):
+        self.assertIn("workflow_dispatch:\n    inputs:\n      quality:", WF)
+        self.assertIn("default: final", WF)
+        production = JOBS["run-day-1"]
+        self.assertLess(production.index("Install Python dependencies"),
+                        production.index("test_day1_market_opening.py"))
+        self.assertLess(production.index("Install system dependencies"),
+                        production.index("test_day1_render_mode.py"))
+        self.assertEqual(set(re.findall(r"\binputs\.([A-Za-z_]+)", WF)), {"quality"})
         manual = "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
         standard, boundary = JOBS["run-day-1"], JOBS["render-boundary"]
         self.assertIn(manual + " && needs.fpl-preflight.outputs.route == 'boundary'", boundary)

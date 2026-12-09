@@ -259,6 +259,8 @@ def _check_previous_program(qa, review, board):
 
 
 def integrate(output_root, *, remotion_root, shared_voice=None):
+    from .day1_render_mode import render_mode
+    mode = render_mode()
     root = Path(output_root)
     data = root / "DATA"
     mp4_dir = root / "MP4"
@@ -273,8 +275,8 @@ def integrate(output_root, *, remotion_root, shared_voice=None):
     if len(originals) != 1 or len(audios) != 1:
         raise RuntimeError("Missing or ambiguous current-run three-scene combined master")
     master = originals[0]
-    if video_size(master) != (3840, 2160):
-        raise RuntimeError("Canonical first-four-scene program is not true 3840x2160")
+    if video_size(master) != mode.size:
+        raise RuntimeError("Day 1 source chapters differ from the requested render size")
     before_seconds = duration(master)
     with tempfile.TemporaryDirectory(prefix="vortex-scene5-") as staging:
         work = Path(staging)
@@ -298,14 +300,18 @@ def integrate(output_root, *, remotion_root, shared_voice=None):
                                  for c in cues if c["playerId"] is not None]
         from .day1_design import master_theme
         props = {"board": board, "themeCss": master_theme("broadcast"),
-                 "durationInFrames": int(math.ceil((voice_duration + .5) * 30))}
+                 "durationInFrames": int(math.ceil((voice_duration + .5) * mode.fps))}
         props_path = work / "value-board-props.json"
         write_json(props_path, props)
         clip = work / "value-board-4k.mp4"
+        # For draft, render an even 864x486 browser surface, then normalize to
+        # 854x480 at the assembly splice. Never render a 4K draft first.
+        scale = "--scale=2" if mode.name == "final" else f"--scale={mode.browser_scale}"
         run("npx", "remotion", "render", "index.jsx", "ValueBoardStandalone",
-            clip, "--props", props_path, "--scale=2", "--codec", "h264", cwd=remotion_root)
-        if video_size(clip) != (3840, 2160):
-            raise RuntimeError("Scene 05 video dimensions invalid")
+            clip, "--props", props_path, scale, f"--fps={mode.fps}", "--codec", "h264", cwd=remotion_root)
+        internal_size = mode.size if mode.name == "final" else (864, 486)
+        if video_size(clip) != internal_size:
+            raise RuntimeError("Value Board was not rendered at the expected browser resolution")
         scene_duration = duration(clip)
         run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", "1",
             "-i", clip, "-frames:v", "1", root / "SLIDE" / "scene05_value_board.png")
@@ -313,18 +319,18 @@ def integrate(output_root, *, remotion_root, shared_voice=None):
         try:
             run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
                 "-i", master, "-i", clip, "-filter_complex",
-                "[0:v]fps=30,scale=3840:2160,setsar=1,format=yuv420p[v0];"
-                "[1:v]fps=30,scale=3840:2160,setsar=1,format=yuv420p[v1];"
+                f"[0:v]fps={mode.fps},scale={mode.width}:{mode.height},setsar=1,format=yuv420p[v0];"
+                f"[1:v]fps={mode.fps},scale={mode.width}:{mode.height},setsar=1,format=yuv420p[v1];"
                 "[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];"
                 "[1:a]aresample=48000,aformat=channel_layouts=stereo[a1];"
                 "[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]",
                 "-map", "[v]", "-map", "[a]", "-c:v", "libx264",
-                "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+                "-preset", mode.preset, "-crf", mode.crf, "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
                 "-movflags", "+faststart", temporary)
             measured = duration(temporary)
-            if video_size(temporary) != (3840, 2160):
-                raise RuntimeError("Combined four-scene master is not 4K")
+            if video_size(temporary) != mode.size:
+                raise RuntimeError("Combined four-scene master has the wrong render size")
             if abs(measured - (before_seconds + scene_duration)) > .5:
                 raise RuntimeError("Four-scene duration mismatch")
             # Perform video+audio decoding, not simply a file existence check.
@@ -348,13 +354,16 @@ def integrate(output_root, *, remotion_root, shared_voice=None):
         qa["expected_duration"] = measured
         qa["final_duration"] = measured
         qa["duration_delta"] = 0.0
+        qa["render_mode"] = mode.name
+        qa["video_output"] = list(mode.size)
+        qa["fps"] = mode.fps
         qa["scene05_verified"] = {
             "source": board["dataOrigin"], "market_snapshot_utc": board["marketSnapshotUTC"],
             "gw": board["nextGameweek"], "squad": 15, "start_xi": 11,
             "bench": 4, "budget": board["totalCost"],
             "video_seconds": scene_duration, "narration_seconds": voice_duration,
             "generation_method": board["method"],
-            "frame_size": [3840, 2160],
+            "frame_size": list(mode.size),
             "sha256": hashlib.sha256(master.read_bytes()).hexdigest(),
         }
         write_json(qa_file, qa)
