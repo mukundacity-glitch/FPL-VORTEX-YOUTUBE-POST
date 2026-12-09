@@ -112,6 +112,11 @@ def patch_market_opening(source: str) -> str:
                  '                         "events": market_motion_events(cues),')
     replace_once('from vortex.day1_market_opening import producer_package',
                  'from vortex.day1_market_opening import producer_package, market_motion_events')
+    replace_once('from vortex.day1_broadcast import REVIEW_PANEL_CSS',
+                 'from vortex.day1_broadcast import REVIEW_PANEL_CSS\n'
+                 'from vortex.day1_design import master_theme')
+    replace_once('+ REVIEW_PANEL_CSS.read_text(encoding="utf-8")',
+                 '+ REVIEW_PANEL_CSS.read_text(encoding="utf-8") + "\\n" + master_theme("review")')
     # The retrospective uses its own GW and observed points, never the upcoming
     # Market Outlook GW. Set this after the compact/provisional editorial pass.
     replace_once('_bench_line = next((beat for beat in segments if beat["id"] == "bench_intro"), None)',

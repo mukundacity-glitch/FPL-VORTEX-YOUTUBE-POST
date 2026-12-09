@@ -421,7 +421,8 @@ def render(analysis, cue_times, assets, logo):
         </aside></main>"""
     else:
         profiles = "".join(_card(profile, *assets[profile["player_id"]]) for profile in analysis["players"])
-    style = Path(__file__).with_name("day1_player_hero.css").read_text()
+    from .day1_design import master_theme
+    style = Path(__file__).with_name("day1_player_hero.css").read_text() + "\n" + master_theme("numbers")
     return f"""<!DOCTYPE html><html lang="en"><meta charset="utf-8"><style>{style}</style>
     <body><header>{logo}<div>FPL PLAYER HERO CARD<strong>The Numbers Behind the Points</strong></div>
     <b>GAMEWEEK {analysis['gameweek']}{' · PROVISIONAL' if analysis.get('provisional') else ''}</b></header>

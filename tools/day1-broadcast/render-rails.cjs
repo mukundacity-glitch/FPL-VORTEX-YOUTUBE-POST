@@ -7,19 +7,20 @@ async function main() {
   const manifest = process.argv[2];
   const scenes = JSON.parse(fs.readFileSync(manifest, 'utf8'));
   const output = path.dirname(manifest);
+  const themeCss = process.argv[3] ? fs.readFileSync(process.argv[3], 'utf8') : '';
   const serveUrl = await bundle({entryPoint: path.join(__dirname, 'index.jsx'), onProgress: () => {}});
   const browser = await openBrowser('chrome', {
     browserExecutable: process.env.VORTEX_CHROMIUM || null,
   });
   try {
     for (const scene of scenes) {
-      const inputProps = {scene};
+      const inputProps = {scene, themeCss};
       const composition = await selectComposition({
         serveUrl, id: 'BroadcastRails', inputProps, puppeteerInstance: browser,
       });
       for (const [label, frame] of [['settled', 35], ['entrance', 12]]) {
         await renderStill({
-          serveUrl, composition, inputProps, frame, puppeteerInstance: browser,
+          serveUrl, composition, inputProps, frame, scale: 2, puppeteerInstance: browser,
           output: path.join(output, `rail-${scene.number}-${label}.png`),
         });
       }

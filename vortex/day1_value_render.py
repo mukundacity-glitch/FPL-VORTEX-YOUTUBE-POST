@@ -296,19 +296,14 @@ def integrate(output_root, *, remotion_root, shared_voice=None):
         shutil.copy2(voice, assets / "scene-5-narration.mp3")
         board["narrationCues"] = [dict(playerId=c["playerId"], start=c["start"], end=c["end"])
                                  for c in cues if c["playerId"] is not None]
-        props = {"board": board,
+        from .day1_design import master_theme
+        props = {"board": board, "themeCss": master_theme("broadcast"),
                  "durationInFrames": int(math.ceil((voice_duration + .5) * 30))}
         props_path = work / "value-board-props.json"
         write_json(props_path, props)
-        clip_1080 = work / "value-board-1080.mp4"
-        run("npx", "remotion", "render", "index.jsx", "ValueBoardStandalone",
-            clip_1080, "--props", props_path, "--codec", "h264", cwd=remotion_root)
         clip = work / "value-board-4k.mp4"
-        run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-            "-i", clip_1080, "-vf", "scale=3840:2160:flags=lanczos,setsar=1",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
-            "-ar", "48000", "-movflags", "+faststart", clip)
+        run("npx", "remotion", "render", "index.jsx", "ValueBoardStandalone",
+            clip, "--props", props_path, "--scale=2", "--codec", "h264", cwd=remotion_root)
         if video_size(clip) != (3840, 2160):
             raise RuntimeError("Scene 05 video dimensions invalid")
         scene_duration = duration(clip)

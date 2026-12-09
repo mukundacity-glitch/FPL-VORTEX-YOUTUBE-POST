@@ -74,16 +74,24 @@ def fetch_media(work):
 def still(dest,art,scene,index,ep):
     with Image.open(art) as source:
         image=source.convert("RGB").resize((3840,2160),Image.Resampling.LANCZOS)
+    from ..day1_design import boundary_theme
+    shared = boundary_theme()
+    font_path, palette = FONT, PALETTE
+    if shared:
+        design, font_path = shared
+        c = design["colors"]
+        palette = dict(panel=c["navy"], outline=c["cyan"], accent=c["cyan"],
+                       gold=c["gold"], title=c["white"], detail=c["grey_text"], source=c["grey_text"])
     d=ImageDraw.Draw(image)
-    d.rounded_rectangle((240,480,3600,1700),radius=56,fill=PALETTE["panel"],outline=PALETTE["outline"],width=5)
+    d.rounded_rectangle((240,480,3600,1700),radius=56,fill=palette["panel"],outline=palette["outline"],width=5)
     def line(y,s,size,role):
-        font=ImageFont.truetype(str(FONT),size)
+        font=ImageFont.truetype(str(font_path),size)
         while d.textlength(s,font=font)>3150 and size>38:
             size-=2
-            font=ImageFont.truetype(str(FONT),size)
+            font=ImageFont.truetype(str(font_path),size)
         if d.textlength(s,font=font)>3150:
             raise ValueError("Official text does not fit safe area")
-        d.text((340,y),s,font=font,fill=PALETTE[role])
+        d.text((340,y),s,font=font,fill=palette[role])
     line(565,f"{index:02d} / 05    ·    {ep['label'].upper()}    ·    GW{ep['focus_gw']}",60,"accent")
     line(740,scene["title"],112,"gold")
     line(990,scene["headline"],112,"title")

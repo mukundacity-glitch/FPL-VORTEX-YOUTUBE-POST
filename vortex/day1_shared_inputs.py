@@ -186,7 +186,7 @@ def bootstrap_market(packet, bootstrap, *, gameweek):
     return dict(bootstrap, elements=elements)
 
 
-def materialize_source(root, token, request=None, *, voice_only=False):
+def materialize_source(root, token, request=None, *, voice_only=False, design_only=False):
     """Retrieve the existing private, pinned source; never print credentials."""
     from urllib.request import Request, build_opener, HTTPRedirectHandler
     from urllib.error import HTTPError
@@ -227,7 +227,8 @@ def materialize_source(root, token, request=None, *, voice_only=False):
         put(path, INPUTS[path], VOICE_REF)
         return
     for path, sha in INPUTS.items():
-        put(path, sha, VOICE_REF if path.startswith("configs/") else DESIGN_REF)
+        if not design_only or path.startswith("design_system/"):
+            put(path, sha, VOICE_REF if path.startswith("configs/") else DESIGN_REF)
     from .day1_master_presentation import FONT_MANIFEST, FONT_FAMILIES
     prefix = "design_system/premium_4k/"
     put(prefix+"fonts.json",FONT_MANIFEST,DESIGN_REF,"git")

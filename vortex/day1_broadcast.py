@@ -52,6 +52,8 @@ def presentation_digest():
     for path in (Path(__file__), PROJECT / "index.jsx", PROJECT / "broadcast.css",
                  PROJECT / "render-rails.cjs", PROJECT / "package-lock.json"):
         digest.update(path.read_bytes())
+    from .day1_design import master_theme
+    digest.update(master_theme("broadcast").encode())
     return digest.hexdigest()
 
 
@@ -60,7 +62,11 @@ def render_rails(scenes, work):
     manifest = work / "scenes.json"
     manifest.write_text(json.dumps(scenes), encoding="utf-8")
     if scenes:
-        subprocess.run(["node", str(PROJECT / "render-rails.cjs"), str(manifest.resolve())], check=True)
+        from .day1_design import master_theme
+        css = work / "day1-broadcast-theme.css"
+        css.write_text(master_theme("broadcast"), encoding="utf-8")
+        subprocess.run(["node", str(PROJECT / "render-rails.cjs"), str(manifest.resolve()),
+                        str(css.resolve())], check=True)
 
 
 def video_filter(scene, index, rails_index, work, width, height, fps):

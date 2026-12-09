@@ -174,9 +174,7 @@ def narration(board, name_for, *, compact=False):
 
 
 def render(board, cues, assets, captions, logo, *, layout_test=False):
-    from .day1_shared_inputs import workflow_packet
-    from .day1_master_presentation import market_css
-    import os
+    from .day1_design import master_theme
 
     if not layout_test and (not logo or any(
             not all(assets.get(p["id"], ("", ""))) for p in board["players"])):
@@ -212,15 +210,7 @@ def render(board, cues, assets, captions, logo, *, layout_test=False):
             <h3>NEXT FIXTURES</h3><ul>{''.join(fixture_rows) or '<li>NONE CONFIRMED</li>'}</ul></aside></article>"""
 
     p = board["players"][0]
-    packet = workflow_packet()
-    css = Path(__file__).with_suffix(".css").read_text(encoding="utf-8")
-    if packet:
-        graphics = packet["graphics"]
-        css += "\n" + market_css(graphics, Path(os.environ["VORTEX_DAY1_SHARED_PROFILE"]))
-        c = graphics["colors"]
-        css += (f"main{{font-family:'Day1Shared Inter',Arial,sans-serif}}"
-                f"main .hero,main aside{{background:linear-gradient(150deg,{c['navy_end']},{c['navy']})}}"
-                f"main .sell{{background:{c['red']};color:{c['white']}}}")
+    css = Path(__file__).with_suffix(".css").read_text(encoding="utf-8") + "\n" + master_theme("market")
     payload = json.dumps({"cues": cues}).replace("<", "\\u003c")
     agenda = "".join(f'<li id="agenda-{i}">{escape(a)}</li>' for i, a in enumerate(AGENDA, 1))
     matrix = "".join(f'<dt>{escape(a)}</dt><dd>{escape(b)}</dd>' for a, b in decisions(board))
