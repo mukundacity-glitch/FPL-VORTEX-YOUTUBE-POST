@@ -65,8 +65,9 @@ def render_rails(scenes, work):
         from .day1_design import master_theme
         css = work / "day1-broadcast-theme.css"
         css.write_text(master_theme("broadcast"), encoding="utf-8")
+        from .day1_render_mode import render_mode
         subprocess.run(["node", str(PROJECT / "render-rails.cjs"), str(manifest.resolve()),
-                        str(css.resolve())], check=True)
+                        str(css.resolve()), str(render_mode().browser_scale)], check=True)
 
 
 def video_filter(scene, index, rails_index, work, width, height, fps):

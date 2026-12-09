@@ -42,7 +42,7 @@ def scene_timeline(qa, video_seconds, *, scene_specs=SCENES):
     return timeline
 
 
-def capture_scene_evidence(video, timeline, slide_dir):
+def capture_scene_evidence(video, timeline, slide_dir, *, expected_size=(3840, 2160)):
     frames = []
     for scene in timeline:
         sample = scene["start_seconds"] + scene["duration"] / 2
@@ -53,8 +53,8 @@ def capture_scene_evidence(video, timeline, slide_dir):
             "-frames:v", "1", "-threads", "1", str(path),
         ], check=True)
         with Image.open(path) as image:
-            if image.size != (3840, 2160):
-                raise RuntimeError(f"Final scene {scene['number']} frame is not 4K")
+            if image.size != expected_size:
+                raise RuntimeError(f"Day 1 scene {scene['number']} has wrong frame size: {image.size}")
             frame = image.convert("L").resize((192, 108))
         dark_pixels = sum(frame.histogram()[:24])
         if dark_pixels >= frame.width * frame.height * .98:

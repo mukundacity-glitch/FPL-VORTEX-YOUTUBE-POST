@@ -17,6 +17,7 @@ import re
 import subprocess
 
 from .day1_final_scenes import capture_scene_evidence, scene_timeline
+from .day1_render_mode import render_mode, video_title
 
 
 DEFAULT_OUTPUT_ROOT = Path("/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO")
@@ -238,15 +239,10 @@ def build_youtube_studio_package(output_root):
             f"Day 1 final export is {video_probe['duration']:.2f}s. "
             f"The private upload requires {DAY1_MAX_EXPORT_SECONDS:.0f}s or less."
         )
-    if (video_probe["width"], video_probe["height"]) != YT_VIDEO_SIZE:
-        raise RuntimeError(
-            "YouTube Studio package requires a true 4K final MP4; "
-            f"found {video_probe['width']}x{video_probe['height']}"
-        )
-    if list(qa.get("video_output") or []) != [3840, 2160]:
-        raise RuntimeError(
-            f"Final video QA is not true 4K: {qa.get('video_output')}"
-        )
+    mode = render_mode()
+    mode.verify(video_probe["width"], video_probe["height"], video_probe["fps"])
+    if list(qa.get("video_output") or []) != list(mode.size) or qa.get("render_mode") != mode.name:
+        raise RuntimeError("Day 1 output QA does not match the requested format")
 
     match = re.search(r"(?:^|_)GW(\d{1,2})(?:_|$)", final_video.name, re.I)
     preview_gw = int(match.group(1)) if match else 0
@@ -264,9 +260,10 @@ def build_youtube_studio_package(output_root):
     if board.get("nextGameweek") != preview_gw:
         raise RuntimeError("Value Board Gameweek does not match the rendered video")
     timeline = scene_timeline(qa, video_probe["duration"])
-    capture_scene_evidence(final_video, timeline, output_root / "SLIDE")
+    capture_scene_evidence(final_video, timeline, output_root / "SLIDE", expected_size=mode.size)
     market = _vx23_read_json(data_dir / "market_opening.json", "Market Outlook")
     metadata = _vx23_metadata(preview_gw, review_gw, review_status, timeline, board, market)
+    metadata["title"] = video_title(metadata["title"], mode.name)
     qa["verified_final_scenes"] = timeline
     _vx23_atomic_json(data_dir / "final_video_qa.json", qa)
     chapters = metadata["chapters"]
@@ -281,6 +278,7 @@ def build_youtube_studio_package(output_root):
 
     package = {
         "version": "FPL-VORTEX-YOUTUBE-PRIVATE-AUTO-V4",
+        "render_mode": mode.name,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "render_revision": os.environ.get("GITHUB_SHA") or None,
         "snapshot_revision": review.get("snapshot_revision"),
