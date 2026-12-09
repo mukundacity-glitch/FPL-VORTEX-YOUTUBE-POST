@@ -172,14 +172,20 @@ class Day1WorkflowGates(unittest.TestCase):
             payload = f'printf "Notebook-only marker\\n"; exit {exit_code}'
             script = preamble + f"bash -c '{payload}' 2>&1 | day1_log\n"
             with self.subTest(exit_code=exit_code), TemporaryDirectory() as tmp:
-                env = {**os.environ, "RUNNER_TEMP": tmp}
+                env = {**os.environ, "RUNNER_TEMP": tmp, "GITHUB_STEP_SUMMARY": str(Path(tmp) / "summary")}
                 done = subprocess.run(["bash", "-eo", "pipefail", "-c", script], env=env,
                                       capture_output=True, text=True)
                 self.assertEqual(done.returncode, exit_code)
                 local = Path(tmp) / "day-1.log"
                 self.assertIn("Notebook-only marker", local.read_text())
                 self.assertNotIn("Notebook-only marker", done.stdout + done.stderr)
-                self.assertEqual("detailed log stayed on the runner" in done.stdout, bool(exit_code))
+                self.assertEqual("Day 1 stopped at setup (pending)" in done.stdout, bool(exit_code))
+                summary = Path(tmp) / "summary"
+                if exit_code:
+                    self.assertIn("setup", summary.read_text())
+                    self.assertNotIn("Notebook-only marker", summary.read_text())
+                else:
+                    self.assertFalse(summary.exists())
                 self.assertEqual(local.stat().st_mode & 0o777, 0o600)
 
     def test_normal_run_delivers_private_draft_without_public_media_or_log(self):

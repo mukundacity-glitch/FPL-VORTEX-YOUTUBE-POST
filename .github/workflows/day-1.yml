@@ -291,6 +291,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Require verified MY-FPL-DATA before Day 1 forecasts
+        env:
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
+        shell: bash
+        run: python3 -m vortex.day1_master_readiness
+
       - name: Clone Day 1 FPL Core data
         uses: actions/checkout@v7
         with:
@@ -717,7 +723,30 @@ jobs:
           # This run creates a private draft. Keep raw notebook output off
           # the public Actions console.
           day1_log() { (umask 077; cat > "${RUNNER_TEMP}/day-1.log"); }
-          trap 'echo "::error::Day 1 notebook failed; its detailed log stayed on the runner."' ERR
+          # Public diagnostics accept only a fixed phase and fixed error
+          # category. Do not quote anything from the raw log or exception.
+          export DAY1_SAFE_STATUS="${RUNNER_TEMP}/day1-safe-status.txt"
+          (umask 077; printf '%s\n' 'setup:pending' > "${DAY1_SAFE_STATUS}")
+          report_day1_failure() {
+            local phase=unknown category=unknown
+            if IFS=: read -r phase category < "${DAY1_SAFE_STATUS}"; then
+              if [[ ! "$phase" =~ ^(setup|source|runtime-patch|ryan-preflight|official-snapshot|cell-(0[1-9]|[12][0-9]|3[0-3]))$ ]]; then
+                phase=unknown
+              fi
+              case "$category" in
+                pending|connection|http|timeout|missing-file|dependency|invalid-value|renderer-process|runtime|unknown) ;;
+                *) category=unknown ;;
+              esac
+            else
+              phase=unknown
+              category=unknown
+            fi
+            printf '::error::Day 1 stopped at %s (%s). Private execution output was not published.\n' "$phase" "$category"
+            if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+              printf -- '- Day 1 failed at `%s` (`%s`).\n' "$phase" "$category" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+          trap report_day1_failure ERR
           python - <<'PY' 2>&1 | day1_log
           import asyncio
           import hashlib
@@ -731,6 +760,31 @@ jobs:
           from edge_tts.drm import DRM
           from IPython.core.interactiveshell import InteractiveShell
 
+          status_path = Path(os.environ["DAY1_SAFE_STATUS"])
+
+          def progress(phase, category="pending"):
+              status_path.write_text(f"{phase}:{category}\n", encoding="utf-8")
+
+          def failure_category(error):
+              import subprocess
+
+              if isinstance(error, (TimeoutError, asyncio.TimeoutError)):
+                  return "timeout"
+              if isinstance(error, aiohttp.ClientResponseError):
+                  return "http"
+              if isinstance(error, (ConnectionError, aiohttp.ClientConnectionError)):
+                  return "connection"
+              if isinstance(error, FileNotFoundError):
+                  return "missing-file"
+              if isinstance(error, ImportError):
+                  return "dependency"
+              if isinstance(error, ValueError):
+                  return "invalid-value"
+              if isinstance(error, subprocess.CalledProcessError):
+                  return "renderer-process"
+              return "runtime" if error is not None else "unknown"
+
+          progress("source")
           source_path = Path(os.environ["SOURCE_FILE"]).resolve()
           source_bytes = source_path.read_bytes()
           actual_hash = hashlib.sha256(source_bytes).hexdigest()
@@ -743,6 +797,7 @@ jobs:
           source = source_bytes.decode("utf-8")
           # Keep the protected 33-cell notebook intact; patch its public FPL
           # session in memory to use the same browser-style headers as preflight.
+          progress("runtime-patch")
           from vortex.day1_notebook_runtime import patch_day1_fpl_session, patch_market_opening, patch_day1_voice, patch_day1_render_mode
           source = patch_day1_render_mode(patch_day1_voice(patch_market_opening(patch_day1_fpl_session(source))))
 
@@ -756,6 +811,7 @@ jobs:
           # edge-tts 7.3.1 implements Microsoft's v2 Sec-MS-GEC token format.
           # Do not monkey-patch WSS_URL: the previous custom endpoint override
           # paired the new endpoint with the old v1 token and failed its handshake.
+          progress("ryan-preflight")
           if edge_tts.__version__ != "7.3.1":
               raise RuntimeError("Day 1 Edge transport requires edge-tts 7.3.1 (v2 token support)")
           if not edge_constants.SEC_MS_GEC_VERSION.startswith("2-"):
@@ -810,7 +866,11 @@ jobs:
                   f"Day 1 Edge Ryan connection failed after 3 attempts ({type(last_error).__name__})"
               ) from last_error
 
-          asyncio.run(verify_ryan_connection())
+          try:
+              asyncio.run(verify_ryan_connection())
+          except Exception as err:
+              progress("ryan-preflight", failure_category(err.__cause__ or err))
+              raise
 
           shell = InteractiveShell.instance()
           shell.autoawait = True
@@ -820,6 +880,8 @@ jobs:
           import traceback
 
           for index, cell in enumerate(cells, 1):
+              phase = f"cell-{index:02d}"
+              progress(phase)
               label = next(
                   (
                       line.removeprefix("# ").strip()
@@ -832,6 +894,7 @@ jobs:
               try:
                   result = shell.run_cell(cell, store_history=False, silent=False)
               except Exception as err:
+                  progress(phase, failure_category(err))
                   # A shell-level exception must also close the group before
                   # printing the complete traceback at top-level log visibility.
                   print("::endgroup::", flush=True)
@@ -843,6 +906,7 @@ jobs:
 
               err = result.error_before_exec or result.error_in_exec
               if err is not None or not result.success:
+                  progress(phase, failure_category(err))
                   if err is not None:
                       print(f"::error::Block {index} ({label}): {type(err).__name__}: {err}", flush=True)
                       traceback.print_exception(type(err), err, err.__traceback__, file=sys.stdout)
@@ -854,7 +918,12 @@ jobs:
               if label == "FPL VORTEX WEEKLY — CELL 3":
                   from vortex.day1_preflight import verify_notebook_snapshot
 
-                  verify_notebook_snapshot(shell.user_ns)
+                  progress("official-snapshot")
+                  try:
+                      verify_notebook_snapshot(shell.user_ns)
+                  except Exception as err:
+                      progress("official-snapshot", failure_category(err))
+                      raise
 
           print("Day 1 execution: PASS")
           PY
@@ -1297,6 +1366,9 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_day1_intro_voice_gate.py' -v
       - name: Prove original Day 1 cell exceptions surface clearly
         run: python -m unittest discover -s tests -p 'test_day1_runner_diagnostics.py' -v
+      - name: Verify canonical Day 1 hold without production
+        run: python -m unittest discover -s tests -p 'test_day1_master_readiness.py'
+
       - name: Validate retrospective review manifest and legitimate script file
         run: python -m unittest discover -s tests -p 'test_day1_publish_contract.py' -v
       - name: Verify the Value Board budget, selection rules and hero cards
