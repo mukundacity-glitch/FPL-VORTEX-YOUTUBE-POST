@@ -35,7 +35,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def _read(path, token, *, sleep=time.sleep):
+def _read(path, token, *, sleep=time.sleep, max_bytes=131072):
     opener = build_opener(NoRedirect())
     for retry in range(3):
         request = Request(ROOT + path, headers={
@@ -45,9 +45,9 @@ def _read(path, token, *, sleep=time.sleep):
         })
         try:
             with opener.open(request, timeout=12) as r:
-                raw = r.read(131073)
-                if len(raw) > 131072:
-                    raise ValueError("Catalog response exceeds size limit")
+                raw = r.read(max_bytes + 1)
+                if len(raw) > max_bytes:
+                    raise ValueError("Master response exceeds size limit")
                 return json.loads(raw)
         except HTTPError as err:
             if err.code not in (429, 500, 502, 503, 504) or retry == 2:
@@ -105,3 +105,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
