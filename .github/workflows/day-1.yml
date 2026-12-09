@@ -291,6 +291,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Require verified MY-FPL-DATA before Day 1 forecasts
+        env:
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
+        shell: bash
+        run: python3 -m vortex.day1_master_readiness
+
       - name: Clone Day 1 FPL Core data
         uses: actions/checkout@v7
         with:
@@ -736,7 +742,9 @@ jobs:
               category=unknown
             fi
             printf '::error::Day 1 stopped at %s (%s). Private execution output was not published.\n' "$phase" "$category"
-            printf -- '- Day 1 failed at `%s` (`%s`).\n' "$phase" "$category" >> "$GITHUB_STEP_SUMMARY"
+            if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+              printf -- '- Day 1 failed at `%s` (`%s`).\n' "$phase" "$category" >> "$GITHUB_STEP_SUMMARY"
+            fi
           }
           trap report_day1_failure ERR
           python - <<'PY' 2>&1 | day1_log
@@ -1358,6 +1366,9 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_day1_intro_voice_gate.py' -v
       - name: Prove original Day 1 cell exceptions surface clearly
         run: python -m unittest discover -s tests -p 'test_day1_runner_diagnostics.py' -v
+      - name: Verify canonical Day 1 hold without production
+        run: python -m unittest discover -s tests -p 'test_day1_master_readiness.py'
+
       - name: Validate retrospective review manifest and legitimate script file
         run: python -m unittest discover -s tests -p 'test_day1_publish_contract.py' -v
       - name: Verify the Value Board budget, selection rules and hero cards
