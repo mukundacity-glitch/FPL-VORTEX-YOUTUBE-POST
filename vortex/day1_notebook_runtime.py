@@ -127,3 +127,39 @@ def patch_market_opening(source: str) -> str:
     replace_once('f"Gameweek {REVIEW_GW}, {formation}{_review_score_text}."\n    )\n    await make_segment',
                  'f"Now, my Gameweek {REVIEW_GW} review."\n    )\n    await make_segment')
     return source
+
+
+
+def patch_day1_voice(source: str) -> str:
+    """Replace active speech presets without altering immutable notebook source."""
+    def substitute(old, new):
+        nonlocal source
+        if source.count(old) != 1:
+            raise RuntimeError("Day 1 voice runtime marker drift: " + old.splitlines()[0])
+        source = source.replace(old, new, 1)
+
+    start = 'VOICE = "en-GB-RyanNeural"'
+    end = 'print(f"✅ TTS voice: {VOICE}")'
+    if source.count(start) != 1 or source.count(end) != 1:
+        raise RuntimeError("Day 1 legacy voice block could not be identified")
+    a = source.index(start)
+    b = source.index(end, a)
+    source = source[:a] + (
+        'from vortex.day1_voice import settings as _vx_day1_voice_settings\n'
+        '_VX_DAY1_SPEECH = _vx_day1_voice_settings()\n'
+        'VOICE = _VX_DAY1_SPEECH["voice"]\n'
+        'def vx_tts_profile(mood="analysis"):\n'
+        '    return {key: _VX_DAY1_SPEECH[key] for key in ("rate", "pitch", "volume")}\n\n'
+    ) + source[b:]
+    substitute('print("✅ TTS moods: " + " • ".join(\n'
+               '    f"{name} {profile[\'rate\']} / {profile[\'pitch\']}"\n'
+               '    for name, profile in MOODS.items()\n'
+               '))', 'print("✅ TTS: approved MY-FPL-DATA profile")')
+    substitute('    profile = review_voice_profile(mood, variation=int(seg.get("player_id") or 0))',
+               '    profile = vx_tts_profile(mood)')
+    substitute('    review_voice_profile, measured_audio_report, word_timed_vtt,',
+               '    measured_audio_report, word_timed_vtt,')
+    substitute('async def make_audio(key,text,rate_override=None):', 'async def make_audio(key,text):')
+    substitute('    if key == "00_intro":\n        profile["rate"] = "+0%"\n'
+               '    if rate_override is not None:\n        profile["rate"]=str(rate_override)\n', '')
+    return source

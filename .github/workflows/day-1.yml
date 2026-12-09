@@ -43,6 +43,8 @@ on:
       - ".github/workflows/day-1.yml"
       - "vortex/day1_preflight.py"
       - "vortex/day1_notebook_runtime.py"
+      - "vortex/day1_voice.py"
+      - "tests/test_day1_voice.py"
       - "tests/test_day1_preflight.py"
       - "tests/test_day1_notebook_runtime.py"
       - "tests/test_day1_market_opening.py"
@@ -204,6 +206,17 @@ jobs:
           sudo apt-get install -y ffmpeg fonts-dejavu-core
           python -m pip install -c requirements-day1.constraints.txt Pillow edge-tts requests
           ffprobe -version
+      - name: Require the pinned MY-FPL-DATA narration settings
+        shell: bash
+        env:
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN || secrets.DAY1_HISTORY_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          voice_root="$(mktemp -d "${RUNNER_TEMP}/day1-voice-XXXXXX")"
+          python -m vortex.day1_voice --profile-root "${voice_root}"
+          echo "VORTEX_DAY1_VOICE_PROFILE=${voice_root}/configs/voice_narration.yaml" >> "${GITHUB_ENV}"
+
       - name: Render and validate without publishing
         shell: bash
         env:
@@ -309,6 +322,7 @@ jobs:
 
           python -m unittest discover -s tests -p 'test_day1_narration_sync.py' -v
           python -m unittest discover -s tests -p 'test_day1_market_opening.py' -v
+          python -m unittest discover -s tests -p 'test_day1_voice.py' -v
           python -m unittest discover -s tests -p 'test_day1_review_opening.py' -v
           python -m unittest discover -s tests -p 'test_day1_review_contract.py' -v
           python -m unittest discover -s tests -p 'test_day1_editorial.py' -v
@@ -609,6 +623,17 @@ jobs:
       - run: npm ci --no-audit --no-fund
         working-directory: tools/day1-broadcast
 
+      - name: Require the pinned MY-FPL-DATA narration settings
+        shell: bash
+        env:
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN || secrets.DAY1_HISTORY_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          voice_root="$(mktemp -d "${RUNNER_TEMP}/day1-voice-XXXXXX")"
+          python -m vortex.day1_voice --profile-root "${voice_root}"
+          echo "VORTEX_DAY1_VOICE_PROFILE=${voice_root}/configs/voice_narration.yaml" >> "${GITHUB_ENV}"
+
       - name: Link approved MY-FPL-DATA observations and settings
         shell: bash
         env:
@@ -617,7 +642,7 @@ jobs:
           set -euo pipefail
           umask 077
           if [[ -z "${FPL_DATA_READ_TOKEN}" ]]; then
-            echo "::warning::MY-FPL-DATA read access unavailable; Day 1 is using its existing settings for this run."
+            echo "::warning::MY-FPL-DATA read access unavailable; Day 1 is using legacy market data and graphics for this run."
             exit 0
           fi
           shared_dir="$(mktemp -d "${RUNNER_TEMP}/day1-shared-XXXXXX")"
@@ -647,9 +672,9 @@ jobs:
               echo "VORTEX_DAY1_SHARED_PROFILE=${shared_dir}/profile/design_system/premium_4k"
               echo "VORTEX_DAY1_SHARED_SEASON=${season}"
             } >> "${GITHUB_ENV}"
-            echo "Day 1 linked: MY-FPL-DATA market observations, fonts, colors and Scene 5 speech." >> "${GITHUB_STEP_SUMMARY}"
+            echo "Day 1 linked: MY-FPL-DATA market observations, fonts and colors. Shared speech was validated separately." >> "${GITHUB_STEP_SUMMARY}"
           else
-            echo "::warning::MY-FPL-DATA link failed validation; Day 1 is using its existing data and settings for this run."
+            echo "::warning::MY-FPL-DATA link failed validation; Day 1 is using legacy market data and graphics for this run."
             echo "Day 1 shared link not used; verified master snapshot or access unavailable." >> "${GITHUB_STEP_SUMMARY}"
           fi
 
@@ -690,8 +715,8 @@ jobs:
           source = source_bytes.decode("utf-8")
           # Keep the protected 33-cell notebook intact; patch its public FPL
           # session in memory to use the same browser-style headers as preflight.
-          from vortex.day1_notebook_runtime import patch_day1_fpl_session, patch_market_opening
-          source = patch_market_opening(patch_day1_fpl_session(source))
+          from vortex.day1_notebook_runtime import patch_day1_fpl_session, patch_market_opening, patch_day1_voice
+          source = patch_day1_voice(patch_market_opening(patch_day1_fpl_session(source)))
 
           marker = re.compile(
               r"(?m)(?=^# ={20,}\n# [^\n]*\bCELL\s+\d+[A-Za-z]?\b[^\n]*\n)"

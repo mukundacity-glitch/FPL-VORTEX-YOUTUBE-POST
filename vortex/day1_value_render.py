@@ -155,10 +155,8 @@ def narration_parts(board, *, compact=False):
     return parts
 
 async def render_voice(parts, work, *, shared_voice=None):
-    settings = {"voice": "en-GB-RyanNeural", "rate": "+6%", "pitch": "-2Hz"}
-    if shared_voice is not None:
-        from .day1_master_presentation import speech_arguments
-        settings = speech_arguments(shared_voice)
+    from .day1_voice import settings as voice_settings
+    settings = voice_settings(shared_voice)
     pieces, times, elapsed = [], [], 0.0
     for index, (player_id, text) in enumerate(parts):
         target = work / f"voice-{index:02d}.mp3"
@@ -374,10 +372,7 @@ def main():
     parser.add_argument("--output-root", default="/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO")
     parser.add_argument("--remotion-root", default="tools/day1-broadcast")
     args = parser.parse_args()
-    from .day1_shared_inputs import workflow_packet
-    packet = workflow_packet()
-    integrate(args.output_root, remotion_root=Path(args.remotion_root).resolve(),
-              shared_voice=packet["voice"] if packet is not None else None)
+    integrate(args.output_root, remotion_root=Path(args.remotion_root).resolve())
 
 
 if __name__ == "__main__":
