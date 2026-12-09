@@ -1224,6 +1224,19 @@ def _patch_hosted_edition(payload: dict, output: Path, input_root: Path, profile
     b = audio.index('print("✅ WordBoundary', a)
     audio = audio[:a] + audio[b:]
     _set_cell_source(cells[4], audio)
+    # The lower xMins rows previously bypassed the official photo resolver
+    # and depended on legacy browser URLs. They use the same verified
+    # identity, portrait and embedded badge pipeline as the featured cards.
+    minutes = _cell_source(cells[7])
+    start = minutes.index("def _s2_remaining_row(")
+    head, rows = minutes[:start], minutes[start:]
+    old = '    image = _s2_e(player.get("img") or "")\n    badge = _s2_e(player.get("badge") or "")'
+    if rows.count(old) != 1:
+        raise RuntimeError("Day 2 expected-minutes row asset anchor changed")
+    rows = rows.replace(old, '    visual = vx_player_visual(player)\n'
+                        '    image = _s2_e(visual["src"])\n'
+                        '    badge = _s2_e(visual["badge"])')
+    _set_cell_source(cells[7], head + rows)
     # Preserve the fixture-card structure and use the official five paint pairs.
     diff = _cell_source(cells[13])
     a = diff.index("def _s5_fdr_style(")
