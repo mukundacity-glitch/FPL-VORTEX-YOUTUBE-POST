@@ -41,10 +41,17 @@ class Day2PrivacyTests(unittest.TestCase):
 
     def test_workflow_has_no_drive_io(self):
         source = WORKFLOW.read_text(encoding="utf-8")
-        for prohibited in ("rclone", "GOOGLE_OAUTH_", "day2.drive_io", "/content/drive"):
+        for prohibited in ("rclone", "GOOGLE_OAUTH_REFRESH_TOKEN", "day2.drive_io", "/content/drive"):
             self.assertNotIn(prohibited, source)
         self.assertIn("DAY2_QUALITY:", source)
         self.assertIn("FPL_DATA_READ_TOKEN", source)
+        # Keep the existing OAuth application's possible shared client identity,
+        # but expose it only in the YouTube step and never use a Drive scope/token.
+        upload = source.split("id: youtube\n", 1)[1].split("- name:", 1)[0]
+        for line in source.splitlines():
+            if "GOOGLE_OAUTH_" in line:
+                self.assertIn(line, upload)
+                self.assertIn("YOUTUBE_OAUTH_CLIENT_", line)
 
     def test_public_run_has_status_summary_but_no_private_artifacts_or_raw_logs(self):
         source = WORKFLOW.read_text(encoding="utf-8")

@@ -1166,19 +1166,20 @@ def _patch_brand_asset(payload: dict) -> None:
     logo = Path(os.environ["DAY2_ASSET_DIR"]) / "logo1.png"
     if not logo.is_file():
         raise FileNotFoundError(f"Day 2 original logo is missing: {logo}")
-    badge = Path(__file__).with_name("assets") / "premier-league-approved.png"
-    if not badge.is_file():
-        raise FileNotFoundError("Missing original Day 2 Premier League badge; no substitution is allowed")
     from PIL import Image
-    for path in (logo, badge):
-        with Image.open(path) as im:
-            im.verify()
+    with Image.open(logo) as im:
+        im.verify()
     source = _cell_source(payload["cells"][2])
-    for name, path in (("logo", logo), ("pl", badge)):
-        old = f'_vx_find_asset("{name}.png")'
-        if source.count(old) != 1:
-            raise RuntimeError("Day 2 shared badge selector changed unexpectedly")
-        source = source.replace(old, f"_vx_Path({str(path.resolve())!r})", 1)
+    old = '_vx_find_asset("logo.png")'
+    if source.count(old) != 1:
+        raise RuntimeError("Day 2 shared crest selector changed unexpectedly")
+    source = source.replace(old, f"_vx_Path({str(logo.resolve())!r})", 1)
+    # All seven archived slide templates leave the Colab league badge unused.
+    # Do not block on a logo file which is never displayed, or add a new badge.
+    if any(re.search(r"\b(?:PL_BUG_HTML|PL_BUG_CSS|PL_LOGO_URI)\b", _cell_source(cell))
+           for i, cell in enumerate(payload["cells"]) if i != 2):
+        raise RuntimeError("A Day 2 scene now uses the league badge; approve its source first")
+    source = source[:source.index("# PREMIER LEAGUE BROADCAST BADGE")]
     _set_cell_source(payload["cells"][2], source)
 
 

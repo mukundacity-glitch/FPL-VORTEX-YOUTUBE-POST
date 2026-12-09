@@ -1,6 +1,6 @@
 # Day 2: MY-FPL-DATA migration proposal
 
-**Do not merge before verifying the locked branding and all seven scene types.**
+**Verify existing branding, all seven scene types, and timing before merging.**
 Main/rollback at audit start: `bb37e38d3a3f09e0051638fce3e43a8f79a4bfb7`.
 The last verified baseline is Actions run 47795719515 (legacy pipeline, private
 YouTube verification and a Drive output copy). No production dispatch or upload
@@ -20,10 +20,11 @@ is authorized as part of this change.
   Optional legacy Day 1 forecast caches, elite ownership and personalized data
   are not read from Drive. Their existing absence paths must be verified against
   the current seven scenes before release. Source decisions go into the summary.
-- Require the original Premier League badge as a scoped Day 2 asset. Do not
-  independently redraw it or use initials. No approved copy currently exists
-  in the accessible GitHub inputs; this is a release blocker. The existing
-  Vortex logo continues to use its approved pinned recovery chain.
+- The approved original Vortex crest and footer stay in their existing
+  locations. The Colab notebook defined a Premier League badge but none of
+  the seven existing slide sources consume its HTML, styling or image. The
+  seven saved renders independently confirmed that dead path. The GitHub
+  runner no longer requires the unused file; it does not add a new mark.
 - Today's selectors affect the renderer, and unverified final portraits/crests
   fail rather than being replaced by invented or unrelated images. Verify
   heading/label legibility, all logos and the unchanged frame at every actual
