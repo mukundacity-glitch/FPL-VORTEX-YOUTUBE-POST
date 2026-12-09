@@ -13,12 +13,14 @@ SCENE_KEYS = tuple(SCENES)
 MIN_SCENE_SECONDS = 10
 
 
-def scene_timeline(qa, video_seconds):
+def scene_timeline(qa, video_seconds, *, scene_specs=SCENES):
+    keys = tuple(scene_specs)
+    count = "four" if len(keys) == 4 else "five" if len(keys) == 5 else str(len(keys))
     sections = qa.get("sections") or []
-    if tuple(qa.get("scene_keys") or ()) != SCENE_KEYS or tuple(
+    if tuple(qa.get("scene_keys") or ()) != keys or tuple(
         section.get("key") for section in sections
-    ) != SCENE_KEYS:
-        raise RuntimeError("Final Day 1 export must contain all five scenes in order")
+    ) != keys:
+        raise RuntimeError(f"Final Day 1 export must contain all {count} scenes in order")
 
     elapsed = 0.0
     timeline = []
@@ -30,13 +32,13 @@ def scene_timeline(qa, video_seconds):
         recorded_start = float(section.get("start_seconds", elapsed))
         if not math.isfinite(recorded_start) or abs(recorded_start - elapsed) > 0.5:
             raise RuntimeError(f"Day 1 scene {key} has inconsistent start timing")
-        number, title, _, _ = SCENES[key]
+        number, title, _, _ = scene_specs[key]
         timeline.append(dict(key=key, number=number, title=title,
                              start_seconds=elapsed, duration=seconds))
         elapsed += seconds
 
     if not math.isfinite(video_seconds) or abs(video_seconds - elapsed) > 0.5:
-        raise RuntimeError("Final MP4 duration does not match its five scene sections")
+        raise RuntimeError(f"Final MP4 duration does not match its {count} scene sections")
     return timeline
 
 

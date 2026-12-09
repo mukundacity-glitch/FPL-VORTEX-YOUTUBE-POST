@@ -317,7 +317,7 @@ def integrate_media(output_root: Path, asset_dir: Path) -> dict[str, Any]:
             "Day 1 QA says media was integrated, but the final MP4 hash changed"
         )
 
-    include_opening = existing_qa.get("opening_policy") != "gameweek_brief"
+    include_opening = existing_qa.get("opening_policy") not in {"gameweek_brief", "market_outlook"}
     opening = _required_file(asset_dir / OPENING_NAME) if include_opening else final_mp4
     background = _required_file(asset_dir / BACKGROUND_NAME)
     outro = _required_file(asset_dir / OUTRO_NAME)
@@ -589,7 +589,7 @@ def integrate_media(output_root: Path, asset_dir: Path) -> dict[str, Any]:
     _remove_stale_combined_files(mp3_dir, "*COMBINED*.mp3", combined_mp3)
 
     print("[DAY 1 MEDIA] PASS")
-    print(f"[DAY 1 MEDIA] Opening: {opening.name} ({opening_duration:.3f}s)" if include_opening else "[DAY 1 MEDIA] The Gameweek Brief is integrated; no external intro prepended")
+    print(f"[DAY 1 MEDIA] Opening: {opening.name} ({opening_duration:.3f}s)" if include_opening else "[DAY 1 MEDIA] Program opening is integrated; no external intro prepended")
     print(
         "[DAY 1 MEDIA] Voice-first mix: "
         f"Ryan {VOICE_TARGET_LUFS:.1f} LUFS / "

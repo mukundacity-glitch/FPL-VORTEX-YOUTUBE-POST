@@ -92,7 +92,9 @@ class Day1WorkflowGates(unittest.TestCase):
         self.assertIn(manual + " && needs.fpl-preflight.outputs.route == 'standard'", standard)
         self.assertIn("contents: read", boundary)
         self.assertIn("persist-credentials: false", boundary)
-        for prohibited in ["secrets.", "upload-artifact", "rclone", "youtube_private_upload"]:
+        self.assertEqual(set(re.findall(r"secrets\.([A-Z0-9_]+)", boundary)),
+                         {"FPL_DATA_READ_TOKEN"})
+        for prohibited in ["upload-artifact", "rclone", "youtube_private_upload"]:
             self.assertNotIn(prohibited, boundary)
         self.assertIn('python -m vortex.day1_engine.boundary --mode "$MODE"', boundary)
         self.assertIn(manual, JOBS["fpl-preflight"])
@@ -105,7 +107,7 @@ class Day1WorkflowGates(unittest.TestCase):
         before_upload = [
             "Verify private YouTube upload configuration",
             "vortex.youtube_private_upload --check-credentials",
-            "Verify all five scenes",
+            "Verify all four scenes",
             "vortex.day1_preflight --verify-environment",
             "python -m vortex.youtube_private_upload >/dev/null",
         ]

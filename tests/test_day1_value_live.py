@@ -136,14 +136,14 @@ class LiveValueTests(unittest.TestCase):
         board = make_live_value_board(snapshot=snap)
         self.assertEqual(board["projections"][-1]["xpts"], 0.0)
 
-    def test_scene_five_uses_the_same_conversational_ryan_delivery(self):
+    def test_value_board_requires_the_shared_master_voice(self):
         path = Path(__file__).resolve().parents[1] / "vortex" / "day1_value_render.py"
         source = path.read_text(encoding="utf-8")
-        self.assertIn(
-            'edge_tts.Communicate(text, voice="en-GB-RyanNeural", rate="+6%", pitch="-2Hz")',
-            source,
-        )
-        self.assertNotIn('voice="en-GB-RyanNeural", rate="+0%"', source)
+        self.assertIn("from .day1_voice import settings as voice_settings", source)
+        self.assertIn("settings = voice_settings(shared_voice)", source)
+        self.assertIn("edge_tts.Communicate(text, **settings)", source)
+        self.assertNotIn('"+6%"', source)
+        self.assertNotIn('"-2Hz"', source)
 
     def test_playing_keeper_filter_and_hero_narration(self):
         snap = snapshot()

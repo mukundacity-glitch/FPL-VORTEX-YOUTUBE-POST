@@ -13,24 +13,36 @@ def git_blob(raw):
     return hashlib.sha1(f"blob {len(raw)}\0".encode() + raw).hexdigest()
 
 
-def market_css(graphics, profile):
-    """Dependency: the verified master design profile; no renderer-wide CSS."""
+def verified_fonts(profile):
     profile = Path(profile)
     manifest = (profile / "fonts.json").read_bytes()
     if git_blob(manifest) != FONT_MANIFEST:
         raise ValueError("Day 1 master font manifest identity mismatch")
-    faces = []
+    files = []
     for font in json.loads(manifest)["fonts"]:
         if font["family"] not in FONT_FAMILIES:
             continue
         raw = (profile / "fonts" / font["file"]).read_bytes()
         if git_blob(raw) != font["git_blob"]:
             raise ValueError("Day 1 master font bytes do not match")
+        files.append((font, raw))
+    return files
+
+
+def font_css(profile):
+    faces = []
+    for font, raw in verified_fonts(profile):
         encoded = base64.b64encode(raw).decode()
         # Distinct aliases ensure the original header/footer do not get restyled.
         faces.append("@font-face{font-family:" + json.dumps("Day1Shared " + font["family"]) +
                      ";font-style:normal;font-weight:" + font["weight"] +
                      ";src:url(data:font/ttf;base64," + encoded + ") format('truetype');}")
+    return "\n".join(faces)
+
+
+def market_css(graphics, profile):
+    """Legacy market table adapter for offline/reference use."""
+    faces = [font_css(profile)]
     colors = graphics["colors"]
     paints = {k: colors[k] for k in ("navy", "navy_end", "green", "red", "soft_red", "white", "grey_text")}
     if any(re.fullmatch(r"#[0-9a-fA-F]{6}", v) is None for v in paints.values()):

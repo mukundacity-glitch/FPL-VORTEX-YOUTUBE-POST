@@ -1,4 +1,4 @@
-"""Render current official boundary data in five chapters. No upload or credentials."""
+"""Render current official boundary data in five chapters. No upload; narration shares the approved Day 1 policy."""
 import argparse
 import asyncio
 import hashlib
@@ -9,13 +9,12 @@ import tempfile
 from pathlib import Path
 
 from PIL import Image,ImageDraw,ImageFont,ImageChops,ImageStat
-from vortex.day1_final_scenes import SCENE_KEYS,capture_scene_evidence,scene_timeline
+from vortex.day1_final_scenes import capture_scene_evidence,scene_timeline
 from vortex.day1_prepare_assets import TEMPLATE_URLS,AUDIO_URLS,AUDIO_SHA256,_download
-from .boundary_plan import plan
+from .boundary_plan import KEYS as SCENE_KEYS, TITLES, plan
 from .snapshot import refresh
 from .transport import fetch_json
 
-VOICE="en-GB-RyanNeural"
 ART={"A":"8db2748ee2665af5035ebfb6f63aa7c55c7a230f","B":"7e0c74351835a7b36c84e062937ea2076068ed34"}
 FONT=Path(__file__).resolve().parents[1]/"scene3_assets"/"Inter.ttf"
 FPS=30
@@ -75,16 +74,24 @@ def fetch_media(work):
 def still(dest,art,scene,index,ep):
     with Image.open(art) as source:
         image=source.convert("RGB").resize((3840,2160),Image.Resampling.LANCZOS)
+    from ..day1_design import boundary_theme
+    shared = boundary_theme()
+    font_path, palette = FONT, PALETTE
+    if shared:
+        design, font_path = shared
+        c = design["colors"]
+        palette = dict(panel=c["navy"], outline=c["cyan"], accent=c["cyan"],
+                       gold=c["gold"], title=c["white"], detail=c["grey_text"], source=c["grey_text"])
     d=ImageDraw.Draw(image)
-    d.rounded_rectangle((240,480,3600,1700),radius=56,fill=PALETTE["panel"],outline=PALETTE["outline"],width=5)
+    d.rounded_rectangle((240,480,3600,1700),radius=56,fill=palette["panel"],outline=palette["outline"],width=5)
     def line(y,s,size,role):
-        font=ImageFont.truetype(str(FONT),size)
+        font=ImageFont.truetype(str(font_path),size)
         while d.textlength(s,font=font)>3150 and size>38:
             size-=2
-            font=ImageFont.truetype(str(FONT),size)
+            font=ImageFont.truetype(str(font_path),size)
         if d.textlength(s,font=font)>3150:
             raise ValueError("Official text does not fit safe area")
-        d.text((340,y),s,font=font,fill=PALETTE[role])
+        d.text((340,y),s,font=font,fill=palette[role])
     line(565,f"{index:02d} / 05    ·    {ep['label'].upper()}    ·    GW{ep['focus_gw']}",60,"accent")
     line(740,scene["title"],112,"gold")
     line(990,scene["headline"],112,"title")
@@ -95,10 +102,12 @@ def still(dest,art,scene,index,ep):
 
 async def make_voices(scenes,work):
     import edge_tts
+    from ..day1_voice import settings
+    speech = settings()
     result=[]
     for i,scene in enumerate(scenes):
         target=work/f"speech-{i}.mp3"
-        await edge_tts.Communicate(scene["narration"],VOICE,rate="+6%",pitch="-2Hz").save(str(target))
+        await edge_tts.Communicate(scene["narration"], **speech).save(str(target))
         voice_duration(target)
         result.append(target)
     return result
@@ -134,7 +143,8 @@ def assemble(ep,arts,music,voices,work):
     if (tracks[0]["width"],tracks[0]["height"],tracks[0]["r_frame_rate"])!=(3840,2160,"30/1"):
         raise ValueError("Expected a 4K/30 programme")
     runtime=float(info["format"]["duration"])
-    timeline=scene_timeline({"scene_keys":list(SCENE_KEYS),"sections":sections},runtime)
+    specs = {key: (i, title, 0, 1080) for i, (key, title) in enumerate(zip(SCENE_KEYS, TITLES), 1)}
+    timeline=scene_timeline({"scene_keys":list(SCENE_KEYS),"sections":sections},runtime,scene_specs=specs)
     evidence=capture_scene_evidence(combined,timeline,work)
     def crop(path):
         with Image.open(path) as im:
@@ -181,7 +191,8 @@ def main():
         audit=assemble(ep,arts,music,voices,work)
         snapshot.require_fresh()
         verify_current(ep,plan(refresh(fetch_json).require_fresh()))
-        audit.update(voice=VOICE,verified=True,publication="not_submitted")
+        from ..day1_voice import settings
+        audit.update(voice=settings()["voice"],verified=True,publication="not_submitted")
         (work/"audit.json").write_text(json.dumps(audit,indent=2)+"\n")
         for name in ("day1-boundary.mp4","audit.json"):
             (work/name).replace(a.output/name)
