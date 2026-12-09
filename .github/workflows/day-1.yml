@@ -127,7 +127,82 @@ permissions:
   contents: read
 
 jobs:
+  master-refresh:
+    name: Refresh FPL DATA before Day 1
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/day1/v3-planning-preview')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Request the data-only master refresh and await its exact run
+        env:
+          FPL_DATA_REFRESH_TOKEN: ${{ secrets.FPL_DATA_REFRESH_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import time
+          from urllib.error import HTTPError, URLError
+          from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+          token = os.environ.get("FPL_DATA_REFRESH_TOKEN")
+          if not token:
+              raise SystemExit("Configure FPL_DATA_REFRESH_TOKEN: MY-FPL-DATA Actions write only.")
+          root = "https://api.github.com/repos/mukundacity-glitch/MY-FPL-DATA"
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          opener = build_opener(NoRedirect())
+          headers = {"Authorization": f"Bearer {token}",
+                     "Accept": "application/vnd.github+json",
+                     "X-GitHub-Api-Version": "2026-03-10",
+                     "User-Agent": "FPL-Vortex-Day-1",
+                     "Content-Type": "application/json"}
+
+          def request(path, payload=None):
+              body = None if payload is None else json.dumps(payload).encode()
+              req = Request(root + path, data=body, headers=headers)
+              with opener.open(req, timeout=20) as response:
+                  return json.loads(response.read(512000))
+
+          correlation = "day1-" + os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
+          # Never retry a dispatch with an unknown outcome; that could duplicate runs.
+          try:
+              dispatched = request("/actions/workflows/master-data-refresh.yml/dispatches",
+                                   {"ref": "main", "inputs": {"request_id": correlation}})
+          except (HTTPError, URLError, TimeoutError, ValueError) as exc:
+              raise SystemExit("FPL DATA dispatch failed; check Actions write permission and master workflow.") from None
+          run_id = dispatched.get("workflow_run_id")
+          if type(run_id) is not int or run_id <= 0:
+              raise SystemExit("Master refresh did not return a valid run ID")
+          print(f"Waiting for FPL DATA run {run_id}")
+          deadline = time.monotonic() + 40 * 60
+          while time.monotonic() < deadline:
+              try:
+                  run = request(f"/actions/runs/{run_id}")
+              except HTTPError as exc:
+                  if exc.code not in (404, 429, 500, 502, 503, 504):
+                      raise SystemExit(f"Master status request failed: HTTP {exc.code}") from None
+              except (URLError, TimeoutError):
+                  pass
+              else:
+                  if run.get("id") != run_id or run.get("event") != "workflow_dispatch" or run.get("head_branch") != "main":
+                      raise SystemExit("Unexpected master refresh run identity")
+                  if run.get("status") == "completed":
+                      if run.get("conclusion") != "success":
+                          raise SystemExit(f"FPL DATA refresh did not succeed: {run.get('conclusion')}")
+                      print(f"FPL DATA refresh succeeded: {run_id}. Existing forecast release validation remains mandatory.")
+                      break
+              time.sleep(20)
+          else:
+              raise SystemExit("FPL DATA refresh timed out; no Day 1 production allowed")
+          PY
+
   master-planning-preview:
+    needs: master-refresh
     name: Validate current master planning (no render or upload)
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/day1/v3-planning-preview'
     runs-on: ubuntu-24.04
@@ -180,6 +255,7 @@ jobs:
           PY
 
   fpl-preflight:
+    needs: master-refresh
     name: Check official FPL Gameweek readiness
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
