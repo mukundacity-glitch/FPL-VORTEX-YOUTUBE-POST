@@ -45,3 +45,20 @@ is authorized as part of this change.
 Then inspect all seven representative frame sets, including phone view;
 verify the complete scene audio timestamps, renderer mode, private-upload
 simulation and output parity. Do not start the user's production workflow.
+
+### Non-publishing release evidence
+
+- Both render modes prepared and compiled all 21 verified source cells.
+- The actual Ryan profile generated an isolated eight-word calibration with
+  ordered WordBoundary timestamps. The renderer retimes the existing cues
+  from those timestamps, not old fixed narration timings.
+- Seven archived slide types were replayed as 3840×2160 PNGs with 640×360
+  phone previews. Compact labels use approved condensed fonts rather than
+  shrinking their source font sizes. One legacy caption needed a narrower
+  typeface without altering the header or crest placement.
+- The xMins mini rows now use the verified official-resolution portrait/
+  badge resolver as the featured cards do. All ten previously broken legacy
+  portrait URLs were replaced with tested official 500×500 photos in the
+  preview, and their ten official badges were decoded.
+- No production video, actual upload or unattended full-episode timing is
+  claimed. The live runner must still pass its measured media gates.

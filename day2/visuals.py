@@ -79,6 +79,9 @@ APPLY_TOKENS = r"""async () => {
     await document.fonts.ready;
     // Keep font sizes and the grid; choose the approved narrower typefaces
     // for existing compact labels rather than shrinking their text.
+    // A legacy header subline can be clipped before any styling is applied.
+    // Correct just its font if needed; preserve header and logo geometry.
+    compact.push(...document.querySelectorAll('.vx-topHeader .vx-channelSub'));
     for (const element of compact) {
         if (element.scrollWidth <= element.clientWidth + 3) continue;
         element.style.setProperty('font-family', 'var(--d2-number)', 'important');
