@@ -127,6 +127,58 @@ permissions:
   contents: read
 
 jobs:
+  master-planning-preview:
+    name: Validate current master planning (no render or upload)
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/day1/v3-planning-preview'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11.18"
+      - name: Admit current master edition and verify both renderer contracts
+        env:
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from vortex.day1_preflight import fetch_json, select_review
+          from vortex.day1_engine.snapshot import validate_official
+          from vortex.day1_master_planning import latest
+          from vortex.day1_master_brief import brief_inputs
+          from vortex.day1_master_value import value_board
+
+          bootstrap = fetch_json("/bootstrap-static/")
+          fixtures = fetch_json("/fixtures/")
+          now = datetime.now(timezone.utc)
+          season = validate_official(bootstrap, fixtures, {})
+          review, target, deadline, _ = select_review(bootstrap, fixtures, now=now)
+          edition = latest(os.environ.get("FPL_DATA_READ_TOKEN"), season=season,
+                           review=review, target=target, deadline=deadline,
+                           schedule=fixtures, now=now)
+          brief = brief_inputs(edition)
+          board = value_board(edition)
+          if not brief["player_model_rows"] or not brief["fixture_model_rows"]:
+              raise SystemExit("Master Gameweek Brief forecasts are empty")
+          if (len(board["starters"]), len(board["bench"])) != (11, 4):
+              raise SystemExit("Master Value Board is incomplete")
+          if datetime.now(timezone.utc) >= deadline:
+              raise SystemExit("Target deadline passed during validation")
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
+              print(f"Verified dated master planning: {season}, GW{target}, commit {edition['commit']}.", file=out)
+              print(f"Forecast as of {board['forecastAsOf']}.", file=out)
+              print("Both presentation adapters validated; no local forecast, render, refresh or upload executed.", file=out)
+          PY
+
   fpl-preflight:
     name: Check official FPL Gameweek readiness
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
