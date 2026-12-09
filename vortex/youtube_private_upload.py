@@ -466,6 +466,12 @@ def _youtube_error(exc) -> str:
 
 def _upload_journal(remote, filename, row=None):
     """Persist intent before the insert so a lost response cannot trigger a second one."""
+    from .day1_github_journal import REMOTE, journal
+    if remote == REMOTE:
+        return journal(filename, row)
+    if remote.startswith("github:"):
+        raise RuntimeError("Unknown Day 1 GitHub journal destination")
+
     def run(*args):
         result = subprocess.run(["rclone", *args], capture_output=True, text=True, timeout=120)
         if result.returncode:

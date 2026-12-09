@@ -40,3 +40,26 @@ Use a new private output path for every run. The canonical reader freezes one co
 - Offline readback using authorized captured GW15 master bytes, not synthetic data: 679 players and 20 clubs, settled through GW14. The canonical reader checked the player receipt, JSON/CSV club view coverage and blob identity. Verified simulated transient retry, stale and wrong-GW rejection, atomic exclusive output and mode 0600. This does not certify a future refresh, current hosted access, or a rendered episode.
 - [Master release evidence](https://github.com/mukundacity-glitch/MY-FPL-DATA/blob/f8a1fe8d0ad0efcecf32790d2bac625aafb54187/historical_evidence/phase1_validation/phase1_fresh_readiness_dec09.json): current official player inputs changed after the frozen V3 run; selected forecast was not regenerated and complete decision exports are not approved. MY-FPL-DATA is read-only for this migration.
 - Before cutover, obtain a verified release for the correct official preview GW, reconcile same-input xPts/xMins, exact FDR, legal squads and all decisions that Day 1 actually uses. Then bind narration and on-screen values to the same immutable inputs and render a real five-scene episode in private no-upload mode. Inspect data, motion, typography and measured audio timing, verify private upload/deduplication on the authorized path, and only then remove obsolete Day 1-only code and run post-cleanup regression. Do not merge this patch as a production migration or claim a final slide list before an actual final episode exists.
+
+## GitHub-only cutover inventory
+
+Use verified, equivalent or better inputs already in MY-FPL-DATA; do not migrate Drive folders wholesale.
+
+| Drive dependency in current Day 1 / upstream producer | GitHub disposition |
+| --- | --- |
+| Player and club observations, old raw form files | Use the current consumer catalog; do not copy overlapping raw files. Archived match and player history already exists in MY-FPL-DATA. |
+| Historical calibration and current model snapshots | Existing evidence can support replay; it is not a fresh released forecast. The master needs an approved fresh package for xPts, xMins, FDR and decisions before Day 1 can stop restoring its original model inputs. |
+| Personal squad, manager history, elite EO | Official settled observations and valid forecasts are separate. Do not infer fresh manager state or measured EO from the public stats. Only supply what the relevant master product actually verifies. |
+| Logos and media | MY-FPL-DATA has a logo and locked 4K fonts/tokens. This audit did not establish equivalence for the approved Day 1 opener, outro and audio assets. Preserve those media versions and verify exact replacement assets before disabling the asset restore. |
+| Video, QA, detailed logs and output folders | Keep private. Do not move personal data, media or receipts into this public GitHub repository. Retention and size limits must be verified in private storage before stopping outgoing Drive copies. No old Drive files should be deleted. |
+| Duplicate-upload journal | A disabled-by-default GitHub backend is available below. The separate YouTube credential and private upload policy do not change. |
+
+The current workflow's Drive journal records durable upload intent before asking YouTube to create a draft. A read of the channel inventory alone cannot prove an interrupted upload will never complete, so don't remove the journal or simply start a blank replacement on launch day.
+
+### Optional private GitHub journal backend (not activated)
+
+The existing uploader understands the explicit journal value `github:MY-FPL-DATA/day1-upload-state`. That backend refuses any other repository or branch, checks the repository remains private, and stores only the existing intent/outcome record. File creation claims an upload once; SHA-checked updates cannot overwrite another video outcome. A failed write is not retried blindly. The old Drive path still behaves exactly as before when selected.
+
+The backend requires a pre-provisioned private state branch and separate authorized `FPL_DATA_DAY1_JOURNAL_TOKEN` with permission to write that state. The read-only forecast token cannot be reused for writing. This patch does not create the branch, change permissions or configure credentials. Grant only the necessary write access and confine the state to the isolated branch using the repository's access controls. Run CI without customer credentials. Avoid putting a write token into an untrusted job of the public Day 1 repository.
+
+Before activation: stop simultaneous attempts, reconcile every unresolved legacy Drive record with YouTube, verify private GitHub storage and authorization, and check no upstream published workflow triggers on the state branch. Test the same-revision no-duplicate behavior end to end before changing the existing configuration. Keep private YouTube verification and time-sensitive FPL freshness checks. Only then stop future Drive restores and writes; leave historical Drive files untouched.
