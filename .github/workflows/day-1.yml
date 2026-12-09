@@ -43,6 +43,7 @@ on:
       - "vortex/day1_notebook_runtime.py"
       - "tests/test_day1_preflight.py"
       - "tests/test_day1_notebook_runtime.py"
+      - "tests/test_day1_market_opening.py"
       - "requirements-day1.txt"
       - "requirements-day1.constraints.txt"
       - "vortex/youtube_private_upload.py"
@@ -303,6 +304,7 @@ jobs:
           PY
 
           python -m unittest discover -s tests -p 'test_day1_narration_sync.py' -v
+          python -m unittest discover -s tests -p 'test_day1_market_opening.py' -v
           python -m unittest discover -s tests -p 'test_day1_review_contract.py' -v
           python -m unittest discover -s tests -p 'test_day1_editorial.py' -v
           python -m unittest discover -s tests -p 'test_day1_agenda.py' -v
@@ -683,8 +685,8 @@ jobs:
           source = source_bytes.decode("utf-8")
           # Keep the protected 33-cell notebook intact; patch its public FPL
           # session in memory to use the same browser-style headers as preflight.
-          from vortex.day1_notebook_runtime import patch_day1_fpl_session
-          source = patch_day1_fpl_session(source)
+          from vortex.day1_notebook_runtime import patch_day1_fpl_session, patch_market_opening
+          source = patch_market_opening(patch_day1_fpl_session(source))
 
           marker = re.compile(
               r"(?m)(?=^# ={20,}\n# [^\n]*\bCELL\s+\d+[A-Za-z]?\b[^\n]*\n)"
@@ -811,7 +813,7 @@ jobs:
         shell: bash
         run: python -m vortex.day1_media
 
-      - name: Verify all five scenes in the final MP4 and build YouTube chapters
+      - name: Verify all four scenes in the final MP4 and build YouTube chapters
         shell: bash
         run: |
           python -m vortex.youtube_studio_package >/dev/null 2>&1 || {
@@ -860,7 +862,7 @@ jobs:
 
           verified_scenes = qa.get("verified_final_scenes") or []
           if tuple(scene.get("key") for scene in verified_scenes) != SCENE_KEYS:
-              raise SystemExit("Final MP4 must contain all five verified scenes in order")
+              raise SystemExit("Final MP4 must contain all four verified scenes in order")
           for scene in verified_scenes:
               still = root / "SLIDE" / scene["screenshot"]
               if not still.is_file() or still.stat().st_size == 0:
@@ -1014,7 +1016,7 @@ jobs:
           }
           echo "Private draft verified. Review it in YouTube Studio > Content." >> "${GITHUB_STEP_SUMMARY}"
 
-      - name: Save the complete five-scene Day 1 MP4
+      - name: Save the complete four-scene Day 1 MP4
         if: ${{ !cancelled() && github.event.repository.private == true && steps.validate_day1_output.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:

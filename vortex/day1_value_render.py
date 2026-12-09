@@ -1,6 +1,6 @@
 """Build, narrate and append genuine Scene 05 to the freshly rendered Day 1 master.
 
-The first four scenes are NOT regenerated or removed by the data layer: their
+The first three scenes are NOT regenerated or removed by the data layer: their
 actual completed program clip is carried through the splice. Never silently
 reuse previous-episode video assets. Output may be published only after QA.
 """
@@ -249,13 +249,13 @@ def local_assets(board, root):
 def _check_previous_program(qa, review, board):
     expected = list(SCENE_KEYS[:-1])
     if qa.get("passed") is not True or qa.get("scene_keys") != expected:
-        raise RuntimeError(f"Expected four verified original scenes before Scene 05, found {qa.get('scene_keys')}")
+        raise RuntimeError(f"Expected three verified original scenes before The Value Board, found {qa.get('scene_keys')}")
     actual_review_gw = int(review.get("gw") or 0)
     expected_review = int(os.environ.get("VORTEX_DAY1_REVIEW_GW", actual_review_gw))
     if actual_review_gw != expected_review or actual_review_gw != board["nextGameweek"] - 1:
         raise RuntimeError("Live FPL Scene 05 gameweek differs from original program review")
     if str(review.get("status") or "").upper() not in {"FINAL", "COMPLETE", "LIVE/PARTIAL"}:
-        raise RuntimeError("Five-scene premium build requires a verified review status")
+        raise RuntimeError("Four-scene premium build requires a verified review status")
     if qa.get("external_media_integration", {}).get("applied"):
         raise RuntimeError("Scene 05 must be inserted before external background music integration")
 
@@ -273,7 +273,7 @@ def integrate(output_root, *, remotion_root, shared_voice=None):
     originals = sorted(mp4_dir.glob("*COMBINED*.mp4"))
     audios = sorted(mp3_dir.glob("*COMBINED*.mp3"))
     if len(originals) != 1 or len(audios) != 1:
-        raise RuntimeError("Missing or ambiguous current-run four-scene combined master")
+        raise RuntimeError("Missing or ambiguous current-run three-scene combined master")
     master = originals[0]
     if video_size(master) != (3840, 2160):
         raise RuntimeError("Canonical first-four-scene program is not true 3840x2160")
@@ -316,7 +316,7 @@ def integrate(output_root, *, remotion_root, shared_voice=None):
         scene_duration = duration(clip)
         run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", "1",
             "-i", clip, "-frames:v", "1", root / "SLIDE" / "scene05_value_board.png")
-        temporary = mp4_dir / (".five-scene-" + master.name)
+        temporary = mp4_dir / (".four-scene-" + master.name)
         try:
             run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
                 "-i", master, "-i", clip, "-filter_complex",
@@ -331,9 +331,9 @@ def integrate(output_root, *, remotion_root, shared_voice=None):
                 "-movflags", "+faststart", temporary)
             measured = duration(temporary)
             if video_size(temporary) != (3840, 2160):
-                raise RuntimeError("Combined five-scene master is not 4K")
+                raise RuntimeError("Combined four-scene master is not 4K")
             if abs(measured - (before_seconds + scene_duration)) > .5:
-                raise RuntimeError("Five-scene duration mismatch")
+                raise RuntimeError("Four-scene duration mismatch")
             # Perform video+audio decoding, not simply a file existence check.
             run("ffmpeg", "-hide_banner", "-loglevel", "error", "-sseof", "-1",
                 "-i", temporary, "-t", "0.8", "-f", "null", "-")
@@ -342,7 +342,7 @@ def integrate(output_root, *, remotion_root, shared_voice=None):
             temporary.unlink(missing_ok=True)
 
         # Legacy generated MP3 is replaced by day1_media after it mixes the
-        # complete five-scene program, never published separately before then.
+        # complete four-scene program, never published separately before then.
         board["narrationCues"] = props["board"]["narrationCues"]
         write_json(data / "scene05_value_board.json", board)
         write_json(data / "scene05_narration.json", cues)

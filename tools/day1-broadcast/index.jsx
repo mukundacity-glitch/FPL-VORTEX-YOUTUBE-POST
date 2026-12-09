@@ -13,13 +13,13 @@ const socials = [
 function Broadcast({scene, media = false}) {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
-  const value = scene.number === 5 && scene.valueBoard;
+  const value = scene.valueBoard;
   const sourceHeight = scene.bottom - scene.top;
   const scale = Math.min(1, 868 / sourceHeight);
   const light = interpolate(frame, [0, fps * 1.15], [-35, 112], {extrapolateRight: 'clamp'});
   return <AbsoluteFill className={`canvas ${value ? "canvas--value-board" : ""}`}>
-    {media && scene.number === 5 && scene.valueBoard && <><ValueBoard board={scene.valueBoard}/><Audio src={staticFile(scene.narrationAudio || `scene-${scene.number}.mp4`)}/></>}
-    {media && !(scene.number === 5 && scene.valueBoard) && <div className="scene-window" style={{width:1920*scale,height:sourceHeight*scale,left:(1920-1920*scale)/2,top:112+(868-sourceHeight*scale)/2}}>
+    {media && scene.valueBoard && <><ValueBoard board={scene.valueBoard}/><Audio src={staticFile(scene.narrationAudio || `scene-${scene.number}.mp4`)}/></>}
+    {media && !(scene.valueBoard) && <div className="scene-window" style={{width:1920*scale,height:sourceHeight*scale,left:(1920-1920*scale)/2,top:112+(868-sourceHeight*scale)/2}}>
       <OffthreadVideo src={staticFile(`scene-${scene.number}.mp4`)} style={{position:'absolute',top:-scene.top*scale,width:1920*scale,height:1080*scale}}/>
     </div>}
     <header className="rail header">
@@ -61,7 +61,7 @@ function Episode({scenes}) {
 
 function ValueBoardStandalone({board}) {
   if (!board) return null;
-  return <Broadcast scene={{number:5,top:0,bottom:1080,title:"The Value Board",label:`GW${board.nextGameweek}`,leagueLogo:board.leagueLogo && staticFile(board.leagueLogo),logo:staticFile("value-assets/original-logo.png"),valueBoard:board,narrationAudio:"value-assets/scene-5-narration.mp3"}} media/>;
+  return <Broadcast scene={{number:4,top:0,bottom:1080,title:"The Value Board",label:`GW${board.nextGameweek}`,leagueLogo:board.leagueLogo && staticFile(board.leagueLogo),logo:staticFile("value-assets/original-logo.png"),valueBoard:board,narrationAudio:"value-assets/scene-5-narration.mp3"}} media/>;
 }
 
 function Root() {

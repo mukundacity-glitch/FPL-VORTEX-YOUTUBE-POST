@@ -18,7 +18,7 @@ def scene_timeline(qa, video_seconds):
     if tuple(qa.get("scene_keys") or ()) != SCENE_KEYS or tuple(
         section.get("key") for section in sections
     ) != SCENE_KEYS:
-        raise RuntimeError("Final Day 1 export must contain all five scenes in order")
+        raise RuntimeError("Final Day 1 export must contain all four scenes in order")
 
     elapsed = 0.0
     timeline = []
@@ -36,7 +36,7 @@ def scene_timeline(qa, video_seconds):
         elapsed += seconds
 
     if not math.isfinite(video_seconds) or abs(video_seconds - elapsed) > 0.5:
-        raise RuntimeError("Final MP4 duration does not match its five scene sections")
+        raise RuntimeError("Final MP4 duration does not match its four scene sections")
     return timeline
 
 
