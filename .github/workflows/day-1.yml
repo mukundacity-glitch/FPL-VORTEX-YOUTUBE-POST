@@ -79,6 +79,8 @@ on:
       - "tests/test_day1_upload_status.py"
       - "vortex/day1_shared_inputs.py"
       - "vortex/day1_master_presentation.py"
+      - "vortex/day1_master_*.py"
+      - "tests/test_day1_master_*.py"
       - "tests/test_day1_linked_presentation.py"
       - "tests/test_day1_scene2_renderer_integration.py"
       - "vortex/day1_scene2_restore.py"
@@ -1368,6 +1370,9 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_day1_runner_diagnostics.py' -v
       - name: Verify canonical Day 1 hold without production
         run: python -m unittest discover -s tests -p 'test_day1_master_readiness.py'
+
+      - name: Test canonical V3 planning admission and presentation adapters
+        run: python -m unittest discover -s tests -p 'test_day1_master_planning.py' -v
 
       - name: Validate retrospective review manifest and legitimate script file
         run: python -m unittest discover -s tests -p 'test_day1_publish_contract.py' -v
