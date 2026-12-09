@@ -209,7 +209,7 @@ jobs:
       - name: Require the pinned MY-FPL-DATA narration settings
         shell: bash
         env:
-          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN || secrets.DAY1_HISTORY_READ_TOKEN }}
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
         run: |
           set -euo pipefail
           umask 077
@@ -626,7 +626,7 @@ jobs:
       - name: Require the pinned MY-FPL-DATA narration settings
         shell: bash
         env:
-          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN || secrets.DAY1_HISTORY_READ_TOKEN }}
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
         run: |
           set -euo pipefail
           umask 077
@@ -637,7 +637,7 @@ jobs:
       - name: Link approved MY-FPL-DATA observations and settings
         shell: bash
         env:
-          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN || secrets.DAY1_HISTORY_READ_TOKEN }}
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
         run: |
           set -euo pipefail
           umask 077
