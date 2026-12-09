@@ -19,7 +19,12 @@ def _count(value):
     return int(parsed) if parsed is not None and parsed >= 0 and parsed.is_integer() else None
 
 
-def build_outlook(bootstrap, fixtures, gameweek, captured_at):
+def build_outlook(bootstrap, fixtures, gameweek, captured_at, *, shared_packet=None):
+    if shared_packet is not None:
+        from .day1_shared_inputs import bootstrap_market
+        bootstrap = bootstrap_market(shared_packet, bootstrap, gameweek=gameweek)
+        capture = shared_packet["market_as_of"]
+        captured_at = datetime.fromisoformat(capture.replace("Z", "+00:00"))
     next_event = [event["id"] for event in bootstrap["events"] if event.get("is_next")]
     if next_event != [gameweek]:
         raise ValueError("Transfer snapshot does not match the official upcoming gameweek")
@@ -117,7 +122,7 @@ def narration(board, name_for, *, compact=False):
     return " ".join([intro, *(beat["text"] for beat in beats)]), beats
 
 
-def render(board, cues, assets, captions, logo):
+def render(board, cues, assets, captions, logo, *, shared_graphics=None, profile=None):
     def table(side, title, subtitle):
         entries = []
         for i, player in enumerate(board[side], 1):
@@ -143,6 +148,9 @@ def render(board, cues, assets, captions, logo):
 
     stamp = datetime.fromisoformat(board["captured"]).strftime("%d %b %Y · %H:%M UTC")
     css = Path(__file__).with_suffix(".css").read_text(encoding="utf-8")
+    if shared_graphics is not None:
+        from .day1_master_presentation import market_css
+        css += "\n" + market_css(shared_graphics, profile)
     payload = json.dumps({"cues": cues, "captions": captions}).replace("<", "\\u003c")
     return f'''<!doctype html><html lang="en"><meta charset="utf-8"><style>{css}</style>
     <body><header>{logo}<div><span>FPL VORTEX</span><h1>Market Outlook</h1></div>
