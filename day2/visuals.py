@@ -56,6 +56,7 @@ APPLY_TOKENS = r"""async () => {
             throw new Error("Approved MY-FPL-DATA fonts did not load");
         }
     });
+    const compact = [];
     const branding = '.vx-topHeader,.vx-footer,.vx-bottomFooter,.vx-logoBox,.plBug,footer';
     for (const element of document.querySelectorAll('body *')) {
         if (!(element instanceof HTMLElement) || element.closest(branding)) continue;
@@ -64,6 +65,7 @@ APPLY_TOKENS = r"""async () => {
             const display = /Bebas|Arial Narrow|Impact|VortexDisplay|Barlow Condensed/i.test(style.fontFamily);
             element.style.setProperty('font-family', display ? 'var(--d2-number)' : 'var(--d2-body)', 'important');
             element.style.setProperty('font-synthesis', 'none', 'important');
+            if (style.whiteSpace === 'nowrap' && element.clientWidth > 0) compact.push(element);
         }
         if (element.matches('.fdrTile,.fixtureTile,.fxTile')) {
             const rating = element.dataset.fdr || element.querySelector('.fdrNumber,.fdrNum')?.textContent.trim();
@@ -73,6 +75,15 @@ APPLY_TOKENS = r"""async () => {
             const value = element.textContent.trim();
             if (/^(BUY|WATCH|SELL|AVOID|HOLD)$/.test(value)) element.dataset.day2Vote = value;
         }
+    }
+    await document.fonts.ready;
+    // Keep font sizes and the grid; choose the approved narrower typefaces
+    // for existing compact labels rather than shrinking their text.
+    for (const element of compact) {
+        if (element.scrollWidth <= element.clientWidth + 3) continue;
+        element.style.setProperty('font-family', 'var(--d2-number)', 'important');
+        if (element.scrollWidth <= element.clientWidth + 3) continue;
+        element.style.setProperty('font-family', 'var(--d2-display)', 'important');
     }
     await document.fonts.ready;
 }"""
@@ -85,8 +96,12 @@ def install_visual_polish(namespace: dict[str, Any]) -> None:
 
     async def wait_with_visual_polish(page: Any, *args: Any, **kwargs: Any) -> Any:
         if not await page.locator("#day2-visual-polish").count():
-            style = await page.add_style_tag(content=visual_css(Path(os.environ["DAY2_SHARED_ROOT"])))
-            await style.evaluate("element => element.id = 'day2-visual-polish'")
+            await page.evaluate("""css => {
+                const style = document.createElement('style');
+                style.id = 'day2-visual-polish';
+                style.textContent = css;
+                document.head.appendChild(style);
+            }""", visual_css(Path(os.environ["DAY2_SHARED_ROOT"])))
         result = await original(page, *args, **kwargs)
         await page.evaluate(APPLY_TOKENS)
         return result
