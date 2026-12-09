@@ -154,11 +154,15 @@ def narration_parts(board, *, compact=False):
     ))
     return parts
 
-async def render_voice(parts, work):
+async def render_voice(parts, work, *, shared_voice=None):
+    settings = {"voice": "en-GB-RyanNeural", "rate": "+6%", "pitch": "-2Hz"}
+    if shared_voice is not None:
+        from .day1_master_presentation import speech_arguments
+        settings = speech_arguments(shared_voice)
     pieces, times, elapsed = [], [], 0.0
     for index, (player_id, text) in enumerate(parts):
         target = work / f"voice-{index:02d}.mp3"
-        voice = edge_tts.Communicate(text, voice="en-GB-RyanNeural", rate="+6%", pitch="-2Hz")
+        voice = edge_tts.Communicate(text, **settings)
         await voice.save(str(target))
         seconds = duration(target)
         pieces.append(target)
@@ -256,7 +260,7 @@ def _check_previous_program(qa, review, board):
         raise RuntimeError("Scene 05 must be inserted before external background music integration")
 
 
-def integrate(output_root, *, remotion_root):
+def integrate(output_root, *, remotion_root, shared_voice=None):
     root = Path(output_root)
     data = root / "DATA"
     mp4_dir = root / "MP4"
@@ -282,10 +286,10 @@ def integrate(output_root, *, remotion_root):
         if any(not line.strip() or re.search(r"\(xxx\)|\[MISSING DATA:", line, re.I)
                for _, line in parts):
             raise RuntimeError("Unresolved or empty Scene 05 narration")
-        voice, cues, voice_duration = asyncio.run(render_voice(parts, work))
+        voice, cues, voice_duration = asyncio.run(render_voice(parts, work, shared_voice=shared_voice))
         scene_limit = min(SCENE_LIMIT_SECONDS, DAY1_MAX_EXPORT_SECONDS - before_seconds)
         if voice_duration + .55 >= scene_limit:
-            voice, cues, voice_duration = asyncio.run(render_voice(narration_parts(board, compact=True), work))
+            voice, cues, voice_duration = asyncio.run(render_voice(narration_parts(board, compact=True), work, shared_voice=shared_voice))
         if voice_duration + .55 >= scene_limit:
             raise RuntimeError(
                 f"Scene 05 exceeds its {scene_limit:.1f}s remaining export allowance"
@@ -370,7 +374,10 @@ def main():
     parser.add_argument("--output-root", default="/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO")
     parser.add_argument("--remotion-root", default="tools/day1-broadcast")
     args = parser.parse_args()
-    integrate(args.output_root, remotion_root=Path(args.remotion_root).resolve())
+    from .day1_shared_inputs import workflow_packet
+    packet = workflow_packet()
+    integrate(args.output_root, remotion_root=Path(args.remotion_root).resolve(),
+              shared_voice=packet["voice"] if packet is not None else None)
 
 
 if __name__ == "__main__":

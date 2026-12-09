@@ -56,6 +56,9 @@ on:
       - ".github/workflows/day-2.yml"
       - ".github/workflows/day-3.yml"
       - "tests/test_day1_upload_status.py"
+      - "vortex/day1_shared_inputs.py"
+      - "vortex/day1_master_presentation.py"
+      - "tests/test_day1_linked_presentation.py"
       - "tests/test_day1_scene2_renderer_integration.py"
       - "vortex/day1_scene2_restore.py"
       - "vortex/day1_scene3*"
@@ -599,6 +602,50 @@ jobs:
       - run: npm ci --no-audit --no-fund
         working-directory: tools/day1-broadcast
 
+      - name: Link approved MY-FPL-DATA observations and settings
+        shell: bash
+        env:
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN || secrets.DAY1_HISTORY_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ -z "${FPL_DATA_READ_TOKEN}" ]]; then
+            echo "::warning::MY-FPL-DATA read access unavailable; Day 1 is using its existing settings for this run."
+            exit 0
+          fi
+          shared_dir="$(mktemp -d "${RUNNER_TEMP}/day1-shared-XXXXXX")"
+          season="$(python - <<'PYSEASON'
+          from datetime import datetime
+          import os
+          d = datetime.fromisoformat(os.environ["VORTEX_DAY1_PREVIEW_DEADLINE"].replace("Z", "+00:00"))
+          y = d.year if d.month >= 7 else d.year - 1
+          print(f"{y}-{(y+1)%100:02}")
+          PYSEASON
+          )"
+          if python -m vortex.day1_shared_inputs --from-github \
+              --profile-output "${shared_dir}/profile" --output "${shared_dir}/edition.json" \
+              --season "${season}" --gameweek "${VORTEX_DAY1_PREVIEW_GW}" >"${shared_dir}/link.log" 2>&1 \
+              && VORTEX_DAY1_SHARED_PACKET="${shared_dir}/edition.json" VORTEX_DAY1_SHARED_SEASON="${season}" \
+                   DAY1_LOCAL_PROFILE="${shared_dir}/profile/design_system/premium_4k" python - <<'PYCHECK'
+          import os
+          from vortex.day1_shared_inputs import workflow_packet
+          from vortex.day1_master_presentation import market_css, speech_arguments
+          packet = workflow_packet()
+          market_css(packet["graphics"], os.environ["DAY1_LOCAL_PROFILE"])
+          speech_arguments(packet["voice"])
+          PYCHECK
+          then
+            {
+              echo "VORTEX_DAY1_SHARED_PACKET=${shared_dir}/edition.json"
+              echo "VORTEX_DAY1_SHARED_PROFILE=${shared_dir}/profile/design_system/premium_4k"
+              echo "VORTEX_DAY1_SHARED_SEASON=${season}"
+            } >> "${GITHUB_ENV}"
+            echo "Day 1 linked: MY-FPL-DATA market observations, fonts, colors and Scene 5 speech." >> "${GITHUB_STEP_SUMMARY}"
+          else
+            echo "::warning::MY-FPL-DATA link failed validation; Day 1 is using its existing data and settings for this run."
+            echo "Day 1 shared link not used; verified master snapshot or access unavailable." >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
       - name: Execute Day 1 cells once in order
         shell: bash
         env:
@@ -1010,6 +1057,9 @@ jobs:
       - name: Install locked broadcast dependencies
         run: npm ci --no-audit --no-fund
         working-directory: tools/day1-broadcast
+      - name: Test Day 1 shared input and presentation hooks without publishing
+        run: python -m unittest discover -s tests -p 'test_day1_linked_presentation.py' -v
+
       - name: Verify renderer runtime
         shell: bash
         run: |
