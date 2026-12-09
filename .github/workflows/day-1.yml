@@ -922,20 +922,10 @@ jobs:
       - name: Recheck official Gameweek and preview deadline before publishing
         run: python -m vortex.day1_preflight --verify-environment
 
-      - name: Publish outputs and persistent state to Google Drive
+      - name: Persist model state only (no Day 1 output backup)
         shell: bash
         run: |
           set -euo pipefail
-          first_video_path="FPL_VORTEX/FIRST VIDEO"
-          first_video_local="/content/drive/MyDrive/${first_video_path}"
-          if [[ -d "${first_video_local}" ]]; then
-            rclone sync "${first_video_local}" "vortex-drive:${first_video_path}" \
-              --create-empty-src-dirs --transfers 4 --checkers 8 \
-              --filter '+ /MP4/*COMBINED*.mp4' \
-              --filter '- /MP4/**.mp4'
-            echo "Replaced My Drive/${first_video_path} with the current output set"
-          fi
-
           publish_if_present() {
             local drive_path="$1"
             local local_path="/content/drive/MyDrive/$1"
@@ -966,7 +956,7 @@ jobs:
           VORTEX_DAY1_UPLOAD_JOURNAL: vortex-drive:FPL_VORTEX/DAY1_UPLOAD_JOURNAL
         run: |
           python -m vortex.youtube_private_upload >/dev/null 2>&1 || {
-            echo "::error::Day 1 private upload did not complete. Check the receipt in private Drive before retrying."; exit 1;
+            echo "::error::Day 1 private upload did not complete. Check YouTube Studio for an existing private draft before retrying."; exit 1;
           }
 
       - name: Confirm private YouTube draft without publishing its ID
@@ -976,20 +966,6 @@ jobs:
             echo "::error::A verified private YouTube receipt was not found."; exit 1;
           }
           echo "Private draft verified. Review it in YouTube Studio > Content." >> "${GITHUB_STEP_SUMMARY}"
-
-      - name: Save YouTube private-upload receipt to Google Drive
-        if: ${{ always() }}
-        shell: bash
-        run: |
-          receipt="/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO/DATA/youtube_private_upload.json"
-          if [[ -s "${receipt}" ]]; then
-            rclone copyto \
-              "${receipt}" \
-              "vortex-drive:FPL_VORTEX/FIRST VIDEO/DATA/youtube_private_upload.json"
-            echo "Saved YouTube private-upload receipt to Google Drive"
-          else
-            echo "No YouTube private-upload receipt was created"
-          fi
 
       - name: Save the complete five-scene Day 1 MP4
         if: ${{ !cancelled() && github.event.repository.private == true && steps.validate_day1_output.outcome == 'success' }}
