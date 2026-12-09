@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+from math import isfinite
 import gzip
 import hashlib
 from importlib.util import module_from_spec, spec_from_file_location
@@ -26,7 +27,7 @@ INPUTS = {
 PRODUCTS = ("players", "clubs")
 PLAYER_FIELDS = ("player_id", "player_code", "player", "team_id", "team", "position",
                  "availability_status", "chance_of_playing_next_round_pct", "price_gbp_m",
-                 "ownership_pct", "totals", "per90", "form")
+                 "ownership_pct", "transfers_in_event", "transfers_out_event", "totals", "per90", "form")
 CLUB_FIELDS = ("team_id", "short_name", "name")
 
 
@@ -99,6 +100,7 @@ def project(player_bundle, club_bundle, season, gameweek, now):
     return {
         "season": season, "planning_gameweek": gameweek,
         "settled_gameweeks": pm["settled_gameweeks"], "preview_deadline": deadline.isoformat(),
+        "market_as_of": pm.get("market_as_of", pm.get("generated_at")),
         "players": [{field: row[field] for field in PLAYER_FIELDS} for row in players],
         "clubs": [{**{field: row[field] for field in CLUB_FIELDS},
                    "views": {key: complete_view(row["views"][key])
@@ -158,9 +160,83 @@ def prepare(source, output, season, gameweek, get=None, now=None, sleep=time.sle
             "validated_clubs": len(packet["clubs"]), "production_release_enabled": False}
 
 
+
+def bootstrap_market(packet, bootstrap, *, gameweek):
+    """Use shared observations for existing Market Outlook, not forecast data."""
+    if packet["planning_gameweek"] != gameweek:
+        raise ValueError("Shared market gameweek does not match Day 1")
+    selected = {r["player_id"]: r for r in packet["players"]}
+    if len(selected) != len(packet["players"]) or set(selected) != {r["id"] for r in bootstrap["elements"]}:
+        raise ValueError("Shared market player coverage differs from Day 1")
+    elements = []
+    for row in bootstrap["elements"]:
+        src = selected[row["id"]]
+        if src["player_code"] != row["code"] or src["team_id"] != row["team"]:
+            raise ValueError("Shared market player or club changed")
+        inbound, outbound = src["transfers_in_event"], src["transfers_out_event"]
+        if any(type(n) is not int or n < 0 for n in (inbound, outbound)):
+            raise ValueError("Invalid official transfer counts")
+        price = src["price_gbp_m"]
+        if type(price) not in (int, float) or not isfinite(price) or not 0 < price <= 100:
+            raise ValueError("Invalid shared market price")
+        elements.append(dict(row, transfers_in_event=inbound, transfers_out_event=outbound,
+                             now_cost=round(10*price), selected_by_percent=src["ownership_pct"],
+                             status=src["availability_status"],
+                             chance_of_playing_next_round=src["chance_of_playing_next_round_pct"]))
+    return dict(bootstrap, elements=elements)
+
+
+def materialize_source(root, token, request=None):
+    """Retrieve the existing private, pinned source; never print credentials."""
+    from urllib.request import Request, build_opener, HTTPRedirectHandler
+    from urllib.error import HTTPError
+    import base64
+    if not token and request is None:
+        raise ValueError("Set FPL_DATA_READ_TOKEN with approved MY-FPL-DATA read access")
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self, *_):
+            return None
+    opener = build_opener(NoRedirect())
+    if request is None:
+        def request(path):
+            uri = "https://api.github.com/repos/" + MASTER_REPO + path
+            req = Request(uri, headers={"Authorization": "Bearer " + token,
+                                       "Accept": "application/vnd.github+json"})
+            try:
+                with opener.open(req, timeout=25) as response:
+                    body = response.read(4*1024*1024+1)
+            except HTTPError as exc:
+                raise ValueError(f"Cannot read pinned MY-FPL-DATA file (HTTP {exc.code})") from None
+            if len(body) > 4*1024*1024:
+                raise ValueError("Pinned MY-FPL-DATA response too large")
+            return json.loads(body)
+    def put(path, sha, ref, algorithm="sha256"):
+        row = request("/contents/" + quote(path, safe="/") + "?ref=" + ref)
+        if row.get("type") != "file" or row.get("path") != path or row.get("encoding") != "base64":
+            raise ValueError("Wrong pinned MY-FPL-DATA file")
+        raw = base64.b64decode("".join(row["content"].split()), validate=True)
+        digest = (hashlib.sha1(f"blob {len(raw)}\0".encode()+raw).hexdigest()
+                  if algorithm == "git" else hashlib.sha256(raw).hexdigest())
+        if row.get("size") != len(raw) or digest != sha:
+            raise ValueError("Pinned MY-FPL-DATA file failed digest comparison")
+        p = root / path
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(raw)
+    for path, sha in INPUTS.items():
+        put(path, sha, VOICE_REF if path.startswith("configs/") else DESIGN_REF)
+    from .day1_master_presentation import FONT_MANIFEST, FONT_FAMILIES
+    prefix = "design_system/premium_4k/"
+    put(prefix+"fonts.json",FONT_MANIFEST,DESIGN_REF,"git")
+    fonts=json.loads((root/prefix/"fonts.json").read_bytes())["fonts"]
+    for font in fonts:
+        if font["family"] in FONT_FAMILIES:
+            put(prefix+"fonts/"+font["file"],font["git_blob"],DESIGN_REF,"git")
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--master-source", type=Path, required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--master-source", type=Path)
+    source.add_argument("--from-github", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--season", required=True)
     parser.add_argument("--gameweek", type=int, required=True)
@@ -169,7 +245,14 @@ def main():
         # Day 1 lives in a public repo: place the packet outside this checkout.
         if args.output.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
             raise ValueError("Use a private output location outside the Day 1 checkout")
-        print(json.dumps(prepare(args.master_source, args.output, args.season, args.gameweek)))
+        if args.from_github:
+            with tempfile.TemporaryDirectory(prefix=".day1-profile-") as tmp:
+                root = Path(tmp)
+                materialize_source(root, os.environ.get("FPL_DATA_READ_TOKEN"))
+                result = prepare(root, args.output, args.season, args.gameweek)
+        else:
+            result = prepare(args.master_source, args.output, args.season, args.gameweek)
+        print(json.dumps(result))
     except (ValueError, OSError, TypeError, KeyError, EOFError) as exc:
         parser.exit(2, f"Day 1 shared inputs refused: {exc}\n")
 
