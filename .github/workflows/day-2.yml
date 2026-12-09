@@ -2,6 +2,15 @@ name: Day 2
 
 on:
   workflow_dispatch:
+    inputs:
+      quality:
+        description: "Quality: Draft (480p, 5 fps) or Final (4K, 30 fps)"
+        required: true
+        default: final
+        type: choice
+        options:
+          - draft
+          - final
   pull_request:
     paths:
       - ".github/workflows/day-2.yml"
@@ -17,22 +26,14 @@ permissions:
 
 jobs:
   day2:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     concurrency:
       group: fpl-vortex-day-2
       cancel-in-progress: false
 
     env:
       PYTHONUNBUFFERED: "1"
-      DAY2_OUTPUT_ROOT: /content/drive/MyDrive/FPL_VORTEX/Day_2
-      DAY2_ASSET_DIR: /tmp/day2-assets
-      GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
-      GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
-      GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
-      YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
-      YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
-      YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
-      YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
+      DAY2_QUALITY: ${{ inputs.quality }}
     name: Run isolated Day 2
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -41,6 +42,15 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      - name: Isolate Day 2 runner paths
+        shell: bash
+        run: |
+          {
+            echo "DAY2_OUTPUT_ROOT=$RUNNER_TEMP/day2-output"
+            echo "DAY2_SHARED_ROOT=$RUNNER_TEMP/day2-inputs"
+            echo "DAY2_ASSET_DIR=$RUNNER_TEMP/day2-assets"
+          } >> "$GITHUB_ENV"
 
       - name: Prove Day 1 is untouched
         shell: bash
@@ -81,22 +91,17 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install --yes ffmpeg rclone
+          sudo apt-get install --yes ffmpeg
 
       - name: Test isolated Day 2 logo recovery
         shell: bash
         run: python -m unittest discover -s day2 -p 'test_asset_recovery.py' -v
 
-      - name: Configure private Google Drive connection
+      - name: Lock approved MY-FPL-DATA inputs and one official FPL edition
         shell: bash
-        run: bash day2/run_private_step.sh drive-configure python -m day2.drive_io configure
-
-      - name: Restore isolated Day 2 inputs
-        shell: bash
-        run: |
-          sudo mkdir -p /content/drive/MyDrive
-          sudo chown -R "$(id -u):$(id -g)" /content
-          bash day2/run_private_step.sh drive-restore python -m day2.drive_io restore
+        env:
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
+        run: bash day2/run_private_step.sh master-inputs python -m day2.shared "${DAY2_SHARED_ROOT}"
 
       - name: Install fresh Day 2 render dependencies
         shell: bash
@@ -123,16 +128,15 @@ jobs:
           brief="${RUNNER_TEMP}/day2_current_editorial.json"
           python -m vortex.day1_live_editorial --output "${brief}"
           echo "VORTEX_EDITORIAL_BRIEF=${brief}" >> "${GITHUB_ENV}"
-          install -Dm644 "${brief}" "${DAY2_OUTPUT_ROOT}/Data/day2_editorial_sources.json"
-          echo "[DAY 2] Source manifest archived; player selection stays model-led."
+          echo "[DAY 2] Source manifest staged privately; player selection stays model-led."
 
       - name: Execute fresh Day 2 notebook
         id: notebook
         shell: bash
         run: |
           bash day2/run_private_step.sh notebook python -m day2.run_notebook \
-            --notebook /content/drive/MyDrive/Colab\ Notebooks/DAY2_FINAL.ipynb \
-            --quality FINAL
+            --notebook "$DAY2_SHARED_ROOT/legacy_benchmarks/v1/notebooks/DAY2_source.ipynb" \
+            --quality "${DAY2_QUALITY^^}"
 
       - name: Mix shared opening background and outro into Day 2
         id: media
@@ -152,7 +156,7 @@ jobs:
           import json, os
           from pathlib import Path
           root = Path(os.environ["DAY2_OUTPUT_ROOT"]).resolve()
-          expected = Path("/content/drive/MyDrive/FPL_VORTEX/Day_2")
+          expected = (Path(os.environ["RUNNER_TEMP"]) / "day2-output").resolve()
           if root != expected:
               raise SystemExit(f"Unsafe output root: {root}")
           media = json.loads((root / "Data/day2_media_qa.json").read_text())
@@ -210,12 +214,17 @@ jobs:
 
       - name: Upload fresh Day 2 privately to YouTube
         id: youtube
+        env:
+          YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
+          YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
+          YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
+          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
         shell: bash
         run: |
           bash day2/run_private_step.sh youtube python -m day2.youtube upload \
             --output-root "${DAY2_OUTPUT_ROOT}"
 
-      - name: Require a new verified Private YouTube video
+      - name: Require a verified Private YouTube video
         id: youtube_verify
         shell: bash
         run: |
@@ -229,14 +238,8 @@ jobs:
           youtube = report.get("youtube") or {}
           if youtube.get("privacy_status") != "private" or not youtube.get("video_id"):
               raise SystemExit("Day 2 YouTube upload is missing a verified Private video ID")
-          print("[DAY 2] Verified new Private YouTube video")
+          print("[DAY 2] Verified Private YouTube video")
           PY
-
-      - name: Publish Day 2 outputs to Google Drive
-        id: drive_publish
-        if: success()
-        shell: bash
-        run: bash day2/run_private_step.sh drive-publish python -m day2.drive_io publish
 
       - name: Summarize Day 2 production without private data
         if: always()
@@ -247,16 +250,27 @@ jobs:
           METADATA_RESULT: ${{ steps.metadata.outcome }}
           UPLOAD_RESULT: ${{ steps.youtube.outcome }}
           VERIFY_RESULT: ${{ steps.youtube_verify.outcome }}
-          DRIVE_RESULT: ${{ steps.drive_publish.outcome }}
         run: |
           {
             echo '### Day 2 production'
+            printf -- '- Render quality: %s\n' "$DAY2_QUALITY"
+            echo '- Storage: isolated runner only (no Drive or public artifacts).'
+            python - <<'PY'
+          import json, os
+          from pathlib import Path
+          path = Path(os.environ["DAY2_SHARED_ROOT"]) / "edition.json"
+          if path.is_file():
+              receipt = json.loads(path.read_text())
+              for key in ("season", "gameweek", "observations", "observations_commit",
+                          "observation_fallback", "forecast", "fixtures", "design", "voice"):
+                  if key in receipt:
+                      print("- " + key.replace("_", " ").capitalize() + ": " + str(receipt[key]))
+          PY
             printf -- '- Notebook render: %s\n' "${NOTEBOOK_RESULT:-not run}"
             printf -- '- Media mix: %s\n' "${MEDIA_RESULT:-not run}"
             printf -- '- Metadata checks: %s\n' "${METADATA_RESULT:-not run}"
             printf -- '- Private YouTube upload: %s\n' "${UPLOAD_RESULT:-not run}"
             printf -- '- Private YouTube status check: %s\n' "${VERIFY_RESULT:-not run}"
-            printf -- '- Private Drive copy: %s\n' "${DRIVE_RESULT:-not run}"
             echo 'No private files, video identifiers, or raw execution logs are attached to this run.'
           } >> "${GITHUB_STEP_SUMMARY}"
 
@@ -300,8 +314,8 @@ jobs:
           python -m py_compile day2/run_notebook.py day2/editorial.py day2/release_contract.py day2/youtube.py day2/visuals.py
       - name: Verify automatic live opinions, model identity, private metadata and broadcast design
         run: python -m unittest discover -s tests -p 'test_day2_editorial_release.py' -v
-      - name: Verify private production output and failure isolation
-        run: python -m unittest discover -s day2 -p 'test_production_privacy.py' -v
+      - name: Verify private output, render modes, and input isolation
+        run: python -m unittest discover -s day2 -p 'test_*.py' -v
       - name: Verify no static GW10 recommendations in Day 2 runtime
         run: |
           python - <<'PY'

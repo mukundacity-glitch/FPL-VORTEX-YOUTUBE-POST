@@ -122,12 +122,21 @@ class Day2EditorialTests(unittest.TestCase):
         self.assertLessEqual(len(item["title"]), 100)
 
     def test_premium_treatments_never_change_player_card_css(self):
-        css = visual_css()
-        self.assertIn(".vx-topHeader", css)
-        self.assertIn(".sceneTitle h1", css)
-        self.assertIn("#D2AD62", css)
-        self.assertNotIn(".vx-player-card", css)
-        self.assertNotIn("@keyframes", css)
+        visual_css.cache_clear()
+        try:
+            with patch("day2.visuals.tokens", return_value={
+                "colors": {"gold": "#F5C542"}, "font_sizes_min": {"generic": 48},
+                "fdr": {"1": ["#257D5A", "#FFFFFF"]},
+            }), patch("day2.visuals.font_faces", return_value="/* approved fonts */"):
+                css = visual_css(ROOT)
+            self.assertIn(".sceneTitle h1", css)
+            self.assertIn("--day2-gold:#F5C542", css)
+            self.assertIn('data-day2-fdr="1"', css)
+            self.assertNotIn(".vx-topHeader", css)
+            self.assertNotIn(".vx-player-card", css)
+            self.assertNotIn("@keyframes", css)
+        finally:
+            visual_css.cache_clear()
         source = (ROOT / "day2" / "run_notebook.py").read_text(encoding="utf-8")
         self.assertIn("_enforce_official_next_gameweek(payload)", source)
         self.assertIn("from day2.editorial import spoken_comparison", source)

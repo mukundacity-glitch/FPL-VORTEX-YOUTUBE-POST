@@ -1,83 +1,80 @@
+"""Apply the digest-pinned MY-FPL-DATA profile at the browser capture boundary."""
 from __future__ import annotations
 
-import base64
 from functools import lru_cache
+import os
 from pathlib import Path
 from typing import Any
 
+from .shared import font_faces, tokens
 
-@lru_cache(maxsize=1)
-def visual_css() -> str:
-    assets = Path(__file__).with_name("assets")
-    display = base64.b64encode((assets / "BarlowCondensed-SemiBold.ttf").read_bytes()).decode("ascii")
-    body = base64.b64encode((assets / "Inter.ttf").read_bytes()).decode("ascii")
-    return f"""
-@font-face{{font-family:VortexDisplay;src:url(data:font/ttf;base64,{display}) format('truetype');font-weight:100 900;font-display:block}}
-@font-face{{font-family:VortexBody;src:url(data:font/ttf;base64,{body}) format('truetype');font-weight:100 900;font-display:block}}
-html body .vx-topHeader{{left:58px!important;right:58px!important;top:22px!important;height:164px!important}}
-html body .vx-brandLock{{width:1160px!important;max-width:1160px!important;height:164px!important;gap:24px!important;flex:0 0 1160px!important}}
-html body .vx-logoBox{{width:180px!important;flex:0 0 180px!important;height:154px!important}}
-html body .vx-logoBox .vortex-logo{{max-width:174px!important;max-height:150px!important;object-fit:contain!important}}
-html body .vx-brandWords{{min-width:0!important;width:956px!important;max-width:956px!important}}
-html body .vx-channelName{{font-family:VortexDisplay!important;font-size:100px!important;line-height:1.08!important;font-weight:600!important;letter-spacing:1px!important;text-shadow:none!important}}
-html body .vx-channelSub{{font-family:VortexBody!important;font-size:27px!important;line-height:1.2!important;font-weight:700!important;font-style:normal!important;letter-spacing:.4px!important;white-space:normal!important;overflow-wrap:normal!important;margin-top:8px!important}}
-html body .vx-channelName *,html body .vx-channelSub *{{font-family:inherit!important}}
-html body .vx-gwPill{{font-family:VortexDisplay!important;font-weight:600!important;line-height:1.1!important}}
-html body .sceneTitle h1{{font-size:104px!important;line-height:1.06!important}}
-html body .sceneSub{{font-size:32px!important;line-height:1.1!important;max-width:100%!important;white-space:normal!important}}
-html body .rankName,html body .idText strong,html body .name,html body .rankMetric strong,html body .metricValue{{line-height:1.08!important}}
 
-/* FPL VORTEX premium Day 2 broadcast system: editorial canvas only.
-   Character: midnight scoreboard ink, champagne-white type,
-   aged-gold keylines and subdued cyan data accents.
-   DO NOT target player-card figures, fixtures, images, or timed animation. */
-html body .vx-topHeader{{border-bottom:2px solid rgba(126,198,207,.24)!important}}
-html body .vx-channelName{{color:#F6F5F1!important;letter-spacing:.25px!important;text-shadow:none!important}}
-html body .vx-channelSub{{color:#A8CED3!important;font-weight:640!important;letter-spacing:.2px!important}}
-html body .sceneTitle h1{{font-family:VortexDisplay!important;letter-spacing:.2px!important;font-weight:700!important;color:#F9F8F2!important;text-shadow:0 3px 16px rgba(0,5,13,.35)!important}}
-html body .sceneSub{{font-family:VortexBody!important;color:#C1D5D8!important;font-weight:620!important;letter-spacing:.2px!important}}
-html body .vx-gwPill{{font-family:VortexDisplay!important;background:linear-gradient(110deg,#F8E7B7,#D2AD62)!important;border:1px solid #F5E9CA!important;color:#102233!important;box-shadow:0 6px 18px rgba(0,0,0,.19)!important}}
-html body .sceneTitle h1 .accentGold,html body .sceneTitle h1 .goldAccent{{color:#E9C985!important}}
-
+@lru_cache(maxsize=2)
+def visual_css(root: Path) -> str:
+    design = tokens(root)
+    sizes = design["font_sizes_min"]
+    variables = [f"--day2-{key.replace('_', '-')}:{value}" for key, value in design["colors"].items()]
+    variables.extend(f"--day2-size-{key.replace('_', '-')}:{value}px" for key, value in sizes.items())
+    fdr_rules = ""
+    for n, (background, color) in design["fdr"].items():
+        fdr_rules += (f'html body [data-day2-fdr="{n}"],html body .fdrBg{n},html body :is(.fdrChip,.smallFdr).fdr{n}'
+                      f'{{background:{background}!important;color:{color}!important}}')
+    return font_faces(root) + "\n:root{" + ";".join(variables) + "}\n" + fdr_rules + """
+:root {
+  --d2-display: 'Day2 Shared Bebas Neue','Day2 Shared Barlow Condensed',Arial,sans-serif;
+  --d2-body: 'Day2 Shared Inter','Day2 Shared Barlow Condensed',Arial,sans-serif;
+  --d2-number: 'Day2 Shared Barlow Condensed','Day2 Shared Inter',Arial,sans-serif;
+}
+html body {font-family:var(--d2-body);font-variant-numeric:tabular-nums}
+html body .sceneTitle h1,html body .titleBar h1,html body .mainHeading,html body .outroHero h1 {
+  font-family:var(--d2-display)!important;color:var(--day2-white)!important;
+  font-size:max(var(--day2-size-label), 1.12em);line-height:1.04!important;
+  text-wrap:balance;
+}
+html body .sceneSub {font-family:var(--d2-body)!important;color:var(--day2-grey-text)!important;
+  font-size:max(48px, 1em);line-height:1.14!important;white-space:normal!important}
+html body .rankName,html body .idText strong,html body .name,
+html body .rankMetric strong,html body .metricValue {font-family:var(--d2-number)!important}
+html body .sceneTitle h1 :is(.accentGold,.goldAccent) {color:var(--day2-gold)!important}
+html body :is(.metricLabel,.dataLabel,.rankLabel,.statsLabel) {
+  color:var(--day2-grey-text)!important;
+}
+html body [data-day2-vote="BUY"] {color:var(--day2-green)!important}
+html body [data-day2-vote="WATCH"] {color:var(--day2-yellow)!important}
+html body [data-day2-vote="SELL"],html body [data-day2-vote="AVOID"] {color:var(--day2-soft-red)!important}
+html body [data-day2-vote="HOLD"] {color:var(--day2-grey-text)!important}
 """
 
 
-FIT_TEXT = r"""async () => {
-    await document.fonts.load('600 48px VortexDisplay');
-    await document.fonts.load('700 32px VortexBody');
-    await document.fonts.ready;
-    for (const element of document.querySelectorAll('body *:not(svg):not(path)')) {
-        const family = getComputedStyle(element).fontFamily;
-        const display = /Bebas|Arial Narrow|Impact|VortexDisplay/i.test(family);
-        element.style.setProperty('font-family', display ? 'VortexDisplay' : 'VortexBody', 'important');
-        element.style.setProperty('font-synthesis', 'none', 'important');
-    }
-    await document.fonts.ready;
-    for (const element of document.querySelectorAll('.sceneTitle h1,.titleBar h1,.mainHeading,.outroHero h1')) {
-        const parent = element.parentElement;
-        const available = parent.getBoundingClientRect().width;
-        if (available > 0) element.style.setProperty('max-width', available + 'px', 'important');
-        let size = parseFloat(getComputedStyle(element).fontSize);
-        while (element.scrollWidth > element.clientWidth + 1 && size > 56) {
-            size -= 1;
-            element.style.setProperty('font-size', size + 'px', 'important');
+APPLY_TOKENS = r"""async () => {
+    await Promise.all([
+        document.fonts.load('48px "Day2 Shared Bebas Neue"'),
+        document.fonts.load('600 48px "Day2 Shared Barlow Condensed"'),
+        document.fonts.load('600 48px "Day2 Shared Inter"')
+    ]).then(results => {
+        if (results.some(items => !items.length || items.some(font => font.status !== "loaded"))) {
+            throw new Error("Approved MY-FPL-DATA fonts did not load");
         }
-    }
-    let fitted = 0;
+    });
+    const branding = '.vx-topHeader,.vx-footer,.vx-bottomFooter,.vx-logoBox,.plBug,footer';
     for (const element of document.querySelectorAll('body *')) {
-        if (!element.textContent.trim() || element.children.length || element.clientWidth <= 0) continue;
-        const style = getComputedStyle(element);
-        if (style.whiteSpace !== 'nowrap' || element.scrollWidth <= element.clientWidth + 1) continue;
-        const original = parseFloat(style.fontSize);
-        const minimum = Math.min(original, 28);
-        let size = original;
-        while (element.scrollWidth > element.clientWidth + 1 && size > minimum) {
-            size -= 1;
-            element.style.setProperty('font-size', size + 'px', 'important');
+        if (!(element instanceof HTMLElement) || element.closest(branding)) continue;
+        if (!element.children.length && element.textContent.trim()) {
+            const style = getComputedStyle(element);
+            const display = /Bebas|Arial Narrow|Impact|VortexDisplay|Barlow Condensed/i.test(style.fontFamily);
+            element.style.setProperty('font-family', display ? 'var(--d2-number)' : 'var(--d2-body)', 'important');
+            element.style.setProperty('font-synthesis', 'none', 'important');
         }
-        fitted += 1;
+        if (element.matches('.fdrTile,.fixtureTile,.fxTile')) {
+            const rating = element.dataset.fdr || element.querySelector('.fdrNumber,.fdrNum')?.textContent.trim();
+            if (/^[1-5]$/.test(rating ?? '')) element.dataset.day2Fdr = rating;
+        }
+        if (element.matches('.verdict,.verdictBadge,.vxVerdict')) {
+            const value = element.textContent.trim();
+            if (/^(BUY|WATCH|SELL|AVOID|HOLD)$/.test(value)) element.dataset.day2Vote = value;
+        }
     }
-    return {fitted, fonts: document.fonts.status};
+    await document.fonts.ready;
 }"""
 
 
@@ -87,12 +84,11 @@ def install_visual_polish(namespace: dict[str, Any]) -> None:
         return
 
     async def wait_with_visual_polish(page: Any, *args: Any, **kwargs: Any) -> Any:
-        # This hook runs before every existing PNG/video capture and safe-frame check.
         if not await page.locator("#day2-visual-polish").count():
-            style = await page.add_style_tag(content=visual_css())
+            style = await page.add_style_tag(content=visual_css(Path(os.environ["DAY2_SHARED_ROOT"])))
             await style.evaluate("element => element.id = 'day2-visual-polish'")
         result = await original(page, *args, **kwargs)
-        await page.evaluate(FIT_TEXT)
+        await page.evaluate(APPLY_TOKENS)
         return result
 
     setattr(wait_with_visual_polish, "_day2_visual_polish", True)

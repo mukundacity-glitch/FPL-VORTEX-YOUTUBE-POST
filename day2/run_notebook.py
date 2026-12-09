@@ -8,9 +8,7 @@ import hashlib
 import json
 import re
 import os
-import subprocess
 import sys
-import types
 from pathlib import Path
 
 import edge_tts
@@ -18,13 +16,12 @@ import edge_tts.communicate as edge_communicate
 from edge_tts import constants as edge_constants
 from IPython.core.interactiveshell import InteractiveShell
 
-from .common import read_json
+from . import shared
 from .visuals import install_visual_polish
 from .player_images import install_player_images, patch_player_images
 
 
-DAY2_OUTPUT_ROOT = "/content/drive/MyDrive/FPL_VORTEX/Day_2"
-CONFIG_PATH = Path(__file__).with_name("config.json")
+LEGACY_ROOT = "/content/drive/MyDrive"
 QUALITY_PATTERN = re.compile(
     r'(?m)^MP4_QUALITY\s*=\s*["\'](?:DRAFT|FINAL)["\'](?P<suffix>[^\n]*)$'
 )
@@ -46,14 +43,14 @@ def _configure_edge_transport() -> None:
     print("[DAY 2] Edge speech transport: api.msedgeservices.com; Ryan profiles unchanged")
 
 
-async def _verify_edge_ryan() -> None:
+async def _verify_edge_ryan(profile: dict) -> None:
     audio_bytes = 0
     word_count = 0
     previous_offset = -1
     try:
         async for chunk in edge_tts.Communicate(
             "Welcome to FPL Vortex. Read the game early.",
-            "en-GB-RyanNeural",
+            **profile,
             boundary="WordBoundary",
             connect_timeout=10,
             receive_timeout=20,
@@ -999,32 +996,6 @@ def _patch_scene2_player_validation(payload: dict) -> bool:
     return True
 
 
-def _sync_repaired_notebook(payload: dict, notebook_path: Path) -> None:
-    """Persist only the source repair back to the same Drive notebook."""
-    if not os.environ.get("RCLONE_CONFIG"):
-        print("[DAY 2] Drive sync skipped outside GitHub Actions")
-        return
-
-    cfg = read_json(CONFIG_PATH, "Day 2 config")
-    drive_path = str(cfg["notebook"]["drive_path"])
-    notebook_path.write_text(
-        json.dumps(payload, ensure_ascii=False),
-        encoding="utf-8",
-    )
-    subprocess.run(
-        [
-            "rclone",
-            "copyto",
-            str(notebook_path),
-            f"vortex-drive:{drive_path}",
-        ],
-        check=True,
-        text=True,
-        capture_output=True,
-    )
-    print(f"[DAY 2] Repaired source synced to My Drive/{drive_path}")
-
-
 def _audit_notebook(payload: dict) -> None:
     cells = payload.get("cells") or []
     code_cells = [
@@ -1069,7 +1040,7 @@ def _audit_notebook(payload: dict) -> None:
         raise RuntimeError(f"Duplicate whole-code cells found: {duplicate_cells}")
 
     all_source = "\n".join(source for _, source in code_cells)
-    if DAY2_OUTPUT_ROOT not in all_source:
+    if "BASE_DIR = " not in all_source:
         raise RuntimeError("Day 2 output root contract is missing from the notebook")
     if "FPL_VORTEX_DAY2_FINAL.mp4" not in all_source:
         raise RuntimeError("Day 2 final MP4 contract is missing from the notebook")
@@ -1195,67 +1166,105 @@ def _patch_brand_asset(payload: dict) -> None:
     logo = Path(os.environ["DAY2_ASSET_DIR"]) / "logo1.png"
     if not logo.is_file():
         raise FileNotFoundError(f"Day 2 original logo is missing: {logo}")
+    badge = Path(__file__).with_name("assets") / "premier-league-approved.png"
+    if not badge.is_file():
+        raise FileNotFoundError("Missing original Day 2 Premier League badge; no substitution is allowed")
+    from PIL import Image
+    for path in (logo, badge):
+        with Image.open(path) as im:
+            im.verify()
     source = _cell_source(payload["cells"][2])
-    original = '_vx_logo_path = _vx_find_asset("logo.png")'
-    if source.count(original) != 1:
-        raise RuntimeError("Day 2 shared logo selector changed unexpectedly")
-    _set_cell_source(payload["cells"][2], source.replace(
-        original, f"_vx_logo_path = _vx_Path({str(logo)!r})", 1
-    ))
+    for name, path in (("logo", logo), ("pl", badge)):
+        old = f'_vx_find_asset("{name}.png")'
+        if source.count(old) != 1:
+            raise RuntimeError("Day 2 shared badge selector changed unexpectedly")
+        source = source.replace(old, f"_vx_Path({str(path.resolve())!r})", 1)
+    _set_cell_source(payload["cells"][2], source)
 
 
-def _install_colab_compat() -> None:
-    """Provide only the Colab APIs used by the saved notebook."""
-    try:
-        import google  # type: ignore
-    except ImportError:
-        google = types.ModuleType("google")
-        google.__path__ = []  # type: ignore[attr-defined]
-        sys.modules["google"] = google
 
-    colab = types.ModuleType("google.colab")
-    drive = types.ModuleType("google.colab.drive")
-    output = types.ModuleType("google.colab.output")
-    userdata = types.ModuleType("google.colab.userdata")
+def _patch_hosted_edition(payload: dict, output: Path, input_root: Path, profile: dict) -> None:
+    """Port the reviewed notebook without bringing personal state into public Git."""
+    cells = payload["cells"]
+    for cell in cells:
+        source = _cell_source(cell)
+        # Internal helper modules are installed by the workflow, never by Colab.
+        if cell is cells[0]:
+            start = source.index("get_ipython().system(")
+            end = source.index("BASE_DIR = ", start)
+            source = source[:start] + source[end:]
+            source = source.replace(repr(LEGACY_ROOT + "/FPL_VORTEX/Day_2"), repr(str(output)))
+            source = source.replace("'/content/FPL_VORTEX_DAY2_TEMP'", repr(str(output / ".temp")))
+            source = source.replace("Google Drive Mounted & Day 2 Directories Ready", "Day 2 runner directories ready")
+        # Old optional model caches are never mounted or written. This intentionally
+        # uses the established local model path until a canonical model is released.
+        source = source.replace(LEGACY_ROOT, str(input_root / "unavailable-legacy-cache"))
+        source = source.replace('"FINAL": (3840, 2160, 24)', '"FINAL": (3840, 2160, 30)')
+        _set_cell_source(cell, source)
+    audio = _cell_source(cells[4])
+    for api, name, count in (("bootstrap-static", "bootstrap", 1), ("fixtures", "fixtures", 2)):
+        old = 'requests.get(f"{API_BASE}/' + api + '/", headers=HEADERS, timeout=12).json()'
+        if audio.count(old) != count:
+            raise RuntimeError("Frozen Day 2 official data anchor changed")
+        audio = audio.replace(old, f"_day2_frozen({name!r})")
+    audio = "from day2.shared import frozen as _day2_frozen\n" + audio
+    audio, count = re.subn(r'(?m)^RYAN_VOICE = .+$', f"RYAN_VOICE = {profile['voice']!r}", audio)
+    if count != 1:
+        raise RuntimeError("Day 2 Ryan identity anchor changed")
+    a = audio.index("MOODS = {")
+    b = audio.index("def vx_tts_profile", a)
+    variants = {key: {k: v for k, v in profile.items() if k != "voice"}
+                for key in ("intro", "analysis", "key_stat", "warning", "outro")}
+    audio = audio[:a] + "MOODS = " + repr(variants) + "\n\n\n" + audio[b:]
+    a = audio.index("    if rate is not None:", audio.index("async def vx_generate_voiceover"))
+    b = audio.index("    audio_bytes, words", a)
+    audio = audio[:a] + "    # Measured WordBoundary cues follow the approved profile, not old local rates.\n" + audio[b:]
+    a = audio.index('print("✅ 10-minute runtime pacing:')
+    b = audio.index('print("✅ WordBoundary', a)
+    audio = audio[:a] + audio[b:]
+    _set_cell_source(cells[4], audio)
+    # Preserve the fixture-card structure and use the official five paint pairs.
+    diff = _cell_source(cells[13])
+    a = diff.index("def _s5_fdr_style(")
+    b = diff.index("\n\ndef ", a+1)
+    lock = shared.tokens(input_root)["fdr"]
+    diff = diff[:a] + ("def _s5_fdr_style(fdr):\n"
+                      f"    palette = {lock!r}\n"
+                      "    return palette.get(str(fdr), palette['3'])\n") + diff[b:]
+    _set_cell_source(cells[13], diff)
 
-    def mount(mountpoint, **kwargs):
-        (Path(mountpoint) / "MyDrive").mkdir(parents=True, exist_ok=True)
-        return None
 
-    drive.mount = mount
-    drive.flush_and_unmount = lambda: None
-    output.serve_kernel_port_as_iframe = lambda *a, **k: None
-    output.serve_kernel_port_as_window = lambda *a, **k: None
-    userdata.get = lambda name: os.environ.get(str(name))
-    colab.drive, colab.output, colab.userdata = drive, output, userdata
-    sys.modules.update({
-        "google.colab": colab,
-        "google.colab.drive": drive,
-        "google.colab.output": output,
-        "google.colab.userdata": userdata,
-    })
+def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output: Path) -> dict:
+    raw = notebook_path.read_bytes()
+    shared.verify(raw, shared.PINS[shared.NOTEBOOK_PATH][1])
+    payload = json.loads(raw)
+    _patch_scene2_player_validation(payload)
+    _enforce_official_next_gameweek(payload)
+    _repair_python311_fstrings(payload)
+    _replace_last_data_slide(payload)
+    _patch_truthful_exposure_labels(payload)
+    _patch_quality(payload, quality, input_root / "edition.ipynb")
+    _patch_hosted_edition(payload, output, input_root, shared.speech(input_root))
+    _patch_brand_asset(payload)
+    patch_player_images(payload)
+    _audit_notebook(payload)
+    return payload
 
 
 def execute_notebook(notebook_path: Path, quality: str) -> None:
-    notebook_path = notebook_path.resolve()
-    if not notebook_path.is_file():
-        raise FileNotFoundError(f"Day 2 notebook is missing: {notebook_path}")
-
+    input_root = Path(os.environ["DAY2_SHARED_ROOT"]).resolve()
+    output = Path(os.environ["DAY2_OUTPUT_ROOT"]).resolve()
+    if output == input_root or not output.is_relative_to(input_root.parent):
+        raise RuntimeError("Day 2 output must be on the isolated runner")
+    output.mkdir(mode=0o700, exist_ok=False)
+    editorial = Path(os.environ["VORTEX_EDITORIAL_BRIEF"])
+    (output / "Data").mkdir()
+    (output / "Data/day2_editorial_sources.json").write_bytes(editorial.read_bytes())
+    (output / "Data/day2_edition.json").write_bytes((input_root / "edition.json").read_bytes())
+    payload = prepare_notebook(notebook_path, quality, input_root, output)
+    notebook_path = input_root / "edition.ipynb"
     _configure_edge_transport()
-    asyncio.run(_verify_edge_ryan())
-    payload = json.loads(notebook_path.read_text(encoding="utf-8"))
-    _patch_scene2_player_validation(payload)
-    _enforce_official_next_gameweek(payload)
-    repaired = _repair_python311_fstrings(payload)
-    replaced = _replace_last_data_slide(payload)
-    _audit_notebook(payload)
-    if repaired or replaced:
-        _sync_repaired_notebook(payload, notebook_path)
-    # Exact EO labels are source-specific; patch only the transient render copy.
-    _patch_truthful_exposure_labels(payload)
-    _patch_quality(payload, quality, notebook_path)
-    _patch_brand_asset(payload)
-    patch_player_images(payload)
+    asyncio.run(_verify_edge_ryan(shared.speech(input_root)))
 
     # Cards and animations remain unchanged: inject source-attributed language
     # only into the existing Day 2 measured Ryan outro narration.
@@ -1282,8 +1291,7 @@ def execute_notebook(notebook_path: Path, quality: str) -> None:
             audio_anchor, editorial_injection + audio_anchor, 1
         ))
 
-    # The execution copy is ephemeral. Only the Python 3.11 source repair above
-    # is synced back to Drive; workflow-only quality/path overrides stay local.
+    # Preserve the immutable source and write only the private runner copy.
     notebook_path.write_text(
         json.dumps(payload, ensure_ascii=False),
         encoding="utf-8",
@@ -1296,15 +1304,15 @@ def execute_notebook(notebook_path: Path, quality: str) -> None:
         if cell.get("cell_type") == "code"
     ]
 
-    _install_colab_compat()
     shell = InteractiveShell.instance()
     shell.autoawait = True
     shell.user_ns["__name__"] = "__main__"
+    shell.user_ns["EPL_SEASON"] = json.loads((input_root / "edition.json").read_bytes())["season"][:4]
 
     print("[DAY 2] Notebook preflight: PASS")
     print(f"[DAY 2] Notebook: {notebook_path}")
     print(f"[DAY 2] Render quality override: {quality.upper()}")
-    print(f"[DAY 2] Isolated output root: {DAY2_OUTPUT_ROOT}")
+    print(f"[DAY 2] Isolated output root: {output}")
 
     for position, (cell_index, source) in enumerate(code_cells, start=1):
         label = next(

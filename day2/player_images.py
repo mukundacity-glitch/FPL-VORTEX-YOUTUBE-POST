@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import base64
 import json
+import os
 import types
 from pathlib import Path
 from typing import Any
@@ -81,6 +82,12 @@ def install_player_images(namespace: dict[str, Any]) -> None:
         badge_url = str((f"https://resources.premierleague.com/premierleague/badges/70/t{team_code}.png" if team_code else "") or row.get("badge") or "")
         badge_blob, badge_mime = namespace["_vxv_fetch_bytes"](badge_url)
         photo = record.get("photo")
+        if os.environ.get("DAY2_QUALITY") == "final":
+            if record.get("photo_kind") != "player" or not photo:
+                raise RuntimeError(f"Missing official Day 2 portrait for FPL ID {player_id}")
+            if not module._valid_image(badge_blob):
+                raise RuntimeError(f"Missing official Day 2 club crest for team code {team_code}")
+
         chosen = "data:image/png;base64," + base64.b64encode(Path(photo).read_bytes()).decode("ascii") if photo else ""
         return {
             "src": chosen, "fallback": chosen,

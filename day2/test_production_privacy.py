@@ -39,18 +39,12 @@ class Day2PrivacyTests(unittest.TestCase):
         self.assertEqual(result.stdout, "[DAY 2] metadata-qa: PASS\n")
         self.assertEqual(result.stderr, "")
 
-    def test_drive_publish_is_success_only_and_comes_after_private_verification(self):
+    def test_workflow_has_no_drive_io(self):
         source = WORKFLOW.read_text(encoding="utf-8")
-        self.assertRegex(
-            source,
-            r"- name: Publish Day 2 outputs to Google Drive\n"
-            r"        id: drive_publish\n        if: success\(\)\n"
-            r"        shell: bash\n"
-            r"        run: bash day2/run_private_step\.sh drive-publish python -m day2\.drive_io publish\n",
-        )
-        self.assertEqual(source.count("python -m day2.drive_io publish"), 1)
-        self.assertLess(source.index("Require a new verified Private YouTube video"),
-                        source.index("Publish Day 2 outputs to Google Drive"))
+        for prohibited in ("rclone", "GOOGLE_OAUTH_", "day2.drive_io", "/content/drive"):
+            self.assertNotIn(prohibited, source)
+        self.assertIn("DAY2_QUALITY:", source)
+        self.assertIn("FPL_DATA_READ_TOKEN", source)
 
     def test_public_run_has_status_summary_but_no_private_artifacts_or_raw_logs(self):
         source = WORKFLOW.read_text(encoding="utf-8")
@@ -70,7 +64,7 @@ class Day2PrivacyTests(unittest.TestCase):
         self.assertIn("if: always()", summary)
         self.assertIn("GITHUB_STEP_SUMMARY", summary)
         self.assertEqual(set(re.findall(r"steps\.(\w+)\.outcome", summary)),
-                         {"notebook", "media", "metadata", "youtube", "youtube_verify", "drive_publish"})
+                         {"notebook", "media", "metadata", "youtube", "youtube_verify"})
         self.assertNotIn("DAY2_OUTPUT_ROOT", summary)
         self.assertNotIn("RUNNER_TEMP", summary)
 

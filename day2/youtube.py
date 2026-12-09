@@ -39,11 +39,6 @@ def _required_env(name: str) -> str:
     return value
 
 
-def _oauth_value(youtube_name: str, google_name: str) -> str:
-    value = (os.environ.get(youtube_name) or "").strip()
-    return value or _required_env(google_name)
-
-
 def _probe_video(path: Path) -> dict[str, Any]:
     result = subprocess.run(
         [
@@ -156,6 +151,25 @@ def _render_metadata(config: dict[str, Any], video_date: str, *, scene_context: 
     }
 
 
+def render_identity(root: Path, gameweek: int) -> tuple[str, str]:
+    from .shared import SPECS
+    quality = os.environ.get("DAY2_QUALITY", "final")
+    context = read_json(root / "Data/day2_edition.json", "Day 2 edition")
+    season = context.get("season")
+    if quality not in SPECS or not isinstance(season, str) or not re.fullmatch(r"20\d{2}-\d{2}", season):
+        raise RuntimeError("Day 2 quality or season identity is invalid")
+    if context.get("gameweek") != gameweek:
+        raise RuntimeError("Day 2 media differs from the frozen edition")
+    return quality, f"fplv-day2-{season}-gw{gameweek:02d}-{quality}"
+
+
+def measure_mode(probe, quality):
+    from .shared import SPECS
+    width, height, fps = SPECS[quality]
+    return ((probe["width"], probe["height"]) == (width, height)
+            and abs(probe["fps"] - fps) < 0.01 and probe["codec"] == "h264")
+
+
 def build_package(
     output_root: Path,
     config_path: Path,
@@ -179,7 +193,11 @@ def build_package(
     from .release_contract import verify_current_scene_package
     scene_context = verify_current_scene_package(output_root)
     metadata = _render_metadata(config, configured_date, scene_context=scene_context)
-    upload_ready = [probe["width"], probe["height"]] == [3840, 2160]
+    quality, edition_key = render_identity(output_root, scene_context["gameweek"])
+    if quality == "draft":
+        metadata["title"] = "[DRAFT] " + metadata["title"]
+    metadata["tags"] = [*metadata["tags"], edition_key]
+    upload_ready = measure_mode(probe, quality)
 
     package = {
         "version": "FPL-VORTEX-DAY2-YOUTUBE-PRIVATE-V1",
@@ -189,6 +207,8 @@ def build_package(
         "automatic_publication_enabled": False,
         "upload_policy": dict(PRIVATE_POLICY),
         "upload_ready": upload_ready,
+        "quality": quality,
+        "edition_key": edition_key,
         "video": {
             "file": str(video),
             "resolution": [probe["width"], probe["height"]],
@@ -211,7 +231,7 @@ def build_package(
     print("[DAY 2 YOUTUBE] Metadata package: PASS")
     print(f"[DAY 2 YOUTUBE] Title: {metadata['title']}")
     print("[DAY 2 YOUTUBE] Privacy: private")
-    print(f"[DAY 2 YOUTUBE] Upload-ready 4K: {upload_ready}")
+    print(f"[DAY 2 YOUTUBE] Upload-ready {quality}: {upload_ready}")
     print(f"[DAY 2 YOUTUBE] Package: {package_path}")
     return package
 
@@ -229,7 +249,7 @@ def _validate_package(output_root: Path) -> dict[str, Any]:
     if package.get("upload_policy") != PRIVATE_POLICY:
         raise RuntimeError("Day 2 private-upload policy is invalid")
     if package.get("upload_ready") is not True:
-        raise RuntimeError("Day 2 YouTube upload requires a verified 3840x2160 render")
+        raise RuntimeError("Day 2 YouTube upload requires the exact selected render mode")
 
     metadata = package.get("metadata")
     video = package.get("video")
@@ -245,10 +265,17 @@ def _validate_package(output_root: Path) -> dict[str, Any]:
     if video_path.parent != expected_parent:
         raise RuntimeError("Day 2 package points outside the isolated MP4 directory")
     required_file(video_path, "Day 2 private-review MP4")
-    if list(video.get("resolution") or []) != [3840, 2160]:
-        raise RuntimeError("Day 2 YouTube package is not true 4K")
+    from .release_contract import verify_current_scene_package
+    gameweek = verify_current_scene_package(output_root)["gameweek"]
+    quality, edition_key = render_identity(output_root, gameweek)
+    if (quality != package.get("quality") or edition_key != package.get("edition_key")
+            or not measure_mode(_probe_video(video_path), quality)
+            or metadata.get("title", "").startswith("[DRAFT] ") != (quality == "draft")):
+        raise RuntimeError("Day 2 upload package and actual render mode do not match")
 
     upload_tags = [str(tag).strip() for tag in metadata.get("tags") or []]
+    if upload_tags.count(edition_key) != 1:
+        raise RuntimeError("Day 2 upload package is missing its edition tag")
     if sum(len(tag) for tag in upload_tags) + max(0, len(upload_tags) - 1) > 500:
         raise RuntimeError("YouTube tags exceed the 500-character limit")
 
@@ -257,6 +284,8 @@ def _validate_package(output_root: Path) -> dict[str, Any]:
         "video_path": video_path,
         "metadata": metadata,
         "upload_tags": upload_tags,
+        "edition_key": edition_key,
+        "quality": quality,
     }
 
 
@@ -275,11 +304,8 @@ def _youtube_service():
         token=None,
         refresh_token=_required_env("YOUTUBE_OAUTH_REFRESH_TOKEN"),
         token_uri="https://oauth2.googleapis.com/token",
-        client_id=_oauth_value("YOUTUBE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_ID"),
-        client_secret=_oauth_value(
-            "YOUTUBE_OAUTH_CLIENT_SECRET",
-            "GOOGLE_OAUTH_CLIENT_SECRET",
-        ),
+        client_id=_required_env("YOUTUBE_OAUTH_CLIENT_ID"),
+        client_secret=_required_env("YOUTUBE_OAUTH_CLIENT_SECRET"),
         scopes=[YOUTUBE_UPLOAD_SCOPE, YOUTUBE_READ_SCOPE],
     )
     credentials.refresh(GoogleRequest())
@@ -301,9 +327,9 @@ def _verify_channel(youtube) -> dict[str, str]:
         raise RuntimeError("YOUTUBE_CHANNEL_ID has an invalid format")
 
     response = youtube.channels().list(
-        part="id,snippet",
+        part="id,snippet,contentDetails",
         mine=True,
-        fields="items(id,snippet/title)",
+        fields="items(id,snippet/title,contentDetails/relatedPlaylists/uploads)",
     ).execute(num_retries=5)
     items = response.get("items") or []
     if len(items) != 1:
@@ -320,7 +346,45 @@ def _verify_channel(youtube) -> dict[str, str]:
     return {
         "id": channel_id,
         "title": str(item.get("snippet", {}).get("title") or ""),
+        "uploads": item.get("contentDetails", {}).get("relatedPlaylists", {}).get("uploads", ""),
     }
+
+
+def _find_existing(youtube, channel, package):
+    # Query the authenticated uploads playlist, not public search (which omits private videos).
+    if not channel["uploads"]:
+        raise RuntimeError("Cannot reconcile Day 2 upload history")
+    cursor = None
+    seen = set()
+    matches = []
+    expected = package["metadata"]["title"]
+    for _ in range(10):
+        page = youtube.playlistItems().list(
+            part="contentDetails", playlistId=channel["uploads"], maxResults=50,
+            pageToken=cursor, fields="nextPageToken,items(contentDetails/videoId)",
+        ).execute(num_retries=3)
+        ids = [item["contentDetails"]["videoId"] for item in page.get("items", [])]
+        if ids:
+            response = youtube.videos().list(
+                part="snippet,status", id=",".join(ids),
+                fields="items(id,snippet(title,tags),status/privacyStatus)",
+            ).execute(num_retries=3)
+            for video in response.get("items", []):
+                snippet = video["snippet"]
+                # The same legacy final title on this date also counts; never alter it.
+                if package["edition_key"] in snippet.get("tags", []) or snippet.get("title") == expected:
+                    matches.append(video["id"])
+        cursor = page.get("nextPageToken")
+        if not cursor:
+            break
+        if cursor in seen:
+            raise RuntimeError("Invalid YouTube uploads pagination")
+        seen.add(cursor)
+    else:
+        raise RuntimeError("Day 2 upload history exceeds the safe reconciliation limit")
+    if len(matches) > 1:
+        raise RuntimeError("Multiple matching Day 2 videos; refusing another upload")
+    return matches[0] if matches else None
 
 
 def _insert_private_video(youtube, package: dict[str, Any]) -> str:
@@ -405,7 +469,10 @@ def upload_private(output_root: Path) -> dict[str, Any]:
         report["status"] = "channel_verified"
         write_json_atomic(report_path, report)
 
-        video_id = _insert_private_video(youtube, package)
+        existing_id = _find_existing(youtube, channel, package)
+        if existing_id is None and int(os.environ.get("GITHUB_RUN_ATTEMPT", "1")) > 1:
+            raise RuntimeError("Retry could not reconcile the previous upload; refusing a blind insert")
+        video_id = existing_id or _insert_private_video(youtube, package)
         report.update(
             {
                 "status": "private_video_uploaded_verification_pending",
@@ -421,7 +488,7 @@ def upload_private(output_root: Path) -> dict[str, Any]:
         _confirm_private(youtube, video_id)
         report["status"] = "private_upload_complete"
         report["completed_at"] = utc_now()
-        report["fresh_upload"] = True
+        report["fresh_upload"] = existing_id is None
         write_json_atomic(report_path, report)
 
         print("[DAY 2 YOUTUBE] PRIVATE upload: PASS")
