@@ -15,6 +15,8 @@ on:
       - "vortex/day1_final_scenes.py"
       - "vortex/day1_player_hero.*"
       - "vortex/day1_transfer_outlook.*"
+      - "vortex/day1_market_opening.*"
+      - "tests/test_day1_market_script.py"
       - "tests/test_day1_transfer_outlook.py"
       - "vortex/day1_review_panels.css"
       - "tests/test_day1_player_hero.py"
@@ -957,13 +959,12 @@ jobs:
               raise SystemExit(
                   f"YouTube package has invalid dynamic GWs: {preview_gw}/{review_gw}"
               )
-          if f"FPL GW{preview_gw}" not in str(metadata.get("title") or ""):
-              raise SystemExit("YouTube title does not match its dynamic preview GW")
+          from vortex.day1_market_opening import episode_title
+
+          if metadata.get("title") != episode_title(metadata["market_player"]):
+              raise SystemExit("YouTube title does not match the rendered Market Outlook subject")
           if metadata.get("recommended_visibility") != "Private":
               raise SystemExit("YouTube Studio visibility must default to Private")
-          visible_title = str(metadata.get("title") or "").upper()
-          if "DAY 1" in visible_title or "DAY 2" in visible_title:
-              raise SystemExit("YouTube title must not use Day numbering")
 
           print("Day 1 output structure, final QA, and private YouTube package: PASS")
           PY
@@ -1241,7 +1242,7 @@ jobs:
       - name: Verify the Value Board budget, selection rules and hero cards
         run: python -m unittest discover -s tests -p 'test_day1_value_*.py' -v
       - name: Verify Market Outlook transfer counts and narration
-        run: python -m unittest discover -s tests -p 'test_day1_transfer_outlook.py' -v
+        run: python -m unittest discover -s tests -p "test_day1_market*.py" -v
       - name: Verify Day 1 player hero points and missing-data rules
         run: python -m unittest discover -s tests -p 'test_day1_player_hero.py' -v
       - name: Verify final Day 1 scene order and chapter timing

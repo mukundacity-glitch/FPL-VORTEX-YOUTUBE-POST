@@ -11,7 +11,7 @@ REVIEW_PANEL_CSS = Path(__file__).with_name("day1_review_panels.css")
 PROJECT = Path(__file__).resolve().parents[1] / "tools" / "day1-broadcast"
 # Crop windows describe the native renderer's furniture at 1920×1080.
 SCENES = {
-    "02_fdr": (1, "Market Outlook", 76, 1028),
+    "02_fdr": (1, "Market Outlook", 172, 958),
     "gw_review": (2, "Gameweek Review", 198, 1042),
     "03_projected_goals": (3, "The Numbers Behind the Points", 170, 1020),
     "04_value_board": (4, "The Value Board", 0, 1080),

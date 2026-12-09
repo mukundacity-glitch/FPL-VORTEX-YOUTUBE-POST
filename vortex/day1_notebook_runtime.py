@@ -75,4 +75,41 @@ def patch_market_opening(source: str) -> str:
          'if SLIDE_SELECTION.get("05_outro", True):\n    await export_4k_png(OUTRO_HTML,OUTRO_PNG)')
     replace_once('print("✅ INTRO + OUTRO TRUE 4K")\ndisplay(IPImage(filename=str(INTRO_PNG)))\n',
                  '')
+    replace_once(
+        "from vortex.day1_transfer_outlook import build_outlook, narration as transfer_narration, render as render_transfers",
+        "from vortex.day1_market_opening import build as build_outlook, narration as transfer_narration, render as render_transfers",
+    )
+    replace_once(
+        '        datetime.fromisoformat(data_snapshot_timestamp),\n    )\n    VX_TRANSFER_ASSETS',
+        '        datetime.fromisoformat(data_snapshot_timestamp),\n'
+        '        lambda player_id: _fpl_module._vx_get_json(_market_session, f"/element-summary/{player_id}/"),\n'
+        '    )\n    (Path(DATA_DIR) / "market_opening.json").write_text(json.dumps({\n'
+        '        "gameweek": VX_TRANSFER_OUTLOOK["gameweek"], "player": VX_TRANSFER_OUTLOOK["title_name"],\n'
+        '        "title": VX_TRANSFER_OUTLOOK["title"], "captured": VX_TRANSFER_OUTLOOK["captured"],\n'
+        '    }), encoding="utf-8")\n    VX_TRANSFER_ASSETS',
+    )
+    replace_once('        data["bootstrap"], data["fixtures"].to_dict("records"), int(NEXT_GW),',
+                 '        data["bootstrap"], _fpl_module._vx_get_json(_market_session, "/fixtures/"), int(NEXT_GW),')
+    replace_once('    VX_TRANSFER_OUTLOOK = build_outlook(', '    _market_session = _fpl_module._vx_http_session()\n    VX_TRANSFER_OUTLOOK = build_outlook(')
+    replace_once('        for side in ("in", "out") for row in VX_TRANSFER_OUTLOOK[side]',
+                 '        for row in VX_TRANSFER_OUTLOOK["players"]')
+    replace_once('from vortex.day1_transfer_outlook import NARRATION_LIMIT as TRANSFER_NARRATION_LIMIT',
+                 'from vortex.day1_market_opening import NARRATION_LIMIT as TRANSFER_NARRATION_LIMIT')
+    replace_once('            text, _ = transfer_narration(VX_TRANSFER_OUTLOOK, _vx_transfer_spoken_name, compact=True)',
+                 '            text, VX_TRANSFER_BEATS = transfer_narration(VX_TRANSFER_OUTLOOK, _vx_transfer_spoken_name, compact=True)')
+    replace_once('Market Outlook narration exceeds the under-two-minute export budget',
+                 'Market Outlook narration exceeds the three-and-a-half-minute export budget')
+    replace_once('        cues = [{"row": beat["row"], "start": start, "end": end}',
+                 '        if starts:\n            starts[0] = 0.0\n'
+                 '        cues = [{"row": beat["row"], "start": start, "end": end}')
+    replace_once('        captions = caption_cues(words)\n        out.write_text(render_transfers(',
+                 '        from vortex.day1_market_opening import producer_package\n'
+                 '        (Path(DATA_DIR) / "market_outlook_package.json").write_text(json.dumps(\n'
+                 '            producer_package(VX_TRANSFER_OUTLOOK, cues, script), ensure_ascii=False, indent=2\n'
+                 '        ), encoding="utf-8")\n'
+                 '        captions = caption_cues(words)\n        out.write_text(render_transfers(')
+    replace_once('                         "events": [{"sel": f"#{cue[\'row\']}", "at": cue["start"], "dur": .3} for cue in cues],',
+                 '                         "events": market_motion_events(cues),')
+    replace_once('from vortex.day1_market_opening import producer_package',
+                 'from vortex.day1_market_opening import producer_package, market_motion_events')
     return source

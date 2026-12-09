@@ -105,7 +105,7 @@ class Day1WorkflowGates(unittest.TestCase):
         before_upload = [
             "Verify private YouTube upload configuration",
             "vortex.youtube_private_upload --check-credentials",
-            "Verify all five scenes",
+            "Verify all four scenes",
             "vortex.day1_preflight --verify-environment",
             "python -m vortex.youtube_private_upload >/dev/null",
         ]

@@ -238,7 +238,13 @@ def _validate_package(output_root: Path) -> dict[str, Any]:
     tags = metadata.get("tags")
     category_id = str(metadata.get("category_id") or "").strip()
     language = str(metadata.get("language") or "").strip()
-    if not title or len(title) > 100 or f"FPL GW{preview_gw}" not in title:
+    market_player = metadata.get("market_player")
+    if market_player:
+        from .day1_market_opening import episode_title
+        title_matches = title == episode_title(market_player)
+    else:
+        title_matches = f"FPL GW{preview_gw}" in title
+    if not title or len(title) > 100 or not title_matches:
         raise RuntimeError("YouTube title is missing, too long, or has the wrong Gameweek")
     if not description or len(description.encode("utf-8")) > 5_000:
         raise RuntimeError("YouTube description is missing or too long")
