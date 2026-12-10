@@ -1200,6 +1200,7 @@ def _patch_hosted_edition(payload: dict, output: Path, input_root: Path, profile
         # Old optional model caches are never mounted or written. This intentionally
         # uses the established local model path until a canonical model is released.
         source = source.replace(LEGACY_ROOT, str(input_root / "unavailable-legacy-cache"))
+        source = source.replace('"DRAFT": (854, 480, 5)', '"DRAFT": (854, 480, 10)')
         source = source.replace('"FINAL": (3840, 2160, 24)', '"FINAL": (3840, 2160, 30)')
         _set_cell_source(cell, source)
     audio = _cell_source(cells[4])
