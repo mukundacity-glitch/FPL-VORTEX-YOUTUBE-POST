@@ -83,17 +83,28 @@ class Day1WorkflowGates(unittest.TestCase):
                 self.assertNotEqual(code, 0)
                 self.assertEqual(out, {})
 
-    def test_input_free_dispatch_keeps_main_only_routes_and_boundary_has_no_upload(self):
-        self.assertRegex(WF, r"(?m)^  workflow_dispatch:\n  pull_request:$")
-        self.assertNotRegex(WF, r"\binputs\.")
+    def test_render_quality_dispatch_keeps_main_only_routes_and_boundary_has_no_youtube_upload(self):
+        dispatch = WF.split("  workflow_dispatch:\n", 1)[1].split("  pull_request:\n", 1)[0]
+        self.assertIn("      render_quality:\n", dispatch)
+        self.assertIn("        type: choice\n", dispatch)
+        self.assertIn("        default: FINAL\n", dispatch)
+        self.assertIn("        options:\n          - DRAFT\n          - FINAL\n", dispatch)
         manual = "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
         standard, boundary = JOBS["run-day-1"], JOBS["render-boundary"]
         self.assertIn(manual + " && needs.fpl-preflight.outputs.route == 'boundary'", boundary)
         self.assertIn(manual + " && needs.fpl-preflight.outputs.route == 'standard'", standard)
         self.assertIn("contents: read", boundary)
         self.assertIn("persist-credentials: false", boundary)
-        for prohibited in ["secrets.", "upload-artifact", "rclone", "youtube_private_upload"]:
+        for prohibited in ["secrets.", "rclone", "youtube_private_upload"]:
             self.assertNotIn(prohibited, boundary)
+        boundary_artifacts = [step for step in boundary.split("\n      - ")
+                              if "uses: actions/upload-artifact@" in step]
+        self.assertEqual(len(boundary_artifacts), 2)
+        for quality, step in zip(("DRAFT", "FINAL"), boundary_artifacts):
+            self.assertIn(
+                f"if: inputs.render_quality == '{quality}' && github.event.repository.private == true",
+                step,
+            )
         self.assertIn('python -m vortex.day1_engine.boundary --mode "$MODE"', boundary)
         self.assertIn(manual, JOBS["fpl-preflight"])
         self.assertIn("python -m vortex.day1_preflight --route-boundaries", JOBS["fpl-preflight"])
@@ -178,10 +189,12 @@ class Day1WorkflowGates(unittest.TestCase):
         job = JOBS["run-day-1"]
         steps = re.split(r"^      - ", job.split("    steps:", 1)[1], flags=re.M)[1:]
         artifacts = [s for s in steps if "uses: actions/upload-artifact@" in s]
-        self.assertEqual(len(artifacts), 2)
+        self.assertEqual(len(artifacts), 3)
         for step in artifacts:
             guard = next(l for l in step.splitlines() if l.strip().startswith("if:"))
             self.assertIn("github.event.repository.private == true", guard)
+        draft = next(step for step in artifacts if "name: day-1-draft-" in step)
+        self.assertIn("if: inputs.render_quality == 'DRAFT' && github.event.repository.private == true", draft)
         delivery = next(s for s in steps if "python -m vortex.youtube_private_upload >/dev/null" in s)
         self.assertNotRegex(delivery, r"(?m)^        if:")
         self.assertNotIn("github.event.repository.private", delivery)

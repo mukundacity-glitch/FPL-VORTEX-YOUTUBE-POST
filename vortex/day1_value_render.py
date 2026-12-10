@@ -23,6 +23,7 @@ import requests
 from PIL import Image
 
 from .day1_value_live import make_live_value_board
+from .day1_broadcast import season_label, approved_brand_images
 from .day1_final_scenes import SCENE_KEYS
 from .youtube_studio_package import DAY1_MAX_EXPORT_SECONDS
 
@@ -204,23 +205,11 @@ def local_assets(board, root):
     if root.exists():
         shutil.rmtree(root)
     root.mkdir(parents=True, exist_ok=True)
-    original = Path(os.environ.get("DAY1_LOGO_FILE", "/content/drive/MyDrive/elements/logo.png"))
-    if not original.is_file():
-        raise FileNotFoundError(f"Approved original FPL VORTEX logo missing: {original}")
-    with Image.open(original) as img:
-        img.convert("RGBA").save(root / "original-logo.png", format="PNG")
-    league = original.with_name("pl.png")
-    if not league.is_file():
-        league = next(Path("/content/drive/MyDrive").rglob("pl.png"), league)
-    if league.is_file():
-        with Image.open(league) as img:
-            rgba = img.convert("RGBA")
-            if rgba.getchannel("A").getextrema()[0] < 255:
-                alpha = rgba.getchannel("A")
-                rgba = Image.new("RGBA", rgba.size, "white")
-                rgba.putalpha(alpha)
-            rgba.crop(rgba.getbbox()).save(root / "league-logo.png")
-        board["leagueLogo"] = "value-assets/league-logo.png"
+    original, league = approved_brand_images()
+    (root / "original-logo.png").write_bytes(original)
+    (root / "league-logo.png").write_bytes(league)
+    board["leagueLogo"] = "value-assets/league-logo.png"
+    board["season"] = season_label()
 
     with requests.Session() as session:
         for player in [*board["starters"], *board["bench"]]:
@@ -302,12 +291,14 @@ def integrate(output_root, *, remotion_root):
                  "durationInFrames": int(math.ceil((voice_duration + .5) * 30))}
         props_path = work / "value-board-props.json"
         write_json(props_path, props)
-        clip_1080 = work / "value-board-1080.mp4"
+        native_clip = work / "value-board-native-4k.mp4"
         run("npx", "remotion", "render", "index.jsx", "ValueBoardStandalone",
-            clip_1080, "--props", props_path, "--codec", "h264", cwd=remotion_root)
+            native_clip, "--props", props_path, "--codec", "h264", "--scale", "2", cwd=remotion_root)
+        if video_size(native_clip) != (3840, 2160):
+            raise RuntimeError("Scene 05 native render must be 3840x2160")
         clip = work / "value-board-4k.mp4"
         run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-            "-i", clip_1080, "-vf", "scale=3840:2160:flags=lanczos,setsar=1",
+            "-i", native_clip, "-vf", "setsar=1",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
             "-ar", "48000", "-movflags", "+faststart", clip)
