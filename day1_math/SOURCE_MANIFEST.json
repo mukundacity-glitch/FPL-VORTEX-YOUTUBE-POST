@@ -168,6 +168,16 @@
       "source_path": "fpl_vortex_core/src/fpl_vortex_core/benchmark/walk_forward.py",
       "local_path": "day1_math/benchmark/walk_forward.py",
       "source_blob": "5644aa9c995f0d18112755c881d34c6e0a0143ce"
+    },
+    {
+      "source_path": "configs/season_rules.yaml",
+      "local_path": "day1_math/configs/season_rules.yaml",
+      "source_blob": "50344ec55097b97928dbc05415f9c639d20d812a"
+    },
+    {
+      "source_path": "configs/master_settings.yaml",
+      "local_path": "day1_math/configs/master_settings.yaml",
+      "source_blob": "3a943f49f776670dd4d9fba847226236a0c1a602"
     }
   ],
   "production_enabled": false
