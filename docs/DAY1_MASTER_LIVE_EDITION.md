@@ -1,7 +1,9 @@
-# Day 1 master edition integration — staged only
+# Day 1: MY-FPL-DATA shared forecast cutover
 
-The original Day 1 production version remains at #314. This branch introduces a read-only adapter for an authenticated MY-FPL-DATA live-draft forecast artifact, with direct preview-table aliases and canonical Value Board squad/lineup inputs. The existing renderer can accept the producer's lineups instead of selecting them locally. Legacy behavior is unchanged when no canonical plans are supplied.
+Production Day 1 remains at the restored #314 baseline. This draft branch does not change workflows, publish, upload, or store private forecast data. It does not activate the draft edition for production.
 
-Do not commit private forecast data or credentials to this public repository. The artifact must be acquired from a trusted producer run with verified commit/run identity. The receipt is an integrity check, not authentication. No renderer activation, workflow dispatch, private upload or local forecast retirement is performed by this change.
+The shared transport reads one explicit run of MY-FPL-DATA's approved live forecast workflow on main, verifies its immutable commit, artifact SHA-256, run attempt and inner receipt, and never forwards the GitHub credential to artifact storage. Use the same run ID and engine commit across consumers; do not independently calculate new editions for each episode. This transport is presentation-independent.
 
-Remaining before production: authenticate cross-repository artifact transport, reconcile the current official fixture/roster snapshot, map the preview and Value Board renderer inputs in the actual workflow, resolve any missing current-squad decision fields in MY-FPL-DATA, run the full private no-upload MP4 check, and verify the selected mathematics against original incumbents. A live-draft receipt is not a production release.
+Day 1's preparation step reconciles the edition against the episode's official season, deadline, roster and remaining fixture schedule. It prepares the Brief and Value Board from the same edition. It passes through the canonical squad, XI, ordered bench, captain and vice-captain; the existing board can bypass its local optimizer on this path. The shared squad is generic, not the manager's squad.
+
+Remaining before cutover: verify the runner credential can read private Actions artifacts, bind the prepared inputs into all active Day 1 notebook and render consumers in place of the local forecast model, account for unsupported personal decision data, and inspect a complete no-upload draft MP4. After Day 1 is verified, separately test Day 2, Day 3 and FPL-FDR against the same edition without sharing layouts or publishing code.
