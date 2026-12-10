@@ -681,6 +681,11 @@ jobs:
               if source.count(old) != 1:
                   raise SystemExit(f'Render control changed: {old}')
               source = source.replace(old, new, 1)
+          aspect_guard = "if W * 9 != H * 16:"
+          if source.count(aspect_guard) != 1:
+              raise SystemExit("GW Review aspect-ratio guard changed")
+          source = source.replace(aspect_guard,
+              "if W * 9 != H * 16 and not (MP4_QUALITY == 'DRAFT' and (W, H) == (854, 480)):", 1)
 
           marker = re.compile(
               r"(?m)(?=^# ={20,}\n# [^\n]*\bCELL\s+\d+[A-Za-z]?\b[^\n]*\n)"
