@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       quality:
-        description: "Quality: Draft (480p, 5 fps) or Final (4K, 30 fps)"
+        description: "Draft MP4 (480p, 5 fps); no upload"
         required: true
         default: draft
         type: choice
@@ -138,7 +138,7 @@ jobs:
             "requests>=2.32,<3" "pandas>=2.2,<3" "numpy>=2.0,<3" \
             "Pillow>=10.4,<12" "scipy>=1.14,<2" "matplotlib>=3.9,<4" \
             "ipython>=8.27,<10" "nest-asyncio>=1.6,<2" "playwright>=1.46,<2" \
-            "edge-tts==7.2.8"
+            "edge-tts==7.3.1"
           python -m playwright install --with-deps chromium
 
       - name: Verify actual master numbers and prepare all 21 original notebook cells before rendering
@@ -250,8 +250,6 @@ jobs:
           NOTEBOOK_RESULT: ${{ steps.notebook.outcome }}
           MEDIA_RESULT: ${{ steps.media.outcome }}
           METADATA_RESULT: ${{ steps.metadata.outcome }}
-          UPLOAD_RESULT: ${{ steps.youtube.outcome }}
-          VERIFY_RESULT: ${{ steps.youtube_verify.outcome }}
         run: |
           {
             echo '### Day 2 production'
@@ -271,10 +269,50 @@ jobs:
             printf -- '- Notebook render: %s\n' "${NOTEBOOK_RESULT:-not run}"
             printf -- '- Media mix: %s\n' "${MEDIA_RESULT:-not run}"
             printf -- '- Metadata checks: %s\n' "${METADATA_RESULT:-not run}"
-            printf -- '- Private YouTube upload: %s\n' "${UPLOAD_RESULT:-not run}"
-            printf -- '- Private YouTube status check: %s\n' "${VERIFY_RESULT:-not run}"
+            echo '- YouTube upload: disabled for draft.'
             echo 'No raw execution logs or video identifiers are attached.'
           } >> "${GITHUB_STEP_SUMMARY}"
+
+  master-cutover:
+    name: Verify fresh master forecasts and original Day 2 notebook
+    if: github.event_name == 'pull_request' && github.event.repository.private && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'day2/master-math'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: 05c49f7ed272fbaead2690b49a94eb18a125963a
+          token: ${{ secrets.FPL_DATA_READ_TOKEN }}
+          path: master-engine
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: olbauday/FPL-Core-Insights
+          ref: main
+          path: original-core-data
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install shared engine and notebook preparation dependencies
+        run: |
+          python -m pip install -e './master-engine/fpl_vortex_core[fdr,incumbent]' edge-tts==7.3.1 'ipython>=8.27,<10'
+      - name: Calculate the actual season forecast and verify the existing 21-cell input contract
+        env:
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
+        run: |
+          export DAY2_MASTER_PREDICTIONS="$RUNNER_TEMP/current-predictions.json"
+          export DAY2_SHARED_ROOT="$RUNNER_TEMP/day2-inputs"
+          python -m fpl_vortex_core.publishing.current_predictions --root master-engine --core-root original-core-data --output "$DAY2_MASTER_PREDICTIONS"
+          python -m day2.shared "$DAY2_SHARED_ROOT"
+          python -m day2.test_master_cutover --live
 
   asset-recovery:
     name: Day 2 asset recovery
