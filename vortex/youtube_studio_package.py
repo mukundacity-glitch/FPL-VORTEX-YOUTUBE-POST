@@ -232,14 +232,20 @@ def build_youtube_studio_package(output_root):
             f"Day 1 final export is {video_probe['duration']:.2f}s. "
             f"The private upload requires {DAY1_MAX_EXPORT_SECONDS:.0f}s or less."
         )
-    if (video_probe["width"], video_probe["height"]) != YT_VIDEO_SIZE:
+    mode = os.environ.get("VORTEX_DAY1_RENDER_QUALITY")
+    draft = mode == "DRAFT"
+    expected_size = (854, 480) if draft else YT_VIDEO_SIZE
+    expected_fps = 10 if draft else 30
+    if mode and (mode not in {"DRAFT", "FINAL"} or abs(video_probe["fps"] - expected_fps) > 0.01):
+        raise RuntimeError("YouTube package frame rate differs from selected mode")
+    if (video_probe["width"], video_probe["height"]) != expected_size:
         raise RuntimeError(
-            "YouTube Studio package requires a true 4K final MP4; "
+            "YouTube Studio package requires the selected MP4 dimensions; "
             f"found {video_probe['width']}x{video_probe['height']}"
         )
-    if list(qa.get("video_output") or []) != [3840, 2160]:
+    if list(qa.get("video_output") or []) != list(expected_size):
         raise RuntimeError(
-            f"Final video QA is not true 4K: {qa.get('video_output')}"
+            f"Final video QA differs from selected raster: {qa.get('video_output')}"
         )
 
     match = re.search(r"(?:^|_)GW(\d{1,2})(?:_|$)", final_video.name, re.I)
@@ -260,6 +266,8 @@ def build_youtube_studio_package(output_root):
     timeline = scene_timeline(qa, video_probe["duration"])
     capture_scene_evidence(final_video, timeline, output_root / "SLIDE")
     metadata = _vx23_metadata(preview_gw, review_gw, review_status, timeline, board)
+    if draft:
+        metadata["title"] = ("[DRAFT] " + metadata["title"])[:100]
     qa["verified_final_scenes"] = timeline
     _vx23_atomic_json(data_dir / "final_video_qa.json", qa)
     chapters = metadata["chapters"]
@@ -276,6 +284,7 @@ def build_youtube_studio_package(output_root):
         "version": "FPL-VORTEX-YOUTUBE-PRIVATE-AUTO-V4",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "render_revision": os.environ.get("GITHUB_SHA") or None,
+        "render_quality": "DRAFT" if draft else "FINAL",
         "snapshot_revision": review.get("snapshot_revision"),
         "manual_upload_only": False,
         "youtube_api_upload_enabled": True,
@@ -297,7 +306,7 @@ def build_youtube_studio_package(output_root):
         },
         "metadata": metadata,
         "studio_checklist": [
-            "GitHub uploads the packaged 4K MP4 to the verified channel as Private.",
+            "GitHub uploads the packaged MP4 to the verified channel as Private.",
             "GitHub applies this generated title, description, and tags.",
             "Add your thumbnail manually in YouTube Studio after reviewing the Private upload.",
             "Open the video in YouTube Studio and review every field.",
