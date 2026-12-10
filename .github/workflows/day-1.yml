@@ -2,6 +2,15 @@ name: Day 1
 
 on:
   workflow_dispatch:
+    inputs:
+      render_quality:
+        description: 'DRAFT (480p / 10 FPS) or FINAL (4K / 30 FPS)'
+        type: choice
+        required: true
+        default: FINAL
+        options:
+          - DRAFT
+          - FINAL
   pull_request:
     paths:
       - "1_final_day1.py"
@@ -226,6 +235,26 @@ jobs:
           PYVERIFY
           echo "Day 1 boundary render verified: $MODE; no upload." >> "${GITHUB_STEP_SUMMARY}"
 
+      - name: Prepare boundary Draft preview
+        if: inputs.render_quality == 'DRAFT'
+        shell: bash
+        run: |
+          ffmpeg -v error -y -i "${RUNNER_TEMP}/day1-boundary/day1-boundary.mp4" -vf "scale=854:480,fps=10" -c:v libx264 -pix_fmt yuv420p -c:a aac "${RUNNER_TEMP}/day1-boundary/draft.mp4"
+      - name: Save boundary Draft preview
+        if: inputs.render_quality == 'DRAFT' && github.event.repository.private == true
+        uses: actions/upload-artifact@v7
+        with:
+          name: day-1-boundary-draft
+          path: ${{ runner.temp }}/day1-boundary/draft.mp4
+          if-no-files-found: error
+      - name: Save boundary Final MP4
+        if: inputs.render_quality == 'FINAL' && github.event.repository.private == true
+        uses: actions/upload-artifact@v7
+        with:
+          name: day-1-boundary-final
+          path: ${{ runner.temp }}/day1-boundary/day1-boundary.mp4
+          if-no-files-found: error
+
   run-day-1:
     needs: fpl-preflight
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.fpl-preflight.outputs.route == 'standard'
@@ -236,6 +265,7 @@ jobs:
     env:
       PYTHONUNBUFFERED: "1"
       VORTEX_DAY1_VIDEO_TARGET_SECONDS: "330"
+      VORTEX_DAY1_RENDER_QUALITY: ${{ inputs.render_quality }}
       SOURCE_FILE: 1_final_day1.py
       VORTEX_DAY1_REVIEW_GW: ${{ needs.fpl-preflight.outputs.review }}
       VORTEX_DAY1_PREVIEW_GW: ${{ needs.fpl-preflight.outputs.preview }}
@@ -314,6 +344,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_day1_value_board.py' -v
 
       - name: Verify private YouTube upload configuration
+        if: inputs.render_quality == 'FINAL'
         env:
           GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
           GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
@@ -390,6 +421,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_day1_broadcast.py' -v
 
       - name: Verify YouTube OAuth grant and private channel before rendering
+        if: inputs.render_quality == 'FINAL'
         env:
           GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
           GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
@@ -638,6 +670,17 @@ jobs:
           # session in memory to use the same browser-style headers as preflight.
           from vortex.day1_notebook_runtime import patch_day1_fpl_session
           source = patch_day1_fpl_session(source)
+          quality = os.environ['VORTEX_DAY1_RENDER_QUALITY']
+          if quality not in {'DRAFT', 'FINAL'}:
+              raise SystemExit('Invalid Day 1 render quality')
+          for old, new in (
+              ('MP4_QUALITY = "FINAL"', f'MP4_QUALITY = "{quality}"'),
+              ('VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FPS = 854, 480, 5', 'VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FPS = 854, 480, 10'),
+              ('VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FPS = 3840, 2160, 24', 'VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FPS = 3840, 2160, 30'),
+          ):
+              if source.count(old) != 1:
+                  raise SystemExit(f'Render control changed: {old}')
+              source = source.replace(old, new, 1)
 
           marker = re.compile(
               r"(?m)(?=^# ={20,}\n# [^\n]*\bCELL\s+\d+[A-Za-z]?\b[^\n]*\n)"
@@ -764,7 +807,39 @@ jobs:
         shell: bash
         run: python -m vortex.day1_media
 
+      - name: Verify selected MP4 dimensions and frame rate
+        id: verify_render_quality
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, os, subprocess
+          from fractions import Fraction
+          from pathlib import Path
+          files = list(Path("/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO/MP4").glob("*COMBINED*.mp4"))
+          if len(files) != 1:
+              raise SystemExit("Expected exactly one combined MP4")
+          stream = json.loads(subprocess.check_output([
+              "ffprobe", "-v", "error", "-select_streams", "v:0",
+              "-show_entries", "stream=width,height,avg_frame_rate", "-of", "json", str(files[0])
+          ], text=True))["streams"][0]
+          expected = (854, 480, 10) if os.environ["VORTEX_DAY1_RENDER_QUALITY"] == "DRAFT" else (3840, 2160, 30)
+          actual = (stream["width"], stream["height"], Fraction(stream["avg_frame_rate"]))
+          if actual != expected:
+              raise SystemExit(f"Render mismatch: {actual} != {expected}")
+          print(f"Verified Day 1 output: {actual}")
+          PY
+
+      - name: Save Draft MP4 for review without uploading to YouTube
+        if: inputs.render_quality == 'DRAFT' && github.event.repository.private == true
+        uses: actions/upload-artifact@v7
+        with:
+          name: day-1-draft-${{ github.run_number }}
+          path: /content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO/MP4/*COMBINED*.mp4
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Verify all five scenes in the final MP4 and build YouTube chapters
+        if: inputs.render_quality == 'FINAL'
         shell: bash
         run: |
           python -m vortex.youtube_studio_package >/dev/null 2>&1 || {
@@ -772,6 +847,7 @@ jobs:
           }
 
       - name: Validate Day 1 output
+        if: inputs.render_quality == 'FINAL'
         id: validate_day1_output
         shell: bash
         env:
@@ -923,6 +999,7 @@ jobs:
         run: python -m vortex.day1_preflight --verify-environment
 
       - name: Publish outputs and persistent state to Google Drive
+        if: inputs.render_quality == 'FINAL'
         shell: bash
         run: |
           set -euo pipefail
@@ -955,6 +1032,7 @@ jobs:
           publish_if_present "FPL_VORTEX_DATA/07_LOGS"
 
       - name: Upload final 4K video privately to YouTube
+        if: inputs.render_quality == 'FINAL'
         shell: bash
         env:
           GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
@@ -970,6 +1048,7 @@ jobs:
           }
 
       - name: Confirm private YouTube draft without publishing its ID
+        if: inputs.render_quality == 'FINAL'
         shell: bash
         run: |
           GITHUB_STEP_SUMMARY=/dev/null python -m vortex.day1_upload_status >/dev/null 2>&1 || {
@@ -978,7 +1057,7 @@ jobs:
           echo "Private draft verified. Review it in YouTube Studio > Content." >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Save YouTube private-upload receipt to Google Drive
-        if: ${{ always() }}
+        if: ${{ always() && inputs.render_quality == 'FINAL' }}
         shell: bash
         run: |
           receipt="/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO/DATA/youtube_private_upload.json"
