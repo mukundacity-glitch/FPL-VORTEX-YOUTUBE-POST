@@ -249,7 +249,9 @@ def _validate_package(output_root: Path) -> dict[str, Any]:
     if category_id != "17" or not language:
         raise RuntimeError("YouTube Sports category or language is invalid")
 
-    marker = _upload_marker(preview_gw)
+    from .day1_render_profile import profile
+    selected = profile(package.get("render_profile", "final"))
+    marker = _upload_marker(preview_gw) + ("-draft480p10" if selected.name=="draft" else "")
     upload_tags = [str(tag).strip() for tag in tags]
     if marker not in upload_tags:
         upload_tags.append(marker)
@@ -260,8 +262,7 @@ def _validate_package(output_root: Path) -> dict[str, Any]:
         raise RuntimeError("YouTube title must not use Day numbering")
 
     video_path = _safe_child(str(video.get("file") or ""), output_root / "MP4", "4K MP4")
-    from .day1_render_profile import profile, probe as verify_profile
-    selected = profile(package.get("render_profile", "final"))
+    from .day1_render_profile import probe as verify_profile
     if selected != profile():
         raise RuntimeError("YouTube package render profile differs from requested profile")
     size = list(video.get("resolution") or [])
@@ -515,7 +516,12 @@ def upload_day1_package(package, report_path, *, hero=False):
     provisional_review = not hero and package["metadata"].get("review_status") == "LIVE/PARTIAL"
     from .day1_render_profile import profile, revision_key as make_revision_key
     selected = profile("final" if hero else package.get("render_profile", "final"))
-    revision_key = make_revision_key(revision, draft=not hero and selected.name=="draft", provisional=provisional_review)
+    is_draft = not hero and selected.name=="draft"
+    if is_draft:
+        marker += "-draft480p10"
+        legacy_marker += "-draft480p10"
+        package["upload_tags"] = [tag for tag in package["upload_tags"] if tag != _upload_marker(preview_gw)]
+    revision_key = make_revision_key(revision, draft=is_draft, provisional=provisional_review)
     revision_tag = f"fpl-vortex-day1-{revision_key}" if revision_key else None
     identity_tags = [marker, revision_tag] if revision_tag else [marker]
     package["upload_tags"] = list(dict.fromkeys(package["upload_tags"] + identity_tags))

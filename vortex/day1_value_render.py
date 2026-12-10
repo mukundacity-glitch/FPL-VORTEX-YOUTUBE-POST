@@ -324,7 +324,7 @@ def integrate(output_root, *, remotion_root):
                 "[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];"
                 "[1:a]aresample=48000,aformat=channel_layouts=stereo[a1];"
                 "[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]",
-                "-map", "[v]", "-map", "[a]", "-c:v", "libx264",
+                "-map", "[v]", "-map", "[a]", "-r", str(fps), "-fps_mode", "cfr", "-c:v", "libx264",
                 "-preset", "veryfast", "-crf", str(selected.crf), "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
                 "-movflags", "+faststart", temporary)

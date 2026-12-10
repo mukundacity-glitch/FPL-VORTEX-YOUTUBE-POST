@@ -7,6 +7,9 @@ async function main() {
   const manifest = process.argv[2];
   const scenes = JSON.parse(fs.readFileSync(manifest, 'utf8'));
   const output = path.dirname(manifest);
+  const profile = process.env.VORTEX_DAY1_RENDER_PROFILE || 'final';
+  if (!['draft','final'].includes(profile)) throw new Error('Unknown Day 1 render profile');
+  const scale = profile === 'draft' ? 0.5 : 2;
   const serveUrl = await bundle({entryPoint: path.join(__dirname, 'index.jsx'), onProgress: () => {}});
   const browser = await openBrowser('chrome', {
     browserExecutable: process.env.VORTEX_CHROMIUM || null,
@@ -19,7 +22,7 @@ async function main() {
       });
       for (const [label, frame] of [['settled', 35], ['entrance', 12]]) {
         await renderStill({
-          serveUrl, composition, inputProps, frame, puppeteerInstance: browser,
+          serveUrl, composition, inputProps, frame, scale, puppeteerInstance: browser,
           output: path.join(output, `rail-${scene.number}-${label}.png`),
         });
       }

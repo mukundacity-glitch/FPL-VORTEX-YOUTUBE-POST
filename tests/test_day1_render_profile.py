@@ -15,12 +15,12 @@ class RenderProfileTests(unittest.TestCase):
             profile("preview")
 
     def test_reject_mismatched_resolution_and_fps(self):
-        for w,h,f in [(3840,2160,24),(854,480,10),(3840,2160,float("nan"))]:
+        for w,h,f in [(3840,2160,24),(3840,2160,29.97),(854,480,10),(3840,2160,float("nan"))]:
             with self.assertRaises(RuntimeError):
                 profile("final").verify(w,h,f)
 
     def test_probe_exact_metadata(self):
-        raw='{"streams":[{"width":854,"height":480,"avg_frame_rate":"10/1","codec_name":"h264","pix_fmt":"yuv420p"}]}'
+        raw='{"streams":[{"width":854,"height":480,"avg_frame_rate":"10/1","r_frame_rate":"10/1","codec_name":"h264","pix_fmt":"yuv420p"}]}'
         with patch("vortex.day1_render_profile.subprocess.check_output",return_value=raw):
             self.assertEqual(probe("sample.mp4",profile("draft"))["width"],854)
             with self.assertRaises(RuntimeError):

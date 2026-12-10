@@ -168,7 +168,7 @@ jobs:
 
     env:
       PYTHONUNBUFFERED: "1"
-      VORTEX_DAY1_RENDER_PROFILE: ${{ inputs.render_profile }}
+      VORTEX_DAY1_RENDER_PROFILE: ${{ inputs.render_profile || 'final' }}
       VORTEX_DAY1_VIDEO_TARGET_SECONDS: "330"
       SOURCE_FILE: 1_final_day1.py
       VORTEX_DAY1_REVIEW_GW: ${{ needs.fpl-preflight.outputs.review }}

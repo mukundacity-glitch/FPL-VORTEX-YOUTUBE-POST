@@ -24041,7 +24041,7 @@ else:
     H = int(globals().get("VIDEO_HEIGHT", 2160))
     FPS = int(globals().get("VIDEO_FPS", 30))
     MOTION_CAPTURE_FPS = int(
-        globals().get("GW_REVIEW_MOTION_CAPTURE_FPS", min(FPS, 20))
+        globals().get("GW_REVIEW_MOTION_CAPTURE_FPS", FPS)
     )
     MOTION_CAPTURE_FPS = max(1, min(MOTION_CAPTURE_FPS, FPS))
     JPEG_QUALITY = int(globals().get("GW_REVIEW_JPEG_QUALITY", 94))
@@ -24280,7 +24280,7 @@ else:
             )
             context = await browser.new_context(
                 viewport={"width": DESIGN_W, "height": DESIGN_H},
-                device_scale_factor=1,
+                device_scale_factor=H / DESIGN_H,
             )
             page = await context.new_page()
             page.on("pageerror", lambda error: browser_errors.append(str(error)))
@@ -24514,7 +24514,7 @@ else:
                     "t => window.__seek(t)",
                     float(final_times[2]),
                 )
-                await page.screenshot(path=str(FINAL_PREVIEW), type="png")
+                await page.screenshot(path=str(FINAL_PREVIEW), type="png", scale="css")
             finally:
                 await context.close()
                 await browser.close()
@@ -26259,7 +26259,7 @@ FORCE = bool(globals().get("FORCE_RERENDER", False))
 MOTION_CAPTURE_FPS = int(
     globals().get("CELL20_MOTION_CAPTURE_FPS", FPS)
 )
-MOTION_CAPTURE_FPS = max(1, min(MOTION_CAPTURE_FPS, max(FPS, 12)))
+MOTION_CAPTURE_FPS = max(1, min(MOTION_CAPTURE_FPS, FPS))
 JPEG_QUALITY = int(globals().get("CELL20_JPEG_QUALITY", 94))
 JPEG_QUALITY = max(80, min(JPEG_QUALITY, 100))
 
