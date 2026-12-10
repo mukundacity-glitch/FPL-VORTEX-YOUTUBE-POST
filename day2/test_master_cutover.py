@@ -10,8 +10,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from .master_notebook import cut, once
-from .master_forecasts import display_fixtures
+from day2.master_notebook import cut, once
+from day2.master_forecasts import display_fixtures
 
 
 class MasterCutoverTests(unittest.TestCase):
