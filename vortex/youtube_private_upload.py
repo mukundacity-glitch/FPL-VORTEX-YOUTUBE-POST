@@ -260,8 +260,16 @@ def _validate_package(output_root: Path) -> dict[str, Any]:
         raise RuntimeError("YouTube title must not use Day numbering")
 
     video_path = _safe_child(str(video.get("file") or ""), output_root / "MP4", "4K MP4")
-    if list(video.get("resolution") or []) != [3840, 2160]:
-        raise RuntimeError("YouTube upload package is not true 4K")
+    mode = os.environ.get("VORTEX_DAY1_RENDER_QUALITY")
+    draft = mode == "DRAFT"
+    if mode and (mode not in {"DRAFT", "FINAL"} or package.get("render_quality") != mode):
+        raise RuntimeError("Upload package render mode mismatch")
+    if draft != title.startswith("[DRAFT] "):
+        raise RuntimeError("Upload title render mode mismatch")
+    if mode and abs(float(video.get("fps") or 0) - (10 if draft else 30)) > 0.01:
+        raise RuntimeError("Upload frame rate differs from selected mode")
+    if list(video.get("resolution") or []) != ([854, 480] if draft else [3840, 2160]):
+        raise RuntimeError("YouTube upload package differs from selected raster")
 
     revision = package.get("render_revision")
     current_revision = os.environ.get("GITHUB_SHA")
@@ -520,6 +528,8 @@ def upload_day1_package(package, report_path, *, hero=False):
         revision_key = upload_revision(revision, package["snapshot_revision"], package["metadata"].get("review_status"))
     else:
         revision_key = f"{revision or 'default'}-provisional" if provisional_review else revision
+    if not hero and os.environ.get("VORTEX_DAY1_RENDER_QUALITY") == "DRAFT":
+        revision_key = f"{revision_key or 'default'}-draft"
     revision_tag = f"fpl-vortex-day1-{revision_key}" if revision_key else None
     identity_tags = [marker, revision_tag] if revision_tag else [marker]
     package["upload_tags"] = list(dict.fromkeys(package["upload_tags"] + identity_tags))
