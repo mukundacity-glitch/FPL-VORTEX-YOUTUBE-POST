@@ -51,7 +51,8 @@ def _best_xi(players, gw):
 
 def build_value_board(*, gameweek, squad, forecasts, fixtures, teams,
                       portraits=None, market=None, narration_cues=None,
-                      model_label="VORTEX model · research estimates", budget=SQUAD_BUDGET):
+                      model_label="VORTEX model · research estimates", budget=SQUAD_BUDGET,
+                      canonical_weekly_plans=None):
     """Return validated JSON-ready data for tools/day1-broadcast/ValueBoard.jsx.
 
     squad: the existing optimiser's selected 15 official player dicts.
@@ -136,14 +137,35 @@ def build_value_board(*, gameweek, squad, forecasts, fixtures, teams,
         bank = budget - total_cost
 
     lineups, projections = {}, []
+    canonical = None
+    if canonical_weekly_plans is not None:
+        canonical = {row["gameweek"]: row for row in canonical_weekly_plans}
+        if len(canonical_weekly_plans) != len(weeks) or set(canonical) != set(weeks):
+            raise ValueError("Canonical plans must cover the displayed Gameweeks")
+    player_by_id = {p["id"]: p for p in players}
     for gw in weeks:
-        xi = _best_xi(players, gw)
+        if canonical is None:
+            xi = _best_xi(players, gw)
+            captain = sorted(xi, key=lambda p: (-p["weekly"][gw], p["id"]))[0]
+            vice = sorted((p for p in xi if p["id"] != captain["id"]),
+                          key=lambda p: (-p["weekly"][gw], p["id"]))[0]
+        else:
+            plan = canonical[gw]
+            if (len(plan["xi"]) != 11 or len(plan["bench"]) != 4
+                    or set(plan["xi"] + plan["bench"]) != set(player_by_id)
+                    or plan["captain"] == plan["vice"]
+                    or not {plan["captain"], plan["vice"]} <= set(plan["xi"])):
+                raise ValueError("Invalid canonical lineup")
+            xi = [player_by_id[i] for i in plan["xi"]]
+            counts = Counter(p["position"] for p in xi)
+            if any(not lo <= counts.get(pos, 0) <= hi for pos, (lo, hi) in FORMATION.items()):
+                raise ValueError("Illegal canonical formation")
+            captain, vice = player_by_id[plan["captain"]], player_by_id[plan["vice"]]
         lineup_ids = {p["id"] for p in xi}
-        captain = sorted(xi, key=lambda p: (-p["weekly"][gw], p["id"]))[0]
-        vice = sorted((p for p in xi if p["id"] != captain["id"]),
-                      key=lambda p: (-p["weekly"][gw], p["id"]))[0]
         # Projected captain multiplier is an estimate; live FPL scoring remains canonical.
         xpts = sum(p["weekly"][gw] for p in xi) + captain["weekly"][gw]
+        if canonical is not None and abs(xpts - _number(canonical[gw]["xi_plus_captain_xpts"], "Canonical XI xPts")) > 1e-8:
+            raise ValueError("Canonical lineup score differs from forecast values")
         projections.append({"gameweek": gw, "xpts": round(xpts, 2)})
         lineups[gw] = (xi, lineup_ids, captain["id"], vice["id"])
 
@@ -153,7 +175,8 @@ def build_value_board(*, gameweek, squad, forecasts, fixtures, teams,
                 for p in sorted(selected, key=lambda p: (list(POSITION.values()).index(p["position"]), p["id"]))]
     remaining = [p for p in players if p["id"] not in selected_ids]
     # Reserve goalkeeper remains first; remaining substitutes by projected xPts.
-    bench = sorted(remaining, key=lambda p: (p["position"] != "GK", -p["weekly"][gameweek], p["id"]))
+    bench = (sorted(remaining, key=lambda p: (p["position"] != "GK", -p["weekly"][gameweek], p["id"]))
+             if canonical is None else [player_by_id[i] for i in canonical[gameweek]["bench"]])
     bench = [{**p, "nextGwXpts": p["weekly"][gameweek]} for p in bench]
     next_matches = sorted(
         (f for f in fixtures if f.get("event") == gameweek),
@@ -177,7 +200,10 @@ def build_value_board(*, gameweek, squad, forecasts, fixtures, teams,
     for week in weeks:
         xi, ids, captain, vice = lineups[week]
         reserves = [p for p in players if p["id"] not in ids]
-        reserves.sort(key=lambda p: (p["position"] != "GK", -p["weekly"][week], p["id"]))
+        if canonical is None:
+            reserves.sort(key=lambda p: (p["position"] != "GK", -p["weekly"][week], p["id"]))
+        else:
+            reserves = [player_by_id[i] for i in canonical[week]["bench"]]
         form = {pos: sum(p["position"] == pos for p in xi) for pos in ("DEF", "MID", "FWD")}
         weekly_plans.append({
             "gameweek": week,
