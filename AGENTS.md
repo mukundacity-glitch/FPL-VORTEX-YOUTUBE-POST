@@ -5,6 +5,8 @@ Read `.codex/youtube/voice.md` as the project's FPL VORTEX voice profile; the up
 
 Ground football claims in current verified FPL information. Preserve FPL VORTEX branding, legible visuals, full spoken club names, Ryan narration and avoid duplicate narration.
 
+For final broadcast graphics, follow the master standard in `DESIGN.md` and reuse the approved PNGs, shared frame and tokens under `tools/day1-broadcast`. Keep episode metadata dynamic and use Royal Vortex as the default body palette.
+
 Do not modify or trigger existing Actions workflows, schedules, credentials, channel destinations, squad optimizers, rendering or YouTube publishing merely because skills are installed. Maintain existing Private-only upload contracts. New production automation requires a separately reviewed implementation.
 
 The skills are editorial instructions and offline helper scripts, not GitHub Actions jobs; their presence alone never publishes a video.

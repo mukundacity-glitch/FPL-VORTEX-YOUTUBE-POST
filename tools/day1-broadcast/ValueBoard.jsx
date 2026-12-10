@@ -124,6 +124,11 @@ export default function ValueBoard({board}) {
     {easing: revealEasing, extrapolateLeft: 'clamp', extrapolateRight: 'clamp'}) : 0;
   return <main className="vb-pitch" aria-label={`Recommended Gameweek ${board.nextGameweek} squad`}>
     <PitchMarkings/>
+    <div className="vb-total" aria-label="Squad value, bank and projected points">
+      <div><span>Squad value</span><strong>£{board.totalCost.toFixed(1)}m</strong></div>
+      <div><span>Bank left</span><strong>£{board.bank.toFixed(1)}m</strong></div>
+      <div><span>{board.forecastHorizonWeeks}-GW xPts</span><strong>{board.fiveGwXpts.toFixed(1)}</strong></div>
+    </div>
     {positions.map(([position, label, icon], index) => {
       const progress = interpolate(seconds, [index * .045, .38 + index * .045], [0, 1],
         {easing: revealEasing, extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});

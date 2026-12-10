@@ -3,9 +3,6 @@
 from datetime import datetime, timezone
 import hashlib
 import json
-import os
-from io import BytesIO
-import base64
 from pathlib import Path
 import subprocess
 
@@ -13,6 +10,8 @@ from PIL import Image, ImageDraw
 
 REVIEW_PANEL_CSS = Path(__file__).with_name("day1_review_panels.css")
 PROJECT = Path(__file__).resolve().parents[1] / "tools" / "day1-broadcast"
+DESIGN_TOKENS = PROJECT / "design-system" / "tokens.json"
+DESIGN = json.loads(DESIGN_TOKENS.read_text(encoding="utf-8"))
 # Crop windows describe the native renderer's furniture at 1920×1080.
 SCENES = {
     "00_intro": (1, "The Gameweek Brief", 150, 1080),
@@ -23,37 +22,6 @@ SCENES = {
 }
 
 
-# Approved landscape master A is downloaded by the existing asset-preparation
-# step from the pinned FPL-SHORTS-1 raw URL. Use its native pixels, never the
-# upscaled template or a reconstructed logo. No access to the source repo to write.
-MASTER_A_BLOB = "8db2748ee2665af5035ebfb6f63aa7c55c7a230f"
-MASTER_A_SIZE = (1672, 941)
-BRAND_CROPS = ((16, 4, 590, 147), (1387, 7, 1644, 130))
-
-
-def approved_brand_images(asset_dir=None):
-    root = Path(asset_dir or os.environ.get("DAY1_ASSET_DIR",
-                    "/content/drive/MyDrive/FPL_VORTEX/Assets"))
-    source = root / "_templates" / "template_a_source.png"
-    raw = source.read_bytes()
-    if hashlib.sha1(f"blob {len(raw)}".encode() + b"\x00" + raw).hexdigest() != MASTER_A_BLOB:
-        raise ValueError("Day 1 branding source differs from approved landscape master A")
-    with Image.open(BytesIO(raw)) as master:
-        if master.format != "PNG" or master.size != MASTER_A_SIZE:
-            raise ValueError("Day 1 branding requires the approved landscape PNG")
-        result = []
-        for box in BRAND_CROPS:
-            output = BytesIO()
-            master.crop(box).save(output, format="PNG")
-            result.append(output.getvalue())
-    return tuple(result)
-
-
-def approved_brand_uris(asset_dir=None):
-    return tuple("data:image/png;base64," + base64.b64encode(raw).decode("ascii")
-                 for raw in approved_brand_images(asset_dir))
-
-
 def season_label(season_start=None):
     if season_start is None:
         now = datetime.now(timezone.utc)
@@ -61,8 +29,8 @@ def season_label(season_start=None):
     return f"{season_start}/{(season_start + 1) % 100:02d}"
 
 
-def scene_manifest(reports, review_gw, next_gw, fps, logo, *, review_status, latest_completed,
-                   league_logo="", season_start=None):
+def scene_manifest(reports, review_gw, next_gw, fps, *, review_status, latest_completed,
+                   season_start=None):
     if not isinstance(review_gw, int) or not isinstance(next_gw, int) or not 1 <= review_gw < next_gw <= 38:
         raise ValueError("Expected a completed review gameweek and an upcoming planning gameweek")
     if review_gw != next_gw - 1 or review_status not in {"FINAL", "LIVE/PARTIAL"}:
@@ -70,6 +38,7 @@ def scene_manifest(reports, review_gw, next_gw, fps, logo, *, review_status, lat
     if review_status == "FINAL" and review_gw != latest_completed:
         raise ValueError("Premium Day 1 final review must match the score-checked Gameweek")
     result = []
+    season = season_label(season_start)
     for report in reports:
         key = report["key"]
         if key not in SCENES:
@@ -78,9 +47,9 @@ def scene_manifest(reports, review_gw, next_gw, fps, logo, *, review_status, lat
         frames = round(report["duration"] * fps)
         if frames < 1:
             raise ValueError(f"{key} has no usable video frames")
-        entry = dict(number=number, title=title, top=top, bottom=bottom, frames=frames,
-                     label=f"GW{review_gw if key in {'gw_review', '03_projected_goals'} else next_gw}", logo=logo,
-                     leagueLogo=league_logo, season=season_label(season_start))
+        entry = dict(day=1, number=number, title=title, top=top, bottom=bottom, frames=frames,
+                     label=f"GW{review_gw if key in {'gw_review', '03_projected_goals'} else next_gw}",
+                     season=season, theme=DESIGN["sceneThemes"][key])
         if key == "04_value_board" and report.get("value_board") is not None:
             payload = report["value_board"]
             if payload.get("nextGameweek") != next_gw:
@@ -94,8 +63,13 @@ def scene_manifest(reports, review_gw, next_gw, fps, logo, *, review_status, lat
 
 def presentation_digest():
     digest = hashlib.sha256()
-    for path in (Path(__file__), PROJECT / "index.jsx", PROJECT / "broadcast.css",
-                 PROJECT / "render-rails.cjs", PROJECT / "package-lock.json"):
+    files = [
+        Path(__file__), DESIGN_TOKENS, PROJECT / "index.jsx", PROJECT / "BroadcastFrame.jsx",
+        PROJECT / "broadcast.css", PROJECT / "render-rails.cjs", PROJECT / "package-lock.json",
+        *sorted((PROJECT / "public" / "brand").glob("*.png")),
+        *sorted((PROJECT / "design-system" / "fonts").glob("*.woff2")),
+    ]
+    for path in files:
         digest.update(path.read_bytes())
     return digest.hexdigest()
 
@@ -111,13 +85,17 @@ def render_rails(scenes, work):
 def video_filter(scene, index, rails_index, work, width, height, fps):
     """Keep source timing and aspect ratio. Rail rasters have transparent content windows."""
     number = scene["number"]
-    scale = min(1, 868 / (scene["bottom"] - scene["top"]))
+    content = DESIGN["layout"]["content"]
+    canvas = DESIGN["canvas"]
+    source_height = scene["bottom"] - scene["top"]
+    scale = min(1, content["width"] / canvas["width"], content["height"] / source_height)
+    height_ratio = height / canvas["height"]
     out_w = 2 * int(width * scale / 2)
-    out_h = 2 * int(height * (scene["bottom"] - scene["top"]) * scale / 2160)
+    out_h = 2 * int(height_ratio * source_height * scale / 2)
     x = 2 * ((width - out_w) // 4)
-    y = 2 * int((112 * height / 1080 + (868 * height / 1080 - out_h) / 2) / 2)
-    crop_y = 2 * int(scene["top"] * height / 2160)
-    crop_h = 2 * int((scene["bottom"] - scene["top"]) * height / 2160)
+    y = 2 * int((content["y"] * height_ratio + (content["height"] * height_ratio - out_h) / 2) / 2)
+    crop_y = 2 * int(scene["top"] * height_ratio / 2)
+    crop_h = 2 * int(source_height * height_ratio / 2)
     inputs = []
     for label in ("settled", "entrance"):
         source = work / f"rail-{number}-{label}.png"
