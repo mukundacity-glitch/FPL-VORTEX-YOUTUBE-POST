@@ -260,8 +260,15 @@ def _validate_package(output_root: Path) -> dict[str, Any]:
         raise RuntimeError("YouTube title must not use Day numbering")
 
     video_path = _safe_child(str(video.get("file") or ""), output_root / "MP4", "4K MP4")
-    if list(video.get("resolution") or []) != [3840, 2160]:
-        raise RuntimeError("YouTube upload package is not true 4K")
+    from .day1_render_profile import profile, probe as verify_profile
+    selected = profile(package.get("render_profile", "final"))
+    if selected != profile():
+        raise RuntimeError("YouTube package render profile differs from requested profile")
+    size = list(video.get("resolution") or [])
+    if len(size) != 2:
+        raise RuntimeError("Missing YouTube video resolution")
+    selected.verify(*size, video.get("fps", 0))
+    verify_profile(video_path, selected)
 
     revision = package.get("render_revision")
     current_revision = os.environ.get("GITHUB_SHA")
@@ -277,6 +284,7 @@ def _validate_package(output_root: Path) -> dict[str, Any]:
 
     return {
         "render_revision": revision,
+        "render_profile": selected.name,
         "package_path": package_path,
         "video_path": video_path,
         "metadata": metadata,
@@ -505,7 +513,9 @@ def upload_day1_package(package, report_path, *, hero=False):
     legacy_marker = f"fpl-vortex-auto-gw{preview_gw:02d}-player-hero" if hero else _upload_marker(preview_gw)
     revision = package.get("render_revision")
     provisional_review = not hero and package["metadata"].get("review_status") == "LIVE/PARTIAL"
-    revision_key = f"{revision or 'default'}-provisional" if provisional_review else revision
+    from .day1_render_profile import profile, revision_key as make_revision_key
+    selected = profile("final" if hero else package.get("render_profile", "final"))
+    revision_key = make_revision_key(revision, draft=not hero and selected.name=="draft", provisional=provisional_review)
     revision_tag = f"fpl-vortex-day1-{revision_key}" if revision_key else None
     identity_tags = [marker, revision_tag] if revision_tag else [marker]
     package["upload_tags"] = list(dict.fromkeys(package["upload_tags"] + identity_tags))
@@ -517,6 +527,7 @@ def upload_day1_package(package, report_path, *, hero=False):
         "season_id": season_id,
         "deduplication_tag": marker,
         "render_revision": revision,
+        "render_profile": selected.name,
         "started_at": _utc_now(),
         "status": "starting",
         "package_file": str(package["package_path"]),
@@ -601,7 +612,7 @@ def upload_day1_package(package, report_path, *, hero=False):
         report["completed_at"] = _utc_now()
         report["duplicate_prevented"] = False
         _write_json_atomic(report_path, report)
-        print("[YOUTUBE] PRIVATE 4K upload: PASS")
+        print(f"[YOUTUBE] PRIVATE {selected.name} upload: PASS")
         print(f"[YOUTUBE] Studio: {report['youtube']['studio_url']}")
         print("[YOUTUBE] Automatic Public/Unlisted/scheduled publishing: DISABLED")
         return report

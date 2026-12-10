@@ -63,7 +63,7 @@ function ValueBoardStandalone({board}) {
 
 function Root() {
   return <>
-    <Composition id="ValueBoardStandalone" component={ValueBoardStandalone} fps={30} width={1920} height={1080} durationInFrames={1800} defaultProps={{board:null,durationInFrames:1800}} calculateMetadata={async ({props}) => ({props,durationInFrames:props.durationInFrames})}/>
+    <Composition id="ValueBoardStandalone" component={ValueBoardStandalone} fps={30} width={1920} height={1080} durationInFrames={1800} defaultProps={{board:null,durationInFrames:1800,fps:30}} calculateMetadata={async ({props}) => ({props,durationInFrames:props.durationInFrames,fps:props.fps ?? 30})}/>
     <Composition id="Day1Broadcast" component={Episode} fps={30} width={1920} height={1080} durationInFrames={1} calculateMetadata={async ({props}) => {
       const scenes = props.scenes ?? await (await fetch(staticFile("scenes.json"))).json();
       return {props:{scenes},durationInFrames:scenes.reduce((sum,scene)=>sum+scene.frames,0)};

@@ -363,6 +363,9 @@ def integrate_media(output_root: Path, asset_dir: Path) -> dict[str, Any]:
     opening_width = int(opening_video.get("width") or 0)
     opening_height = int(opening_video.get("height") or 0)
     fps = _fps(program_video)
+    from .day1_render_profile import profile
+    selected = profile()
+    selected.verify(width, height, float(fps))
     if width <= 0 or height <= 0:
         raise RuntimeError("The final program resolution is invalid")
     if abs((width / height) - (16 / 9)) > 0.003:
@@ -440,6 +443,7 @@ def integrate_media(output_root: Path, asset_dir: Path) -> dict[str, Any]:
 
         staged_probe = _probe(staged_mp4)
         staged_video = _stream(staged_probe, "video")
+        selected.verify(int(staged_video["width"]), int(staged_video["height"]), float(_fps(staged_video)))
         _stream(staged_probe, "audio")
         staged_duration = _duration(staged_probe)
         expected_duration = opening_duration + program_duration
@@ -573,6 +577,9 @@ def integrate_media(output_root: Path, asset_dir: Path) -> dict[str, Any]:
             "combined_mp3": str(combined_mp3),
             "combined_mp3_duration": combined_mp3_duration,
             "external_media_integration": report,
+            "render_profile": selected.name,
+            "video_output": [width,height],
+            "fps": float(fps),
         }
     )
     assembly_mode = str(existing_qa.get("assembly_mode") or "").strip()
