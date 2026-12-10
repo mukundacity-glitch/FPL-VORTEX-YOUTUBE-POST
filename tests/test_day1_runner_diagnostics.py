@@ -1,3 +1,4 @@
+# Historical reference only: the removed production runner is not an active workflow.
 """Regression for the actual Day 1 IPython runner (Actions failure diagnostics).
 
 Exercises the exact loop embedded in day-1.yml with synthetic success,
@@ -14,7 +15,7 @@ import unittest
 from types import SimpleNamespace
 
 
-WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/day-1.yml"
+WORKFLOW = Path(__file__).resolve().parents[1] / "tests/fixtures/retired_day1_workflow.txt"
 
 
 def extract_runner() -> str:

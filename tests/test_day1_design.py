@@ -48,7 +48,7 @@ class SharedDesignTests(unittest.TestCase):
     def test_standard_and_boundary_production_wiring(self):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/day-1.yml").read_text()
-        self.assertEqual(workflow.count("python -m vortex.day1_design --profile-root"), 2)
+        self.assertEqual(workflow.count("python -m vortex.day1_design --profile-root"), 1)
         market = (root / "vortex/day1_market_opening.py").read_text()
         self.assertIn('master_theme("market")', market)
         self.assertNotIn("workflow_packet", market)

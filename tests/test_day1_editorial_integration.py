@@ -1,3 +1,4 @@
+# Historical reference only: the removed production runner is not an active workflow.
 from __future__ import annotations
 
 import ast
@@ -17,7 +18,7 @@ from vortex.day1_player_hero import analyze
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "1_final_day1.py"
 EDITORIAL = ROOT / "vortex" / "day1_editorial.py"
-WORKFLOW = ROOT / ".github" / "workflows" / "day-1.yml"
+WORKFLOW = ROOT / "tests" / "fixtures" / "retired_day1_workflow.txt"
 
 
 class Day1EditorialIntegrationTests(unittest.TestCase):

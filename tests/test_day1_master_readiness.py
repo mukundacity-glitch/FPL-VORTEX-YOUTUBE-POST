@@ -56,16 +56,22 @@ class Day1ReleaseHold(unittest.TestCase):
         self.assertEqual(gate.readiness("", read=unavailable), ("MASTER_READ_UNAVAILABLE", None))
         self.assertEqual(gate.readiness("fixture-token", read=unavailable), ("MASTER_READ_UNAVAILABLE", None))
 
-    def test_workflow_only_blocks_standard_forecasts_before_side_effects(self):
+    def test_active_workflow_has_no_legacy_forecast_execution(self):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/day-1.yml").read_text()
-        run = workflow.split("\n  run-day-1:\n", 1)[1].split("\n  foundation-runtime:\n", 1)[0]
-        gate_step = "Require verified MY-FPL-DATA before Day 1 forecasts"
-        self.assertEqual(workflow.count(gate_step), 1)
-        for late in ("Clone Day 1 FPL Core data", "Verify private YouTube upload configuration",
-                     "Execute Day 1 cells once in order", "Build and verify the live Value Board"):
-            self.assertLess(run.index(gate_step), run.index(late))
-        self.assertNotIn("continue-on-error", run.split(gate_step, 1)[1].split("- name:", 1)[0])
+        manual = workflow.split("\n  foundation-runtime:\n", 1)[0]
+        run = manual.split("\n  run-day-1:\n", 1)[1]
+        self.assertIn("needs: fpl-preflight", run)
+        self.assertIn("Require verified MY-FPL-DATA before Day 1 forecasts", run)
+        self.assertIn("python -m vortex.day1_master_readiness", run)
+        self.assertIn("needs: master-refresh", manual)
+        for prohibited in ("Clone Day 1 FPL Core data", "Execute Day 1 cells",
+                           "python -m vortex.day1_value_render", "SOURCE_FILE:",
+                           "python -m vortex.youtube_private_upload", "ODDS_API_KEY:",
+                           "GOOGLE_OAUTH_", "YOUTUBE_CLIENT_SECRET"):
+            self.assertNotIn(prohibited, manual)
+        self.assertNotIn("continue-on-error", run)
+        self.assertNotIn("upload-artifact", run)
 
 
 if __name__ == "__main__":
