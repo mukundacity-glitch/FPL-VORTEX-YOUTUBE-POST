@@ -1032,7 +1032,7 @@ jobs:
           publish_if_present "FPL_VORTEX_DATA/06_SNAPSHOTS"
           publish_if_present "FPL_VORTEX_DATA/07_LOGS"
 
-      - name: Upload selected video privately to YouTube
+      - name: Upload final 4K video privately to YouTube (or selected Draft)
         shell: bash
         env:
           GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
