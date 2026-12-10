@@ -1,4 +1,3 @@
-# Historical reference only: the removed production runner is not an active workflow.
 """Regression guard: preferred seven minutes is advisory; natural TTS is retained.
 
 All checks are offline and work against the actual single Day 1 source/workflow.
@@ -18,7 +17,7 @@ class Day1SoftDurationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.notebook = (ROOT / "1_final_day1.py").read_text(encoding="utf-8")
-        cls.workflow = (ROOT / "tests/fixtures/retired_day1_workflow.txt").read_text(encoding="utf-8")
+        cls.workflow = (ROOT / ".github/workflows/day-1.yml").read_text(encoding="utf-8")
         cls.package = (ROOT / "vortex/youtube_studio_package.py").read_text(encoding="utf-8")
         cls.editorial = (ROOT / "vortex/day1_editorial.py").read_text(encoding="utf-8")
 

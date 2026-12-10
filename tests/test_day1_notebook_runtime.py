@@ -1,4 +1,3 @@
-# Historical reference only: the removed production runner is not an active workflow.
 from pathlib import Path
 import re
 import unittest
@@ -42,7 +41,7 @@ class Day1NotebookRuntimeTests(unittest.TestCase):
             patch_day1_fpl_session(LEGACY_SESSION + "\n" + LEGACY_SESSION)
 
     def test_production_workflow_applies_the_runtime_patch(self):
-        workflow = (ROOT / "tests" / "fixtures" / "retired_day1_workflow.txt").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github" / "workflows" / "day-1.yml").read_text(encoding="utf-8")
         self.assertIn("patch_day1_fpl_session(source)", workflow)
         self.assertIn("SOURCE_SHA256", workflow)
 

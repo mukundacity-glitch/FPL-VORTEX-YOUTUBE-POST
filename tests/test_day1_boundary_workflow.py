@@ -1,4 +1,3 @@
-# Historical reference only: the removed production runner is not an active workflow.
 """Run the actual public preflight output handoff and audit where mutations can happen."""
 import ast
 from pathlib import Path
@@ -13,7 +12,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-WF = (Path(__file__).resolve().parents[1] / "tests/fixtures/retired_day1_workflow.txt").read_text()
+WF = (Path(__file__).resolve().parents[1] / ".github/workflows/day-1.yml").read_text()
 JOBS = dict(re.findall(r"^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)", WF.split("\njobs:\n", 1)[1], re.M | re.S))
 DATE = "2026-12-12T13:30:00+00:00"
 
@@ -84,24 +83,16 @@ class Day1WorkflowGates(unittest.TestCase):
                 self.assertNotEqual(code, 0)
                 self.assertEqual(out, {})
 
-    def test_quality_choice_keeps_main_only_routes_and_boundary_has_no_upload(self):
-        self.assertIn("workflow_dispatch:\n    inputs:\n      quality:", WF)
-        self.assertIn("default: final", WF)
-        production = JOBS["run-day-1"]
-        self.assertLess(production.index("Install Python dependencies"),
-                        production.index("test_day1_market_opening.py"))
-        self.assertLess(production.index("Install system dependencies"),
-                        production.index("test_day1_render_mode.py"))
-        self.assertEqual(set(re.findall(r"\binputs\.([A-Za-z_]+)", WF)), {"quality"})
+    def test_input_free_dispatch_keeps_main_only_routes_and_boundary_has_no_upload(self):
+        self.assertRegex(WF, r"(?m)^  workflow_dispatch:\n  pull_request:$")
+        self.assertNotRegex(WF, r"\binputs\.")
         manual = "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
         standard, boundary = JOBS["run-day-1"], JOBS["render-boundary"]
         self.assertIn(manual + " && needs.fpl-preflight.outputs.route == 'boundary'", boundary)
         self.assertIn(manual + " && needs.fpl-preflight.outputs.route == 'standard'", standard)
         self.assertIn("contents: read", boundary)
         self.assertIn("persist-credentials: false", boundary)
-        self.assertEqual(set(re.findall(r"secrets\.([A-Z0-9_]+)", boundary)),
-                         {"FPL_DATA_READ_TOKEN"})
-        for prohibited in ["upload-artifact", "rclone", "youtube_private_upload"]:
+        for prohibited in ["secrets.", "upload-artifact", "rclone", "youtube_private_upload"]:
             self.assertNotIn(prohibited, boundary)
         self.assertIn('python -m vortex.day1_engine.boundary --mode "$MODE"', boundary)
         self.assertIn(manual, JOBS["fpl-preflight"])
@@ -114,7 +105,7 @@ class Day1WorkflowGates(unittest.TestCase):
         before_upload = [
             "Verify private YouTube upload configuration",
             "vortex.youtube_private_upload --check-credentials",
-            "Verify all four scenes",
+            "Verify all five scenes",
             "vortex.day1_preflight --verify-environment",
             "python -m vortex.youtube_private_upload >/dev/null",
         ]
@@ -173,20 +164,14 @@ class Day1WorkflowGates(unittest.TestCase):
             payload = f'printf "Notebook-only marker\\n"; exit {exit_code}'
             script = preamble + f"bash -c '{payload}' 2>&1 | day1_log\n"
             with self.subTest(exit_code=exit_code), TemporaryDirectory() as tmp:
-                env = {**os.environ, "RUNNER_TEMP": tmp, "GITHUB_STEP_SUMMARY": str(Path(tmp) / "summary")}
+                env = {**os.environ, "RUNNER_TEMP": tmp}
                 done = subprocess.run(["bash", "-eo", "pipefail", "-c", script], env=env,
                                       capture_output=True, text=True)
                 self.assertEqual(done.returncode, exit_code)
                 local = Path(tmp) / "day-1.log"
                 self.assertIn("Notebook-only marker", local.read_text())
                 self.assertNotIn("Notebook-only marker", done.stdout + done.stderr)
-                self.assertEqual("Day 1 stopped at setup (pending)" in done.stdout, bool(exit_code))
-                summary = Path(tmp) / "summary"
-                if exit_code:
-                    self.assertIn("setup", summary.read_text())
-                    self.assertNotIn("Notebook-only marker", summary.read_text())
-                else:
-                    self.assertFalse(summary.exists())
+                self.assertEqual("detailed log stayed on the runner" in done.stdout, bool(exit_code))
                 self.assertEqual(local.stat().st_mode & 0o777, 0o600)
 
     def test_normal_run_delivers_private_draft_without_public_media_or_log(self):

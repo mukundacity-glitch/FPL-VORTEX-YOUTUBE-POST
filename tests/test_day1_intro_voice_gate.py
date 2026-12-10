@@ -1,4 +1,3 @@
-# Historical reference only: the removed production runner is not an active workflow.
 """Regression for run #87: spoken intro must pass the real shared Ryan TTS gate.
 
 This test extracts the production intro f-string and production full-word
@@ -149,7 +148,7 @@ class IntroSpeechContractTests(unittest.TestCase):
     def test_visible_brand_stays_unchanged_and_qa_runs_before_expensive_work(self):
         script = SOURCE.read_text(encoding="utf-8")
         self.assertIn('<div class="channelName">FPL VORTEX</div>', script)
-        workflow = (ROOT / "tests/fixtures/retired_day1_workflow.txt").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github/workflows/day-1.yml").read_text(encoding="utf-8")
         jobs = workflow.split("\njobs:\n", 1)[1]
         production, editorial_qa = jobs.split("\n  editorial-contracts:\n", 1)
         editorial_qa = editorial_qa.split("\n  hero-card-layout:\n", 1)[0]

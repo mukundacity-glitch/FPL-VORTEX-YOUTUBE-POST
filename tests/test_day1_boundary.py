@@ -12,6 +12,7 @@ from test_day1_adaptive import NOW, snap, finished, match
 from vortex.day1_engine.snapshot import create_snapshot
 from vortex.day1_engine.boundary_plan import plan, boundary_mode, KEYS
 from vortex.day1_engine.boundary import optional_gw, still, voice_duration, verify_current
+from vortex.day1_final_scenes import SCENE_KEYS
 from PIL import Image,ImageChops
 
 
@@ -36,7 +37,7 @@ class Boundary(unittest.TestCase):
             with self.subTest(mode=mode):
                 e=plan(s)
                 self.assertEqual(e["mode"],mode)
-                self.assertEqual(tuple(x["key"] for x in e["scenes"]),KEYS)
+                self.assertEqual(tuple(x["key"] for x in e["scenes"]),SCENE_KEYS)
                 self.assertEqual(len({i["narration"] for i in e["scenes"]}),5)
                 for x in e["scenes"]:
                     self.assertTrue(x["detail"] and x["headline"])
@@ -131,7 +132,7 @@ class BoundaryMediaReplay(unittest.TestCase):
                 with self.subTest(mode=mode),tempfile.TemporaryDirectory(dir=root) as work:
                     audit=assemble(plan(s),arts,tone,[tone]*5,Path(work))
                     self.assertEqual(audit["mode"],mode)
-                    self.assertEqual(audit["scene_keys"],list(KEYS))
+                    self.assertEqual(audit["scene_keys"],list(SCENE_KEYS))
                     self.assertEqual(len(audit["verified_final_scenes"]),5)
                     self.assertNotIn("voice",audit)  # QA sounds aren't labelled Ryan.
                     self.assertGreaterEqual(audit["duration"],50)

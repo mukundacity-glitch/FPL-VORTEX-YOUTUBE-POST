@@ -1,4 +1,3 @@
-# Historical reference only: the removed production runner is not an active workflow.
 """Regression for the actual Day 1 IPython runner (Actions failure diagnostics).
 
 Exercises the exact loop embedded in day-1.yml with synthetic success,
@@ -15,7 +14,7 @@ import unittest
 from types import SimpleNamespace
 
 
-WORKFLOW = Path(__file__).resolve().parents[1] / "tests/fixtures/retired_day1_workflow.txt"
+WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/day-1.yml"
 
 
 def extract_runner() -> str:
@@ -41,12 +40,7 @@ class TestDay1Diagnostics(unittest.TestCase):
                     raise thrown
                 return result
 
-        # The actual loop uses two helpers defined earlier in the step.
-        # Here record the calls without exposing the notebook's raw output.
-        phases = []
-        env = {"progress": lambda *state: phases.append(state),
-               "failure_category": lambda err: "runtime" if err else "unknown",
-               "cells": ["# CELL 18 — INTRO NARRATION\nprint('run')"],
+        env = {"cells": ["# CELL 18 — INTRO NARRATION\nprint('run')"],
                "shell": Shell(), "re": re}
         output = StringIO()
         error = None
@@ -55,9 +49,6 @@ class TestDay1Diagnostics(unittest.TestCase):
                 exec(extract_runner(), env)
             except RuntimeError as exc:
                 error = exc
-        self.assertEqual(phases[0], ("cell-01",))
-        if error is not None:
-            self.assertEqual(phases[-1], ("cell-01", "unknown" if error.__cause__ is None else "runtime"))
         return output.getvalue(), error, calls
 
     def test_success_does_not_emit_error(self):

@@ -1,6 +1,6 @@
 """Build, narrate and append genuine Scene 05 to the freshly rendered Day 1 master.
 
-The first three scenes are NOT regenerated or removed by the data layer: their
+The first four scenes are NOT regenerated or removed by the data layer: their
 actual completed program clip is carried through the splice. Never silently
 reuse previous-episode video assets. Output may be published only after QA.
 """
@@ -22,7 +22,7 @@ import edge_tts
 import requests
 from PIL import Image
 
-from .day1_master_value import value_board
+from .day1_value_live import make_live_value_board
 from .day1_final_scenes import SCENE_KEYS
 from .youtube_studio_package import DAY1_MAX_EXPORT_SECONDS
 
@@ -97,7 +97,7 @@ def narration_parts(board, *, compact=False):
         for index, player in enumerate(picks):
             name = _speaking_name(player)
             stats = player.get("heroStats", {})
-            points = float(player["nextGwXpts"])
+            points = float(player.get("nextGwXpts") or 0.0)
             expected_minutes = player.get("expectedMinutesNextGW")
             signal = str(player.get("modelSignal") or "LIMITED").upper()
 
@@ -110,7 +110,7 @@ def narration_parts(board, *, compact=False):
                     line = f"{name} projects at {points:.1f} points."
             elif player["id"] == captain["id"]:
                 line = (
-                    f"{name} takes the armband, as selected by the master model, "
+                    f"{name} takes the armband, with the strongest starting-XI forecast "
                     f"at {points:.1f} points."
                 )
                 if position == "GK":
@@ -154,13 +154,11 @@ def narration_parts(board, *, compact=False):
     ))
     return parts
 
-async def render_voice(parts, work, *, shared_voice=None):
-    from .day1_voice import settings as voice_settings
-    settings = voice_settings(shared_voice)
+async def render_voice(parts, work):
     pieces, times, elapsed = [], [], 0.0
     for index, (player_id, text) in enumerate(parts):
         target = work / f"voice-{index:02d}.mp3"
-        voice = edge_tts.Communicate(text, **settings)
+        voice = edge_tts.Communicate(text, voice="en-GB-RyanNeural", rate="+6%", pitch="-2Hz")
         await voice.save(str(target))
         seconds = duration(target)
         pieces.append(target)
@@ -247,23 +245,18 @@ def local_assets(board, root):
 def _check_previous_program(qa, review, board):
     expected = list(SCENE_KEYS[:-1])
     if qa.get("passed") is not True or qa.get("scene_keys") != expected:
-        raise RuntimeError(f"Expected three verified original scenes before The Value Board, found {qa.get('scene_keys')}")
+        raise RuntimeError(f"Expected four verified original scenes before Scene 05, found {qa.get('scene_keys')}")
     actual_review_gw = int(review.get("gw") or 0)
     expected_review = int(os.environ.get("VORTEX_DAY1_REVIEW_GW", actual_review_gw))
     if actual_review_gw != expected_review or actual_review_gw != board["nextGameweek"] - 1:
         raise RuntimeError("Live FPL Scene 05 gameweek differs from original program review")
     if str(review.get("status") or "").upper() not in {"FINAL", "COMPLETE", "LIVE/PARTIAL"}:
-        raise RuntimeError("Four-scene premium build requires a verified review status")
+        raise RuntimeError("Five-scene premium build requires a verified review status")
     if qa.get("external_media_integration", {}).get("applied"):
         raise RuntimeError("Scene 05 must be inserted before external background music integration")
 
 
-def integrate(output_root, *, remotion_root, master_edition, shared_voice=None):
-    # The caller must supply an admitted FPL DATA edition. This function only renders.
-    # There is deliberately no local optimizer, forecast, or network fallback.
-    board = value_board(master_edition)
-    from .day1_render_mode import render_mode
-    mode = render_mode()
+def integrate(output_root, *, remotion_root):
     root = Path(output_root)
     data = root / "DATA"
     mp4_dir = root / "MP4"
@@ -271,14 +264,15 @@ def integrate(output_root, *, remotion_root, master_edition, shared_voice=None):
     qa_file = data / "final_video_qa.json"
     qa = json.loads(qa_file.read_text())
     review = json.loads((data / "gw_review_package.json").read_text())
+    board = make_live_value_board()
     _check_previous_program(qa, review, board)
     originals = sorted(mp4_dir.glob("*COMBINED*.mp4"))
     audios = sorted(mp3_dir.glob("*COMBINED*.mp3"))
     if len(originals) != 1 or len(audios) != 1:
-        raise RuntimeError("Missing or ambiguous current-run three-scene combined master")
+        raise RuntimeError("Missing or ambiguous current-run four-scene combined master")
     master = originals[0]
-    if video_size(master) != mode.size:
-        raise RuntimeError("Day 1 source chapters differ from the requested render size")
+    if video_size(master) != (3840, 2160):
+        raise RuntimeError("Canonical first-four-scene program is not true 3840x2160")
     before_seconds = duration(master)
     with tempfile.TemporaryDirectory(prefix="vortex-scene5-") as staging:
         work = Path(staging)
@@ -288,10 +282,10 @@ def integrate(output_root, *, remotion_root, master_edition, shared_voice=None):
         if any(not line.strip() or re.search(r"\(xxx\)|\[MISSING DATA:", line, re.I)
                for _, line in parts):
             raise RuntimeError("Unresolved or empty Scene 05 narration")
-        voice, cues, voice_duration = asyncio.run(render_voice(parts, work, shared_voice=shared_voice))
+        voice, cues, voice_duration = asyncio.run(render_voice(parts, work))
         scene_limit = min(SCENE_LIMIT_SECONDS, DAY1_MAX_EXPORT_SECONDS - before_seconds)
         if voice_duration + .55 >= scene_limit:
-            voice, cues, voice_duration = asyncio.run(render_voice(narration_parts(board, compact=True), work, shared_voice=shared_voice))
+            voice, cues, voice_duration = asyncio.run(render_voice(narration_parts(board, compact=True), work))
         if voice_duration + .55 >= scene_limit:
             raise RuntimeError(
                 f"Scene 05 exceeds its {scene_limit:.1f}s remaining export allowance"
@@ -300,41 +294,42 @@ def integrate(output_root, *, remotion_root, master_edition, shared_voice=None):
         shutil.copy2(voice, assets / "scene-5-narration.mp3")
         board["narrationCues"] = [dict(playerId=c["playerId"], start=c["start"], end=c["end"])
                                  for c in cues if c["playerId"] is not None]
-        from .day1_design import master_theme
-        props = {"board": board, "themeCss": master_theme("broadcast"),
-                 "durationInFrames": int(math.ceil((voice_duration + .5) * mode.fps))}
+        props = {"board": board,
+                 "durationInFrames": int(math.ceil((voice_duration + .5) * 30))}
         props_path = work / "value-board-props.json"
         write_json(props_path, props)
-        clip = work / "value-board-4k.mp4"
-        # For draft, render an even 864x486 browser surface, then normalize to
-        # 854x480 at the assembly splice. Never render a 4K draft first.
-        scale = "--scale=2" if mode.name == "final" else f"--scale={mode.browser_scale}"
+        clip_1080 = work / "value-board-1080.mp4"
         run("npx", "remotion", "render", "index.jsx", "ValueBoardStandalone",
-            clip, "--props", props_path, scale, f"--fps={mode.fps}", "--codec", "h264", cwd=remotion_root)
-        internal_size = mode.size if mode.name == "final" else (864, 486)
-        if video_size(clip) != internal_size:
-            raise RuntimeError("Value Board was not rendered at the expected browser resolution")
+            clip_1080, "--props", props_path, "--codec", "h264", cwd=remotion_root)
+        clip = work / "value-board-4k.mp4"
+        run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-i", clip_1080, "-vf", "scale=3840:2160:flags=lanczos,setsar=1",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+            "-ar", "48000", "-movflags", "+faststart", clip)
+        if video_size(clip) != (3840, 2160):
+            raise RuntimeError("Scene 05 video dimensions invalid")
         scene_duration = duration(clip)
         run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", "1",
             "-i", clip, "-frames:v", "1", root / "SLIDE" / "scene05_value_board.png")
-        temporary = mp4_dir / (".four-scene-" + master.name)
+        temporary = mp4_dir / (".five-scene-" + master.name)
         try:
             run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
                 "-i", master, "-i", clip, "-filter_complex",
-                f"[0:v]fps={mode.fps},scale={mode.width}:{mode.height},setsar=1,format=yuv420p[v0];"
-                f"[1:v]fps={mode.fps},scale={mode.width}:{mode.height},setsar=1,format=yuv420p[v1];"
+                "[0:v]fps=30,scale=3840:2160,setsar=1,format=yuv420p[v0];"
+                "[1:v]fps=30,scale=3840:2160,setsar=1,format=yuv420p[v1];"
                 "[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];"
                 "[1:a]aresample=48000,aformat=channel_layouts=stereo[a1];"
                 "[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]",
                 "-map", "[v]", "-map", "[a]", "-c:v", "libx264",
-                "-preset", mode.preset, "-crf", mode.crf, "-pix_fmt", "yuv420p",
+                "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
                 "-movflags", "+faststart", temporary)
             measured = duration(temporary)
-            if video_size(temporary) != mode.size:
-                raise RuntimeError("Combined four-scene master has the wrong render size")
+            if video_size(temporary) != (3840, 2160):
+                raise RuntimeError("Combined five-scene master is not 4K")
             if abs(measured - (before_seconds + scene_duration)) > .5:
-                raise RuntimeError("Four-scene duration mismatch")
+                raise RuntimeError("Five-scene duration mismatch")
             # Perform video+audio decoding, not simply a file existence check.
             run("ffmpeg", "-hide_banner", "-loglevel", "error", "-sseof", "-1",
                 "-i", temporary, "-t", "0.8", "-f", "null", "-")
@@ -343,7 +338,7 @@ def integrate(output_root, *, remotion_root, master_edition, shared_voice=None):
             temporary.unlink(missing_ok=True)
 
         # Legacy generated MP3 is replaced by day1_media after it mixes the
-        # complete four-scene program, never published separately before then.
+        # complete five-scene program, never published separately before then.
         board["narrationCues"] = props["board"]["narrationCues"]
         write_json(data / "scene05_value_board.json", board)
         write_json(data / "scene05_narration.json", cues)
@@ -356,16 +351,13 @@ def integrate(output_root, *, remotion_root, master_edition, shared_voice=None):
         qa["expected_duration"] = measured
         qa["final_duration"] = measured
         qa["duration_delta"] = 0.0
-        qa["render_mode"] = mode.name
-        qa["video_output"] = list(mode.size)
-        qa["fps"] = mode.fps
         qa["scene05_verified"] = {
             "source": board["dataOrigin"], "market_snapshot_utc": board["marketSnapshotUTC"],
             "gw": board["nextGameweek"], "squad": 15, "start_xi": 11,
             "bench": 4, "budget": board["totalCost"],
             "video_seconds": scene_duration, "narration_seconds": voice_duration,
             "generation_method": board["method"],
-            "frame_size": list(mode.size),
+            "frame_size": [3840, 2160],
             "sha256": hashlib.sha256(master.read_bytes()).hexdigest(),
         }
         write_json(qa_file, qa)
@@ -374,7 +366,11 @@ def integrate(output_root, *, remotion_root, master_edition, shared_voice=None):
 
 
 def main():
-    raise SystemExit("Scene 05 must be called by a verified FPL DATA consumer with an admitted master edition. Standalone local forecasts have been deleted.")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output-root", default="/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO")
+    parser.add_argument("--remotion-root", default="tools/day1-broadcast")
+    args = parser.parse_args()
+    integrate(args.output_root, remotion_root=Path(args.remotion_root).resolve())
 
 
 if __name__ == "__main__":

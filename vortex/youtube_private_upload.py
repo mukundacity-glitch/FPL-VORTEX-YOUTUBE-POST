@@ -238,17 +238,7 @@ def _validate_package(output_root: Path) -> dict[str, Any]:
     tags = metadata.get("tags")
     category_id = str(metadata.get("category_id") or "").strip()
     language = str(metadata.get("language") or "").strip()
-    from .day1_render_mode import render_mode, video_title
-    mode = render_mode()
-    if package.get("render_mode", "final") != mode.name:
-        raise RuntimeError("YouTube package format does not match the requested Day 1 run")
-    market_player = metadata.get("market_player")
-    if market_player:
-        from .day1_market_opening import episode_title
-        title_matches = title == video_title(episode_title(market_player), mode.name)
-    else:
-        title_matches = (mode.name == "final" and f"FPL GW{preview_gw}" in title)
-    if not title or len(title) > 100 or not title_matches:
+    if not title or len(title) > 100 or f"FPL GW{preview_gw}" not in title:
         raise RuntimeError("YouTube title is missing, too long, or has the wrong Gameweek")
     if not description or len(description.encode("utf-8")) > 5_000:
         raise RuntimeError("YouTube description is missing or too long")
@@ -261,19 +251,17 @@ def _validate_package(output_root: Path) -> dict[str, Any]:
 
     marker = _upload_marker(preview_gw)
     upload_tags = [str(tag).strip() for tag in tags]
-    if mode.name == "final" and marker not in upload_tags:
+    if marker not in upload_tags:
         upload_tags.append(marker)
     if sum(len(tag) for tag in upload_tags) + len(upload_tags) - 1 > 500:
         raise RuntimeError("YouTube tags exceed the 500-character limit")
 
-    if not market_player and re.search(r"\bDAY\s*\d", title, flags=re.IGNORECASE):
+    if re.search(r"\bDAY\s*\d", title, flags=re.IGNORECASE):
         raise RuntimeError("YouTube title must not use Day numbering")
 
-    video_path = _safe_child(str(video.get("file") or ""), output_root / "MP4", "verified Day 1 MP4")
-    if list(video.get("resolution") or []) != list(mode.size):
-        raise RuntimeError("YouTube upload package has the wrong render resolution")
-    if "render_mode" in package or mode.name == "draft":
-        mode.verify(*mode.size, float(video.get("fps") or 0))
+    video_path = _safe_child(str(video.get("file") or ""), output_root / "MP4", "4K MP4")
+    if list(video.get("resolution") or []) != [3840, 2160]:
+        raise RuntimeError("YouTube upload package is not true 4K")
 
     revision = package.get("render_revision")
     current_revision = os.environ.get("GITHUB_SHA")
@@ -298,7 +286,6 @@ def _validate_package(output_root: Path) -> dict[str, Any]:
             raise RuntimeError("YouTube package does not match the verified review snapshot")
     return {
         "render_revision": revision,
-        "render_mode": mode.name,
         "snapshot_revision": snapshot_revision,
         "package_path": package_path,
         "video_path": video_path,
@@ -524,14 +511,8 @@ def upload_day1_package(package, report_path, *, hero=False):
     else:
         season_id, season_start = _official_season_identity(preview_gw)
     series = "player-hero" if hero else "video-1-of-3"
-    is_draft = not hero and package.get("render_mode", "final") == "draft"
-    if is_draft:
-        series += "-draft"
     marker = f"fpl-vortex-{season_id}-gw{preview_gw:02d}-{series}"
     legacy_marker = f"fpl-vortex-auto-gw{preview_gw:02d}-player-hero" if hero else _upload_marker(preview_gw)
-    if is_draft:
-        # Draft must never match an earlier final or attach a final legacy tag.
-        legacy_marker = marker
     revision = package.get("render_revision")
     provisional_review = not hero and package["metadata"].get("review_status") == "LIVE/PARTIAL"
     if not hero and package.get("snapshot_revision") is not None:
@@ -539,7 +520,7 @@ def upload_day1_package(package, report_path, *, hero=False):
         revision_key = upload_revision(revision, package["snapshot_revision"], package["metadata"].get("review_status"))
     else:
         revision_key = f"{revision or 'default'}-provisional" if provisional_review else revision
-    revision_tag = f"fpl-vortex-day1-{revision_key}{'-draft' if is_draft else ''}" if revision_key else None
+    revision_tag = f"fpl-vortex-day1-{revision_key}" if revision_key else None
     identity_tags = [marker, revision_tag] if revision_tag else [marker]
     package["upload_tags"] = list(dict.fromkeys(package["upload_tags"] + identity_tags))
     if len(",".join(package["upload_tags"])) > 500:
@@ -549,7 +530,6 @@ def upload_day1_package(package, report_path, *, hero=False):
         "preview_gw": preview_gw,
         "season_id": season_id,
         "deduplication_tag": marker,
-        "render_mode": "draft" if is_draft else "final",
         "render_revision": revision,
         "snapshot_revision": package.get("snapshot_revision") if not hero else None,
         "started_at": _utc_now(),

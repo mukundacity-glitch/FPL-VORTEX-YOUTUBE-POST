@@ -13,14 +13,12 @@ SCENE_KEYS = tuple(SCENES)
 MIN_SCENE_SECONDS = 10
 
 
-def scene_timeline(qa, video_seconds, *, scene_specs=SCENES):
-    keys = tuple(scene_specs)
-    count = "four" if len(keys) == 4 else "five" if len(keys) == 5 else str(len(keys))
+def scene_timeline(qa, video_seconds):
     sections = qa.get("sections") or []
-    if tuple(qa.get("scene_keys") or ()) != keys or tuple(
+    if tuple(qa.get("scene_keys") or ()) != SCENE_KEYS or tuple(
         section.get("key") for section in sections
-    ) != keys:
-        raise RuntimeError(f"Final Day 1 export must contain all {count} scenes in order")
+    ) != SCENE_KEYS:
+        raise RuntimeError("Final Day 1 export must contain all five scenes in order")
 
     elapsed = 0.0
     timeline = []
@@ -32,17 +30,17 @@ def scene_timeline(qa, video_seconds, *, scene_specs=SCENES):
         recorded_start = float(section.get("start_seconds", elapsed))
         if not math.isfinite(recorded_start) or abs(recorded_start - elapsed) > 0.5:
             raise RuntimeError(f"Day 1 scene {key} has inconsistent start timing")
-        number, title, _, _ = scene_specs[key]
+        number, title, _, _ = SCENES[key]
         timeline.append(dict(key=key, number=number, title=title,
                              start_seconds=elapsed, duration=seconds))
         elapsed += seconds
 
     if not math.isfinite(video_seconds) or abs(video_seconds - elapsed) > 0.5:
-        raise RuntimeError(f"Final MP4 duration does not match its {count} scene sections")
+        raise RuntimeError("Final MP4 duration does not match its five scene sections")
     return timeline
 
 
-def capture_scene_evidence(video, timeline, slide_dir, *, expected_size=(3840, 2160)):
+def capture_scene_evidence(video, timeline, slide_dir):
     frames = []
     for scene in timeline:
         sample = scene["start_seconds"] + scene["duration"] / 2
@@ -53,8 +51,8 @@ def capture_scene_evidence(video, timeline, slide_dir, *, expected_size=(3840, 2
             "-frames:v", "1", "-threads", "1", str(path),
         ], check=True)
         with Image.open(path) as image:
-            if image.size != expected_size:
-                raise RuntimeError(f"Day 1 scene {scene['number']} has wrong frame size: {image.size}")
+            if image.size != (3840, 2160):
+                raise RuntimeError(f"Final scene {scene['number']} frame is not 4K")
             frame = image.convert("L").resize((192, 108))
         dark_pixels = sum(frame.histogram()[:24])
         if dark_pixels >= frame.width * frame.height * .98:

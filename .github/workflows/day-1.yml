@@ -2,14 +2,6 @@ name: Day 1
 
 on:
   workflow_dispatch:
-    inputs:
-      quality:
-        description: "Render the existing Day 1 draft MP4 from fresh master forecasts; no upload"
-        type: choice
-        required: true
-        default: draft
-        options:
-          - draft
   pull_request:
     paths:
       - "1_final_day1.py"
@@ -18,12 +10,11 @@ on:
       - "vortex/expert_editorial.py"
       - "vortex/day1_agenda.py"
       - "vortex/day1_value_*.py"
+      - "vortex/day1_value_picks.json"
       - "tests/test_day1_value_*.py"
       - "vortex/day1_final_scenes.py"
       - "vortex/day1_player_hero.*"
       - "vortex/day1_transfer_outlook.*"
-      - "vortex/day1_market_opening.*"
-      - "tests/test_day1_market_script.py"
       - "tests/test_day1_transfer_outlook.py"
       - "vortex/day1_review_panels.css"
       - "tests/test_day1_player_hero.py"
@@ -50,18 +41,8 @@ on:
       - ".github/workflows/day-1.yml"
       - "vortex/day1_preflight.py"
       - "vortex/day1_notebook_runtime.py"
-      - "vortex/day1_render_mode.py"
-      - "tests/test_day1_render_mode.py"
-      - "vortex/day1_voice.py"
-      - "vortex/day1_design.py"
-      - "vortex/day1_master_surfaces.css"
-      - "tests/test_day1_design.py"
-      - "tests/test_day1_voice.py"
       - "tests/test_day1_preflight.py"
       - "tests/test_day1_notebook_runtime.py"
-      - "tests/test_day1_market_opening.py"
-      - "vortex/day1_review_opening.py"
-      - "tests/test_day1_review_opening.py"
       - "requirements-day1.txt"
       - "requirements-day1.constraints.txt"
       - "vortex/youtube_private_upload.py"
@@ -75,12 +56,6 @@ on:
       - ".github/workflows/day-2.yml"
       - ".github/workflows/day-3.yml"
       - "tests/test_day1_upload_status.py"
-      - "vortex/day1_shared_inputs.py"
-      - "vortex/day1_master_presentation.py"
-      - "vortex/day1_master_*.py"
-      - "tests/test_day1_master_*.py"
-      - "tests/fixtures/retired_day1_workflow.txt"
-      - "tests/test_day1_linked_presentation.py"
       - "tests/test_day1_scene2_renderer_integration.py"
       - "vortex/day1_scene2_restore.py"
       - "vortex/day1_scene3*"
@@ -126,49 +101,9 @@ permissions:
   contents: read
 
 jobs:
-  master-refresh:
-    name: Calculate fresh MY-FPL-DATA predictions through GW38
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.quality == 'draft'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    permissions:
-      contents: read
-    env:
-      OPENBLAS_NUM_THREADS: '1'
-      OMP_NUM_THREADS: '1'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: mukundacity-glitch/MY-FPL-DATA
-          ref: 05c49f7ed272fbaead2690b49a94eb18a125963a
-          token: ${{ secrets.FPL_DATA_READ_TOKEN }}
-          path: master-engine
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: olbauday/FPL-Core-Insights
-          ref: main
-          path: original-core-data
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Install master engine
-        run: python -m pip install -e './master-engine/fpl_vortex_core[fdr,incumbent]'
-      - name: Run the one master calculation
-        run: |
-          python -m fpl_vortex_core.publishing.current_predictions --root master-engine --core-root original-core-data --output "$RUNNER_TEMP/current-predictions.json"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: current-day1-predictions
-          path: ${{ runner.temp }}/current-predictions.json
-          if-no-files-found: error
-          retention-days: 7
-
   fpl-preflight:
-    needs: master-refresh
     name: Check official FPL Gameweek readiness
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.quality == 'draft'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 7
     outputs:
@@ -261,21 +196,6 @@ jobs:
           sudo apt-get install -y ffmpeg fonts-dejavu-core
           python -m pip install -c requirements-day1.constraints.txt Pillow edge-tts requests
           ffprobe -version
-      - name: Require the pinned MY-FPL-DATA narration and graphics
-        shell: bash
-        env:
-          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
-        run: |
-          set -euo pipefail
-          umask 077
-          voice_root="$(mktemp -d "${RUNNER_TEMP}/day1-voice-XXXXXX")"
-          python -m vortex.day1_voice --profile-root "${voice_root}"
-          python -m vortex.day1_design --profile-root "${voice_root}"
-          {
-            echo "VORTEX_DAY1_VOICE_PROFILE=${voice_root}/configs/voice_narration.yaml"
-            echo "VORTEX_DAY1_DESIGN_PROFILE=${voice_root}/design_system/premium_4k"
-          } >> "${GITHUB_ENV}"
-
       - name: Render and validate without publishing
         shell: bash
         env:
@@ -307,8 +227,8 @@ jobs:
           echo "Day 1 boundary render verified: $MODE; no upload." >> "${GITHUB_STEP_SUMMARY}"
 
   run-day-1:
-    needs: [master-refresh, fpl-preflight]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.quality == 'draft' && needs.fpl-preflight.outputs.route == 'standard'
+    needs: fpl-preflight
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.fpl-preflight.outputs.route == 'standard'
     concurrency:
       group: fpl-vortex-day-1
       cancel-in-progress: false
@@ -316,13 +236,12 @@ jobs:
     env:
       PYTHONUNBUFFERED: "1"
       VORTEX_DAY1_VIDEO_TARGET_SECONDS: "330"
-      VORTEX_DAY1_RENDER_MODE: draft
       SOURCE_FILE: 1_final_day1.py
       VORTEX_DAY1_REVIEW_GW: ${{ needs.fpl-preflight.outputs.review }}
       VORTEX_DAY1_PREVIEW_GW: ${{ needs.fpl-preflight.outputs.preview }}
       VORTEX_DAY1_PREVIEW_DEADLINE: ${{ needs.fpl-preflight.outputs.deadline }}
       DAY1_ASSET_DIR: /content/drive/MyDrive/FPL_VORTEX/Assets
-    name: Generate existing Day 1 draft MP4 from MY-FPL-DATA
+    name: Generate and upload the private Day 1 video
     runs-on: ubuntu-24.04
     timeout-minutes: 360
 
@@ -330,6 +249,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
+
+      - name: Clone Day 1 FPL Core data
+        uses: actions/checkout@v7
+        with:
+          repository: lukegiuseppin/fpl
+          path: .day1-fpl-source
+          sparse-checkout: data
+          sparse-checkout-cone-mode: true
+          fetch-depth: 1
           persist-credentials: false
 
       - name: Set up Python
@@ -370,6 +299,71 @@ jobs:
           print("Day 1 integrity and 33-cell syntax check: PASS")
           PY
 
+          python -m unittest discover -s tests -p 'test_day1_narration_sync.py' -v
+          python -m unittest discover -s tests -p 'test_day1_review_contract.py' -v
+          python -m unittest discover -s tests -p 'test_day1_editorial.py' -v
+          python -m unittest discover -s tests -p 'test_day1_agenda.py' -v
+          python -m unittest discover -s tests -p 'test_day1_brief.py' -v
+          python -m unittest discover -s tests -p 'test_day1_intro_voice_gate.py' -v
+          python -m unittest discover -s tests -p 'test_day1_editorial_integration.py' -v
+          python -m unittest discover -s tests -p 'test_day1_soft_duration.py' -v
+          python -m unittest discover -s tests -p 'test_day1_runner_diagnostics.py' -v
+          python -m unittest discover -s tests -p 'test_day1_publish_contract.py' -v
+          python -m unittest discover -s tests -p 'test_day1_season_dedup.py' -v
+          python -m unittest discover -s tests -p 'test_day1_player_card.py' -v
+          python -m unittest discover -s tests -p 'test_day1_value_board.py' -v
+
+      - name: Verify private YouTube upload configuration
+        env:
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
+          YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
+          YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
+          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          import re
+
+          client_id = (
+              os.environ.get("YOUTUBE_OAUTH_CLIENT_ID")
+              or os.environ.get("GOOGLE_OAUTH_CLIENT_ID")
+              or ""
+          ).strip()
+          client_secret = (
+              os.environ.get("YOUTUBE_OAUTH_CLIENT_SECRET")
+              or os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET")
+              or ""
+          ).strip()
+          refresh_token = (os.environ.get("YOUTUBE_OAUTH_REFRESH_TOKEN") or "").strip()
+          channel_id = (os.environ.get("YOUTUBE_CHANNEL_ID") or "").strip()
+
+          missing = []
+          if not client_id:
+              missing.append("YOUTUBE_OAUTH_CLIENT_ID or GOOGLE_OAUTH_CLIENT_ID")
+          if not client_secret:
+              missing.append(
+                  "YOUTUBE_OAUTH_CLIENT_SECRET or GOOGLE_OAUTH_CLIENT_SECRET"
+              )
+          if not refresh_token:
+              missing.append("YOUTUBE_OAUTH_REFRESH_TOKEN")
+          if not channel_id:
+              missing.append("YOUTUBE_CHANNEL_ID")
+          if missing:
+              raise SystemExit(
+                  "Missing required private YouTube upload secret(s): "
+                  + ", ".join(missing)
+              )
+          if not client_id.endswith(".apps.googleusercontent.com"):
+              raise SystemExit("YouTube OAuth client ID has an invalid format")
+          if not re.fullmatch(r"UC[A-Za-z0-9_-]{22}", channel_id):
+              raise SystemExit("YOUTUBE_CHANNEL_ID has an invalid format")
+          print("Private YouTube upload configuration: PASS")
+          print("Automatic Public/Unlisted/scheduled publishing: DISABLED")
+          PY
+
       - name: Install system dependencies
         shell: bash
         run: |
@@ -379,6 +373,31 @@ jobs:
       - name: Install Python dependencies
         shell: bash
         run: python -m pip install -c requirements-day1.constraints.txt -r requirements-day1.txt
+
+      - name: Test Day 1 asset and logo recovery contracts
+        shell: bash
+        run: |
+          python -m unittest discover -s tests -p 'test_day1_asset_restore.py' -v
+          python -m unittest discover -s tests -p 'test_day1_logo_restore.py' -v
+
+      - name: Test Day 1 data and broadcast contracts
+        shell: bash
+        run: |
+          python -m unittest discover -s tests -p 'test_day1_source_loader.py' -v
+          python -m unittest discover -s tests -p 'test_day1_market_desk.py' -v
+          python -m unittest discover -s tests -p 'test_day1_value_live.py' -v
+          # Broadcast imports Pillow; validate it only after Python dependencies exist.
+          python -m unittest discover -s tests -p 'test_day1_broadcast.py' -v
+
+      - name: Verify YouTube OAuth grant and private channel before rendering
+        env:
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
+          YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
+          YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
+          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
+        run: python -m vortex.youtube_private_upload --check-credentials
 
       - name: Install Chromium runtime
         shell: bash
@@ -455,10 +474,32 @@ jobs:
             fi
           }
 
-          # Restore approved presentation assets only; no old model state.
+          # Keep the notebook's existing path, backed by the original data
+          # repository: the Drive archive can contain folders without CSVs.
+          archive_path="/content/drive/MyDrive/FPL_VORTEX_DATA/00_SOURCE_ARCHIVE/FPL_CORE/data"
+          source_data="${GITHUB_WORKSPACE}/.day1-fpl-source/data"
+          test -d "${source_data}" || { echo "FPL repository data is missing" >&2; exit 1; }
+          mkdir -p "$(dirname "${archive_path}")"
+          ln -s "${source_data}" "${archive_path}"
+          source_commit="$(git -C "${GITHUB_WORKSPACE}/.day1-fpl-source" rev-parse HEAD)"
+          echo "Day 1 FPL source commit: ${source_commit}"
+
+          # Build opening, outro, soundtrack and numbered artwork locally from
+          # the pinned FPL-SHORTS-1 templates and Creative Claw audio.
           bash scripts/restore_day1_assets.sh
+
+          restore_optional "FPL_VORTEX/FIRST VIDEO"
+          restore_optional "FPL_VORTEX/MODEL_INPUTS"
+          restore_optional "FPL_VORTEX/DECISION_ENGINE"
+          restore_optional "FPL_VORTEX/RAW_DATA"
+          restore_optional "FPL_VORTEX/MODEL_HISTORY"
           restore_optional "FPL_VORTEX/elements"
           restore_optional "elements"
+          restore_optional "FPL_VORTEX_DATA/03_ELITE_MANAGERS"
+          restore_optional "FPL_VORTEX_DATA/04_MASTER"
+          restore_optional "FPL_VORTEX_DATA/05_MODEL_HISTORY"
+          restore_optional "FPL_VORTEX_DATA/06_SNAPSHOTS"
+          restore_optional "FPL_VORTEX_DATA/07_LOGS"
 
           # Google Drive's previous hard-coded logo file ID was deleted (404).
           # Preserve an existing logo, otherwise crop the original crest from
@@ -558,42 +599,10 @@ jobs:
       - run: npm ci --no-audit --no-fund
         working-directory: tools/day1-broadcast
 
-      - name: Require the pinned MY-FPL-DATA narration and graphics
-        shell: bash
-        env:
-          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
-        run: |
-          set -euo pipefail
-          umask 077
-          voice_root="$(mktemp -d "${RUNNER_TEMP}/day1-voice-XXXXXX")"
-          python -m vortex.day1_voice --profile-root "${voice_root}"
-          python -m vortex.day1_design --profile-root "${voice_root}"
-          {
-            echo "VORTEX_DAY1_VOICE_PROFILE=${voice_root}/configs/voice_narration.yaml"
-            echo "VORTEX_DAY1_DESIGN_PROFILE=${voice_root}/design_system/premium_4k"
-          } >> "${GITHUB_ENV}"
-
-      - name: Receive this run's freshly calculated master mathematics
-        uses: actions/download-artifact@v4
-        with:
-          name: current-day1-predictions
-          path: ${{ runner.temp }}/day1-master
-      - name: Load master forecast and existing Value Board contract
-        shell: bash
-        run: |
-          echo "VORTEX_DAY1_MASTER_PREDICTIONS=${RUNNER_TEMP}/day1-master/current-predictions.json" >> "${GITHUB_ENV}"
-          VORTEX_DAY1_MASTER_PREDICTIONS="${RUNNER_TEMP}/day1-master/current-predictions.json" python - <<'PY'
-          from vortex.day1_master_current import load, value_edition
-          from vortex.day1_master_value import value_board
-          doc = load()
-          board = value_board(value_edition(doc))
-          assert len(board["starters"]) == 11 and len(board["bench"]) == 4
-          print("Fresh master FDR/xMins/xPts and existing Value Board contract accepted")
-          PY
-
       - name: Execute Day 1 cells once in order
         shell: bash
         env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           VORTEX_DAY1_COMPACT: "1"
           VORTEX_DAY1_PREMIUM_BROADCAST: "1"
         run: |
@@ -601,30 +610,7 @@ jobs:
           # This run creates a private draft. Keep raw notebook output off
           # the public Actions console.
           day1_log() { (umask 077; cat > "${RUNNER_TEMP}/day-1.log"); }
-          # Public diagnostics accept only a fixed phase and fixed error
-          # category. Do not quote anything from the raw log or exception.
-          export DAY1_SAFE_STATUS="${RUNNER_TEMP}/day1-safe-status.txt"
-          (umask 077; printf '%s\n' 'setup:pending' > "${DAY1_SAFE_STATUS}")
-          report_day1_failure() {
-            local phase=unknown category=unknown
-            if IFS=: read -r phase category < "${DAY1_SAFE_STATUS}"; then
-              if [[ ! "$phase" =~ ^(setup|source|runtime-patch|ryan-preflight|official-snapshot|cell-(0[1-9]|[12][0-9]|3[0-3]))$ ]]; then
-                phase=unknown
-              fi
-              case "$category" in
-                pending|connection|http|timeout|missing-file|dependency|invalid-value|renderer-process|runtime|unknown) ;;
-                *) category=unknown ;;
-              esac
-            else
-              phase=unknown
-              category=unknown
-            fi
-            printf '::error::Day 1 stopped at %s (%s). Private execution output was not published.\n' "$phase" "$category"
-            if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-              printf -- '- Day 1 failed at `%s` (`%s`).\n' "$phase" "$category" >> "$GITHUB_STEP_SUMMARY"
-            fi
-          }
-          trap report_day1_failure ERR
+          trap 'echo "::error::Day 1 notebook failed; its detailed log stayed on the runner."' ERR
           python - <<'PY' 2>&1 | day1_log
           import asyncio
           import hashlib
@@ -638,31 +624,6 @@ jobs:
           from edge_tts.drm import DRM
           from IPython.core.interactiveshell import InteractiveShell
 
-          status_path = Path(os.environ["DAY1_SAFE_STATUS"])
-
-          def progress(phase, category="pending"):
-              status_path.write_text(f"{phase}:{category}\n", encoding="utf-8")
-
-          def failure_category(error):
-              import subprocess
-
-              if isinstance(error, (TimeoutError, asyncio.TimeoutError)):
-                  return "timeout"
-              if isinstance(error, aiohttp.ClientResponseError):
-                  return "http"
-              if isinstance(error, (ConnectionError, aiohttp.ClientConnectionError)):
-                  return "connection"
-              if isinstance(error, FileNotFoundError):
-                  return "missing-file"
-              if isinstance(error, ImportError):
-                  return "dependency"
-              if isinstance(error, ValueError):
-                  return "invalid-value"
-              if isinstance(error, subprocess.CalledProcessError):
-                  return "renderer-process"
-              return "runtime" if error is not None else "unknown"
-
-          progress("source")
           source_path = Path(os.environ["SOURCE_FILE"]).resolve()
           source_bytes = source_path.read_bytes()
           actual_hash = hashlib.sha256(source_bytes).hexdigest()
@@ -675,10 +636,8 @@ jobs:
           source = source_bytes.decode("utf-8")
           # Keep the protected 33-cell notebook intact; patch its public FPL
           # session in memory to use the same browser-style headers as preflight.
-          progress("runtime-patch")
-          from vortex.day1_notebook_runtime import patch_day1_fpl_session, patch_market_opening, patch_day1_voice, patch_day1_render_mode
-          source = patch_day1_render_mode(patch_day1_voice(patch_market_opening(patch_day1_fpl_session(source))))
-          source = source.replace("ENABLE_MARKET_ODDS = True", "ENABLE_MARKET_ODDS = False", 1)
+          from vortex.day1_notebook_runtime import patch_day1_fpl_session
+          source = patch_day1_fpl_session(source)
 
           marker = re.compile(
               r"(?m)(?=^# ={20,}\n# [^\n]*\bCELL\s+\d+[A-Za-z]?\b[^\n]*\n)"
@@ -690,7 +649,6 @@ jobs:
           # edge-tts 7.3.1 implements Microsoft's v2 Sec-MS-GEC token format.
           # Do not monkey-patch WSS_URL: the previous custom endpoint override
           # paired the new endpoint with the old v1 token and failed its handshake.
-          progress("ryan-preflight")
           if edge_tts.__version__ != "7.3.1":
               raise RuntimeError("Day 1 Edge transport requires edge-tts 7.3.1 (v2 token support)")
           if not edge_constants.SEC_MS_GEC_VERSION.startswith("2-"):
@@ -745,11 +703,7 @@ jobs:
                   f"Day 1 Edge Ryan connection failed after 3 attempts ({type(last_error).__name__})"
               ) from last_error
 
-          try:
-              asyncio.run(verify_ryan_connection())
-          except Exception as err:
-              progress("ryan-preflight", failure_category(err.__cause__ or err))
-              raise
+          asyncio.run(verify_ryan_connection())
 
           shell = InteractiveShell.instance()
           shell.autoawait = True
@@ -758,39 +712,7 @@ jobs:
           import sys
           import traceback
 
-          from vortex.day1_master_current import load, install
-          master_doc = load()
-          attached = False
-          raw_verified = False
-
-          # Mixed legacy cells contain approved presentation and observed review
-          # helpers after their obsolete predictive math. Keep these exact blocks.
-          def retained_block(cell, marker):
-              if cell.count(marker) != 1:
-                  raise RuntimeError("Expected one original non-model helper block")
-              return cell[cell.index(marker):]
-
-          def run_retained(source):
-              result = shell.run_cell(source, store_history=False, silent=False)
-              error = result.error_before_exec or result.error_in_exec
-              if error is not None:
-                  raise error
-              if not result.success:
-                  raise RuntimeError("Retained non-model helper failed")
-
-          # Extract the presentation-only FDR colour function without running
-          # the surrounding old forecast equations.
-          import ast
-          def colour_helper(cell):
-              tree = ast.parse(cell)
-              funcs = [n for n in tree.body if isinstance(n, ast.FunctionDef)
-                       and n.name == "vx_phase4_fdr_colour_band"]
-              if len(funcs) != 1:
-                  raise RuntimeError("Missing original FDR colour helper")
-              return ast.get_source_segment(cell, funcs[0])
           for index, cell in enumerate(cells, 1):
-              phase = f"cell-{index:02d}"
-              progress(phase)
               label = next(
                   (
                       line.removeprefix("# ").strip()
@@ -799,42 +721,10 @@ jobs:
                   ),
                   "Notebook metadata",
               )
-              # Phase 1–12 prediction and optimization cells belong exclusively
-              # to MY-FPL-DATA. Cell 0–3 observations and all presentation cells
-              # are the original Day 1 source, not a replacement renderer.
-              model_cell = re.match(r"CELL (5|6|7A?|8|9|12|13[A-F]?)\b", label)
-              if model_cell:
-                  if not raw_verified:
-                      raise RuntimeError("Official observations not verified before model cutover")
-                  try:
-                      cell_id = model_cell.group(1)
-                      if cell_id == "7A":
-                          run_retained(retained_block(cell, "# FPL VORTEX — SHARED PRODUCTION HELPERS"))
-                          ns = shell.user_ns
-                          ns["MOODS"] = {m: ns["vx_tts_profile"](m) for m in ("intro", "analysis", "key_stat", "warning", "outro")}
-                      elif cell_id == "9":
-                          # Review is retrospective only: finish its existing
-                          # cleanroom check BEFORE introducing master predictions.
-                          run_retained(retained_block(cell, "# GW REVIEW DATA SNAPSHOT — ONE FETCH, TWO CONSUMERS"))
-                          run_retained(colour_helper(cell))
-                          install(shell.user_ns, master_doc)
-                          attached = True
-                          for required in ("GW_REVIEW", "REVIEW_GW", "VOICE", "MOODS",
-                                           "vx_tts_profile", "vx_edge_tts_stream", "vx_media_duration",
-                                           "vx_frame_plan", "vx_phrase_span", "vx_polish_branding",
-                                           "vx_phase4_fdr_colour_band"):
-                              if required not in shell.user_ns:
-                                  raise RuntimeError("Retained Day 1 production dependency missing: " + required)
-                  except Exception as err:
-                      progress(phase, failure_category(err))
-                      raise
-                  print(f"Skipped local calculation: {label}; retained original non-model helpers", flush=True)
-                  continue
               print(f"::group::Day 1 block {index:02d}/33 — {label}", flush=True)
               try:
                   result = shell.run_cell(cell, store_history=False, silent=False)
               except Exception as err:
-                  progress(phase, failure_category(err))
                   # A shell-level exception must also close the group before
                   # printing the complete traceback at top-level log visibility.
                   print("::endgroup::", flush=True)
@@ -846,7 +736,6 @@ jobs:
 
               err = result.error_before_exec or result.error_in_exec
               if err is not None or not result.success:
-                  progress(phase, failure_category(err))
                   if err is not None:
                       print(f"::error::Block {index} ({label}): {type(err).__name__}: {err}", flush=True)
                       traceback.print_exception(type(err), err, err.__traceback__, file=sys.stdout)
@@ -858,36 +747,24 @@ jobs:
               if label == "FPL VORTEX WEEKLY — CELL 3":
                   from vortex.day1_preflight import verify_notebook_snapshot
 
-                  progress("official-snapshot")
-                  try:
-                      verify_notebook_snapshot(shell.user_ns)
-                      raw_verified = True
-                  except Exception as err:
-                      progress("official-snapshot", failure_category(err))
-                      raise
+                  verify_notebook_snapshot(shell.user_ns)
 
-          if not attached:
-              raise RuntimeError("Day 1 never attached master forecasts")
           print("Day 1 execution: PASS")
           PY
 
-      - name: Render existing Value Board using the same master forecasts
+      - name: Build and verify the live Value Board
         shell: bash
         run: |
-          python - <<'PY'
-          from pathlib import Path
-          from vortex.day1_master_current import load, value_edition
-          from vortex.day1_value_render import integrate
-          integrate(Path("/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO"),
-                    remotion_root=Path("tools/day1-broadcast").resolve(),
-                    master_edition=value_edition(load()))
-          PY
+          set -euo pipefail
+          python -m vortex.day1_value_render
+          python -m unittest discover -s tests -p 'test_day1_value_board.py' -v
+          python -m unittest discover -s tests -p 'test_day1_broadcast.py' -v
 
       - name: Add opening and confirmed music mix
         shell: bash
         run: python -m vortex.day1_media
 
-      - name: Verify all four scenes in the final MP4 and build YouTube chapters
+      - name: Verify all five scenes in the final MP4 and build YouTube chapters
         shell: bash
         run: |
           python -m vortex.youtube_studio_package >/dev/null 2>&1 || {
@@ -936,7 +813,7 @@ jobs:
 
           verified_scenes = qa.get("verified_final_scenes") or []
           if tuple(scene.get("key") for scene in verified_scenes) != SCENE_KEYS:
-              raise SystemExit("Final MP4 must contain all four verified scenes in order")
+              raise SystemExit("Final MP4 must contain all five verified scenes in order")
           for scene in verified_scenes:
               still = root / "SLIDE" / scene["screenshot"]
               if not still.is_file() or still.stat().st_size == 0:
@@ -945,11 +822,8 @@ jobs:
           scene5_qa = qa.get("scene05_verified") or {}
           if scene5_qa.get("squad") != 15 or scene5_qa.get("start_xi") != 11 or scene5_qa.get("bench") != 4:
               raise SystemExit("Scene 05 fifteen-player squad verification missing")
-          from vortex.day1_render_mode import render_mode, video_title
-
-          mode = render_mode()
-          if scene5_qa.get("frame_size") != list(mode.size) or not scene5_qa.get("sha256"):
-              raise SystemExit("Value Board format and hash verification missing")
+          if scene5_qa.get("frame_size") != [3840, 2160] or not scene5_qa.get("sha256"):
+              raise SystemExit("Scene 05 4K source and hash verification missing")
 
           final_mp4s = [
               path for path in (root / "MP4").glob("*COMBINED*.mp4")
@@ -1034,23 +908,96 @@ jobs:
               raise SystemExit(
                   f"YouTube package has invalid dynamic GWs: {preview_gw}/{review_gw}"
               )
-          from vortex.day1_market_opening import episode_title
-
-          if metadata.get("title") != video_title(episode_title(metadata["market_player"]), mode.name):
-              raise SystemExit("YouTube title does not match the rendered Market Outlook subject")
+          if f"FPL GW{preview_gw}" not in str(metadata.get("title") or ""):
+              raise SystemExit("YouTube title does not match its dynamic preview GW")
           if metadata.get("recommended_visibility") != "Private":
               raise SystemExit("YouTube Studio visibility must default to Private")
+          visible_title = str(metadata.get("title") or "").upper()
+          if "DAY 1" in visible_title or "DAY 2" in visible_title:
+              raise SystemExit("YouTube title must not use Day numbering")
 
           print("Day 1 output structure, final QA, and private YouTube package: PASS")
           PY
 
-      - name: Save the complete four-scene Day 1 MP4
+      - name: Recheck official Gameweek and preview deadline before publishing
+        run: python -m vortex.day1_preflight --verify-environment
+
+      - name: Publish outputs and persistent state to Google Drive
+        shell: bash
+        run: |
+          set -euo pipefail
+          first_video_path="FPL_VORTEX/FIRST VIDEO"
+          first_video_local="/content/drive/MyDrive/${first_video_path}"
+          if [[ -d "${first_video_local}" ]]; then
+            rclone sync "${first_video_local}" "vortex-drive:${first_video_path}" \
+              --create-empty-src-dirs --transfers 4 --checkers 8 \
+              --filter '+ /MP4/*COMBINED*.mp4' \
+              --filter '- /MP4/**.mp4'
+            echo "Replaced My Drive/${first_video_path} with the current output set"
+          fi
+
+          publish_if_present() {
+            local drive_path="$1"
+            local local_path="/content/drive/MyDrive/$1"
+            if [[ -d "${local_path}" ]]; then
+              rclone copy "${local_path}" "vortex-drive:${drive_path}" \
+                --create-empty-src-dirs --transfers 4 --checkers 8
+              echo "Published My Drive/${drive_path}"
+            fi
+          }
+
+          publish_if_present "FPL_VORTEX/MODEL_INPUTS"
+          publish_if_present "FPL_VORTEX/DECISION_ENGINE"
+          publish_if_present "FPL_VORTEX/RAW_DATA"
+          publish_if_present "FPL_VORTEX/MODEL_HISTORY"
+          publish_if_present "FPL_VORTEX_DATA/05_MODEL_HISTORY"
+          publish_if_present "FPL_VORTEX_DATA/06_SNAPSHOTS"
+          publish_if_present "FPL_VORTEX_DATA/07_LOGS"
+
+      - name: Upload final 4K video privately to YouTube
+        shell: bash
+        env:
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
+          YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
+          YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
+          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
+          VORTEX_DAY1_UPLOAD_JOURNAL: vortex-drive:FPL_VORTEX/DAY1_UPLOAD_JOURNAL
+        run: |
+          python -m vortex.youtube_private_upload >/dev/null 2>&1 || {
+            echo "::error::Day 1 private upload did not complete. Check the receipt in private Drive before retrying."; exit 1;
+          }
+
+      - name: Confirm private YouTube draft without publishing its ID
+        shell: bash
+        run: |
+          GITHUB_STEP_SUMMARY=/dev/null python -m vortex.day1_upload_status >/dev/null 2>&1 || {
+            echo "::error::A verified private YouTube receipt was not found."; exit 1;
+          }
+          echo "Private draft verified. Review it in YouTube Studio > Content." >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Save YouTube private-upload receipt to Google Drive
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          receipt="/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO/DATA/youtube_private_upload.json"
+          if [[ -s "${receipt}" ]]; then
+            rclone copyto \
+              "${receipt}" \
+              "vortex-drive:FPL_VORTEX/FIRST VIDEO/DATA/youtube_private_upload.json"
+            echo "Saved YouTube private-upload receipt to Google Drive"
+          else
+            echo "No YouTube private-upload receipt was created"
+          fi
+
+      - name: Save the complete five-scene Day 1 MP4
         if: ${{ !cancelled() && github.event.repository.private == true && steps.validate_day1_output.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: day1-draft-mp4
           path: /content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO/MP4/*COMBINED*.mp4
           if-no-files-found: error
+          archive: false
           retention-days: 14
 
       - name: Keep the Day 1 execution log in private repositories only
@@ -1087,9 +1034,6 @@ jobs:
       - name: Install locked broadcast dependencies
         run: npm ci --no-audit --no-fund
         working-directory: tools/day1-broadcast
-      - name: Test Day 1 shared input and presentation hooks without publishing
-        run: python -m unittest discover -s tests -p 'test_day1_linked_presentation.py' -v
-
       - name: Verify renderer runtime
         shell: bash
         run: |
@@ -1264,18 +1208,12 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_day1_intro_voice_gate.py' -v
       - name: Prove original Day 1 cell exceptions surface clearly
         run: python -m unittest discover -s tests -p 'test_day1_runner_diagnostics.py' -v
-      - name: Verify canonical Day 1 hold without production
-        run: python -m unittest discover -s tests -p 'test_day1_master_readiness.py'
-
-      - name: Test canonical V3 planning admission and presentation adapters
-        run: python -m unittest discover -s tests -p 'test_day1_master_planning.py' -v
-
       - name: Validate retrospective review manifest and legitimate script file
         run: python -m unittest discover -s tests -p 'test_day1_publish_contract.py' -v
       - name: Verify the Value Board budget, selection rules and hero cards
         run: python -m unittest discover -s tests -p 'test_day1_value_*.py' -v
       - name: Verify Market Outlook transfer counts and narration
-        run: python -m unittest discover -s tests -p "test_day1_market*.py" -v
+        run: python -m unittest discover -s tests -p 'test_day1_transfer_outlook.py' -v
       - name: Verify Day 1 player hero points and missing-data rules
         run: python -m unittest discover -s tests -p 'test_day1_player_hero.py' -v
       - name: Verify final Day 1 scene order and chapter timing

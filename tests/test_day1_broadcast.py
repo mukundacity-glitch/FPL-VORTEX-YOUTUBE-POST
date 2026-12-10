@@ -8,8 +8,8 @@ class Day1BroadcastTests(unittest.TestCase):
     reports = [
         {"key": key, "duration": duration}
         for key, duration in zip(
-            ("02_fdr", "gw_review", "03_projected_goals"),
-            (38.5, 180, 85.5),
+            ("00_intro", "gw_review", "03_projected_goals", "02_fdr"),
+            (38.5, 180, 85.5, 240),
         )
     ]
 
@@ -35,20 +35,20 @@ class Day1BroadcastTests(unittest.TestCase):
                 review_status="FINAL", latest_completed=review,
             )
             self.assertEqual([s["label"] for s in scenes],
-                             [f"GW{review+1}", f"GW{review}", f"GW{review}"])
-            self.assertEqual([s["frames"] for s in scenes], [924, 4320, 2052])
-            self.assertEqual([s["number"] for s in scenes], [1, 2, 3])
+                             [f"GW{review+1}", f"GW{review}", f"GW{review}", f"GW{review+1}"])
+            self.assertEqual([s["frames"] for s in scenes], [924, 4320, 2052, 5760])
+            self.assertEqual([s["number"] for s in scenes], [1, 2, 3, 4])
 
-    def test_four_scene_manifest_only_when_fourth_report_exists(self):
+    def test_five_scene_manifest_only_when_fifth_report_exists(self):
         board = {"nextGameweek": 11, "starters": [{} for _ in range(11)],
                  "bench": [{} for _ in range(4)]}
         reports = self.reports + [{"key": "04_value_board", "duration": 60,
                                    "value_board": board}]
         scenes = scene_manifest(reports, 10, 11, 24, "logo",
                                 review_status="FINAL", latest_completed=10)
-        self.assertEqual([s["number"] for s in scenes], [1, 2, 3, 4])
-        self.assertEqual(scenes[3]["valueBoard"], board)
-        self.assertEqual(scenes[3]["label"], "GW11")
+        self.assertEqual([s["number"] for s in scenes], [1, 2, 3, 4, 5])
+        self.assertEqual(scenes[4]["valueBoard"], board)
+        self.assertEqual(scenes[4]["label"], "GW11")
         with self.assertRaisesRegex(ValueError, "gameweek disagree"):
             scene_manifest(self.reports + [{"key": "04_value_board", "duration": 60,
                                            "value_board": dict(board, nextGameweek=12)}],
@@ -65,4 +65,4 @@ class Day1BroadcastTests(unittest.TestCase):
     def test_provisional_review_uses_the_week_preceding_preview(self):
         scenes = scene_manifest(self.reports, 11, 12, 24, "logo",
                                 review_status="LIVE/PARTIAL", latest_completed=10)
-        self.assertEqual([scene["label"] for scene in scenes], ["GW12", "GW11", "GW11"])
+        self.assertEqual([scene["label"] for scene in scenes], ["GW12", "GW11", "GW11", "GW12"])

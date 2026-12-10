@@ -11,10 +11,11 @@ REVIEW_PANEL_CSS = Path(__file__).with_name("day1_review_panels.css")
 PROJECT = Path(__file__).resolve().parents[1] / "tools" / "day1-broadcast"
 # Crop windows describe the native renderer's furniture at 1920×1080.
 SCENES = {
-    "02_fdr": (1, "Market Outlook", 172, 958),
+    "00_intro": (1, "The Gameweek Brief", 150, 1080),
     "gw_review": (2, "Gameweek Review", 198, 1042),
     "03_projected_goals": (3, "The Numbers Behind the Points", 170, 1020),
-    "04_value_board": (4, "The Value Board", 0, 1080),
+    "02_fdr": (4, "Market Outlook", 76, 1028),
+    "04_value_board": (5, "The Value Board", 0, 1080),
 }
 
 
@@ -52,8 +53,6 @@ def presentation_digest():
     for path in (Path(__file__), PROJECT / "index.jsx", PROJECT / "broadcast.css",
                  PROJECT / "render-rails.cjs", PROJECT / "package-lock.json"):
         digest.update(path.read_bytes())
-    from .day1_design import master_theme
-    digest.update(master_theme("broadcast").encode())
     return digest.hexdigest()
 
 
@@ -62,12 +61,7 @@ def render_rails(scenes, work):
     manifest = work / "scenes.json"
     manifest.write_text(json.dumps(scenes), encoding="utf-8")
     if scenes:
-        from .day1_design import master_theme
-        css = work / "day1-broadcast-theme.css"
-        css.write_text(master_theme("broadcast"), encoding="utf-8")
-        from .day1_render_mode import render_mode
-        subprocess.run(["node", str(PROJECT / "render-rails.cjs"), str(manifest.resolve()),
-                        str(css.resolve()), str(render_mode().browser_scale)], check=True)
+        subprocess.run(["node", str(PROJECT / "render-rails.cjs"), str(manifest.resolve())], check=True)
 
 
 def video_filter(scene, index, rails_index, work, width, height, fps):

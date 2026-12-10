@@ -17,7 +17,6 @@ import re
 import subprocess
 
 from .day1_final_scenes import capture_scene_evidence, scene_timeline
-from .day1_render_mode import render_mode, video_title
 
 
 DEFAULT_OUTPUT_ROOT = Path("/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO")
@@ -124,13 +123,8 @@ def _vx23_chapters(timeline, review_gw):
     ]
 
 
-def _vx23_metadata(preview_gw, review_gw, review_status, timeline, board=None, market=None):
+def _vx23_metadata(preview_gw, review_gw, review_status, timeline, board=None):
     title = f"FPL GW{preview_gw} | Transfer Market Outlook & Best £100m Squad"
-    if market is not None:
-        from .day1_market_opening import episode_title
-        if market.get("gameweek") != preview_gw or market.get("title") != episode_title(market["player"]):
-            raise ValueError("Market Outlook title does not match the episode snapshot")
-        title = market["title"]
     status = "provisional" if review_status == "LIVE/PARTIAL" else "final"
     hashtags = ["#FPL", "#FantasyPremierLeague", f"#FPLGameweek{preview_gw}"]
     chapters = _vx23_chapters(timeline, review_gw)
@@ -150,8 +144,8 @@ def _vx23_metadata(preview_gw, review_gw, review_status, timeline, board=None, m
         "a better idea of who can actually take advantage of the schedule.",
         "",
         "The Numbers Behind the Points profiles one player from the completed gameweek "
-        "using official scoring actions and available underlying numbers. The opening chapter "
-        "weighs one potential sale and two same-position alternatives ahead of the next deadline.",
+        "using official scoring actions and available underlying numbers. The market chapter "
+        "compares the leading transfer activity ahead of the next deadline.",
         "",
         captain_line + " The Value Board shows the recommended 15-player squad, "
         "with each player’s price and next-gameweek expected points.",
@@ -171,8 +165,8 @@ def _vx23_metadata(preview_gw, review_gw, review_status, timeline, board=None, m
         "FPL VORTEX",
         "FPL Value Board",
     ]
-    if len(title) > 100:
-        raise RuntimeError(f"YouTube title exceeds 100 characters: {len(title)}")
+    if len(title) > 70:
+        raise RuntimeError(f"YouTube title exceeds 70 characters: {len(title)}")
     if len(description.encode("utf-8")) > 5000:
         raise RuntimeError("YouTube description exceeds 5,000 UTF-8 bytes")
     if sum(len(tag) for tag in tags) + max(0, len(tags) - 1) > 500:
@@ -193,7 +187,6 @@ def _vx23_metadata(preview_gw, review_gw, review_status, timeline, board=None, m
         "preview_gw": int(preview_gw),
         "review_gw": int(review_gw),
         "review_status": review_status,
-        **({"market_player": market["player"]} if market is not None else {}),
     }
 
 
@@ -239,10 +232,15 @@ def build_youtube_studio_package(output_root):
             f"Day 1 final export is {video_probe['duration']:.2f}s. "
             f"The private upload requires {DAY1_MAX_EXPORT_SECONDS:.0f}s or less."
         )
-    mode = render_mode()
-    mode.verify(video_probe["width"], video_probe["height"], video_probe["fps"])
-    if list(qa.get("video_output") or []) != list(mode.size) or qa.get("render_mode") != mode.name:
-        raise RuntimeError("Day 1 output QA does not match the requested format")
+    if (video_probe["width"], video_probe["height"]) != YT_VIDEO_SIZE:
+        raise RuntimeError(
+            "YouTube Studio package requires a true 4K final MP4; "
+            f"found {video_probe['width']}x{video_probe['height']}"
+        )
+    if list(qa.get("video_output") or []) != [3840, 2160]:
+        raise RuntimeError(
+            f"Final video QA is not true 4K: {qa.get('video_output')}"
+        )
 
     match = re.search(r"(?:^|_)GW(\d{1,2})(?:_|$)", final_video.name, re.I)
     preview_gw = int(match.group(1)) if match else 0
@@ -260,10 +258,8 @@ def build_youtube_studio_package(output_root):
     if board.get("nextGameweek") != preview_gw:
         raise RuntimeError("Value Board Gameweek does not match the rendered video")
     timeline = scene_timeline(qa, video_probe["duration"])
-    capture_scene_evidence(final_video, timeline, output_root / "SLIDE", expected_size=mode.size)
-    market = _vx23_read_json(data_dir / "market_opening.json", "Market Outlook")
-    metadata = _vx23_metadata(preview_gw, review_gw, review_status, timeline, board, market)
-    metadata["title"] = video_title(metadata["title"], mode.name)
+    capture_scene_evidence(final_video, timeline, output_root / "SLIDE")
+    metadata = _vx23_metadata(preview_gw, review_gw, review_status, timeline, board)
     qa["verified_final_scenes"] = timeline
     _vx23_atomic_json(data_dir / "final_video_qa.json", qa)
     chapters = metadata["chapters"]
@@ -274,11 +270,10 @@ def build_youtube_studio_package(output_root):
         with Path(summary_path).open("a", encoding="utf-8") as summary:
             summary.write("## Day 1 final video chapters\n\n")
             summary.writelines(f"- {chapter}\n" for chapter in chapters)
-            summary.write("\nFrames from the final MP4 are included in the Day 1 output artifact.\n")
+            summary.write("\nFive frames from the final MP4 are included in the Day 1 output artifact.\n")
 
     package = {
         "version": "FPL-VORTEX-YOUTUBE-PRIVATE-AUTO-V4",
-        "render_mode": mode.name,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "render_revision": os.environ.get("GITHUB_SHA") or None,
         "snapshot_revision": review.get("snapshot_revision"),

@@ -1,4 +1,3 @@
-# Historical reference only: the removed production runner is not an active workflow.
 """Day 1 #88 regression: review visuals must be retrospective, yet transcript is valid.
 
 Tests use fully synthetic Gameweeks/players; no live FPL or connected secrets.
@@ -139,7 +138,7 @@ class Day1PublishContractTests(unittest.TestCase):
         self.assertIn('invalid_current_run_review_manifest', source)
 
     def test_workflow_guards_run_before_expensive_full_video(self):
-        workflow = (ROOT / "tests/fixtures/retired_day1_workflow.txt").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github/workflows/day-1.yml").read_text(encoding="utf-8")
         jobs = workflow.split("\njobs:\n", 1)[1]
         production, editorial_qa = jobs.split("\n  editorial-contracts:\n", 1)
         editorial_qa = editorial_qa.split("\n  hero-card-layout:\n", 1)[0]
