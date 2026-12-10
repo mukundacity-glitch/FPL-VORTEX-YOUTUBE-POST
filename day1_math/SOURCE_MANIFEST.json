@@ -2,7 +2,7 @@
   "source_repository": "mukundacity-glitch/MY-FPL-DATA",
   "source_commit": "5a268e9962afeadc0bf49a54e315df16848d2bec",
   "base_graphics_commit": "9d635661fb8ba93a8d6864689d0ce6eda7de369f",
-  "stage": "expanded_math_acquisition",
+  "stage": "local_notebook_kernels_and_prepared_observation_interface",
   "files": [
     {
       "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/original_day1.py",
@@ -178,6 +178,16 @@
       "source_path": "configs/master_settings.yaml",
       "local_path": "day1_math/configs/master_settings.yaml",
       "source_blob": "3a943f49f776670dd4d9fba847226236a0c1a602"
+    },
+    {
+      "source_path": "legacy_benchmarks/v1/notebooks/DAY3_source.ipynb",
+      "local_path": "day1_math/legacy_benchmarks/v1/notebooks/DAY3_source.ipynb",
+      "source_blob": "a57b0ed8c0b47b049c0a4f79f58aee66fe4f1a27"
+    },
+    {
+      "source_path": "legacy_benchmarks/v1/notebooks/WC_FH_source.ipynb",
+      "local_path": "day1_math/legacy_benchmarks/v1/notebooks/WC_FH_source.ipynb",
+      "source_blob": "c9eee5d807ce9e8bca407e6db650d61aa50236ac"
     }
   ],
   "production_enabled": false
