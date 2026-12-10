@@ -32,7 +32,7 @@ PINS = {
     "configs/voice_narration.yaml": (VOICE, "9b94acd2166badc6549822505e74425f401f3e484f716af64f33b00355bb5240"),
     NOTEBOOK_PATH: (NOTEBOOK, "6725cb2e8295ded50181c71e56dca569be1f1f85"),
 }
-FONTS = {"Inter", "Barlow Condensed", "Bebas Neue"}
+FONTS = {"Inter", "Barlow Condensed"}
 SPECS = {"draft": (854, 480, 10), "final": (3840, 2160, 30)}
 
 

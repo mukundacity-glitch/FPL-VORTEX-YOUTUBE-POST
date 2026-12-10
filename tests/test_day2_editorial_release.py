@@ -132,7 +132,9 @@ class Day2EditorialTests(unittest.TestCase):
             self.assertIn(".sceneTitle h1", css)
             self.assertIn("--day2-gold:#F5C542", css)
             self.assertIn('data-day2-fdr="1"', css)
-            self.assertNotIn(".vx-topHeader", css)
+            self.assertIn(".vx-topHeader::after", css)
+            self.assertIn("background-image:url(data:image/png;base64,", css)
+            self.assertNotIn("Day2 Shared Bebas Neue", css)
             self.assertNotIn(".vx-player-card", css)
             self.assertNotIn("@keyframes", css)
         finally:

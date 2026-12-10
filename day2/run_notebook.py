@@ -12,12 +12,11 @@ import sys
 from pathlib import Path
 
 import edge_tts
-import edge_tts.communicate as edge_communicate
 from edge_tts import constants as edge_constants
 from IPython.core.interactiveshell import InteractiveShell
 
 from . import shared
-from .visuals import install_visual_polish
+from .visuals import BRAND_LOGO, install_visual_polish
 from .player_images import install_player_images, patch_player_images
 
 
@@ -28,19 +27,9 @@ QUALITY_PATTERN = re.compile(
 
 
 def _configure_edge_transport() -> None:
-    if edge_tts.__version__ != "7.2.8":
-        raise RuntimeError("Day 2 Edge transport requires the tested edge-tts 7.2.8")
-
-    # Edge's Bing endpoint rejects synthesis; keep its speech engine on the working Edge endpoint.
-    endpoint = (
-        "wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1"
-        f"?Ocp-Apim-Subscription-Key={edge_constants.TRUSTED_CLIENT_TOKEN}"
-    )
-    edge_constants.WSS_URL = endpoint
-    edge_communicate.WSS_URL = endpoint
-    edge_constants.WSS_HEADERS["Sec-WebSocket-Protocol"] = "synthesize"
-    edge_communicate.WSS_HEADERS["Sec-WebSocket-Protocol"] = "synthesize"
-    print("[DAY 2] Edge speech transport: api.msedgeservices.com; Ryan profiles unchanged")
+    if edge_tts.__version__ != "7.3.1" or not getattr(edge_constants, "SEC_MS_GEC_VERSION", "").startswith("2-"):
+        raise RuntimeError("Day 2 Edge transport requires the tested edge-tts 7.3.1 v2 client")
+    print("[DAY 2] Edge v2 speech transport ready")
 
 
 async def _verify_edge_ryan(profile: dict) -> None:
@@ -1163,7 +1152,7 @@ def _enforce_official_next_gameweek(payload: dict) -> None:
 
 
 def _patch_brand_asset(payload: dict) -> None:
-    logo = Path(os.environ["DAY2_ASSET_DIR"]) / "logo1.png"
+    logo = BRAND_LOGO
     if not logo.is_file():
         raise FileNotFoundError(f"Day 2 original logo is missing: {logo}")
     from PIL import Image
@@ -1238,14 +1227,22 @@ def _patch_hosted_edition(payload: dict, output: Path, input_root: Path, profile
                         '    image = _s2_e(visual["src"])\n'
                         '    badge = _s2_e(visual["badge"])')
     _set_cell_source(cells[7], head + rows)
-    # Preserve the fixture-card structure and use the official five paint pairs.
+    # Keep the shared, presentation-only FDR bands and preserve the input values.
     diff = _cell_source(cells[13])
     a = diff.index("def _s5_fdr_style(")
     b = diff.index("\n\ndef ", a+1)
-    lock = shared.tokens(input_root)["fdr"]
-    diff = diff[:a] + ("def _s5_fdr_style(fdr):\n"
-                      f"    palette = {lock!r}\n"
-                      "    return palette.get(str(fdr), palette['3'])\n") + diff[b:]
+    diff = diff[:a] + "from vortex.day1_scene3 import tile_rating as _s5_fdr_style\n" + diff[b:]
+    replacements = {
+        '_bg, _fg = _s5_fdr_style(_fx.get("fdr"))':
+            '_paint = _s5_fdr_style(_fx.get("fdr"))\n        _band, _rating = _paint["band"], _paint["rating"]',
+        'style="--fdrbg:{_bg};--fdrfg:{_fg}"':
+            'data-band="{_band}" style="--fdrbg:var(--fdr-fill);--fdrfg:var(--fdr-ink)"',
+        '{int(_fx.get("fdr") or 3)}': '{_rating}',
+    }
+    for old, new in replacements.items():
+        if diff.count(old) != 1:
+            raise RuntimeError("Day 2 fixture display anchor changed")
+        diff = diff.replace(old, new, 1)
     _set_cell_source(cells[13], diff)
 
 

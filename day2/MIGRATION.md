@@ -20,17 +20,16 @@ is authorized as part of this change.
   Optional legacy Day 1 forecast caches, elite ownership and personalized data
   are not read from Drive. Their existing absence paths must be verified against
   the current seven scenes before release. Source decisions go into the summary.
-- The approved original Vortex crest and footer stay in their existing
-  locations. The Colab notebook defined a Premier League badge but none of
-  the seven existing slide sources consume its HTML, styling or image. The
-  seven saved renders independently confirmed that dead path. The GitHub
-  runner no longer requires the unused file; it does not add a new mark.
+- Use the approved Day 1 VORTEX and Premier League artwork, frame colors and
+  FDR fills directly from the shared broadcast files in this repository.
+  The Day 2 capture layer keeps its existing header and footer positions,
+  and uses the pinned bank's Barlow Condensed and Inter fonts for theming.
 - Today's selectors affect the renderer, and unverified final portraits/crests
   fail rather than being replaced by invented or unrelated images. Verify
   heading/label legibility, all logos and the unchanged frame at every actual
   scene before marking ready. Full-data, thumbnail and motion QA are not
   established by source compilation or synthetic format tests.
-- Draft 854×480 at 5 fps; Final 3840×2160 at 30 fps. Both private only.
+- Draft 854×480 at 10 fps and Final 3840×2160 at 30 fps are private only.
   The live upload path verifies actual dimensions and playback rate; it
   reconciles the owner channel's private history using a season/GW/quality tag
   and refuses blind same-run retries. Draft never gets the Final tag.

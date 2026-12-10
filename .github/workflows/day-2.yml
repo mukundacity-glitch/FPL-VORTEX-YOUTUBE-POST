@@ -20,6 +20,9 @@ on:
       - "vortex/day1_prepare_assets.py"
       - "tests/test_day2_editorial_release.py"
       - "vortex/day1_live_editorial.py"
+      - "tools/day1-broadcast/design-system/fdr.css"
+      - "tools/day1-broadcast/design-system/tokens.json"
+      - "tools/day1-broadcast/public/brand/fpl-vortex.png"
 
 permissions:
   contents: read
@@ -93,10 +96,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes ffmpeg
 
-      - name: Test isolated Day 2 logo recovery
-        shell: bash
-        run: python -m unittest discover -s day2 -p 'test_asset_recovery.py' -v
-
       - name: Lock approved MY-FPL-DATA inputs and one official FPL edition
         shell: bash
         env:
@@ -111,7 +110,7 @@ jobs:
             "requests>=2.32,<3" "pandas>=2.2,<3" "numpy>=2.0,<3" \
             "Pillow>=10.4,<12" "scipy>=1.14,<2" "matplotlib>=3.9,<4" \
             "ipython>=8.27,<10" "nest-asyncio>=1.6,<2" "playwright>=1.46,<2" \
-            "edge-tts==7.2.8"
+            "edge-tts==7.3.1"
           python -m playwright install --with-deps chromium
 
       - name: Generate shared 16:9 media from FPL-SHORTS-1 and Creative Claw
@@ -119,7 +118,6 @@ jobs:
         run: |
           set -euo pipefail
           bash day2/restore_assets.sh
-          bash day2/restore_logo.sh
 
       - name: Collect next-Gameweek AllAboutFPL author recommendations
         shell: bash

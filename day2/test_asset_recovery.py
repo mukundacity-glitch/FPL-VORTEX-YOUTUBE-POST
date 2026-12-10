@@ -107,15 +107,19 @@ class Day2LogoRecoveryTests(unittest.TestCase):
 
 
 class Day2WorkflowTests(unittest.TestCase):
-    def test_media_and_logo_are_generated_before_notebook_execution(self):
+    def test_media_are_generated_and_the_approved_logo_is_reused(self):
+        from day2.visuals import BRAND_LOGO
+
         source = WORKFLOW.read_text(encoding="utf-8")
+        production = source.split("  asset-recovery:\n", 1)[0]
         self.assertNotIn("day2-shared-assets", source)
         self.assertNotIn("day3.prepare_assets", source)
         self.assertIn('DAY1_ASSET_DIR="$DAY2_ASSET_DIR" bash scripts/restore_day1_assets.sh',
                       (ROOT / "day2/restore_assets.sh").read_text())
-        self.assertIn("bash day2/restore_logo.sh", source)
-        self.assertLess(source.index("bash day2/restore_assets.sh"), source.index("bash day2/restore_logo.sh"))
-        self.assertLess(source.index("bash day2/restore_logo.sh"), source.index("Execute fresh Day 2 notebook"))
+        self.assertLess(production.index("bash day2/restore_assets.sh"), production.index("Execute fresh Day 2 notebook"))
+        self.assertNotIn("bash day2/restore_logo.sh", production)
+        self.assertEqual(BRAND_LOGO, ROOT / "tools/day1-broadcast/public/brand/fpl-vortex.png")
+        self.assertTrue(BRAND_LOGO.is_file())
 
 
 if __name__ == "__main__":
