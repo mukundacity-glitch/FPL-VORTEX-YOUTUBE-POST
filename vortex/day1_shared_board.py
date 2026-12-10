@@ -18,6 +18,8 @@ def build_shared_board(prepared):
     for row in [*board["starters"], *board["bench"]]:
         pid = row["id"]
         row["photoCode"] = players[pid]["code"]
+        if "transfers_in_event" in players[pid]:
+            row["transfersIn"] = players[pid]["transfers_in_event"]
         if type(row["photoCode"]) is not int or row["photoCode"] <= 0:
             raise ValueError(f"Missing official portrait code for player {pid}")
         row["clubSpeechName"] = teams[row["teamId"]]["name"]

@@ -52,7 +52,7 @@ def _best_xi(players, gw):
 def build_value_board(*, gameweek, squad, forecasts, fixtures, teams,
                       portraits=None, market=None, narration_cues=None,
                       model_label="VORTEX model · research estimates", budget=SQUAD_BUDGET,
-                      canonical_weekly_plans=None):
+                      canonical_weekly_plans=None, horizon_weeks=None):
     """Return validated JSON-ready data for tools/day1-broadcast/ValueBoard.jsx.
 
     squad: the existing optimiser's selected 15 official player dicts.
@@ -60,6 +60,10 @@ def build_value_board(*, gameweek, squad, forecasts, fixtures, teams,
     fixtures: official fixture rows; projections can supply projected home/away goals.
     """
     weeks = gameweek_horizon(gameweek)
+    if horizon_weeks is not None:
+        if type(horizon_weeks) is not int or not 1 <= horizon_weeks <= len(weeks) or canonical_weekly_plans is None:
+            raise ValueError("Custom horizon requires master plans")
+        weeks = weeks[:horizon_weeks]
     if len(squad) != 15 or len({p["id"] for p in squad}) != 15:
         raise ValueError("Value Board requires 15 unique selected players")
     expected = Counter({1: 2, 2: 5, 3: 5, 4: 3})

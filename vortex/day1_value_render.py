@@ -80,9 +80,13 @@ def narration_parts(board, *, compact=False):
     parts = [(
         None,
         f"Here’s the Vortex model squad for Gameweek {gameweek}, at {price(board['totalCost'])}. "
-        f"That leaves {price(board['bank'])} in the bank. Across the next {horizon} Gameweeks, "
-        f"the starting eleven and captain are forecast at {horizon_total:.1f} points, "
-        f"or {average_week:.1f} a week. Treat that as a research estimate, not a promise."
+        f"That leaves {price(board['bank'])} in the bank. "
+        + (f"The starting eleven, including the captain's double points, projects at {horizon_total:.1f} "
+           "this Gameweek. The reserve keeper is the cheapest option projected not to play. "
+           if horizon == 1 else
+           f"Across the next {horizon} Gameweeks, the starting eleven and captain project at "
+           f"{horizon_total:.1f} points, or {average_week:.1f} a week. ")
+        + "Treat that as a research estimate, not a promise."
     )]
     changes = board.get("selectionChanges", {})
     removed, added = changes.get("omitted", []), changes.get("added", [])
@@ -148,7 +152,7 @@ def narration_parts(board, *, compact=False):
             parts.append((player["id"], line))
     parts.append((
         None,
-        (f"These {horizon}-Gameweek projections come from the shared FPL Vortex forecast. "
+        (f"These projections come from the shared FPL Vortex forecast. "
          "This is a model squad, not a transfer plan for your team. "
          "Check late team news before the deadline. I’ll see you for the next Gameweek."
          if board.get("forecastProvenance") else

@@ -141,54 +141,51 @@ def preview_inputs(doc):
 
 
 def value_board_inputs(doc):
-    """Use the canonical 10-week squad and exact five-week presentation slice."""
+    """Read the dedicated one-week £101m master board, never the Wildcard plan."""
     start = doc["metadata"]["start_gameweek"]
-    weeks = list(range(start, min(start+5, 39)))
-    draft = doc["decisions"]["generic_wildcard_draft"]
-    if draft["status"] != "ready" or draft["personalized"] is not False or draft["analysis_gameweeks"][:len(weeks)] != weeks:
-        raise ValueError("No verified generic master squad for this edition")
+    draft = doc["decisions"].get("generic_day1_value_board")
+    if (not draft or draft["status"] != "ready" or draft["personalized"] is not False
+            or draft["gameweek"] != start or draft["budget_tenths"] != 1010
+            or draft["selection"] != "next_gameweek_xpts_then_transfers_in"):
+        raise ValueError("No matching £101m one-week Day 1 Value Board in this forecast")
     roster = {p["player_id"]: p for p in doc["roster"]}
-    solver_squad = draft["result"]["squad"]
-    ids = {p["id"] for p in solver_squad}
-    if len(ids) != 15 or len(solver_squad) != 15 or not ids <= roster.keys():
+    ids = set(draft["squad_ids"])
+    if len(ids) != 15 or len(draft["squad_ids"]) != 15 or not ids <= roster.keys():
         raise ValueError("Invalid canonical squad")
     squad = []
-    for p in solver_squad:
-        r = roster[p["id"]]
-        if p["team_id"] != r["team_id"] or p["position"] != r["position"]:
-            raise ValueError("Squad identity differs from forecast roster")
-        _same(p["price"], r["price"])
-        squad.append(dict(id=p["id"], team=r["team_id"], element_type=POSITION[r["position"]],
-                          now_cost=round(r["price"]*10), web_name=r["player_name"], code=r["player_code"],
-                          first_name="", second_name=p["full_name"]))
-    if Counter(p["element_type"] for p in squad) != {1:2,2:5,3:5,4:3} or max(Counter(p["team"] for p in squad).values()) > 3 or sum(p["now_cost"] for p in squad) > draft["budget_tenths"]:
-        raise ValueError("Illegal canonical squad")
-    forecasts = [r for r in doc["tables"]["player_gameweek"] if r["player_id"] in ids and r["gameweek"] in weeks]
-    if len(forecasts) != len(ids)*len(weeks) or any(r["coverage"] == "pending" for r in forecasts):
+    for pid in draft["squad_ids"]:
+        r = roster[pid]
+        buys = r["transfers_in_event"]
+        if type(buys) is not int or buys < 0 or draft["transfers_in_event"][str(pid)] != buys:
+            raise ValueError("Value Board transfers do not match the forecast snapshot")
+        squad.append(dict(id=pid, team=r["team_id"], element_type=POSITION[r["position"]],
+                          now_cost=round(r["price"]*10), web_name=r["player_name"],
+                          code=r["player_code"], first_name="", second_name=r["player_name"],
+                          transfers_in_event=buys))
+    cost = sum(p["now_cost"] for p in squad)
+    if (Counter(p["element_type"] for p in squad) != {1:2,2:5,3:5,4:3}
+            or max(Counter(p["team"] for p in squad).values()) > 3 or cost != draft["cost_tenths"] or cost > 1010):
+        raise ValueError("Illegal or over-budget master squad")
+    forecasts = [r for r in doc["tables"]["player_gameweek"] if r["player_id"] in ids and r["gameweek"] == start]
+    if len(forecasts) != 15 or any(r["coverage"] == "pending" for r in forecasts):
         raise ValueError("Unresolved canonical squad forecast")
-    by_key = {(r["player_id"], r["gameweek"]): r for r in forecasts}
-    solver_plans = draft["result"]["gameweek_plans"][:len(weeks)]
-    oracle_plans = draft["independent_weekly_xi_checks"][:len(weeks)]
-    plans = [dict(gameweek=r["gameweek"], xi=[p["id"] for p in r["starting_xi"]],
-                  bench=list(r["bench_order"]), captain=r["captain_id"],
-                  vice=r["vice_captain_id"], xi_plus_captain_xpts=r["captain_adjusted_xpts"])
-             for r in solver_plans]
-    if [r["gameweek"] for r in plans] != weeks or [r["gameweek"] for r in oracle_plans] != weeks:
-        raise ValueError("Incomplete canonical weekly lineup")
-    for plan, oracle in zip(plans, oracle_plans):
-        _same(plan["xi_plus_captain_xpts"], oracle["xi_plus_captain_xpts"])
-        xi, bench, gw = plan["xi"], plan["bench"], plan["gameweek"]
-        if len(xi) != 11 or len(bench) != 4 or set(xi+bench) != ids or plan["captain"] == plan["vice"] or not {plan["captain"], plan["vice"]} <= set(xi):
-            raise ValueError("Invalid canonical lineup")
-        roles = Counter(roster[pid]["position"] for pid in xi)
-        if roles["GK"] != 1 or not 3 <= roles["DEF"] <= 5 or not 2 <= roles["MID"] <= 5 or not 1 <= roles["FWD"] <= 3:
-            raise ValueError("Illegal canonical formation")
-        _same(plan["xi_plus_captain_xpts"], fsum(by_key[pid, gw]["gameweek_expected_points"] for pid in xi+[plan["captain"]]))
+    by_id = {r["player_id"]: r for r in forecasts}
+    xi, bench, captain, vice = [draft[k] for k in ("xi", "bench", "captain_id", "vice_captain_id")]
+    if (len(xi) != 11 or len(bench) != 4 or set(xi+bench) != ids
+            or captain == vice or not {captain,vice} <= set(xi)):
+        raise ValueError("Invalid canonical XI or bench")
+    starting, reserve = draft["starting_keeper_id"], draft["reserve_keeper_id"]
+    if (starting not in xi or reserve not in bench or roster[starting]["position"] != "GK"
+            or roster[reserve]["position"] != "GK" or by_id[starting]["expected_minutes"] <= 0
+            or by_id[reserve]["expected_minutes"] != 0):
+        raise ValueError("Keeper policy does not match canonical projections")
+    _same(draft["xi_plus_captain_xpts"],fsum(by_id[pid]["gameweek_expected_points"] for pid in xi+[captain]))
     fixtures = [dict(id=f["fixture_id"], event=f["gameweek"], team_h=f["home_team_id"], team_a=f["away_team_id"], kickoff_time=f["kickoff_time"],
                      projected_home_goals=f["model_lambda_home"], projected_away_goals=f["model_lambda_away"],
                      fdr_by_team={f["home_team_id"]:f["attack_fdr_home"], f["away_team_id"]:f["attack_fdr_away"]})
                 for f in doc["tables"]["team_fixture"] if start <= f["gameweek"] < start+6]
     teams = {t["id"]:dict(id=t["id"],name=t["name"],short=t["short_name"],badge=f"https://resources.premierleague.com/premierleague/badges/100/t{t['code']}.png") for t in doc["teams"]}
     return dict(gameweek=start, squad=squad, forecasts=forecasts, fixtures=fixtures, teams=teams,
-                model_label="MY-FPL-DATA VORTEX live draft", budget=draft["budget_tenths"]/10,
-                canonical_weekly_plans=plans)
+                model_label="MY-FPL-DATA · next-gameweek xPts", budget=101.0, horizon_weeks=1,
+                canonical_weekly_plans=[dict(gameweek=start,xi=xi,bench=bench,captain=captain,vice=vice,
+                                     xi_plus_captain_xpts=draft["xi_plus_captain_xpts"])])
