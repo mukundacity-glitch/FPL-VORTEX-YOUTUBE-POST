@@ -359,7 +359,8 @@ jobs:
             --master-root .day1-master \
             --output "${RUNNER_TEMP}/day1-master-inputs" \
             --target "${TARGET_GW}" \
-            --deadline "${TARGET_DEADLINE}"      - name: Require verified MY-FPL-DATA before Day 1 forecasts
+            --deadline "${TARGET_DEADLINE}"
+      - name: Require verified MY-FPL-DATA before Day 1 forecasts
         env:
           FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
         run: python -m vortex.day1_master_readiness
