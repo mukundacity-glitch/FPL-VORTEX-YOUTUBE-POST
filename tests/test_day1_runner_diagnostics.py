@@ -40,7 +40,7 @@ class TestDay1Diagnostics(unittest.TestCase):
                     raise thrown
                 return result
 
-        env = {"cells": ["# CELL 18 — INTRO NARRATION\nprint('run')"],
+        env = {"active_cells": [(1, "# CELL 18 — INTRO NARRATION\nprint('run')")],
                "shell": Shell(), "re": re}
         output = StringIO()
         error = None

@@ -83,19 +83,21 @@ class Day1WorkflowGates(unittest.TestCase):
                 self.assertNotEqual(code, 0)
                 self.assertEqual(out, {})
 
-    def test_input_free_dispatch_keeps_main_only_routes_and_boundary_has_no_upload(self):
-        self.assertRegex(WF, r"(?m)^  workflow_dispatch:\n  pull_request:$")
-        self.assertNotRegex(WF, r"\binputs\.")
+    def test_standard_draft_is_guarded_and_boundary_has_no_upload(self):
+        self.assertRegex(WF, r"(?m)^  workflow_dispatch:\n    inputs:")
+        self.assertIn("render_only:", WF)
+        self.assertNotIn("verify_history_only:", WF)
         manual = "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
         standard, boundary = JOBS["run-day-1"], JOBS["render-boundary"]
         self.assertIn(manual + " && needs.fpl-preflight.outputs.route == 'boundary'", boundary)
-        self.assertIn(manual + " && needs.fpl-preflight.outputs.route == 'standard'", standard)
+        self.assertIn("inputs.render_only && github.ref == 'refs/heads/day1/master-live-edition'", standard)
+        self.assertIn("needs.fpl-preflight.outputs.route == 'standard'", standard)
         self.assertIn("contents: read", boundary)
         self.assertIn("persist-credentials: false", boundary)
         for prohibited in ["secrets.", "upload-artifact", "rclone", "youtube_private_upload"]:
             self.assertNotIn(prohibited, boundary)
         self.assertIn('python -m vortex.day1_engine.boundary --mode "$MODE"', boundary)
-        self.assertIn(manual, JOBS["fpl-preflight"])
+        self.assertIn("github.ref == 'refs/heads/main'", JOBS["fpl-preflight"])
         self.assertIn("python -m vortex.day1_preflight --route-boundaries", JOBS["fpl-preflight"])
         self.assertIn("needs: fpl-preflight", boundary)
         self.assertIn("needs: fpl-preflight", standard)
@@ -123,11 +125,12 @@ class Day1WorkflowGates(unittest.TestCase):
         self.assertLess(job.index("sudo apt-get install --yes ffmpeg"), job.index("DAY1_RUN_4K_BOUNDARY_REPLAY"))
         self.assertLess(job.index('bash scripts/restore_day1_assets.sh'), job.index("DAY1_RUN_4K_BOUNDARY_REPLAY"))
 
-    def test_optional_live_odds_stays_scoped_to_notebook_execution(self):
+    def test_cutover_has_no_live_odds_key_and_preserves_legacy_source(self):
         job = JOBS["run-day-1"]
         execution = job.split("- name: Execute Day 1 cells", 1)[1].split("- name:", 1)[0]
         self.assertNotIn("ODDS_API_KEY", job.split("    steps:", 1)[0])
-        self.assertIn("ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}", execution)
+        self.assertNotIn("ODDS_API_KEY", execution)
+        self.assertIn("without_legacy_models", execution)
         self.assertNotIn("ODDS_API_KEY", JOBS["render-boundary"])
 
         notebook = ast.parse((Path(__file__).resolve().parents[1] / "1_final_day1.py").read_text())
@@ -183,7 +186,9 @@ class Day1WorkflowGates(unittest.TestCase):
             guard = next(l for l in step.splitlines() if l.strip().startswith("if:"))
             self.assertIn("github.event.repository.private == true", guard)
         delivery = next(s for s in steps if "python -m vortex.youtube_private_upload >/dev/null" in s)
-        self.assertNotRegex(delivery, r"(?m)^        if:")
+        self.assertIn("!inputs.render_only && github.ref == 'refs/heads/main'", delivery)
+        self.assertNotIn("rclone sync", job)
+        self.assertNotIn("rclone copyto", job)
         self.assertNotIn("github.event.repository.private", delivery)
         verification = next(s for s in steps if "GITHUB_STEP_SUMMARY=/dev/null python -m vortex.day1_upload_status" in s)
         self.assertIn(">/dev/null 2>&1 ||", verification)
