@@ -240,35 +240,31 @@ def stage_run(root, token):
         bootstrap, fixtures = official("bootstrap-static/"), official("fixtures/")
         now = datetime.now(timezone.utc)
         season, gw, deadline = edition(bootstrap, fixtures, now)
-        spec = importlib.util.spec_from_file_location("_day2_master_reader", stage / "consumer/pull.py")
-        reader = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(reader)
-        catalog = reader.CATALOG["snapshots"]
+        from .master_forecasts import read_master, display_fixtures, MASTER_REF
+        master = read_master(os.environ["DAY2_MASTER_PREDICTIONS"], bootstrap, fixtures,
+            {"season": season, "gameweek": gw, "deadline": deadline.isoformat()}, now=now)
         receipt = {"season": season, "gameweek": gw, "deadline": deadline.isoformat(),
                    "captured_at": now.isoformat(), "design": DESIGN, "voice": VOICE,
-                   "observations": "Official FPL (frozen runner snapshot)",
-                   "forecast": "Day 2 existing models; selected MY-FPL-DATA V3 not released",
-                   "fixtures": "Official FPL (frozen runner snapshot)"}
-        # Do not execute or admit research forecasts. A rejected observed
-        # dataset cannot change any values used by the episode.
-        try:
-            bundle = stage / "observed"
-            lock = reader.pull(fetch, ("players", "clubs"), bundle, season, gw, now=now)
-            def read(key):
-                path = catalog["products"][key]["file"]
-                raw = verify((bundle / path).read_bytes(), lock["sha256"][path])
-                return reader.strict_json(gzip.decompress(raw) if path.endswith(".gz") else raw)
-            bootstrap = overlay_observed(bootstrap, read("players"), read("clubs"), season, gw, deadline, now)
-            receipt.update(observations="MY-FPL-DATA observed fields, reconciled to official FPL",
-                           observations_commit=lock["commit"])
-        except (OSError, ValueError, RuntimeError, KeyError, TypeError, OverflowError) as err:
-            receipt["observation_fallback"] = ("Observed export unavailable, stale, incomplete "
-                                               "or different from frozen official FPL (" + type(err).__name__ + ")")
+                   "observations": "Official FPL reconciled to current master edition",
+                   "forecast": "MY-FPL-DATA", "forecast_commit": MASTER_REF,
+                   "forecast_sha256": master["sha256"], "forecast_calculated_at": master["metadata"]["calculated_at"],
+                   "fixtures": "Official schedule; selected MY-FPL-DATA FDR"}
+        write_json_atomic(stage / "master.json", master)
+        fixtures = display_fixtures(fixtures, master)
         write_json_atomic(stage / "edition.json", receipt)
         write_json_atomic(stage / "bootstrap.json", bootstrap)
         write_json_atomic(stage / "fixtures.json", fixtures)
         stage.rename(root)
     return receipt
+
+
+def master_input():
+    directory = Path(os.environ["DAY2_SHARED_ROOT"])
+    master = json.loads((directory / "master.json").read_bytes())
+    # JSON object keys are strings; the notebook uses official integer IDs.
+    master["players"] = {int(k): v for k, v in master["players"].items()}
+    master["teams"] = {int(k): v for k, v in master["teams"].items()}
+    return master
 
 
 def frozen(name):
