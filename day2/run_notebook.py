@@ -1197,8 +1197,7 @@ def _patch_hosted_edition(payload: dict, output: Path, input_root: Path, profile
             source = source.replace(repr(LEGACY_ROOT + "/FPL_VORTEX/Day_2"), repr(str(output)))
             source = source.replace("'/content/FPL_VORTEX_DAY2_TEMP'", repr(str(output / ".temp")))
             source = source.replace("Google Drive Mounted & Day 2 Directories Ready", "Day 2 runner directories ready")
-        # Old optional model caches are never mounted or written. This intentionally
-        # uses the established local model path until a canonical model is released.
+        # Old optional model caches are never mounted or written.
         source = source.replace(LEGACY_ROOT, str(input_root / "unavailable-legacy-cache"))
         source = source.replace('"FINAL": (3840, 2160, 24)', '"FINAL": (3840, 2160, 30)')
         _set_cell_source(cell, source)
@@ -1261,6 +1260,9 @@ def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output
     _patch_hosted_edition(payload, output, input_root, shared.speech(input_root))
     _patch_brand_asset(payload)
     patch_player_images(payload)
+    from .master_notebook import patch_audio, patch_minutes_card
+    _set_cell_source(payload["cells"][4], patch_audio(_cell_source(payload["cells"][4])))
+    _set_cell_source(payload["cells"][7], patch_minutes_card(_cell_source(payload["cells"][7])))
     _audit_notebook(payload)
     return payload
 
