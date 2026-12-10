@@ -22,7 +22,7 @@ import edge_tts
 import requests
 from PIL import Image
 
-from .day1_value_live import make_live_value_board
+from .day1_master_value import value_board
 from .day1_final_scenes import SCENE_KEYS
 from .youtube_studio_package import DAY1_MAX_EXPORT_SECONDS
 
@@ -97,7 +97,7 @@ def narration_parts(board, *, compact=False):
         for index, player in enumerate(picks):
             name = _speaking_name(player)
             stats = player.get("heroStats", {})
-            points = float(player.get("nextGwXpts") or 0.0)
+            points = float(player["nextGwXpts"])
             expected_minutes = player.get("expectedMinutesNextGW")
             signal = str(player.get("modelSignal") or "LIMITED").upper()
 
@@ -110,7 +110,7 @@ def narration_parts(board, *, compact=False):
                     line = f"{name} projects at {points:.1f} points."
             elif player["id"] == captain["id"]:
                 line = (
-                    f"{name} takes the armband, with the strongest starting-XI forecast "
+                    f"{name} takes the armband, as selected by the master model, "
                     f"at {points:.1f} points."
                 )
                 if position == "GK":
@@ -258,7 +258,10 @@ def _check_previous_program(qa, review, board):
         raise RuntimeError("Scene 05 must be inserted before external background music integration")
 
 
-def integrate(output_root, *, remotion_root, shared_voice=None):
+def integrate(output_root, *, remotion_root, master_edition, shared_voice=None):
+    # The caller must supply an admitted FPL DATA edition. This function only renders.
+    # There is deliberately no local optimizer, forecast, or network fallback.
+    board = value_board(master_edition)
     from .day1_render_mode import render_mode
     mode = render_mode()
     root = Path(output_root)
@@ -268,7 +271,6 @@ def integrate(output_root, *, remotion_root, shared_voice=None):
     qa_file = data / "final_video_qa.json"
     qa = json.loads(qa_file.read_text())
     review = json.loads((data / "gw_review_package.json").read_text())
-    board = make_live_value_board()
     _check_previous_program(qa, review, board)
     originals = sorted(mp4_dir.glob("*COMBINED*.mp4"))
     audios = sorted(mp3_dir.glob("*COMBINED*.mp3"))
@@ -372,11 +374,7 @@ def integrate(output_root, *, remotion_root, shared_voice=None):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--output-root", default="/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO")
-    parser.add_argument("--remotion-root", default="tools/day1-broadcast")
-    args = parser.parse_args()
-    integrate(args.output_root, remotion_root=Path(args.remotion_root).resolve())
+    raise SystemExit("Scene 05 must be called by a verified FPL DATA consumer with an admitted master edition. Standalone local forecasts have been deleted.")
 
 
 if __name__ == "__main__":

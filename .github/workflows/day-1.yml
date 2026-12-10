@@ -19,7 +19,6 @@ on:
       - "vortex/expert_editorial.py"
       - "vortex/day1_agenda.py"
       - "vortex/day1_value_*.py"
-      - "vortex/day1_value_picks.json"
       - "tests/test_day1_value_*.py"
       - "vortex/day1_final_scenes.py"
       - "vortex/day1_player_hero.*"
@@ -401,7 +400,7 @@ jobs:
     needs: fpl-preflight
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.fpl-preflight.outputs.route == 'standard'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 12
     permissions:
       contents: read
     steps:
@@ -411,6 +410,36 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11.18"
+      - name: Load current FPL DATA observations and approved presentation settings
+        env:
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
+          TARGET_GW: ${{ needs.fpl-preflight.outputs.preview }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from datetime import datetime, timezone
+          from vortex.day1_preflight import fetch_json
+          from vortex.day1_engine.snapshot import validate_official
+          from vortex.day1_shared_inputs import materialize_source, prepare
+          from vortex.day1_voice import read_profile, settings
+          from vortex.day1_design import load_profile, render_theme
+          from vortex.day1_master_presentation import font_css
+          season = validate_official(fetch_json("/bootstrap-static/"), fetch_json("/fixtures/"), {})
+          root = Path(os.environ["RUNNER_TEMP"]) / "day1-master-inputs"
+          root.mkdir(mode=0o700)
+          profile = root / "profile"
+          materialize_source(profile, os.environ["FPL_DATA_READ_TOKEN"])
+          receipt = prepare(profile, root / "observations.json", season, int(os.environ["TARGET_GW"]))
+          design = profile / "design_system/premium_4k"
+          tokens, faces = load_profile(design), font_css(design)
+          for kind in ("market", "review", "numbers", "broadcast"):
+              render_theme(kind, tokens, faces)
+          settings(read_profile(profile / "configs/voice_narration.yaml"))
+          print(f"FPL DATA observations verified: {receipt['validated_players']} players, {receipt['validated_clubs']} clubs. Fonts, colors and Ryan settings validated.")
+          PY
       - name: Require verified MY-FPL-DATA before Day 1 forecasts
         env:
           FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
