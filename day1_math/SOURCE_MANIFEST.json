@@ -2,7 +2,7 @@
   "source_repository": "mukundacity-glitch/MY-FPL-DATA",
   "source_commit": "5a268e9962afeadc0bf49a54e315df16848d2bec",
   "base_graphics_commit": "9d635661fb8ba93a8d6864689d0ce6eda7de369f",
-  "stage": "isolated_source_acquisition",
+  "stage": "expanded_math_acquisition",
   "files": [
     {
       "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/original_day1.py",
@@ -73,6 +73,46 @@
       "source_path": "fpl_vortex_core/src/fpl_vortex_core/benchmark/metrics.py",
       "local_path": "day1_math/benchmark/metrics.py",
       "source_blob": "d1058e3de339e8dfc4f3cafabd8ffff30c2866bc"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/day3_team_forecast.py",
+      "local_path": "day1_math/adapters/day3_team_forecast.py",
+      "source_blob": "31993e7e8873a3fae534e3ba5750136a10276f6a"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/day3_team_prior.py",
+      "local_path": "day1_math/adapters/day3_team_prior.py",
+      "source_blob": "01adc51861eeaf5fa036cc372f4062d3d6e0d417"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/day3_news_context.py",
+      "local_path": "day1_math/adapters/day3_news_context.py",
+      "source_blob": "4e3dc6266ec2c0ed6e1d46fa5811b37a9d37e61d"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/day3_team_goal_components.py",
+      "local_path": "day1_math/adapters/day3_team_goal_components.py",
+      "source_blob": "118870af2452cb3b4a83d4eb7b7c64426e37b411"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/day3_team_odds.py",
+      "local_path": "day1_math/adapters/day3_team_odds.py",
+      "source_blob": "64dba3ca970034b0e792aaebce148ce934c2a7a7"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/day3_player_forecast.py",
+      "local_path": "day1_math/adapters/day3_player_forecast.py",
+      "source_blob": "69f5df8e2cb6f15d43946ff25b263f8b04c210e6"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/day3_analytic_replay.py",
+      "local_path": "day1_math/adapters/day3_analytic_replay.py",
+      "source_blob": "fce062f06f8b019acdc425d9cb7eb9ee542b53d9"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/original_shared_return_replay.py",
+      "local_path": "day1_math/adapters/original_shared_return_replay.py",
+      "source_blob": "d7ab431d3f34522f6b7dad399eeae4b9c59a2a43"
     }
   ],
   "production_enabled": false
