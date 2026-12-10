@@ -1,0 +1,79 @@
+{
+  "source_repository": "mukundacity-glitch/MY-FPL-DATA",
+  "source_commit": "5a268e9962afeadc0bf49a54e315df16848d2bec",
+  "base_graphics_commit": "9d635661fb8ba93a8d6864689d0ce6eda7de369f",
+  "stage": "isolated_source_acquisition",
+  "files": [
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/original_day1.py",
+      "local_path": "day1_math/adapters/original_day1.py",
+      "source_blob": "6aa20846cb10d715ec4f9acd72fa86da096cb45a"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/day1_squad.py",
+      "local_path": "day1_math/adapters/day1_squad.py",
+      "source_blob": "e2e49c5b76319a041bd09cbc6f1fcdebef6be1f2"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/day3_bps.py",
+      "local_path": "day1_math/adapters/day3_bps.py",
+      "source_blob": "b20276db2f4b6bbb1d4a8691c4691c9b82d08b4d"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/day3_phase10_availability.py",
+      "local_path": "day1_math/adapters/day3_phase10_availability.py",
+      "source_blob": "6db59c02f0826a0ca5e5fa9a6797bd7e45227476"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/day3_player_rates.py",
+      "local_path": "day1_math/adapters/day3_player_rates.py",
+      "source_blob": "2188c62a66cbc8954cb1fcf7201c41afe3482fd6"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/player_math/defcon_dispersion.py",
+      "local_path": "day1_math/player_math/defcon_dispersion.py",
+      "source_blob": "a422afb8ddd26491a52cd435f89620f74795edb3"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/player_math/minutes_distribution.py",
+      "local_path": "day1_math/player_math/minutes_distribution.py",
+      "source_blob": "780bda1677080d630041959db9c3414d2bbdcaf6"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/team_math/dynamic_strength.py",
+      "local_path": "day1_math/team_math/dynamic_strength.py",
+      "source_blob": "86d07245c53aab291f7ed6e8eb47773c325ebf41"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/team_math/dc_audit.py",
+      "local_path": "day1_math/team_math/dc_audit.py",
+      "source_blob": "c839cb496aadb812ee5133e12f1308f2ac1abcd5"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/team_math/market_validation.py",
+      "local_path": "day1_math/team_math/market_validation.py",
+      "source_blob": "fa3d1ad7deb615fb00ebc08f639e0a06a915ed62"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/decision_engine/effective_ownership.py",
+      "local_path": "day1_math/decision_engine/effective_ownership.py",
+      "source_blob": "9cb0c63b41cee48ba21c7f86c99c3b2f4937a7e5"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/contracts/fpl_scoring.py",
+      "local_path": "day1_math/contracts/fpl_scoring.py",
+      "source_blob": "03adb3af7d3bfc61b6649ca40f7803ba7123a750"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/ingestion/point_in_time.py",
+      "local_path": "day1_math/ingestion/point_in_time.py",
+      "source_blob": "c796a38b77f688e793b43c89fdb9faae63bf7faf"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/benchmark/metrics.py",
+      "local_path": "day1_math/benchmark/metrics.py",
+      "source_blob": "d1058e3de339e8dfc4f3cafabd8ffff30c2866bc"
+    }
+  ],
+  "production_enabled": false
+}

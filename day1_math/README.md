@@ -1,0 +1,5 @@
+# Day 1 independent mathematics — acquisition checkpoint
+
+Pinned read-only source: `mukundacity-glitch/MY-FPL-DATA` at `5a268e9962afeadc0bf49a54e315df16848d2bec`. The selected kernels are copied without modifying formulas. Package initializers are intentionally local and do not import unrelated applications. See SOURCE_MANIFEST.json for blob provenance.
+
+This checkpoint does **not** switch the Day 1 production renderer, change scheduling, or claim live input-to-output forecast parity. The copied code includes player fixture scoring, minutes/DEFCON research, team strength, Dixon–Coles, market checks, BPS, EO, squad evaluation and metrics. Remaining work includes upstream live role and match normalization, joint multiweek decisions, data rights and local history, current season scoring validation, replacing the Value Board heuristic only after successful shadow integration, and end-to-end nonpublishing validation. No archived forecast is a live forecast. Preserve the graphics branch and all existing workflow behavior until validation.
