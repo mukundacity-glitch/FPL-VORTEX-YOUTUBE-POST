@@ -234,7 +234,6 @@ jobs:
           if-no-files-found: error
 
       - name: Install YouTube dependencies
-        if: inputs.quality == 'final'
         shell: bash
         run: |
           python -m pip install --upgrade pip
@@ -245,7 +244,6 @@ jobs:
             "google-auth-httplib2>=0.2,<1"
 
       - name: Upload fresh Day 2 privately to YouTube
-        if: inputs.quality == 'final'
         id: youtube
         env:
           YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID || secrets.GOOGLE_OAUTH_CLIENT_ID }}
@@ -258,7 +256,6 @@ jobs:
             --output-root "${DAY2_OUTPUT_ROOT}"
 
       - name: Require a verified Private YouTube video
-        if: inputs.quality == 'final'
         id: youtube_verify
         shell: bash
         run: |
