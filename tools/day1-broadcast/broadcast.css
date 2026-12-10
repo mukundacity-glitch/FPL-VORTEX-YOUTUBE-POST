@@ -1,39 +1,117 @@
-* { box-sizing:border-box }
-.canvas { color:white; font:700 26px Arial,sans-serif; overflow:hidden; background:radial-gradient(ellipse at 80% 0%,#31104e 0%,#160b2c 35%,#10091f 64%,#1d0c32 100%) }
-.scene-window { position:absolute; top:112px; overflow:hidden }
-.rail { position:absolute; display:flex; align-items:center; overflow:hidden; isolation:isolate; border:2px solid #c985ff; border-radius:16px; background:linear-gradient(125deg,#3e1762 0%,#190e30 29%,#140b26 67%,#32114d 100%); box-shadow:0 0 18px #b545ff70,inset 0 0 15px #9b37ff60 }
-.header { left:0; right:0; top:0; height:97px; padding:4px 8px; display:grid; grid-template-columns:minmax(0,454px) minmax(0,1fr) minmax(0,454px); gap:12px }
-.header-side { display:flex; align-items:center; min-width:0; gap:8px }
-.header-side--right { justify-content:flex-end }
-.brand { display:flex; align-items:center; flex:0 0 166px; min-width:0; height:85px }
-.brand img,.footer-brand img { display:block; width:100%; height:100%; object-fit:contain; object-position:left center }
-.brand img { object-position:left top }
-.heading { min-width:0; text-align:center }
-.edition { display:grid; justify-items:end; gap:2px; min-width:0 }
-.season { color:#ffe86d; font-size:24px; line-height:1.1; white-space:nowrap }
-.vb-league { flex:0 0 112px; height:85px; display:grid; place-items:center }
-.vb-league img { display:block; width:100%; height:100%; object-fit:contain; object-position:right top }
-.heading>div { color:#ffe86d; font-size:24px; letter-spacing:.055em }
-h1 { margin:0; color:#fff; font-size:51px; line-height:1.08; font-weight:900; text-transform:uppercase; letter-spacing:-.03em }
-.gameweek { color:#ffe86d; font-size:46px; border:2px solid #d497ff; border-radius:15px; padding:2px 20px; box-shadow:inset 0 0 11px #8e40df70; white-space:nowrap }
-.footer { left:0; right:0; bottom:0; height:86px; padding:0 8px; justify-content:space-between }
-.footer-brand { flex:0 0 166px; height:72px }
-.social { display:flex; align-items:center; justify-content:center; gap:12px; white-space:nowrap; padding:0 12px; flex:auto; min-width:0; font-size:36px; letter-spacing:-.035em }
-.social + .social { border-left:2px solid #be91dc }
-.icon { width:54px; height:54px; display:grid; place-items:center; flex:none }
-.icon svg { width:51px; height:51px }
-.icon.youtube { width:83px; height:55px; background:linear-gradient(#ff2937,#c60115); border-radius:15px }
-.icon.youtube svg { width:53px; height:50px }
-.icon.instagram { background:linear-gradient(35deg,#ffce58,#ff325e,#913cfb); border-radius:13px }
-.sheen { position:absolute; z-index:-1; width:300px; height:160%; top:-25%; transform:skew(-31deg); background:linear-gradient(90deg,transparent,#9235e344,#c771ff67,transparent); pointer-events:none }
+@import "./design-system/fdr.css";
 
-/* Value Board uses the same rails and corner branding as Scenes 1–4.
-   Keep the existing, approved 53px heading and 25px kicker. */
-.canvas--value-board .heading h1 { font-size:53px; white-space:nowrap; text-shadow:0 3px 5px #100020 }
-.canvas--value-board .heading h1 span { color:var(--vb-yellow) }
-.value-board-kicker { display:inline-block; margin-top:2px; padding:1px 14px 2px; border-radius:18px; background:var(--vb-cyan); color:#0b1434; font-size:25px; line-height:1.12; font-weight:900; text-transform:uppercase; letter-spacing:.015em }
-.vb-total { flex:1 1 auto; min-width:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:center; padding:7px 3px; border:1px solid #8cebfd6b; border-radius:12px; background:#151532 }
-.vb-total>div { min-width:0; display:grid; gap:5px; justify-items:center; text-align:center; padding:0 3px }
-.vb-total>div+div { border-left:1px solid #8cebfd55 }
-.vb-total span { color:#c2edfb; font-size:15px; line-height:1.1; letter-spacing:.045em; text-transform:uppercase }
-.vb-total strong { color:#fff; font-size:23px; line-height:1.05; font-variant-numeric:tabular-nums; white-space:nowrap }
+@font-face {
+  font-family: "Barlow Condensed"; font-style: normal; font-weight: 700; font-display: block;
+  src: url("./design-system/fonts/barlow-condensed-700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Barlow Condensed"; font-style: normal; font-weight: 800; font-display: block;
+  src: url("./design-system/fonts/barlow-condensed-800.woff2") format("woff2");
+}
+@font-face {
+  font-family: Inter; font-style: normal; font-weight: 400 800; font-display: block;
+  src: url("./design-system/fonts/inter-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "STIX Two Math"; font-style: normal; font-weight: 400; font-display: block;
+  src: url("./design-system/fonts/stix-two-math.woff2") format("woff2");
+}
+
+* { box-sizing: border-box; }
+.canvas {
+  overflow: hidden;
+  color: var(--color-text);
+  font: 600 var(--size-body) var(--font-body);
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+  background: var(--color-headerCenter);
+}
+.canvas::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--header-top) + var(--header-height)) 0 calc(100% - var(--footer-top));
+  background:
+    linear-gradient(138deg, color-mix(in srgb, var(--theme-accent) 14%, transparent), transparent 20% 82%, color-mix(in srgb, var(--theme-accent) 10%, transparent)),
+    radial-gradient(ellipse at 62% 8%, var(--theme-secondary), transparent 71%),
+    var(--theme-primary);
+  pointer-events: none;
+}
+.scene-window { position: absolute; overflow: hidden; }
+.vortex-header {
+  position: absolute;
+  z-index: 1;
+  inset: var(--header-top) var(--header-edge) auto;
+  height: var(--header-height);
+  padding: 2px 14px;
+  display: grid;
+  grid-template-columns: 418px minmax(0, 1fr) 158px 280px;
+  align-items: center;
+  gap: 14px;
+  border: 2px solid var(--color-gold);
+  border-radius: var(--header-radius);
+  background: linear-gradient(100deg, var(--color-headerEdge), var(--color-headerCenter) 50%, var(--color-headerEdge));
+  box-shadow: inset 0 0 10px var(--color-framePurple), 0 0 9px var(--color-framePurple);
+}
+.vortex-header-logo, .vortex-league-logo {
+  display: block;
+  width: 100%;
+  height: 122px;
+  min-width: 0;
+  object-fit: contain;
+}
+.vortex-header-logo { object-position: left center; }
+.vortex-league-logo { object-position: right center; }
+.vortex-heading, .vortex-edition {
+  min-width: 0;
+  padding-inline: 12px;
+  text-align: center;
+}
+.vortex-heading { border-inline: 2px solid var(--color-gold); }
+.vortex-edition { border-right: 2px solid var(--color-gold); }
+.vortex-metadata {
+  color: var(--color-headingGold);
+  font: 700 var(--size-metadata)/1 var(--font-heading);
+  letter-spacing: .04em;
+}
+.vortex-heading h1 {
+  margin: 3px 0 0;
+  font: 800 var(--size-title)/1.02 var(--font-heading);
+  text-transform: uppercase;
+  text-wrap: balance;
+  text-shadow: 0 2px 3px #0007;
+}
+.vortex-subtitle {
+  margin-top: 3px;
+  color: var(--color-secondary);
+  font-size: var(--size-source);
+  line-height: 1.12;
+}
+.vortex-gameweek {
+  display: block;
+  border: 1.5px solid var(--color-framePurple);
+  border-radius: 18px;
+  background: var(--color-badge);
+  color: var(--color-headingGold);
+  font: 800 var(--size-gameweek)/1.03 var(--font-heading);
+}
+.vortex-season {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-season);
+  font-size: var(--size-season);
+  font-weight: 700;
+  line-height: 1.12;
+}
+.vortex-footer {
+  position: absolute;
+  z-index: 1;
+  inset: var(--footer-top) var(--footer-edge) 0;
+  overflow: hidden;
+}
+.vortex-footer img {
+  position: absolute;
+  top: var(--footer-image-offset);
+  width: 100%;
+  height: auto;
+}
+.vortex-formula { font-family: var(--font-formula); font-size: var(--size-formula); }

@@ -23,7 +23,8 @@ import requests
 from PIL import Image
 
 from .day1_value_live import make_live_value_board
-from .day1_broadcast import season_label, approved_brand_images
+from .day1_broadcast import season_label
+from .day1_scene3 import tile_rating
 from .day1_final_scenes import SCENE_KEYS
 from .youtube_studio_package import DAY1_MAX_EXPORT_SECONDS
 
@@ -205,14 +206,12 @@ def local_assets(board, root):
     if root.exists():
         shutil.rmtree(root)
     root.mkdir(parents=True, exist_ok=True)
-    original, league = approved_brand_images()
-    (root / "original-logo.png").write_bytes(original)
-    (root / "league-logo.png").write_bytes(league)
-    board["leagueLogo"] = "value-assets/league-logo.png"
     board["season"] = season_label()
 
     with requests.Session() as session:
         for player in [*board["starters"], *board["bench"]]:
+            for fixture in player.get("fixtures", ()):
+                fixture["fdrBand"] = tile_rating(fixture.get("fdr"))["band"]
             portrait = root / f"player-{player['id']}.png"
             code = player.get("photoCode")
             base = "https://resources.premierleague.com"
