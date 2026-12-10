@@ -27161,14 +27161,11 @@ for number, (key, label, path) in enumerate(ORDER, 1):
 premium_rails = {}
 if os.environ.get("VORTEX_DAY1_PREMIUM_BROADCAST") == "1":
     from vortex import day1_broadcast
-    if not _vx_logo_path or not _pl_logo_path:
-        raise FileNotFoundError("Day 1 broadcast requires the approved logo.png and pl.png assets")
+    _broadcast_vortex, _broadcast_league = day1_broadcast.approved_brand_uris()
     premium_scenes = day1_broadcast.scene_manifest(
-        reports, int(REVIEW_GW), int(NEXT_GW), FPS,
-        vx_bytes_to_data_uri(_vx_logo_path.read_bytes()),
+        reports, int(REVIEW_GW), int(NEXT_GW), FPS, _broadcast_vortex,
         review_status=GW_REVIEW_STATUS, latest_completed=LATEST_COMPLETED_GW,
-        league_logo=vx_bytes_to_data_uri(_pl_logo_path.read_bytes()),
-        season_start=int(EPL_SEASON),
+        league_logo=_broadcast_league, season_start=int(EPL_SEASON),
     )
     premium_rails = {scene["number"]: scene for scene in premium_scenes}
 

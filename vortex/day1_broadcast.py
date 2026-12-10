@@ -3,6 +3,9 @@
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
+from io import BytesIO
+import base64
 from pathlib import Path
 import subprocess
 
@@ -18,6 +21,37 @@ SCENES = {
     "02_fdr": (4, "Market Outlook", 76, 1028),
     "04_value_board": (5, "The Value Board", 0, 1080),
 }
+
+
+# Approved landscape master A is downloaded by the existing asset-preparation
+# step from the pinned FPL-SHORTS-1 raw URL. Use its native pixels, never the
+# upscaled template or a reconstructed logo. No access to the source repo to write.
+MASTER_A_BLOB = "8db2748ee2665af5035ebfb6f63aa7c55c7a230f"
+MASTER_A_SIZE = (1672, 941)
+BRAND_CROPS = ((16, 4, 590, 147), (1387, 7, 1644, 130))
+
+
+def approved_brand_images(asset_dir=None):
+    root = Path(asset_dir or os.environ.get("DAY1_ASSET_DIR",
+                    "/content/drive/MyDrive/FPL_VORTEX/Assets"))
+    source = root / "_templates" / "template_a_source.png"
+    raw = source.read_bytes()
+    if hashlib.sha1(f"blob {len(raw)}".encode() + b"\x00" + raw).hexdigest() != MASTER_A_BLOB:
+        raise ValueError("Day 1 branding source differs from approved landscape master A")
+    with Image.open(BytesIO(raw)) as master:
+        if master.format != "PNG" or master.size != MASTER_A_SIZE:
+            raise ValueError("Day 1 branding requires the approved landscape PNG")
+        result = []
+        for box in BRAND_CROPS:
+            output = BytesIO()
+            master.crop(box).save(output, format="PNG")
+            result.append(output.getvalue())
+    return tuple(result)
+
+
+def approved_brand_uris(asset_dir=None):
+    return tuple("data:image/png;base64," + base64.b64encode(raw).decode("ascii")
+                 for raw in approved_brand_images(asset_dir))
 
 
 def season_label(season_start=None):

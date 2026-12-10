@@ -1,7 +1,11 @@
 import unittest
+import hashlib
+import tempfile
+from unittest.mock import patch
+from PIL import Image
 from pathlib import Path
 
-from vortex.day1_broadcast import scene_manifest, season_label
+from vortex.day1_broadcast import scene_manifest, season_label, approved_brand_images, BRAND_CROPS
 
 
 class Day1BroadcastTests(unittest.TestCase):
@@ -37,6 +41,25 @@ class Day1BroadcastTests(unittest.TestCase):
         self.assertTrue(all(s["season"] == "2026/27" for s in scenes))
         self.assertEqual(season_label(2027), "2027/28")
         self.assertEqual(season_label(2099), "2099/00")
+
+    def test_landscape_brand_crops_preserve_original_pixels(self):
+        from io import BytesIO
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "_templates" / "template_a_source.png"
+            source.parent.mkdir()
+            master = Image.new("RGB", (1672, 941), (17, 93, 41))
+            master.putpixel((16, 4), (241, 18, 55))
+            master.putpixel((1387, 7), (31, 225, 193))
+            master.save(source)
+            raw = source.read_bytes()
+            sha = hashlib.sha1(f"blob {len(raw)}".encode() + b"\x00" + raw).hexdigest()
+            with patch("vortex.day1_broadcast.MASTER_A_BLOB", sha):
+                for logo, box in zip(approved_brand_images(temp), BRAND_CROPS):
+                    with Image.open(BytesIO(logo)) as actual:
+                        self.assertEqual(actual.size, master.crop(box).size)
+                        self.assertEqual(actual.tobytes(), master.crop(box).tobytes())
+            with self.assertRaisesRegex(ValueError, "differs from approved"):
+                approved_brand_images(temp)
 
     def test_current_labels_and_media_durations(self):
         for review in (10, 24):
