@@ -778,10 +778,8 @@ def _vx_get_json(session: requests.Session, path: str) -> Any:
     if cache_key in _VX_RUN_JSON_CACHE:
         return copy.deepcopy(_VX_RUN_JSON_CACHE[cache_key])
 
-    # Use the verified canonical endpoint URL. Unrecognized cache-busting
-    # parameters can trigger an official API 403; run-cache and no-cache
-    # headers already control freshness.
-    url = f"{FPL_API_BASE}{path}"
+    sep = "&" if "?" in path else "?"
+    url = f"{FPL_API_BASE}{path}{sep}_vx={time.time_ns()}"
     response = session.get(
         url,
         timeout=30,
@@ -1099,7 +1097,6 @@ def fetch_fpl_data() -> dict[str, Any]:
         "events": events,
         "element_types": element_types,
         "fixtures": fixtures,
-        "raw_fixture_rows": fixture_rows,
         "next_gw": next_gw,
         "next_gw_source": next_gw_source,
         "latest_completed_gw": latest_completed_gw,
@@ -5448,8 +5445,8 @@ GW_REVIEW_FIXTURE_STATE = dict(data.get("review_fixture_state") or {})
 _review_fixture_total = int(GW_REVIEW_FIXTURE_STATE.get("fixtures", 0) or 0)
 _review_fixture_completed = int(GW_REVIEW_FIXTURE_STATE.get("completed", 0) or 0)
 _review_all_fixtures_complete = (
-    _review_fixture_completed == _review_fixture_total
-    and "fixtures" in GW_REVIEW_FIXTURE_STATE
+    _review_fixture_total > 0
+    and _review_fixture_completed == _review_fixture_total
 )
 _review_event_row = next(
     (
@@ -5481,7 +5478,7 @@ def _vx_review_fetch_snapshot(*, fresh=False):
         entry_id=TEAM_ID_LOCAL,
         review_gw=REVIEW_GW,
         bootstrap=data["bootstrap"],
-        fixtures=data["raw_fixture_rows"],
+        fixtures=data["fixtures"].to_dict(orient="records"),
     )
 
 
@@ -5713,14 +5710,12 @@ _history_events = set(_review_parts.get("history_events") or set())
 
 _review_snapshot["status"] = GW_REVIEW_STATUS
 _review_snapshot["fixture_state"] = GW_REVIEW_FIXTURE_STATE
-from vortex.day1_engine import production as _day1_observed
-_review_snapshot["adaptive"] = _day1_observed.review_observation(_review_snapshot)
 GW_REVIEW = _review_snapshot
 GW_REVIEW_AVAILABLE = True
 
 _sources = data.get("completion_source_by_gw", {}).get(REVIEW_GW, [])
 if GW_REVIEW_STATUS == "LIVE/PARTIAL":
-    _sources = ["official deadline", "official fixture and live state", GW_REVIEW["adaptive"]["mode"]]
+    _sources = ["event.is_current", "first_verified_fixture_complete"]
 print(f"✅ ONE GW Review snapshot: entry {TEAM_ID_LOCAL} • GW{REVIEW_GW}")
 print(f"✅ GW REVIEW STATUS: {GW_REVIEW_STATUS}")
 if GW_REVIEW_FIXTURE_STATE:
@@ -15092,9 +15087,6 @@ else:
         _current = next((x for x in _hist.get("current", []) if int(x.get("event", 0)) == REVIEW_GW), {})
         _prev = next((x for x in _hist.get("current", []) if int(x.get("event", 0)) == REVIEW_GW - 1), None)
 
-        if GW_REVIEW["status"] != "FINAL":
-            _current = GW_REVIEW["adaptive"]["history_view"]
-            _prev = None
         _current_overall_rank = _current.get("overall_rank")
         _previous_overall_rank = (_prev or {}).get("overall_rank")
         _rank_colour = "#070b0f"
@@ -15142,8 +15134,6 @@ else:
     _live_json = json.dumps(LIVE_REVIEW_DATA, ensure_ascii=False).replace("</", "<\\/")
     html = html.replace("__TEAM_ID__", "0", 1)
     html = html.replace("__REVIEW_DATA_JSON__", _live_json, 1)
-    html = html.replace("cap?.multiplier||2", "cap?.multiplier??0")
-    html = _day1_observed.adapt_provisional_pitch(html, GW_REVIEW["adaptive"])
     if "__TEAM_ID__" in html or "__REVIEW_DATA_JSON__" in html:
         raise RuntimeError("GW Review HTML snapshot placeholders were not fully resolved.")
 
@@ -15593,8 +15583,7 @@ review_elements = {x["id"]: x for x in boot["elements"]}
 review_live_map = {x["id"]: x["stats"] for x in live["elements"]}
 
 # previous overall rank → arrow direction
-current_hist=(picks["entry_history"] if not GW_REVIEW_PARTIAL
-              else GW_REVIEW["adaptive"]["history_view"])
+current_hist=picks["entry_history"]
 previous=[
     x for x in hist.get("current",[])
     if int(x["event"]) < REVIEW_GW
@@ -16157,8 +16146,7 @@ if len(_review_final_players) != 11 or _review_formation_counts["GK"] != 1 or no
 formation = "-".join(str(_review_formation_counts[position]) for position in ("DEF", "MID", "FWD"))
 
 _review_points_available = vx_review_number(current_hist.get("points")) is not None
-_review_score_text = (f" and {gw_points} {'provisional net ' if GW_REVIEW_PARTIAL else ''}points"
-                      if _review_points_available else "")
+_review_score_text = f" and {gw_points} points" if _review_points_available else ""
 _review_opening = f"Let's review Gameweek {REVIEW_GW}: a {formation}{_review_score_text}."
 if _review_final_ids != _review_selected_ids and _review_final_available:
     _review_opening = f"Gameweek {REVIEW_GW}: the final {formation}{_review_score_text}."
@@ -16275,7 +16263,7 @@ if _review_price_pressure:
 _clean_availability = all(context["status"] == "a" and not context["news"] for context in _review_narration_context.values())
 _review_narration["outro"] = (
     ("There are no official availability flags in this squad. " if _clean_availability else "")
-    + ("These are not settled returns. " if GW_REVIEW_PARTIAL else "")
+    + ("One match is still to finish. " if GW_REVIEW_PARTIAL else "")
     + "So that's where the squad stands. One quiet week isn't the whole story; minutes and upcoming fixtures matter much more."
 )
 segments.append({"id": "metrics_intro", "text": "Now, did the captaincy pay off?"})
@@ -16318,15 +16306,6 @@ if __import__("os").environ.get("VORTEX_DAY1_COMPACT") == "1":
         review_gw=REVIEW_GW, points=gw_points if _review_points_available else None,
         rank_change=int(prev_rank) - int(cur_rank) if prev_rank and cur_rank else None,
         partial=GW_REVIEW_PARTIAL, automatic_subs=picks.get("automatic_subs") or [],
-    )
-if GW_REVIEW_PARTIAL:
-    next(beat for beat in segments if beat["id"] == "headline")["text"] = (
-        _day1_observed.provisional_headline(GW_REVIEW["adaptive"])
-    )
-    _close = next(beat for beat in segments if beat["id"] == "review_close")
-    _close["text"] = _day1_observed.provisional_close(
-        GW_REVIEW["adaptive"],
-        lambda pid: vx_review_full_name(next(p for p in review_players if p["id"] == pid)),
     )
 _bench_line = next((beat for beat in segments if beat["id"] == "bench_intro"), None)
 if _bench_line:
@@ -16634,8 +16613,6 @@ review_package={
     "gw":REVIEW_GW,
     "status":GW_REVIEW_STATUS_LOCAL,
     "fixture_state":dict(GW_REVIEW.get("fixture_state") or {}),
-    "adaptive_mode":GW_REVIEW["adaptive"]["mode"],
-    "snapshot_revision":GW_REVIEW["adaptive"]["revision"],
     "players":review_players,
     "starters":review_starters,
     "bench":review_bench,
@@ -23666,9 +23643,8 @@ if SLIDE_SELECTION.get("03_projected_goals", True):
     from vortex import day1_player_hero
 
     _hero_session = _fpl_module._vx_http_session()
-    VX_PLAYER_HERO = day1_player_hero.analyze_for_episode(
+    VX_PLAYER_HERO = day1_player_hero.analyze(
         boot, _fpl_module._vx_get_json(_hero_session, "/fixtures/"), live, int(REVIEW_GW),
-        review_status=globals().get("GW_REVIEW_STATUS", "FINAL"),
     )
     for _hero_profile in VX_PLAYER_HERO["players"]:
         _hero_id = _hero_profile["player_id"]
@@ -25974,9 +25950,8 @@ for key,(src_name,out_name) in SCENES.items():
 
         if duration >= 120:
             raise RuntimeError(f"Player Hero segment must be under two minutes, got {duration:.2f}s")
-        cues = [] if VX_PLAYER_HERO.get("status_only") else [
-            vx_phrase_span(words, anchor, required=True, context="Player Hero")[0]
-            for anchor in PLAYER_CUES]
+        cues = [vx_phrase_span(words, anchor, required=True, context="Player Hero")[0]
+                for anchor in PLAYER_CUES]
         if cues != sorted(set(cues)):
             raise RuntimeError("Player Hero cues must follow narration order")
         out.write_text(day1_player_hero.render(VX_PLAYER_HERO, cues, VX_PLAYER_HERO_ASSETS, vortex_logo_html),
@@ -27162,9 +27137,8 @@ premium_rails = {}
 if os.environ.get("VORTEX_DAY1_PREMIUM_BROADCAST") == "1":
     from vortex import day1_broadcast
     premium_scenes = day1_broadcast.scene_manifest(
-        reports, int(REVIEW_GW), int(NEXT_GW), FPS,
+        reports, int(REVIEW_GW), int(NEXT_GW), FPS, vortex_logo_uri,
         review_status=GW_REVIEW_STATUS, latest_completed=LATEST_COMPLETED_GW,
-        season_start=int(EPL_SEASON),
     )
     premium_rails = {scene["number"]: scene for scene in premium_scenes}
 

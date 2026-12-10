@@ -11,7 +11,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from .day1_player_hero import analyze_for_episode, verified_full_time
+from .day1_player_hero import analyze, verified_full_time
 
 FPL_API = "https://fantasy.premierleague.com/api"
 
@@ -59,7 +59,7 @@ def _retry_delay(header, attempt):
 
 def fetch_json(path):
     request = Request(
-        f"{FPL_API}{path}",
+        f"{FPL_API}{path}?_vx={time.time_ns()}",
         headers={**FPL_REQUEST_HEADERS, "Cache-Control": "no-cache, no-store"},
     )
     return _fetch_json(request, f"FPL {path}")
@@ -117,8 +117,7 @@ def select_review(bootstrap, fixtures, *, now=None):
     for field in ("elements", "teams", "element_types"):
         _rows(bootstrap.get(field), f"bootstrap-static.{field}")
     events = _rows(bootstrap.get("events"), "bootstrap-static.events")
-    if not isinstance(fixtures, list) or any(not isinstance(f, dict) for f in fixtures):
-        raise ValueError("Official FPL fixtures must contain records")
+    fixtures = _rows(fixtures, "fixtures")
     if any(type(event.get("id")) is not int or event["id"] < 1 for event in events):
         raise ValueError("Official FPL events contain an invalid Gameweek ID")
     by_id = {event["id"]: event for event in events}
@@ -136,17 +135,16 @@ def select_review(bootstrap, fixtures, *, now=None):
     if preview not in future_ids:
         raise NotReady(f"Official FPL still points at GW{preview}, whose deadline has passed; retry after the feed advances")
 
-    past = [gw for gw, deadline in deadlines.items() if deadline <= now]
-    if not past:
-        raise NotReady(f"Season opening: no official deadline review for upcoming GW{preview}")
-    review = max(past, key=lambda gw: (deadlines[gw], gw))
-    event = by_id[review]
+    review = preview - 1
+    event = by_id.get(review)
+    if event is None:
+        raise NotReady(f"GW{preview} preview has no preceding official Gameweek to review")
     matches = [fixture for fixture in fixtures if fixture.get("event") == review]
     if not any(fixture.get("event") == preview for fixture in fixtures):
-        raise NotReady(f"Official FPL has no fixtures for upcoming GW{preview}; forward model unavailable")
+        raise NotReady(f"Official FPL has no fixtures for upcoming GW{preview}")
     complete = sum(verified_full_time(fixture) for fixture in matches)
-    # Zero full-time results is a valid provisional state; the actual squad
-    # picks/live data and no-hero editorial fallback are checked before render.
+    if not complete:
+        raise NotReady(f"Official FPL GW{review} has no verified full-time results to review")
     final = (
         event.get("finished") is True and event.get("data_checked") is True
         and all(fixture.get("finished") is True for fixture in matches)
@@ -202,13 +200,7 @@ def verify_notebook_snapshot(namespace):
         fixtures = loader._vx_get_json(session, "/fixtures/")
     review, preview, _, status = verify_run_gameweeks(data["bootstrap"], fixtures)
     fixture_state = data["fixture_state_counts_by_gw"].get(review)
-    matches = [f for f in fixtures if f.get("event") == review]
-    if fixture_state is None and not matches:
-        fixture_state = dict(fixtures=0, started=0, minutes_90_plus=0,
-                             status_complete=0, scores_present=0, completed=0)
-    if (data["next_gw"] != preview or fixture_state is None
-            or fixture_state["fixtures"] != len(matches)
-            or fixture_state["completed"] != sum(verified_full_time(f) for f in matches)):
+    if data["next_gw"] != preview or not fixture_state or not fixture_state["completed"]:
         raise NotReady("The notebook and official Day 1 readiness check disagree on the review and preview.")
     data.update(review_gw=review, review_status=status, review_fixture_state=fixture_state)
     namespace["AUTO_REVIEW_GW"] = review
@@ -217,22 +209,9 @@ def verify_notebook_snapshot(namespace):
     print(f"Day 1 notebook confirmed GW{review} ({status}) and upcoming GW{preview}.", flush=True)
 
 
-def check_live(*, verify=False, route_boundaries=False):
+def check_live(*, verify=False):
     bootstrap = fetch_json("/bootstrap-static/")
     fixtures = fetch_json("/fixtures/")
-    if route_boundaries:
-        from .day1_engine.snapshot import create_snapshot
-        from .day1_engine.boundary_plan import boundary_mode
-        from .day1_engine.adaptive import gameweek_context
-        observed = datetime.now(timezone.utc).isoformat()
-        snap = create_snapshot(bootstrap, fixtures, {}, observed_at=observed,
-                               source_times={p:observed for p in ("/bootstrap-static/","/fixtures/")})
-        boundary = boundary_mode(snap)
-        if boundary:
-            ctx = gameweek_context(snap)
-            return {"route":"boundary", "boundary_mode":boundary, "review_gw":ctx["review_gw"],
-                    "preview_gw":ctx["preview_gw"], "preview_deadline_utc":ctx["preview_deadline_utc"],
-                    "review_status":ctx["mode"]}
     select_gameweeks = verify_run_gameweeks if verify else select_review
     review, preview, deadline, status = select_gameweeks(bootstrap, fixtures)
     if verify:
@@ -242,22 +221,10 @@ def check_live(*, verify=False, route_boundaries=False):
     if not isinstance(live, dict):
         raise ValueError(f"Official FPL GW{review} live feed must be a JSON object")
     _rows(live.get("elements"), f"GW{review} live.elements")
-    from .day1_engine.snapshot import create_snapshot
-    from .day1_engine.adaptive import gameweek_context
-    observed = datetime.now(timezone.utc).isoformat()
-    # This receipt describes preflight inspection, not the later immutable
-    # notebook review. Production records the actual per-endpoint times.
-    context = gameweek_context(create_snapshot(
-        bootstrap, fixtures, {str(review):live}, observed_at=observed,
-        source_times={p:observed for p in ("/bootstrap-static/","/fixtures/",f"/event/{review}/live/")}))
-    if (context["review_gw"],context["preview_gw"]) != (review,preview):
-        raise NotReady("Official deadline selection disagrees with the current preview")
-    analyzed = analyze_for_episode(bootstrap, fixtures, live, review, review_status=status)
+    analyzed = analyze(bootstrap, fixtures, live, review)
     print(f"Day 1 FPL data ready: GW{review} ({status}), preview GW{preview}, "
           f"deadline {deadline.isoformat()}, {analyzed['candidates_analyzed']} verified hero candidates.")
-    return {"route":"standard", "boundary_mode":"", "review_gw": review, "review_status": status,
-            "adaptive_mode": context["mode"], "completed_count": context["completed_count"],
-            "remaining_count": context["remaining_count"],
+    return {"review_gw": review, "review_status": status,
             "preview_gw": preview, "preview_deadline_utc": deadline.isoformat()}
 
 
@@ -267,7 +234,6 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check-drive", action="store_true")
     mode.add_argument("--verify-environment", action="store_true")
-    mode.add_argument("--route-boundaries", action="store_true")
     args = parser.parse_args()
     try:
         if args.check_drive:
@@ -276,7 +242,7 @@ def main():
                                 headers={"Authorization": "Bearer " + token["access_token"]}), "Google Drive API")
             print("Google Drive OAuth and read access: PASS")
             return
-        result = check_live(verify=args.verify_environment, route_boundaries=args.route_boundaries)
+        result = check_live(verify=args.verify_environment)
     except (RuntimeError, ValueError, KeyError, TypeError) as exc:
         raise SystemExit(f"Day 1 FPL preflight blocked production: {exc}") from exc
     if args.report and result is not None:

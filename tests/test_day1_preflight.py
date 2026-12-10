@@ -83,8 +83,8 @@ class Day1PreflightTests(unittest.TestCase):
 
     def test_missing_fixtures_or_no_preview_is_explicit(self):
         self.fixtures = [self.fixtures[-1]]
-        self.assertEqual(self.check()[:2], (11, 12))
-        self.assertEqual(self.check()[3], "LIVE/PARTIAL")
+        with self.assertRaisesRegex(NotReady, r"GW11.*no verified full-time"):
+            self.check()
         self.events.pop()
         with self.assertRaisesRegex(NotReady, "No upcoming official Gameweek"):
             self.check()

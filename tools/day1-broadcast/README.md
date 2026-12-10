@@ -1,9 +1,8 @@
 # FPL VORTEX Day 1 broadcast treatment
 
 The Day 1 GitHub workflow installs the renderer, then runs the existing scene
-pipeline. Assembly builds a new rail manifest from the freshly rendered clips
-and the verified review and planning gameweeks. All five scenes use the shared
-brand frame and the approved assets in `public/brand`.
+pipeline. Assembly builds a new rail manifest from the freshly rendered clips,
+the verified review and planning gameweeks, and the original channel logo.
 The animation, narration and analytical panels come from the native scene
 exports. A stale or provisional review blocks the premium master.
 
@@ -15,27 +14,8 @@ production assembler calculates frame counts at its configured output fps.
 
 Run `npm ci` and `npm run studio` and select **Day1Broadcast**. Use
 `npx remotion render index.jsx Day1Broadcast FPL_VORTEX_Day1.mp4` for a local
-export. **BroadcastRails** previews the shared framing. **VortexMaster** is a
-branded canvas with editable scene metadata and a selectable theme.
-
-## Graphics masters
-
-The [design standard](../../DESIGN.md) documents the approved artwork, ten
-palettes and typography. `design-system/tokens.json` is the runtime source.
-The local font files include their open font licenses.
-
-From `tools/day1-broadcast`, render all ten palettes at each requested size.
-
-```sh
-npm ci
-node render-templates.cjs ./master-renders 8k 4k
-```
-
-The size arguments also accept `1440p`, `1080p` and `720p`. The template PNGs
-have empty episode fields. Pass `theme`, `day`, `number`, `title`, `label` and
-`season` under `scene` in the Remotion composition to fill the header. The
-command renders graphics locally. Day 1 video modes remain Draft at 480p/10 fps
-and Final at 4K/30 fps.
+export. **BroadcastRails** previews the shared framing. Geometry defaults are
+presentation settings in `vortex/day1_broadcast.py`.
 
 ## Scene 05 — live optimized Value Board
 
@@ -55,9 +35,9 @@ Forecasts are **VORTEX research estimates**, not official future points.
 vice-captain and bench sequence for **each** of the next five GWs.
 `ValueBoard.jsx` swaps the green-pitch XI on Ryan's narrated GW cues.
 The right rail shows the next fixture list, five weekly projections and
-the highest-owned selected players with net market movement. The approved
-VORTEX and Premier League marks frame the dynamic heading, with the supplied
-social footer below.
+the highest-owned selected players with net market movement. The
+original FPL VORTEX channel crest and name remain in the header, with
+the four social handles in the footer.
 
 `vortex/day1_value_render.py` preserves original Scenes 01–04 and
 renders a real fifth scene with natural Ryan audio. It verifies GW

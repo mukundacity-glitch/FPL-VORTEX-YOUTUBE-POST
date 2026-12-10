@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import math
-import os
 from pathlib import Path
 import subprocess
 
@@ -52,8 +51,8 @@ def capture_scene_evidence(video, timeline, slide_dir):
             "-frames:v", "1", "-threads", "1", str(path),
         ], check=True)
         with Image.open(path) as image:
-            if image.size != ((854, 480) if os.environ.get('VORTEX_DAY1_RENDER_QUALITY') == 'DRAFT' else (3840, 2160)):
-                raise RuntimeError(f"Final scene {scene['number']} frame does not match selected render mode")
+            if image.size != (3840, 2160):
+                raise RuntimeError(f"Final scene {scene['number']} frame is not 4K")
             frame = image.convert("L").resize((192, 108))
         dark_pixels = sum(frame.histogram()[:24])
         if dark_pixels >= frame.width * frame.height * .98:

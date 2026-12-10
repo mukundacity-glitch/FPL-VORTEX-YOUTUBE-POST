@@ -69,8 +69,6 @@ Both #151 and #165 used `1_final_day1.py` SHA-256 `bf40d1b01786b66208f208023c5d0
 
 ## Validation and recovery
 
-> Historical commands for the incident branch only. Current Day 1 on `main` has no dispatch inputs; do not pass `mode` flags or use a normal Day 1 run as a non-uploading test.
-
 Local validation passed 201 Day 1 tests with the browser-dependent layout case excluded because Chromium hit a sandbox socket permission restriction. A replay of GW10 using official historical fixture and live-data payloads and the previous preview pointer reconciled 313 Player Hero candidates. The current live dry-run blocked GW11 with 9/10 full-time, zero finalized fixtures, and the next kickoff. The revised private production job requires a dispatch after official settlement.
 
 ```bash

@@ -77,9 +77,7 @@ def build_brief(snapshot, *, next_gw, now=None, forecasts=None,
         raise ValueError("Gameweek absent from official event snapshot")
     event = events[gw]
     fixtures = [f for f in snapshot.get("fixtures", []) if f.get("event") == gw]
-    locked_blank = (not fixtures and snapshot.get("adaptive", {}).get("blank_gameweek") is True
-                    and snapshot["adaptive"].get("score_locked") is True)
-    final = (bool(fixtures) or locked_blank) and bool(event.get("finished")) and bool(event.get("data_checked")) and all(
+    final = bool(fixtures) and bool(event.get("finished")) and bool(event.get("data_checked")) and all(
         f.get("finished") and f.get("team_h_score") is not None
         and f.get("team_a_score") is not None for f in fixtures)
     status = "FINAL" if final and snapshot.get("status") == "FINAL" else "PROVISIONAL"
@@ -174,17 +172,7 @@ def build_brief(snapshot, *, next_gw, now=None, forecasts=None,
         "Bench points (raw)": official(bench_points, "live", methodology="original-bench-raw-points-v1"),
         "Transfer cost": official(cost, cost_source),
     }
-    adaptive = snapshot.get("adaptive")
-    if adaptive and status != "FINAL":
-        # The same observed net/gross shown on the pitch and spoken by Ryan.
-        # Official rank/points are not settled even if endpoints expose a value.
-        for key in ("Official GW points", "Overall rank", "Rank movement", "Gameweek rank"):
-            scoreboard[key] = official(None, "history")
-        scoreboard["Before deductions"] = official(adaptive["score"]["observed_gross"], "live",
-                                                     methodology="official-applied-multipliers-v1")
-        scoreboard["After deductions"] = official(adaptive["score"]["observed_net"], "live",
-                                                    methodology="applied-points-minus-official-hit-v1")
-    if reconciliation_issues and not (adaptive and status != "FINAL"):
+    if reconciliation_issues:
         for key in ("Official GW points", "Before deductions", "After deductions",
                     "Captain points (applied)", "Bench points (raw)"):
             scoreboard[key]["freshnessStatus"] = "not_verified"
@@ -193,8 +181,7 @@ def build_brief(snapshot, *, next_gw, now=None, forecasts=None,
     # Derived values inherit the least fresh of ALL their input sources.
     for key in ("Before deductions", "After deductions", "Captain points (applied)", "Bench points (raw)"):
         item = scoreboard[key]
-        endpoints = ("live", "picks") if adaptive and status != "FINAL" else ("live", "picks", "history")
-        dependencies = [official(1, endpoint) for endpoint in endpoints]
+        dependencies = [official(1, endpoint) for endpoint in ("live", "picks", "history")]
         if any(d["freshnessStatus"] == "not_verified" for d in dependencies):
             item["freshnessStatus"] = "not_verified"
         elif any(d["freshnessStatus"] == "stale" for d in dependencies):
@@ -203,7 +190,7 @@ def build_brief(snapshot, *, next_gw, now=None, forecasts=None,
         stamps = [_time(d["retrievedAt"]) for d in dependencies]
         if all(stamps):
             item["retrievedAt"] = min(stamps).isoformat()
-        item["source"] = "Official FPL event-live + presenter picks" + (" + history" if "history" in endpoints else "")
+        item["source"] = "Official FPL event-live + presenter picks + history"
         item["confidence"] = "sourced" if item["freshnessStatus"] == "fresh" else "unverified"
     players = []
     for pick in picks:
@@ -273,7 +260,6 @@ def build_brief(snapshot, *, next_gw, now=None, forecasts=None,
             projections[key]["freshnessStatus"] = "unavailable"
         projections[key]["missingLabel"] = missing
     return dict(version=VERSION, reviewGW=gw, nextGW=next_gw, status=status,
-                adaptiveMode=adaptive.get("mode") if adaptive else None,
                 scoreReconciliation=dict(
                     status=score_reconciliation_status,
                     issues=reconciliation_issues,
@@ -284,7 +270,7 @@ def build_brief(snapshot, *, next_gw, now=None, forecasts=None,
                     calculatedNet=net,
                 ),
                 generatedAt=now.astimezone(EASTERN).isoformat(), scoreboard=scoreboard,
-                players=players, projections=projections, personalTeamAvailable=bool(picks and (current or adaptive)),
+                players=players, projections=projections, personalTeamAvailable=bool(current and picks),
                 modelDataAvailable=any(p["fields"]["xPts"]["freshnessStatus"] == "fresh" for p in players),
                 nextTeamStatus="Current starting XI, bank and free transfers not verified",
                 reviewSource=official(gw, "live"))
@@ -333,13 +319,9 @@ def build_intro_agenda(selected_scenes, *, next_gw, review_gw=None,
              for scene, k, t, s, a, v in rows if scene in selected_scenes]
     if brief:
         by_key = {card["key"]: card for card in cards}
-        score = brief["scoreboard"]["After deductions" if brief.get("adaptiveMode") and brief["status"] != "FINAL" else "Official GW points"]
+        score = brief["scoreboard"]["Official GW points"]
         rank = brief["scoreboard"]["Rank movement"]
         by_key["review"]["subtitle"] = f"GW{review_gw} · {format_datum(score)} points · rank movement {format_datum(rank)} · {brief['status']}"
-        if brief.get("adaptiveMode") and brief["status"] != "FINAL":
-            by_key["review"]["subtitle"] = f"GW{review_gw} · {format_datum(score)} observed net pts · {brief['adaptiveMode'].replace('_', ' ')}"
-            if "numbers" in by_key:
-                by_key["numbers"]["subtitle"] = "Verified results when available / no speculative profiles"
         if not brief["personalTeamAvailable"]:
             by_key["review"]["subtitle"] = f"GW{review_gw} · Presenter team unavailable"
     return cards

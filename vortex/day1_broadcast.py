@@ -1,6 +1,5 @@
 """Frame the current Day 1 scene outputs with the shared broadcast rails."""
 
-from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -10,9 +9,6 @@ from PIL import Image, ImageDraw
 
 REVIEW_PANEL_CSS = Path(__file__).with_name("day1_review_panels.css")
 PROJECT = Path(__file__).resolve().parents[1] / "tools" / "day1-broadcast"
-DESIGN_TOKENS = PROJECT / "design-system" / "tokens.json"
-FDR_STYLE = PROJECT / "design-system" / "fdr.css"
-DESIGN = json.loads(DESIGN_TOKENS.read_text(encoding="utf-8"))
 # Crop windows describe the native renderer's furniture at 1920×1080.
 SCENES = {
     "00_intro": (1, "The Gameweek Brief", 150, 1080),
@@ -23,15 +19,7 @@ SCENES = {
 }
 
 
-def season_label(season_start=None):
-    if season_start is None:
-        now = datetime.now(timezone.utc)
-        season_start = now.year if now.month >= 7 else now.year - 1
-    return f"{season_start}/{(season_start + 1) % 100:02d}"
-
-
-def scene_manifest(reports, review_gw, next_gw, fps, *, review_status, latest_completed,
-                   season_start=None):
+def scene_manifest(reports, review_gw, next_gw, fps, logo, *, review_status, latest_completed):
     if not isinstance(review_gw, int) or not isinstance(next_gw, int) or not 1 <= review_gw < next_gw <= 38:
         raise ValueError("Expected a completed review gameweek and an upcoming planning gameweek")
     if review_gw != next_gw - 1 or review_status not in {"FINAL", "LIVE/PARTIAL"}:
@@ -39,7 +27,6 @@ def scene_manifest(reports, review_gw, next_gw, fps, *, review_status, latest_co
     if review_status == "FINAL" and review_gw != latest_completed:
         raise ValueError("Premium Day 1 final review must match the score-checked Gameweek")
     result = []
-    season = season_label(season_start)
     for report in reports:
         key = report["key"]
         if key not in SCENES:
@@ -48,9 +35,8 @@ def scene_manifest(reports, review_gw, next_gw, fps, *, review_status, latest_co
         frames = round(report["duration"] * fps)
         if frames < 1:
             raise ValueError(f"{key} has no usable video frames")
-        entry = dict(day=1, number=number, title=title, top=top, bottom=bottom, frames=frames,
-                     label=f"GW{review_gw if key in {'gw_review', '03_projected_goals'} else next_gw}",
-                     season=season, theme=DESIGN["sceneThemes"][key])
+        entry = dict(number=number, title=title, top=top, bottom=bottom, frames=frames,
+                     label=f"GW{review_gw if key in {'gw_review', '03_projected_goals'} else next_gw}", logo=logo)
         if key == "04_value_board" and report.get("value_board") is not None:
             payload = report["value_board"]
             if payload.get("nextGameweek") != next_gw:
@@ -64,13 +50,8 @@ def scene_manifest(reports, review_gw, next_gw, fps, *, review_status, latest_co
 
 def presentation_digest():
     digest = hashlib.sha256()
-    files = [
-        Path(__file__), DESIGN_TOKENS, FDR_STYLE, PROJECT / "index.jsx", PROJECT / "BroadcastFrame.jsx",
-        PROJECT / "broadcast.css", PROJECT / "render-rails.cjs", PROJECT / "package-lock.json",
-        *sorted((PROJECT / "public" / "brand").glob("*.png")),
-        *sorted((PROJECT / "design-system" / "fonts").glob("*.woff2")),
-    ]
-    for path in files:
+    for path in (Path(__file__), PROJECT / "index.jsx", PROJECT / "broadcast.css",
+                 PROJECT / "render-rails.cjs", PROJECT / "package-lock.json"):
         digest.update(path.read_bytes())
     return digest.hexdigest()
 
@@ -86,17 +67,13 @@ def render_rails(scenes, work):
 def video_filter(scene, index, rails_index, work, width, height, fps):
     """Keep source timing and aspect ratio. Rail rasters have transparent content windows."""
     number = scene["number"]
-    content = DESIGN["layout"]["content"]
-    canvas = DESIGN["canvas"]
-    source_height = scene["bottom"] - scene["top"]
-    scale = min(1, content["width"] / canvas["width"], content["height"] / source_height)
-    height_ratio = height / canvas["height"]
+    scale = min(1, 868 / (scene["bottom"] - scene["top"]))
     out_w = 2 * int(width * scale / 2)
-    out_h = 2 * int(height_ratio * source_height * scale / 2)
+    out_h = 2 * int(height * (scene["bottom"] - scene["top"]) * scale / 2160)
     x = 2 * ((width - out_w) // 4)
-    y = 2 * int((content["y"] * height_ratio + (content["height"] * height_ratio - out_h) / 2) / 2)
-    crop_y = 2 * int(scene["top"] * height_ratio / 2)
-    crop_h = 2 * int(source_height * height_ratio / 2)
+    y = 2 * int((112 * height / 1080 + (868 * height / 1080 - out_h) / 2) / 2)
+    crop_y = 2 * int(scene["top"] * height / 2160)
+    crop_h = 2 * int((scene["bottom"] - scene["top"]) * height / 2160)
     inputs = []
     for label in ("settled", "entrance"):
         source = work / f"rail-{number}-{label}.png"

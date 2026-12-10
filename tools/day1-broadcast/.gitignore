@@ -1,4 +1,2 @@
 node_modules/
-master-renders/
-public/*
-!public/brand/
+public/

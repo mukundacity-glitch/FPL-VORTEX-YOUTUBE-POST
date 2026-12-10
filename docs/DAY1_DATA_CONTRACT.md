@@ -16,26 +16,12 @@ models.py exposes the original 18 model cells and SHA-256 without executing vide
 Exact FDR authority: fpl_fdr at ba6cb14f83068ae224ebd0cdc5b1d92acb90e458; config, source, strength, probabilities, pipeline, render, Excel and data provenance jointly define numerical and presentation contracts. Legacy notebook FDR and value-board official-difficulty proxy are distinct; neither may replace authoritative FDR during Phase 4. No FDR workflow/source edits or parity claim.
 
 ## Remaining
-Actual private cross-repository runner authorization/admission passed in trusted-main non-publishing run 47726772562, job 146326762657. Independent official snapshot capture and approved-media runtime passed real PR CI; model-export contract and historical import tested with offline fixtures. Centralize all data/metrics and consumers in Phase 4 without discarding verified existing models. No Day 2/3 integration.
+Actual private cross-repository runner authorization/admission remains pending. Independent official snapshot capture and approved-media runtime passed real PR CI; model-export contract and historical import tested with offline fixtures. Centralize all data/metrics and consumers in Phase 4 without discarding verified existing models. No Day 2/3 integration.
 
 ### Private acquisition and media/runtime versioning
-A maintainer can verify the pinned historical archive on a trusted computer using the read-only `DAY1_HISTORY_READ_TOKEN` injected securely into the environment. From the repository root, run the following in a private shell without shell tracing. It does not touch Drive, render video, or use YouTube.
+A private operator can run `python -m vortex.day1_engine.history_import <exact-source-commit> /private/archive-directory` with `DAY1_HISTORY_READ_TOKEN` provided securely via environment. The CLI reads only the two pinned archive files, rejects redirects, validates before storing by checksum, refuses public-checkout destinations, does not print credentials or archive contents. No live credentialed import in public Actions or publishing changes. Approved audio and artwork source identities are locked, and the existing FFprobe and image checks remain. Direct Python pins plus verified historical constraints, exact Python/Node and npm lock are tested by the new non-publishing Day 1 runtime gate; FFmpeg/rclone security updates are retained within Ubuntu LTS and capabilities must pass.
 
-```bash
-(
-    set -eu
-    umask 077
-    archive_dir="$(mktemp -d /tmp/day1-history.XXXXXXXX)"
-    trap 'rm -rf -- "$archive_dir"' EXIT
-    python -m vortex.day1_engine.history_import 828d288b4dc82c38b0dfabc2b10a125487b3f4a4 "$archive_dir"
-)
-```
-
-The CLI reads only the two pinned archive files, rejects redirects, validates before storing by checksum, refuses public-checkout destinations, and does not print credentials or archive contents.
-
-Approved audio and artwork source identities are locked, and the existing FFprobe and image checks remain. Direct Python pins plus verified historical constraints, exact Python/Node and npm lock are tested by the new non-publishing Day 1 runtime gate; FFmpeg/rclone security updates are retained within Ubuntu LTS and capabilities must pass.
-
-The Day 1 Actions form has no verification or render-only options. The maintainer command above replaces the old credentialed archive check in Actions; it verifies archive access on that computer, not runner credentials, ongoing synchronization, or a live snapshot.
+The Day 1 manual workflow has a `verify_history_only` input (default false). On trusted main, true runs only the private history validation job, imports the known historical source revision using the read-only secret into temporary private storage, validates it, and removes it. It deliberately cannot produce or publish a video. This is a runtime access verification path, not ongoing historical-data synchronization or a live production snapshot. The actual runner test requires a configured credential and a successful run.
 
 The Day 1 asset contract additionally pins the exact original Inter font and OFL license by Git blob identity in vortex/scene3_assets; Scene 3/4 embed identical bytes independently of Day 2. Retained cross-workflow tests are safety audits only, not production data imports.
 
@@ -43,8 +29,4 @@ The `forecast.load_model_export` interface consumes the canonical MY-FPL-DATA pr
 
 The engine transport requests canonical public API paths with existing production HTTP headers and bounded error handling; it does not append the legacy undocumented cache-busting query or substitute another provider after HTTP denial. A current-source verification failure is explicit, never a fabricated or historical fallback. The existing production notebook and preflight remain unchanged until later migration.
 
-Verified engineering head 6bb984398d9b583a0f3fd845b864b337abb48797, merged 14300454694e7b7266478bd96d9ef65a663fe681. Real official snapshot and locked media validation PASS in Day 1 run 47724801094. Private source was independently validated through GW14; private runner access was verified by the trusted-main `verify_history_only` dispatch 47726772562 (job 146326762657); no production publishing or ongoing synchronization was performed. No full live model or publication approval.
-
-Phase 3 checkpoint: vortex/day1_engine/adaptive.py consumes the immutable snapshot; distinguishes PRE_MATCH, LIVE, PARTIAL, PROVISIONAL, FINAL, blank and season boundaries; tracks fixture and club/player remaining identities without inferring participation. manager_points uses official multipliers and transfer deductions only, omits missing totals and exposes official rank only after score lock. revision_identity excludes receipt timestamps but is not yet bound to publication. All nine offline scenarios and actual official snapshot classification passed in non-publishing CI 47729739602. Production admission/render/audio/upload unchanged; not yet a complete Phase 3 integration.
-
-Phase 3 active-season integration PR #141: verified observation of actual review picks, live points and official deductions; provisional rank withheld and observed score labeled in approved pitch/brief and contextual Ryan copy. Status-only Player Hero uses original layout when three reconciled profiles unavailable. Original final settlement gate retained; exact observed facts digest and render revision bind package to private upload tag/journal. Non-publishing CI 47732048755 passed real official entry observation and 311 test executions. Season opening/closing or fully blank upcoming GW requires an explicit no-review/no-preview renderer; no fake identities or forecast. Full live five-scene rendering and Ryan audio not certified by CI.
+Verified engineering head 6bb984398d9b583a0f3fd845b864b337abb48797, merged 14300454694e7b7266478bd96d9ef65a663fe681. Real official snapshot and locked media validation PASS in Day 1 run 47724801094. Private source was independently validated through GW14; private runner access remains unverified until the trusted-main `verify_history_only` dispatch succeeds. No full live model or publication approval.

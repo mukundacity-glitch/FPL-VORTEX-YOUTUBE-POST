@@ -3,14 +3,11 @@ name: Day 1
 on:
   workflow_dispatch:
     inputs:
-      render_quality:
-        description: 'DRAFT (480p / 10 FPS) or FINAL (4K / 30 FPS)'
-        type: choice
+      verify_history_only:
+        description: "Verify private historical archive access only (NO VIDEO OR UPLOAD)"
+        type: boolean
+        default: false
         required: true
-        default: FINAL
-        options:
-          - DRAFT
-          - FINAL
   pull_request:
     paths:
       - "1_final_day1.py"
@@ -77,9 +74,6 @@ on:
       - "tests/test_day1_scene2_restore.py"
       - "vortex/day1_engine/**"
       - "tests/test_day1_foundation.py"
-      - "tests/test_day1_adaptive.py"
-      - "tests/test_day1_adaptive_production.py"
-      - "tests/test_day1_boundary*.py"
       - "vortex/day1_prepare_assets.py"
       - "scripts/restore_day1_assets.sh"
       - "tests/test_day1_asset_restore.py"
@@ -112,12 +106,10 @@ permissions:
 jobs:
   fpl-preflight:
     name: Check official FPL Gameweek readiness
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && !inputs.verify_history_only
     runs-on: ubuntu-24.04
     timeout-minutes: 7
     outputs:
-      route: ${{ steps.readiness.outputs.route }}
-      mode: ${{ steps.readiness.outputs.mode }}
       review: ${{ steps.readiness.outputs.review }}
       preview: ${{ steps.readiness.outputs.preview }}
       deadline: ${{ steps.readiness.outputs.deadline }}
@@ -128,13 +120,13 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11.18"
-      - name: Validate official fixtures and adaptive review data
+      - name: Validate official fixtures, score lock and review data
         id: readiness
         shell: bash
         run: |
           set -euo pipefail
           report="${RUNNER_TEMP}/day1-readiness.json"
-          if ! python -m vortex.day1_preflight --route-boundaries --report "${report}" > "${RUNNER_TEMP}/day1-preflight.log" 2>&1; then
+          if ! python -m vortex.day1_preflight --report "${report}" > "${RUNNER_TEMP}/day1-preflight.log" 2>&1; then
             cat "${RUNNER_TEMP}/day1-preflight.log"
             tail -n 1 "${RUNNER_TEMP}/day1-preflight.log" >> "${GITHUB_STEP_SUMMARY}"
             exit 1
@@ -146,118 +138,20 @@ jobs:
           import sys
           from pathlib import Path
 
-          from datetime import datetime
-
           report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-
-          route, mode = report["route"], report["boundary_mode"]
-          review, preview, deadline = (report[k] for k in
-                                       ("review_gw", "preview_gw", "preview_deadline_utc"))
-          for gw in (review, preview):
-              if gw is not None and (type(gw) is not int or not 1 <= gw <= 38):
-                  raise SystemExit("Bad official gameweek identity")
-          if deadline is not None:
-              if not isinstance(deadline, str) or "\n" in deadline or "\r" in deadline:
-                  raise SystemExit("Bad official deadline")
-              if datetime.fromisoformat(deadline.replace("Z", "+00:00")).tzinfo is None:
-                  raise SystemExit("Official deadline has no time zone")
-          if route == "standard":
-              if mode or review is None or preview is None or not deadline:
-                  raise SystemExit("Standard notebook requires both real weeks and a preview deadline")
-          elif route == "boundary":
-              expected = {"season_opening": (False, True), "season_closing": (True, False),
-                          "blank_preview": (True, True)}
-              if expected.get(mode) != (review is not None, preview is not None):
-                  raise SystemExit("Inconsistent boundary mode or gameweeks")
-              if (preview is None) != (deadline is None):
-                  raise SystemExit("Inconsistent boundary preview deadline")
-          else:
-              raise SystemExit("Unknown Day 1 production route")
-          with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as outputs:
-              for name, value in (("route", route), ("mode", mode), ("review", review),
-                                  ("preview", preview), ("deadline", deadline)):
-                  print(f"{name}={value if value is not None else ''}", file=outputs)
-          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
-              print(f"Day 1 route: {route}. " + (f"Boundary {mode}; render QA only."
-                    if route == "boundary" else f"Review GW{review}, preview GW{preview}."), file=summary)
+          with (
+              Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as outputs,
+              Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary,
+          ):
+              print(f"review={report['review_gw']}", file=outputs)
+              print(f"preview={report['preview_gw']}", file=outputs)
+              print(f"deadline={report['preview_deadline_utc']}", file=outputs)
+              print(f"Day 1 will review GW{report['review_gw']} ({report['review_status']}) and preview GW{report['preview_gw']}.", file=summary)
           PY
-
-  render-boundary:
-    name: Verify actual Day 1 boundary film (no upload)
-    needs: fpl-preflight
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.fpl-preflight.outputs.route == 'boundary'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.11.18"
-      - name: Install pinned rendering dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg fonts-dejavu-core
-          python -m pip install -c requirements-day1.constraints.txt Pillow edge-tts requests
-          ffprobe -version
-      - name: Render and validate without publishing
-        shell: bash
-        env:
-          MODE: ${{ needs.fpl-preflight.outputs.mode }}
-          REVIEW: ${{ needs.fpl-preflight.outputs.review }}
-          PREVIEW: ${{ needs.fpl-preflight.outputs.preview }}
-        run: |
-          set -euo pipefail
-          out="${RUNNER_TEMP}/day1-boundary"
-          python -m vortex.day1_engine.boundary --mode "$MODE" \
-            --expected-review "${REVIEW:-}" --expected-preview "${PREVIEW:-}" --output "$out"
-          test -s "$out/day1-boundary.mp4"
-          python - "$out" "$MODE" <<'PYVERIFY'
-          import hashlib, json, sys
-          from pathlib import Path
-          root = Path(sys.argv[1])
-          audit = json.loads((root / "audit.json").read_text())
-          keys = audit["scene_keys"]
-          with (root / "day1-boundary.mp4").open("rb") as stream:
-              actual_hash = hashlib.file_digest(stream, "sha256").hexdigest()
-          if not (audit["verified"] is True and audit["mode"] == sys.argv[2]
-                  and audit["publication"] == "not_submitted"
-                  and audit["voice"] == "en-GB-RyanNeural"
-                  and audit["video_sha256"] == actual_hash and audit["duration"] > 0
-                  and len(set(keys)) == len(keys) == len(audit["sections"])
-                  == len(audit["verified_final_scenes"]) == 5):
-              raise SystemExit("Boundary video does not match its verification receipt")
-          PYVERIFY
-          echo "Day 1 boundary render verified: $MODE; no upload." >> "${GITHUB_STEP_SUMMARY}"
-
-      - name: Prepare boundary Draft preview
-        if: inputs.render_quality == 'DRAFT'
-        shell: bash
-        run: |
-          ffmpeg -v error -y -i "${RUNNER_TEMP}/day1-boundary/day1-boundary.mp4" -vf "scale=854:480,fps=10" -c:v libx264 -pix_fmt yuv420p -c:a aac "${RUNNER_TEMP}/day1-boundary/draft.mp4"
-      - name: Save boundary Draft preview
-        if: inputs.render_quality == 'DRAFT' && github.event.repository.private == true
-        uses: actions/upload-artifact@v7
-        with:
-          name: day-1-boundary-draft
-          path: ${{ runner.temp }}/day1-boundary/draft.mp4
-          if-no-files-found: error
-      - name: Save boundary Final MP4
-        if: inputs.render_quality == 'FINAL' && github.event.repository.private == true
-        uses: actions/upload-artifact@v7
-        with:
-          name: day-1-boundary-final
-          path: ${{ runner.temp }}/day1-boundary/day1-boundary.mp4
-          if-no-files-found: error
 
   run-day-1:
     needs: fpl-preflight
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.fpl-preflight.outputs.route == 'standard'
+    if: github.event_name == 'workflow_dispatch' && !inputs.verify_history_only
     concurrency:
       group: fpl-vortex-day-1
       cancel-in-progress: false
@@ -265,12 +159,19 @@ jobs:
     env:
       PYTHONUNBUFFERED: "1"
       VORTEX_DAY1_VIDEO_TARGET_SECONDS: "330"
-      VORTEX_DAY1_RENDER_QUALITY: ${{ inputs.render_quality }}
       SOURCE_FILE: 1_final_day1.py
       VORTEX_DAY1_REVIEW_GW: ${{ needs.fpl-preflight.outputs.review }}
       VORTEX_DAY1_PREVIEW_GW: ${{ needs.fpl-preflight.outputs.preview }}
       VORTEX_DAY1_PREVIEW_DEADLINE: ${{ needs.fpl-preflight.outputs.deadline }}
       DAY1_ASSET_DIR: /content/drive/MyDrive/FPL_VORTEX/Assets
+      GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+      GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
+      YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
+      YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
+      YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
+      YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
+      ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
     name: Generate and upload the private Day 1 video
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -278,8 +179,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-        with:
-          persist-credentials: false
 
       - name: Clone Day 1 FPL Core data
         uses: actions/checkout@v7
@@ -344,13 +243,6 @@ jobs:
           python -m unittest discover -s tests -p 'test_day1_value_board.py' -v
 
       - name: Verify private YouTube upload configuration
-        env:
-          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
-          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
-          YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
-          YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
-          YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
-          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
         shell: bash
         run: |
           python - <<'PY'
@@ -420,13 +312,6 @@ jobs:
           python -m unittest discover -s tests -p 'test_day1_broadcast.py' -v
 
       - name: Verify YouTube OAuth grant and private channel before rendering
-        env:
-          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
-          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
-          YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
-          YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
-          YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
-          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
         run: python -m vortex.youtube_private_upload --check-credentials
 
       - name: Install Chromium runtime
@@ -434,10 +319,6 @@ jobs:
         run: python -m playwright install --with-deps chromium
 
       - name: Configure private Google Drive connection
-        env:
-          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
-          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
-          GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
         shell: bash
         run: |
           python - <<'PY'
@@ -632,16 +513,11 @@ jobs:
       - name: Execute Day 1 cells once in order
         shell: bash
         env:
-          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           VORTEX_DAY1_COMPACT: "1"
           VORTEX_DAY1_PREMIUM_BROADCAST: "1"
         run: |
           set -o pipefail
-          # This run creates a private draft. Keep raw notebook output off
-          # the public Actions console.
-          day1_log() { (umask 077; cat > "${RUNNER_TEMP}/day-1.log"); }
-          trap 'echo "::error::Day 1 notebook failed; its detailed log stayed on the runner."' ERR
-          python - <<'PY' 2>&1 | day1_log
+          python - <<'PY' 2>&1 | tee "${RUNNER_TEMP}/day-1.log"
           import asyncio
           import hashlib
           import os
@@ -668,22 +544,6 @@ jobs:
           # session in memory to use the same browser-style headers as preflight.
           from vortex.day1_notebook_runtime import patch_day1_fpl_session
           source = patch_day1_fpl_session(source)
-          quality = os.environ['VORTEX_DAY1_RENDER_QUALITY']
-          if quality not in {'DRAFT', 'FINAL'}:
-              raise SystemExit('Invalid Day 1 render quality')
-          for old, new in (
-              ('MP4_QUALITY = "FINAL"', f'MP4_QUALITY = "{quality}"'),
-              ('VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FPS = 854, 480, 5', 'VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FPS = 854, 480, 10'),
-              ('VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FPS = 3840, 2160, 24', 'VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FPS = 3840, 2160, 30'),
-          ):
-              if source.count(old) != 1:
-                  raise SystemExit(f'Render control changed: {old}')
-              source = source.replace(old, new, 1)
-          aspect_guard = "if W * 9 != H * 16:"
-          if source.count(aspect_guard) != 1:
-              raise SystemExit("GW Review aspect-ratio guard changed")
-          source = source.replace(aspect_guard,
-              "if W * 9 != H * 16 and not (MP4_QUALITY == 'DRAFT' and (W, H) == (854, 480)):", 1)
 
           marker = re.compile(
               r"(?m)(?=^# ={20,}\n# [^\n]*\bCELL\s+\d+[A-Za-z]?\b[^\n]*\n)"
@@ -810,43 +670,9 @@ jobs:
         shell: bash
         run: python -m vortex.day1_media
 
-      - name: Verify selected MP4 dimensions and frame rate
-        id: verify_render_quality
-        shell: bash
-        run: |
-          python - <<'PY'
-          import json, os, subprocess
-          from fractions import Fraction
-          from pathlib import Path
-          files = list(Path("/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO/MP4").glob("*COMBINED*.mp4"))
-          if len(files) != 1:
-              raise SystemExit("Expected exactly one combined MP4")
-          stream = json.loads(subprocess.check_output([
-              "ffprobe", "-v", "error", "-select_streams", "v:0",
-              "-show_entries", "stream=width,height,avg_frame_rate", "-of", "json", str(files[0])
-          ], text=True))["streams"][0]
-          expected = (854, 480, 10) if os.environ["VORTEX_DAY1_RENDER_QUALITY"] == "DRAFT" else (3840, 2160, 30)
-          actual = (stream["width"], stream["height"], Fraction(stream["avg_frame_rate"]))
-          if actual != expected:
-              raise SystemExit(f"Render mismatch: {actual} != {expected}")
-          print(f"Verified Day 1 output: {actual}")
-          PY
-
-      - name: Save Draft MP4 for review without uploading to YouTube
-        if: inputs.render_quality == 'DRAFT' && github.event.repository.private == true
-        uses: actions/upload-artifact@v7
-        with:
-          name: day-1-draft-${{ github.run_number }}
-          path: /content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO/MP4/*COMBINED*.mp4
-          if-no-files-found: error
-          retention-days: 7
-
       - name: Verify all five scenes in the final MP4 and build YouTube chapters
         shell: bash
-        run: |
-          python -m vortex.youtube_studio_package >/dev/null 2>&1 || {
-            echo "::error::Day 1 verified chapters and private metadata package could not be built."; exit 1;
-          }
+        run: python -m vortex.youtube_studio_package
 
       - name: Validate Day 1 output
         id: validate_day1_output
@@ -1000,7 +826,6 @@ jobs:
         run: python -m vortex.day1_preflight --verify-environment
 
       - name: Publish outputs and persistent state to Google Drive
-        if: inputs.render_quality == 'FINAL'
         shell: bash
         run: |
           set -euo pipefail
@@ -1032,45 +857,32 @@ jobs:
           publish_if_present "FPL_VORTEX_DATA/06_SNAPSHOTS"
           publish_if_present "FPL_VORTEX_DATA/07_LOGS"
 
-      - name: Upload final 4K video privately to YouTube (or selected Draft)
+      - name: Upload final 4K video privately to YouTube
         shell: bash
         env:
-          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
-          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
-          YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
-          YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
-          YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
-          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
           VORTEX_DAY1_UPLOAD_JOURNAL: vortex-drive:FPL_VORTEX/DAY1_UPLOAD_JOURNAL
-        run: |
-          python -m vortex.youtube_private_upload >/dev/null 2>&1 || {
-            echo "::error::Day 1 private upload did not complete. Check the receipt in private Drive before retrying."; exit 1;
-          }
+        run: python -m vortex.youtube_private_upload
 
-      - name: Confirm private YouTube draft without publishing its ID
+      - name: Confirm PRIVATE YouTube draft and show Studio link
         shell: bash
-        run: |
-          GITHUB_STEP_SUMMARY=/dev/null python -m vortex.day1_upload_status >/dev/null 2>&1 || {
-            echo "::error::A verified private YouTube receipt was not found."; exit 1;
-          }
-          echo "Private draft verified. Review it in YouTube Studio > Content." >> "${GITHUB_STEP_SUMMARY}"
+        run: python -m vortex.day1_upload_status
 
       - name: Save YouTube private-upload receipt to Google Drive
-        if: ${{ always() }}
+        if: always()
         shell: bash
         run: |
           receipt="/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO/DATA/youtube_private_upload.json"
           if [[ -s "${receipt}" ]]; then
             rclone copyto \
               "${receipt}" \
-              "vortex-drive:FPL_VORTEX/$([[ \"$VORTEX_DAY1_RENDER_QUALITY\" == DRAFT ]] && echo DAY1_DRAFT_RECEIPTS || echo \"FIRST VIDEO/DATA\")/youtube_private_upload.json"
+              "vortex-drive:FPL_VORTEX/FIRST VIDEO/DATA/youtube_private_upload.json"
             echo "Saved YouTube private-upload receipt to Google Drive"
           else
             echo "No YouTube private-upload receipt was created"
           fi
 
       - name: Save the complete five-scene Day 1 MP4
-        if: ${{ !cancelled() && github.event.repository.private == true && steps.validate_day1_output.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.validate_day1_output.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           path: /content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO/MP4/*COMBINED*.mp4
@@ -1078,8 +890,8 @@ jobs:
           archive: false
           retention-days: 14
 
-      - name: Keep the Day 1 execution log in private repositories only
-        if: ${{ always() && github.event.repository.private == true }}
+      - name: Upload Day 1 execution log
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: day-1-log-${{ github.run_number }}
@@ -1087,11 +899,41 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  verify-private-history:
+    name: Day 1 private historical archive access (non-publishing)
+    if: github.event_name == 'workflow_dispatch' && inputs.verify_history_only && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11.18"
+      - name: Verify pinned private archive in temporary runner storage
+        shell: bash
+        env:
+          DAY1_HISTORY_READ_TOKEN: ${{ secrets.DAY1_HISTORY_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${DAY1_HISTORY_READ_TOKEN:-}" ]]; then
+            echo "::error::DAY1_HISTORY_READ_TOKEN is not configured. A read-only MY-FPL-DATA credential is required."
+            exit 1
+          fi
+          umask 077
+          archive_dir="$(mktemp -d "${RUNNER_TEMP}/day1-history.XXXXXXXX")"
+          trap 'rm -rf -- "$archive_dir"' EXIT
+          python -m vortex.day1_engine.history_import 828d288b4dc82c38b0dfabc2b10a125487b3f4a4 "$archive_dir"
+          echo "Private historical archive validation: PASS (pinned historical replay only; no publication)." >> "${GITHUB_STEP_SUMMARY}"
+
   foundation-runtime:
     name: Day 1 locked runtime and approved media
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -1132,10 +974,6 @@ jobs:
               assert page.locator("h1").text_content() == "Day 1 renderer validation"
               browser.close()
           PY
-      - name: Verify contextual Ryan audio without publishing
-        env:
-          DAY1_VERIFY_RYAN_AUDIO: "1"
-        run: python -m unittest discover -s tests -p 'test_day1_adaptive_production.py' -k ActualRyanRuntimeTests -v
       - name: Generate and validate original public media without publishing
         shell: bash
         run: |
@@ -1147,14 +985,6 @@ jobs:
           python -m unittest discover -s tests -p 'test_day1_logo_restore.py' -v
           python -m unittest discover -s tests -p 'test_day1_foundation.py' -v
           python -m unittest discover -s tests -p 'test_day1_market_desk.py' -v
-      - name: Verify all three Day 1 boundary films against offline 4K media
-        timeout-minutes: 10
-        env:
-          # Exercise five final chapters per mode with recovered artwork and
-          # tone fixtures; this is separate from the Ryan smoke check.
-          DAY1_RUN_4K_BOUNDARY_REPLAY: "1"
-          DAY1_BOUNDARY_QA_ASSET_DIR: ${{ runner.temp }}/day1-approved-assets
-        run: python -m unittest discover -s tests -p 'test_day1_boundary*.py' -v
       - name: Validate real official snapshot in temporary non-publishing storage
         shell: bash
         run: |
@@ -1169,54 +999,7 @@ jobs:
           paths = list(Path(sys.argv[1]).glob("*.json"))
           assert len(paths) == 1, "Expected one immutable official snapshot"
           snap = load_snapshot(paths[0]).require_fresh()
-          from vortex.day1_engine.adaptive import gameweek_context
-          ctx = gameweek_context(snap)
-          assert ctx["completed_count"] + ctx["remaining_count"] == len(ctx["fixture_states"])
-          print(f"Verified adaptive gameweek facts: GW{ctx['focus_gw']} {ctx['mode']}")
           print("Verified real official snapshot, identity and checksums: PASS")
-          PY
-      - name: Verify real Day 1 entry observation without publishing
-        shell: bash
-        run: |
-          python - <<'PY'
-          import ast
-          from datetime import datetime, timezone
-          from pathlib import Path
-          from vortex.day1_engine.transport import fetch_json
-          from vortex.day1_engine.snapshot import create_snapshot
-          from vortex.day1_engine.adaptive import gameweek_context
-          from vortex.day1_engine.production import review_observation
-          from vortex.day1_preflight import fetch_json as get_public
-          tree = ast.parse(Path("1_final_day1.py").read_text())
-          entry = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
-                       and any(isinstance(t,ast.Name) and t.id=="FPL_TEAM_ID" for t in n.targets))
-          meta={}
-          def get(key,path,fetch=fetch_json):
-              value=fetch(path)
-              meta[key]={"retrievedAt":datetime.now(timezone.utc).isoformat()}
-              return value
-          boot=get("bootstrap","/bootstrap-static/")
-          fixtures=get("fixtures","/fixtures/")
-          now=datetime.now(timezone.utc).isoformat()
-          initial=create_snapshot(boot,fixtures,{},observed_at=now,source_times={
-              "/bootstrap-static/":meta["bootstrap"]["retrievedAt"],
-              "/fixtures/":meta["fixtures"]["retrievedAt"]})
-          ctx=gameweek_context(initial)
-          gw=ctx["review_gw"]
-          if gw is None:
-              print("Season opening has no public deadline picks to verify; synthetic mode tests cover this condition.")
-          else:
-              live=get("live",f"/event/{gw}/live/")
-              picks=get("picks",f"/entry/{entry}/event/{gw}/picks/",get_public)
-              history=get("history",f"/entry/{entry}/history/",get_public)
-              # Observe provisionally here, without claiming the production
-              # two-poll final entry reconciliation or exposing raw entry data.
-              clean=[{k:v for k,v in f.items() if k not in ("team_h_difficulty","team_a_difficulty")} for f in fixtures]
-              observation=review_observation(dict(gw=gw,status="LIVE/PARTIAL",bootstrap=boot,
-                  fixtures=clean,live=live,picks=picks,history=history,provenance=meta))
-              assert observation["score"]["observed_net"] is not None
-              assert len(observation["revision"])==64
-              print("Real official entry observation and content revision: PASS (no publishing)")
           PY
 
   editorial-contracts:
@@ -1237,10 +1020,6 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_day1_preflight.py' -v
       - name: Test independent Day 1 data foundation (offline)
         run: python -m unittest discover -s tests -p 'test_day1_foundation.py' -v
-      - name: Test adaptive gameweek facts and provisional scoring (offline)
-        run: python -m unittest discover -s tests -p 'test_day1_adaptive.py' -v
-      - name: Test provisional production integration (non-publishing)
-        run: python -m unittest discover -s tests -p 'test_day1_adaptive_production.py' -v
       - name: Test generated Day 1 artwork and media contract
         run: python -m unittest discover -s tests -p 'test_day1_asset_restore.py' -v
       - name: Verify Day 1 Scene 3 and 4 rendering and metric contracts

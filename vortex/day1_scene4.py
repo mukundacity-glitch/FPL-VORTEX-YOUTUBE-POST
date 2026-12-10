@@ -7,7 +7,6 @@ import base64
 import json
 
 from .football_identity import full_club_name
-from .day1_broadcast import FDR_STYLE
 from .day1_scene3 import number, tile_rating, timing as beat_timing
 
 ASSETS = Path(__file__).resolve().parent
@@ -314,8 +313,7 @@ def outlook_timing(script, words, duration, span, normalize):
 
 
 def render_outlook(scene, cues, captions, original_css, original_js, logo, metric_cues=(), social=SOCIAL_CHANNELS):
-    fdr_css = FDR_STYLE.read_text(encoding="utf-8")
-    css = fdr_css + (ASSETS / "day1_scene4.css").read_text()
+    css = (ASSETS / "day1_scene4.css").read_text()
     js = (ASSETS / "day1_scene4.js").read_text()
     for name, asset, mime in (
         ("Rajdhani", ASSETS/"scene3_assets/rajdhani-bold.woff2", "font/woff2"),
@@ -324,7 +322,7 @@ def render_outlook(scene, cues, captions, original_css, original_js, logo, metri
         uri = base64.b64encode(asset.read_bytes()).decode()
         css += f"@font-face{{font-family:{name};src:url(data:{mime};base64,{uri});font-weight:700}}"
     display_scene = {key: scene[key] for key in ("gw", "weeks", "board", "stamp", "model_mode")}
-    payload = json.dumps(dict(scene=display_scene,cues=cues,captions=captions,cardCss=original_css,fdrCss=fdr_css,metricCues=metric_cues),ensure_ascii=False).replace("<","\\u003c")
+    payload = json.dumps(dict(scene=display_scene,cues=cues,captions=captions,cardCss=original_css,metricCues=metric_cues),ensure_ascii=False).replace("<","\\u003c")
     return (f'<!doctype html><html><head><meta charset="utf-8"><title>Day 1 · Numbers &amp; Market Outlook</title><style>{css}</style></head>'
             f'<body><main class="vx-s4"><header>{logo}<div><small>FPL VORTEX · DAY 1 · SCENE 04</small>'
             f'<h1>NUMBERS &amp; MARKET OUTLOOK</h1></div><b>GW{escape(str(scene["gw"]))}</b></header>'

@@ -23,8 +23,6 @@ import requests
 from PIL import Image
 
 from .day1_value_live import make_live_value_board
-from .day1_broadcast import season_label
-from .day1_scene3 import tile_rating
 from .day1_final_scenes import SCENE_KEYS
 from .youtube_studio_package import DAY1_MAX_EXPORT_SECONDS
 
@@ -206,12 +204,26 @@ def local_assets(board, root):
     if root.exists():
         shutil.rmtree(root)
     root.mkdir(parents=True, exist_ok=True)
-    board["season"] = season_label()
+    original = Path(os.environ.get("DAY1_LOGO_FILE", "/content/drive/MyDrive/elements/logo.png"))
+    if not original.is_file():
+        raise FileNotFoundError(f"Approved original FPL VORTEX logo missing: {original}")
+    with Image.open(original) as img:
+        img.convert("RGBA").save(root / "original-logo.png", format="PNG")
+    league = original.with_name("pl.png")
+    if not league.is_file():
+        league = next(Path("/content/drive/MyDrive").rglob("pl.png"), league)
+    if league.is_file():
+        with Image.open(league) as img:
+            rgba = img.convert("RGBA")
+            if rgba.getchannel("A").getextrema()[0] < 255:
+                alpha = rgba.getchannel("A")
+                rgba = Image.new("RGBA", rgba.size, "white")
+                rgba.putalpha(alpha)
+            rgba.crop(rgba.getbbox()).save(root / "league-logo.png")
+        board["leagueLogo"] = "value-assets/league-logo.png"
 
     with requests.Session() as session:
         for player in [*board["starters"], *board["bench"]]:
-            for fixture in player.get("fixtures", ()):
-                fixture["fdrBand"] = tile_rating(fixture.get("fdr"))["band"]
             portrait = root / f"player-{player['id']}.png"
             code = player.get("photoCode")
             base = "https://resources.premierleague.com"
@@ -259,12 +271,8 @@ def integrate(output_root, *, remotion_root):
     if len(originals) != 1 or len(audios) != 1:
         raise RuntimeError("Missing or ambiguous current-run four-scene combined master")
     master = originals[0]
-    mode = os.environ.get("VORTEX_DAY1_RENDER_QUALITY", "FINAL")
-    if mode not in {"DRAFT", "FINAL"}:
-        raise RuntimeError("Invalid Day 1 render mode")
-    width, height, fps = (854, 480, 10) if mode == "DRAFT" else (3840, 2160, 30)
-    if video_size(master) != (width, height):
-        raise RuntimeError("Canonical first-four-scene program differs from selected raster")
+    if video_size(master) != (3840, 2160):
+        raise RuntimeError("Canonical first-four-scene program is not true 3840x2160")
     before_seconds = duration(master)
     with tempfile.TemporaryDirectory(prefix="vortex-scene5-") as staging:
         work = Path(staging)
@@ -290,14 +298,12 @@ def integrate(output_root, *, remotion_root):
                  "durationInFrames": int(math.ceil((voice_duration + .5) * 30))}
         props_path = work / "value-board-props.json"
         write_json(props_path, props)
-        native_clip = work / "value-board-native-4k.mp4"
+        clip_1080 = work / "value-board-1080.mp4"
         run("npx", "remotion", "render", "index.jsx", "ValueBoardStandalone",
-            native_clip, "--props", props_path, "--codec", "h264", "--scale", "2", cwd=remotion_root)
-        if video_size(native_clip) != (3840, 2160):
-            raise RuntimeError("Scene 05 native render must be 3840x2160")
+            clip_1080, "--props", props_path, "--codec", "h264", cwd=remotion_root)
         clip = work / "value-board-4k.mp4"
         run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-            "-i", native_clip, "-vf", "setsar=1",
+            "-i", clip_1080, "-vf", "scale=3840:2160:flags=lanczos,setsar=1",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
             "-ar", "48000", "-movflags", "+faststart", clip)
@@ -310,8 +316,8 @@ def integrate(output_root, *, remotion_root):
         try:
             run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
                 "-i", master, "-i", clip, "-filter_complex",
-                f"[0:v]fps={fps},scale={width}:{height},setsar=1,format=yuv420p[v0];"
-                f"[1:v]fps={fps},scale={width}:{height},setsar=1,format=yuv420p[v1];"
+                "[0:v]fps=30,scale=3840:2160,setsar=1,format=yuv420p[v0];"
+                "[1:v]fps=30,scale=3840:2160,setsar=1,format=yuv420p[v1];"
                 "[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];"
                 "[1:a]aresample=48000,aformat=channel_layouts=stereo[a1];"
                 "[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]",
@@ -320,8 +326,8 @@ def integrate(output_root, *, remotion_root):
                 "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
                 "-movflags", "+faststart", temporary)
             measured = duration(temporary)
-            if video_size(temporary) != (width, height):
-                raise RuntimeError("Combined five-scene master differs from selected raster")
+            if video_size(temporary) != (3840, 2160):
+                raise RuntimeError("Combined five-scene master is not 4K")
             if abs(measured - (before_seconds + scene_duration)) > .5:
                 raise RuntimeError("Five-scene duration mismatch")
             # Perform video+audio decoding, not simply a file existence check.

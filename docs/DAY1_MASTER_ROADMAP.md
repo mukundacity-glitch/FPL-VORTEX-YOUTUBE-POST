@@ -28,14 +28,14 @@ Engineering checklist verified with offline/CI evidence and merged in PR #138. M
 
 ## Phase 2 — INDEPENDENT ARCHITECTURE AND DATA FOUNDATION
 
-Engineering foundation verified and merged in PR #139 (294 passing test executions, real official snapshot and approved-media runtime PASS). All 20 foundation checks verified, including P2.06 private historical archive access in trusted-main non-publishing run 47726772562 (job 146326762657). Merged development branch deletion verified; Phase 2 complete. Phase 4 handles full consumer integration and exact model/FDR parity. See DAY1_PROGRESS.md.
+Engineering foundation verified and merged in PR #139 (294 passing test executions, real official snapshot and approved-media runtime PASS). P2.06 remains pending actual private historical archive access from the Day 1 Actions runner; merged branch cleanup also pending. Phase 4 handles full consumer integration and exact model/FDR parity. See DAY1_PROGRESS.md.
 
 - [x] P2.01 Inventory all current Day 1 data dependencies.
 - [x] P2.02 Inventory all current Day 1 mathematical models.
 - [x] P2.03 Inspect both authoritative source repositories.
 - [x] P2.04 Identify verified historical data sources.
 - [x] P2.05 Create the independent centralized data engine.
-- [x] P2.06 Establish the historical data foundation.
+- [ ] P2.06 Establish the historical data foundation.
 - [x] P2.07 Establish consistent player, team, fixture, season and gameweek identifiers.
 - [x] P2.08 Establish versioned data contracts.
 - [x] P2.09 Establish timestamped production snapshots.
@@ -55,29 +55,27 @@ Engineering foundation verified and merged in PR #139 (294 passing test executio
 
 ## Phase 3 — ADAPTIVE GAMEWEEK INTELLIGENCE
 
-Owner authorized Phase 3. Adaptive engine PR #140 and active-season integration PR #141 merged; CI 47732048755 passed all five non-publishing jobs, 311 test executions (including repeats), real official entry observation and security. Checked items are implemented and tested to active-season contract scope, not a full 33-cell MP4 render. Season-boundary/entire blank preview, full five-scene/Ryan runtime and all-stage publishing validation remain outstanding; Phase 4 unauthorized.
-
-- [x] P3.01 Remove mandatory completed-gameweek restrictions from provisional production modes.
-- [x] P3.02 Implement automatic gameweek detection.
-- [x] P3.03 Implement pre-match production mode.
-- [x] P3.04 Implement partially completed gameweek mode.
-- [x] P3.05 Implement live gameweek mode.
-- [x] P3.06 Implement provisional review mode.
-- [x] P3.07 Implement finalized review mode.
-- [x] P3.08 Detect completed and remaining fixtures.
-- [x] P3.09 Detect teams and players still to play.
-- [x] P3.10 Track additional double-gameweek fixtures.
+- [ ] P3.01 Remove mandatory completed-gameweek restrictions from provisional production modes.
+- [ ] P3.02 Implement automatic gameweek detection.
+- [ ] P3.03 Implement pre-match production mode.
+- [ ] P3.04 Implement partially completed gameweek mode.
+- [ ] P3.05 Implement live gameweek mode.
+- [ ] P3.06 Implement provisional review mode.
+- [ ] P3.07 Implement finalized review mode.
+- [ ] P3.08 Detect completed and remaining fixtures.
+- [ ] P3.09 Detect teams and players still to play.
+- [ ] P3.10 Track additional double-gameweek fixtures.
 - [ ] P3.11 Support blank gameweeks.
-- [x] P3.12 Support postponed and rescheduled matches.
+- [ ] P3.12 Support postponed and rescheduled matches.
 - [ ] P3.13 Handle season opening and closing.
-- [x] P3.14 Calculate available provisional points correctly.
-- [x] P3.15 Handle pending bonus and substitution information.
+- [ ] P3.14 Calculate available provisional points correctly.
+- [ ] P3.15 Handle pending bonus and substitution information.
 - [ ] P3.16 Adapt all five scenes to available verified data.
-- [x] P3.17 Generate dynamic contextual Ryan narration (real Ryan audio QA for live and blank review; run 47734519653).
-- [x] P3.18 Display appropriate gameweek status.
+- [ ] P3.17 Generate dynamic contextual Ryan narration.
+- [ ] P3.18 Display appropriate gameweek status.
 - [ ] P3.19 Allow manual execution at any gameweek stage.
-- [x] P3.20 Support separate provisional and finalized revisions.
-- [x] P3.21 Prevent duplicate snapshot uploads.
+- [ ] P3.20 Support separate provisional and finalized revisions.
+- [ ] P3.21 Prevent duplicate snapshot uploads.
 - [ ] P3.22 Test all supported gameweek conditions.
 
 **Solution:** An unfinished gameweek becomes a valid editorial mode. Day 1 must generate and privately upload an accurate video whenever manually triggered and sufficient verified information is available. The workflow must adapt to the owner's schedule.
