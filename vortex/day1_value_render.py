@@ -148,9 +148,13 @@ def narration_parts(board, *, compact=False):
             parts.append((player["id"], line))
     parts.append((
         None,
-        f"The available {horizon}-Gameweek outlook is built from official prices, availability, "
-        f"minutes, fixtures and the Vortex research model. Check late team news before the "
-        f"deadline. I’ll see you for the next Gameweek."
+        (f"These {horizon}-Gameweek projections come from the shared FPL Vortex forecast. "
+         "This is a model squad, not a transfer plan for your team. "
+         "Check late team news before the deadline. I’ll see you for the next Gameweek."
+         if board.get("forecastProvenance") else
+         f"The available {horizon}-Gameweek outlook is built from official prices, availability, "
+         f"minutes, fixtures and the Vortex research model. Check late team news before the "
+         f"deadline. I’ll see you for the next Gameweek.")
     ))
     return parts
 
@@ -256,7 +260,7 @@ def _check_previous_program(qa, review, board):
         raise RuntimeError("Scene 05 must be inserted before external background music integration")
 
 
-def integrate(output_root, *, remotion_root):
+def integrate(output_root, *, remotion_root, prepared_edition=None):
     root = Path(output_root)
     data = root / "DATA"
     mp4_dir = root / "MP4"
@@ -264,7 +268,11 @@ def integrate(output_root, *, remotion_root):
     qa_file = data / "final_video_qa.json"
     qa = json.loads(qa_file.read_text())
     review = json.loads((data / "gw_review_package.json").read_text())
-    board = make_live_value_board()
+    if prepared_edition is None:
+        board = make_live_value_board()
+    else:
+        from .day1_shared_board import build_shared_board
+        board = build_shared_board(prepared_edition)
     _check_previous_program(qa, review, board)
     originals = sorted(mp4_dir.glob("*COMBINED*.mp4"))
     audios = sorted(mp3_dir.glob("*COMBINED*.mp3"))
