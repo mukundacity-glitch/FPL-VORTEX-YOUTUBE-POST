@@ -23,6 +23,7 @@
   display:grid; grid-template-columns:362px minmax(0,1fr); align-items:center;
 }
 .vb-line--gk { top:0; }
+.vb-line--gk .vb-position { transform:translateY(12px); }
 .vb-line--def { top:25%; }
 .vb-line--mid { top:50%; }
 .vb-line--fwd { top:75%; }
@@ -100,7 +101,7 @@
 }
 .vb-hero-fixtures li[data-fdr='1'], .vb-hero-fixtures li[data-fdr='2'] { background:#a4edca; }
 .vb-hero-fixtures li[data-fdr='4'], .vb-hero-fixtures li[data-fdr='5'] { background:#6d2546; color:white; }
-.vb-hero-fixtures span, .vb-hero-fixtures small { display:block; padding:10px 2px; }
+.vb-hero-fixtures span, .vb-hero-fixtures small { display:block; padding:7px 2px; }
 .vb-hero-fixtures small { color:#e8f0ff; background:#14213d; font-size:23px; }
 
 
