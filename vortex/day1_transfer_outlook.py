@@ -118,6 +118,7 @@ def narration(board, name_for, *, compact=False):
 
 
 def render(board, cues, assets, captions, logo):
+    from .day1_club_palette import club_colour
     def table(side, title, subtitle):
         entries = []
         for i, player in enumerate(board[side], 1):
@@ -128,7 +129,7 @@ def render(board, cues, assets, captions, logo):
             net = player["net"]
             tone = "positive" if net > 0 else "negative" if net < 0 else ""
             entries.append(f'''<tr id="{side}-{player['id']}">
-              <td><div class="identity"><span class="rank">{i:02}</span><span class="avatar">{photo_html}</span>
+              <td><div class="identity"><span class="rank">{i:02}</span><span class="avatar" style="--club:{club_colour(player.get('club') or player.get('team_name') or player.get('team_short'))}">{photo_html}</span>
               <div class="name"><strong>{escape(player['name'])}</strong>
               <span class="meta">{crest_html}{escape(player['short_position'])}{price}</span></div></div></td>
               <td>{player['in']:,}</td><td>{player['out']:,}</td>

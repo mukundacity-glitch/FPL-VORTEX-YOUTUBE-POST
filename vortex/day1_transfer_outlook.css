@@ -30,3 +30,6 @@ tbody tr.active{background:rgba(var(--tint),calc(.075 + .16 * var(--highlight)))
 .positive{color:#7deaba}.negative{color:#ff9aa9}
 footer{display:flex;align-items:center;gap:36px;border-top:2px solid #664f85;color:#cbbada;font-size:34px}
 #caption{margin-left:auto;text-align:right;color:#fff;font-size:43px}
+
+/* Shared portrait colour and larger table text, without changing row timing. */
+.avatar{background:linear-gradient(145deg,color-mix(in srgb,var(--club,#8095a8) 38%,white),var(--club,#8095a8));width:124px;height:130px}.name strong{font-size:55px}.meta{font-size:38px}th{font-size:42px}td{font-size:60px}

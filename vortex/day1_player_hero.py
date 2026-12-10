@@ -324,6 +324,69 @@ def narration(analysis, spoken_names, *, compact=False):
     return "\n\n".join(lines)
 
 
+def add_visual_context(profile, history, fixtures, bootstrap, review_gw):
+    """Use existing official observations; do not alter selection or narration."""
+    from collections import defaultdict
+    by_week = defaultdict(list)
+    for row in history:
+        week = row.get("round")
+        points = number(row.get("total_points"))
+        if type(week) is int and 1 <= week <= review_gw and points is not None:
+            by_week[week].append(points)
+    player = profile["player"]
+    teams = {t["id"]: t for t in bootstrap.get("teams", [])}
+    next_fixtures = []
+    for fixture in sorted(fixtures, key=lambda r: (r.get("event") or 99, r.get("kickoff_time") or "", r.get("id", 0))):
+        gw = fixture.get("event")
+        if type(gw) is not int or not review_gw < gw <= review_gw+8:
+            continue
+        team = player.get("team")
+        if team not in (fixture.get("team_h"), fixture.get("team_a")):
+            continue
+        home = team == fixture.get("team_h")
+        opp = teams.get(fixture.get("team_a") if home else fixture.get("team_h"), {})
+        next_fixtures.append(dict(gw=gw, opponent=opp.get("short_name", "—"), venue="H" if home else "A",
+                                  difficulty=fixture.get("team_h_difficulty" if home else "team_a_difficulty")))
+    population = [e for e in bootstrap.get("elements", []) if e.get("element_type")==player.get("element_type")]
+    attack = (("Goals","goals_scored"),("xG","expected_goals"),("Assists","assists"),("xA","expected_assists"),("Bonus","bonus"))
+    defence = (("Defensive actions","defensive_contribution"),("DEFCON hits","defensive_contribution_points"),("Clean sheets","clean_sheets"))
+    def stats(fields):
+        rows = []
+        for label, key in fields:
+            v = number(player.get(key))
+            values = [number(e.get(key)) for e in population]
+            values = [x for x in values if x is not None]
+            if v is not None:
+                # DEFCON points are not hits; show the actual points, not a guessed count.
+                if key == "defensive_contribution_points":
+                    label = "DEFCON points"
+                rows.append(dict(label=label,value=v,rank=1+sum(x>v for x in values) if values else None, population=len(values)))
+        return rows
+    profile["visual_context"] = dict(history=[dict(gw=g,points=sum(by_week[g])) for g in sorted(by_week)],
+        fixtures=next_fixtures, transfers_in=number(player.get("transfers_in_event")),
+        transfers_out=number(player.get("transfers_out_event")), season_points=number(player.get("total_points")),
+        minutes=number(player.get("minutes")), starts=number(player.get("starts")),
+        attack=stats(attack),defence=stats(defence))
+
+def _visual_sections(profile):
+    context = profile.get("visual_context") or {}
+    history = context.get("history", [])
+    maximum = max([1]+[abs(r["points"]) for r in history])
+    bars = "".join(f'<div class="form-col"><b>{_fmt(r["points"])}</b><i class="{"negative" if r["points"]<0 else ""}" style="--bar:{max(4,100*abs(r["points"])/maximum):.2f}%"></i><small>{r["gw"]}</small></div>' for r in history)
+    incoming, outgoing = context.get("transfers_in"), context.get("transfers_out")
+    flows = ""
+    if incoming is not None and outgoing is not None and incoming>=0 and outgoing>=0:
+        share = 100*incoming/max(1,incoming+outgoing)
+        flows = f'<div class="transfer-label"><b>Current GW transfers</b><strong>Net {incoming-outgoing:+,.0f}</strong></div><div class="transfer-flow"><i style="width:{share:.3f}%"></i></div><div class="transfer-label"><span class="gain">▲ {incoming:,.0f} in</span><span class="loss">▼ {outgoing:,.0f} out</span></div>'
+    fixtures = "".join(f'<div class="fx-tile"><small>GW {r["gw"]}</small><b class="fdr-{r["difficulty"] if r["difficulty"] in (1,2,3,4,5) else 0}">{escape(str(r["opponent"]))} ({r["venue"]})</b></div>' for r in context.get("fixtures", []))
+    def table(rows):
+        return "".join(f'<div class="season-row"><span>{escape(r["label"])}</span><b>{_fmt(r["value"])}</b><small>{r["rank"]} / {r["population"]}</small></div>' for r in rows)
+    season = ""
+    if context.get("season_points") is not None:
+        season = f'<div class="season-head"><span>Season points <strong>{_fmt(context["season_points"])}</strong></span><span>{_fmt(context["starts"])} starts · {_fmt(context["minutes"])} min</span></div>'
+        season += f'<div class="season-grid"><section><h3>Attacking</h3>{table(context.get("attack",[]))}</section><section><h3>Defending</h3>{table(context.get("defence",[]))}</section></div>'
+    return f'<section class="flow">{flows or "<b>Transfer data unavailable</b>"}</section><section class="form"><h3>Points per gameweek</h3><div class="form-chart">{bars or "<p>Gameweek history unavailable</p>"}</div></section><section class="upcoming"><h3>Next fixtures · official FDR</h3><div class="fixtures-strip">{fixtures or "<p>Fixtures unavailable</p>"}</div></section><section class="season">{season or "<h3>Season statistics unavailable</h3>"}</section>'
+
 def _rows(items, signed=False):
     return "".join(
         f'<div><span>{escape(label)}</span><b>{value:+g}</b></div>' if signed else
@@ -351,16 +414,15 @@ def _card(profile, portrait, crest):
     price = f" · £{_fmt(profile['price'])}m" if profile["price"] is not None else ""
     difficulty = profile["selection"]["measures"]["difficulty"]
     difficulty_label = f" · Fixture difficulty {_fmt(difficulty)}/5" if difficulty is not None else ""
-    return f"""<main class="profile" id="hero-{profile['player_id']}" hidden>
+    from .day1_club_palette import club_colour
+    colour = club_colour(profile["club"])
+    return f"""<main class="profile" id="hero-{profile['player_id']}" style="--club:{colour}" hidden>
     <article class="{'has-portrait' if portrait else 'without-portrait'}">{images}
       <div class="identity"><span class="category">{escape(profile['selection']['category'])}</span>
       <h1>{escape(profile['name'])}</h1><span>{escape(profile['club'])} · {escape(profile['position'])}{price}</span>
       <div class="returns"><div><strong>{_fmt(profile['points'])}</strong>FPL points</div>
       <div><strong>{_fmt(profile['captain_points'])}</strong>With standard captaincy</div></div></div></article>
-    <aside><h2>Where the points came from</h2><div class="rows scoring">{scoring}</div>
-    <h2>Underlying numbers</h2><div class="rows metrics">{_rows(stats)}</div>
-    <p class="fixture">{matches}{difficulty_label}</p>
-    <p class="takeaway">{escape(profile['takeaway'])}</p></aside></main>"""
+    <aside><section class="match"><h2>Gameweek points breakdown</h2><div class="rows scoring">{scoring}</div><h2>Match statistics</h2><div class="rows metrics">{_rows(stats)}</div><p class="fixture">{matches}{difficulty_label}</p><p class="takeaway">{escape(profile['takeaway'])}</p></section>{_visual_sections(profile)}</aside></main>"""
 
 
 def render(analysis, cue_times, assets, logo):
