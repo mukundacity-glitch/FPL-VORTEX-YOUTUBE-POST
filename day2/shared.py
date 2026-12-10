@@ -33,7 +33,7 @@ PINS = {
     NOTEBOOK_PATH: (NOTEBOOK, "6725cb2e8295ded50181c71e56dca569be1f1f85"),
 }
 FONTS = {"Inter", "Barlow Condensed", "Bebas Neue"}
-SPECS = {"draft": (854, 480, 5), "final": (3840, 2160, 30)}
+SPECS = {"draft": (854, 480, 10), "final": (3840, 2160, 30)}
 
 
 class NoRedirect(HTTPRedirectHandler):
