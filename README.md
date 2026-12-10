@@ -27,56 +27,22 @@ These are not extra video runs. Leave them alone during normal operation.
 
 </details>
 
-## Day 1 five-scene live production (Scene 05 integrated)
+## Day 1 master-only production and Value Board
 
-The manual **Day 1** GitHub Actions workflow now keeps all 33 existing Day 1
-cells and their first four video scenes. Before the approved background/outro
-mix, it automatically generates Scene 05 using a fresh official FPL API snapshot
-(`bootstrap-static`, `fixtures`, selected `element-summary` history),
-a constrained £100m / 15-player squad optimiser and five-GW projected lineups.
+Day 1 refreshes FPL DATA first, then validates the shared observations and
+approved graphics, font, color and Ryan voice profiles. The independent
+Value Board player model and squad optimizer have been deleted.
 
-- `vortex/day1_value_live.py`: injury/availability, minutes, ownership, net
-  transfers, FDR and estimated xPts; MILP selects 2 GK / 5 DEF / 5 MID /
-  3 FWD, with <=3 per club, low-cost GK and DEF coverage.
-- `vortex/day1_value_board.py`: legal XI, captain, vice and bench order
-  independently optimized across the next five GWs.
-- `tools/day1-broadcast/ValueBoard.jsx`: green pitch, portrait/crest safe
-  spacing, readable fixture badges, 10-match radar, weekly projections and
-  ownership/momentum panel, with original FPL VORTEX lion logo and handles.
-- `vortex/day1_value_render.py`: natural Ryan narration, pre-music Scene 05
-  encoding, 4K five-scene splice, timing and asset/data evidence files.
-- `tests/test_day1_value_board.py`, `tests/test_day1_value_live.py`,
-  `tests/test_day1_broadcast.py`: validation gates.
+- `vortex/day1_master_value.py`: maps master projections, squad, XI, bench,
+  captain and weekly decisions without local selection or prediction.
+- `tools/day1-broadcast/ValueBoard.jsx`: preserved pitch and animation.
+- `vortex/day1_value_render.py`: renders an explicitly supplied master edition.
+- `tests/test_day1_value_master_only.py`: guards against local model regressions.
 
-**Production conditions:** The previously rendered Scenes 01–04 must pass their
-existing QA; the official next GW must match the finalized review; valid prices,
-fixtures and eligible players must yield a legal squad. If a gate fails, the
-workflow stops rather than uploading an old video as a fresh five-scene master.
-
-The five-scene MP4 is not produced merely by merging source code: run GitHub
-Actions > **Day 1** > **Run workflow** and review the resulting MP4 artifact,
-`DATA/scene05_value_board.json`, `DATA/scene05_narration.json`, and
-`DATA/final_video_qa.json`. The existing YouTube upload remains **Private
-only**, never automatically Public. This change does not delete original
-Scene 01–04 source logic, assets, or review content.
-
-### Day 1 Value Board — dynamic research and animated analysis
-
-The live Scene 05 squad is selected from the official FPL player pool each run;
-the default research squad has no fixed player-name shortlist and uses the
-£100m budget, legal 2/5/5/3 squad structure and three-per-club limit. Selection
-blends 60% next-Gameweek expected points with 40% average expected points over
-the actual remaining forecast horizon, so the final weeks are not penalised for
-having fewer fixtures ahead.
-
-The board adds a five-Gameweek recent-points versus projected-xPts comparison,
-expected minutes, xPts per £m and a descriptive data-coverage signal for each
-featured player. The header shows squad value, bank and the available-horizon
-projection. The British-English Ryan narration explains those figures and
-labels the model as a VORTEX research estimate, not an official FPL forecast
-or a guarantee. Its inputs are refreshed from official bootstrap, fixtures
-and player-history endpoints. A missing recent-history sample is shown as
-limited evidence rather than being invented.
+Standard production is held until MY-FPL-DATA publishes its verified live
+selected forecast contract and the complete renderer handoff is verified.
+A frozen planning edition is not a production release. No old local
+prediction fallback or private upload is executed in the held workflow.
 
 ## Day 1 and Day 2 video workflows
 

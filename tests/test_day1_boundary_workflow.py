@@ -1,3 +1,4 @@
+# Historical reference only: the removed production runner is not an active workflow.
 """Run the actual public preflight output handoff and audit where mutations can happen."""
 import ast
 from pathlib import Path
@@ -12,7 +13,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-WF = (Path(__file__).resolve().parents[1] / ".github/workflows/day-1.yml").read_text()
+WF = (Path(__file__).resolve().parents[1] / "tests/fixtures/retired_day1_workflow.txt").read_text()
 JOBS = dict(re.findall(r"^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)", WF.split("\njobs:\n", 1)[1], re.M | re.S))
 DATE = "2026-12-12T13:30:00+00:00"
 

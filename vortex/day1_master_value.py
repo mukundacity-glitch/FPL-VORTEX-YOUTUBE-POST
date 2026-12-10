@@ -23,9 +23,18 @@ def value_board(edition, *, club_assets=None):
     teams = _keyed(edition["actuals"]["team_dimensions"],lambda p:p["team_id"],"club")
     fixtures = master["tables"]["team_fixture"]
     fixture_points = {}
+    team_week_ids = {}
+    for r in fixtures:
+        team_week_ids.setdefault((r["team_id"], r["gameweek"]), set()).add(r["fixture_id"])
     for r in master["tables"]["player_fixture"]:
         if r["player_id"] in roster:
-            fixture_points.setdefault((r["player_id"], r["gameweek"]),[]).append(r["analytical_xpts"])
+            player = roster[r["player_id"]]
+            if (r["team_id"], r["position"]) != (player["team_id"], player["position"]):
+                raise ValueError("Canonical player fixture identity mismatch")
+            points = fixture_points.setdefault((r["player_id"], r["gameweek"]), {})
+            if r["fixture_id"] in points:
+                raise ValueError("Duplicate canonical player fixture")
+            points[r["fixture_id"]] = _quantity(r["analytical_xpts"])
     plans = _keyed(source["plans"],lambda p:(p["decision"], p["gameweek"]),"plan")
     picks = _keyed(source["picks"],lambda p:(p["decision"], p["gameweek"],p["player_id"]),"pick")
     first = ("generic_free_hit_one_week",target)
@@ -48,7 +57,12 @@ def value_board(edition, *, club_assets=None):
             pid = p["player_id"]
             if type(p["starts"]) is not bool or (p["starts"] and p["bench_order"] is not None):
                 raise ValueError("Invalid canonical XI/bench flag")
-            value = projections[pid]["analytical_xpts"] if gw==target else fsum(fixture_points[pid,gw])
+            fixture_rows = fixture_points.get((pid, gw), {})
+            if set(fixture_rows) != team_week_ids.get((roster[pid]["team_id"], gw), set()):
+                raise ValueError("Incomplete canonical fixture coverage for selected player")
+            value = fsum(fixture_rows.values())
+            if gw == target and not isclose(value, _quantity(projections[pid]["analytical_xpts"]), abs_tol=1e-8):
+                raise ValueError("Target forecast differs from fixture rows")
             if not isclose(_quantity(p["projected_xpts"]),value,abs_tol=1e-8):
                 raise ValueError("Decision points differ from canonical forecast")
             if scope=="fixed_squad_lineup_only":
