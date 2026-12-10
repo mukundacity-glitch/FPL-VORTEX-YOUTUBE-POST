@@ -17162,7 +17162,9 @@ PLAYER_CARD_CSS = r"""
 .vx-player-card .pc-brand b,.vx-player-card .pc-brand span,.vx-player-card .pc-brand small{color:#142a38}
 .vx-player-card .pc-portrait-col{background:linear-gradient(145deg,color-mix(in srgb,var(--club,#8095a8) 40%,white),var(--club,#8095a8));border-radius:18px;margin:0}
 .vx-player-card .pc-portrait{object-fit:contain;object-position:center bottom;mask-image:none;-webkit-mask-image:none}
-.vx-player-card .pc-name-first,.vx-player-card .pc-name-last{color:#122737;text-shadow:none;font-style:normal}.vx-player-card .pc-name-last{font-size:calc(var(--u) * 57)}
+.vx-player-card .pc-name-first,.vx-player-card .pc-name-last{color:#122737;text-shadow:none;font-style:normal}.vx-player-card .pc-name-last{font-size:calc(var(--u) * 50)}
+.vx-player-card .pc-club-crest,.vx-player-card .pc-crest-fallback{width:calc(var(--u) * 84);height:calc(var(--u) * 84)}
+.vx-player-card .pc-identity{gap:calc(var(--u) * 10)}
 .vx-player-card .pc-club{color:#344f60;background:#e4edf2}
 .vx-player-card .pc-banner{border-color:#c5d3dc}.vx-player-card .pc-banner-price,.vx-player-card .pc-banner-own{background:#e5eef3;color:#142737}
 .vx-player-card .pc-stat-row{border-radius:12px;background:#edf3f7;border-color:#d0dce3}
@@ -17212,7 +17214,11 @@ PLAYER_CARD_JS = r"""
 
   function nameParts(p){
     const common = text(p?.name, "").trim();
-    if (common) return {first:"", last:common};
+    if (common){
+      const words=common.split(/\s+/).filter(Boolean);
+      if(common.length>13 && words.length>1) return {first:words.slice(0,-1).join(" "),last:words.at(-1)};
+      return {first:"",last:common};
+    }
     const explicitFirst = text(p?.first_name, "");
     const explicitLast  = text(p?.surname, "");
     if (explicitFirst || explicitLast){
@@ -23653,6 +23659,8 @@ if SLIDE_SELECTION.get("02_fdr", True):
         data["bootstrap"], data["fixtures"].to_dict("records"), int(NEXT_GW),
         datetime.fromisoformat(data_snapshot_timestamp),
     )
+    (Path(DATA_DIR) / "day1_title_hook.json").write_text(
+        json.dumps(VX_TRANSFER_OUTLOOK["title_hook"], ensure_ascii=False, indent=2), encoding="utf-8")
     VX_TRANSFER_ASSETS = {
         row["id"]: (resolve_player_photo(row["element"]), team_meta_by_id[row["team"]]["badge"])
         for side in ("in", "out") for row in VX_TRANSFER_OUTLOOK[side]
@@ -23684,6 +23692,7 @@ if SLIDE_SELECTION.get("03_projected_goals", True):
         else:
             day1_player_hero.add_recent_context(_hero_profile, _hero_history.get("history", []), VX_PLAYER_HERO["gameweek"])
         day1_player_hero.add_visual_context(_hero_profile, _hero_history.get("history", []), _hero_fixtures, boot, int(REVIEW_GW))
+    del _hero_fixtures, _hero_history
     (Path(DATA_DIR) / "player_hero_analysis.json").write_text(
         json.dumps(VX_PLAYER_HERO, ensure_ascii=False, indent=2), encoding="utf-8")
     VX_PLAYER_HERO_ASSETS = {

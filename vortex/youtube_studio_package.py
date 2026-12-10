@@ -124,8 +124,9 @@ def _vx23_chapters(timeline, review_gw):
     ]
 
 
-def _vx23_metadata(preview_gw, review_gw, review_status, timeline, board=None):
-    title = f"FPL GW{preview_gw} | Transfer Market Outlook & Best £100m Squad"
+def _vx23_metadata(preview_gw, review_gw, review_status, timeline, board=None, title_hook=None):
+    from .day1_title import early_thoughts_title
+    title = early_thoughts_title(preview_gw, title_hook)
     status = "provisional" if review_status == "LIVE/PARTIAL" else "final"
     hashtags = ["#FPL", "#FantasyPremierLeague", f"#FPLGameweek{preview_gw}"]
     chapters = _vx23_chapters(timeline, review_gw)
@@ -258,9 +259,9 @@ def build_youtube_studio_package(output_root):
         raise RuntimeError("Value Board Gameweek does not match the rendered video")
     timeline = scene_timeline(qa, video_probe["duration"])
     capture_scene_evidence(final_video, timeline, output_root / "SLIDE")
-    metadata = _vx23_metadata(preview_gw, review_gw, review_status, timeline, board)
+    title_hook = _vx23_read_json(data_dir / "day1_title_hook.json", "Current transfer title evidence")
+    metadata = _vx23_metadata(preview_gw, review_gw, review_status, timeline, board, title_hook)
     if selected.name == "draft":
-        metadata["title"] = "[DRAFT 480p10] " + metadata["title"][:85]
         metadata["description"] = "PRIVATE REVIEW COPY — 480p at 10 fps. Not the final master.\n\n" + metadata["description"]
     qa["verified_final_scenes"] = timeline
     _vx23_atomic_json(data_dir / "final_video_qa.json", qa)

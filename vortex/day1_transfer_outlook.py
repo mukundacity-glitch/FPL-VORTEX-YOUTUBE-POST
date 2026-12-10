@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .day1_player_hero import number
 from .football_identity import full_club_name
+from .day1_title import select_title_hook
 
 ROWS = 6
 SPOKEN_ROWS = 3
@@ -41,6 +42,7 @@ def build_outlook(bootstrap, fixtures, gameweek, captured_at):
                      for f in upcoming if team_id in (f["team_h"], f["team_a"])]
         players.append({
             "id": element["id"], "name": element["web_name"], "team": team_id,
+            "club": teams[team_id].get("short_name") or full_club_name(teams[team_id], speech=True),
             "position": position, "short_position": short_position,
             "price": cost / 10 if cost is not None else None,
             "in": incoming, "out": outgoing, "net": incoming - outgoing,
@@ -52,6 +54,7 @@ def build_outlook(bootstrap, fixtures, gameweek, captured_at):
         raise ValueError("Official FPL snapshot has no usable player transfer counts")
     return {
         "gameweek": gameweek, "captured": captured_at.astimezone(timezone.utc).isoformat(),
+        "title_hook": select_title_hook(players, gameweek),
         "in": sorted((p for p in players if p["in"] > 0),
                      key=lambda p: (-p["in"], -p["net"], p["id"]))[:ROWS],
         "out": sorted((p for p in players if p["net"] < 0),

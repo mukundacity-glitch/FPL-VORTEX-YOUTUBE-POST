@@ -1,7 +1,7 @@
 import re
 import unittest
 
-from vortex.day1_player_hero import add_recent_context, analyze, narration, render, spoken_scoring
+from vortex.day1_player_hero import add_recent_context, add_visual_context, analyze, narration, render, spoken_scoring
 
 
 def example():
@@ -105,3 +105,16 @@ class PlayerHeroTests(unittest.TestCase):
         live["elements"][3]["explain"][0]["stats"][2]["identifier"] = "clean_sheets"
         result = analyze(bootstrap, fixtures, live, 8)
         self.assertEqual(result["players"][2]["selection"]["category"], "Defensive standout")
+
+class PlayerVisualContextTests(unittest.TestCase):
+    def test_missing_optional_season_fields_and_double_gameweek(self):
+        bootstrap, fixtures, live = example()
+        report = analyze(bootstrap, fixtures, live, 8)
+        hero = report["players"][0]
+        hero["player"]["total_points"] = 10
+        add_visual_context(hero,[{"round":8,"total_points":3},{"round":8,"total_points":7},{"round":9,"total_points":99}],fixtures,bootstrap,8)
+        self.assertEqual(hero["visual_context"]["history"],[{"gw":8,"points":10}])
+        html=render(report,[0,35,70],dict.fromkeys([4,5,6],("","")),"")
+        self.assertIn("Season points",html)
+        self.assertIn("— starts",html)
+        self.assertNotIn("99</b>",html)

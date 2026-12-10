@@ -370,9 +370,9 @@ def add_visual_context(profile, history, fixtures, bootstrap, review_gw):
 
 def _visual_sections(profile):
     context = profile.get("visual_context") or {}
-    history = context.get("history", [])
+    history = context.get("history", [])[-12:]
     maximum = max([1]+[abs(r["points"]) for r in history])
-    bars = "".join(f'<div class="form-col"><b>{_fmt(r["points"])}</b><i class="{"negative" if r["points"]<0 else ""}" style="--bar:{max(4,100*abs(r["points"])/maximum):.2f}%"></i><small>{r["gw"]}</small></div>' for r in history)
+    bars = "".join(f'<div class="form-col"><b>{_fmt(r["points"])}</b><i class="{"negative" if r["points"]<0 else ""}" style="--bar:{100*abs(r["points"])/maximum:.2f}%"></i><small>{r["gw"]}</small></div>' for r in history)
     incoming, outgoing = context.get("transfers_in"), context.get("transfers_out")
     flows = ""
     if incoming is not None and outgoing is not None and incoming>=0 and outgoing>=0:
@@ -383,9 +383,9 @@ def _visual_sections(profile):
         return "".join(f'<div class="season-row"><span>{escape(r["label"])}</span><b>{_fmt(r["value"])}</b><small>{r["rank"]} / {r["population"]}</small></div>' for r in rows)
     season = ""
     if context.get("season_points") is not None:
-        season = f'<div class="season-head"><span>Season points <strong>{_fmt(context["season_points"])}</strong></span><span>{_fmt(context["starts"])} starts · {_fmt(context["minutes"])} min</span></div>'
-        season += f'<div class="season-grid"><section><h3>Attacking</h3>{table(context.get("attack",[]))}</section><section><h3>Defending</h3>{table(context.get("defence",[]))}</section></div>'
-    return f'<section class="flow">{flows or "<b>Transfer data unavailable</b>"}</section><section class="form"><h3>Points per gameweek</h3><div class="form-chart">{bars or "<p>Gameweek history unavailable</p>"}</div></section><section class="upcoming"><h3>Next fixtures · official FDR</h3><div class="fixtures-strip">{fixtures or "<p>Fixtures unavailable</p>"}</div></section><section class="season">{season or "<h3>Season statistics unavailable</h3>"}</section>'
+        season = f'<div class="season-head"><span>Season points <strong>{_fmt(context["season_points"])}</strong></span><span>{_fmt(context["starts"]) if context.get("starts") is not None else "—"} starts · {_fmt(context["minutes"]) if context.get("minutes") is not None else "—"} min</span></div>'
+        season += f'<div class="season-grid"><section><h3>Attacking · position rank</h3>{table(context.get("attack",[]))}</section><section><h3>Defending · position rank</h3>{table(context.get("defence",[]))}</section></div>'
+    return f'<section class="flow">{flows or "<b>Transfer data unavailable</b>"}</section><section class="form"><h3>Points · last 12 recorded GWs</h3><div class="form-chart">{bars or "<p>Gameweek history unavailable</p>"}</div></section><section class="upcoming"><h3>Next fixtures · official FDR</h3><div class="fixtures-strip">{fixtures or "<p>Fixtures unavailable</p>"}</div></section><section class="season">{season or "<h3>Season statistics unavailable</h3>"}</section>'
 
 def _rows(items, signed=False):
     return "".join(

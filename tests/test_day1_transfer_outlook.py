@@ -3,6 +3,7 @@ import re
 import unittest
 
 from vortex.day1_transfer_outlook import build_outlook, narration, render
+from vortex.day1_title import early_thoughts_title, select_title_hook
 
 
 def example():
@@ -62,3 +63,26 @@ class TransferOutlookTests(unittest.TestCase):
         self.assertEqual(beats, [])
         self.assertIn("no official transfer activity", text)
         self.assertIn("No qualifying transfers", render(board, [], {}, [], ""))
+
+class EarlyThoughtsTitleTests(unittest.TestCase):
+    def test_dynamic_sell_hook_from_snapshot(self):
+        hook = example()["title_hook"]
+        self.assertEqual(hook["player_id"],12)
+        self.assertEqual(early_thoughts_title(11,hook),"Time to sell Player 12? 🤔 FPL GW11 Early Thoughts 🔥")
+        with self.assertRaises(ValueError):
+            early_thoughts_title(12,hook)
+
+    def test_gross_sales_not_net_rank_and_dynamic_buy(self):
+        players = [dict(id=1,name="Jackson",net=-100,out=500,incoming=400,**{"in":400}),
+                   dict(id=2,name="Other",net=-200,out=300,**{"in":100})]
+        self.assertEqual(early_thoughts_title(15,select_title_hook(players,15)),
+                         "Time to sell Jackson? 🤔 FPL GW15 Early Thoughts 🔥")
+        buyers=[dict(id=3,name="Palmer",net=200,out=10,**{"in":210})]
+        self.assertEqual(early_thoughts_title(16,select_title_hook(buyers,16)),
+                         "Time to buy Palmer? 🤔 FPL GW16 Early Thoughts 🔥")
+
+    def test_missing_evidence_and_long_names(self):
+        self.assertTrue(early_thoughts_title(38).endswith("FPL GW38 Early Thoughts 🔥"))
+        hook=dict(gameweek=15,action="sell",name="X"*100,transfers_in=0,transfers_out=10)
+        self.assertLessEqual(len(early_thoughts_title(15,hook)),70)
+        self.assertNotIn("sell",early_thoughts_title(15,dict(hook,name="Jackson",transfers_in=11)))
