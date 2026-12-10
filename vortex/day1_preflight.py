@@ -215,6 +215,7 @@ def verify_notebook_snapshot(namespace):
     if status == "FINAL":
         namespace["LATEST_COMPLETED_GW"] = review
     print(f"Day 1 notebook confirmed GW{review} ({status}) and upcoming GW{preview}.", flush=True)
+    return fixtures
 
 
 def check_live(*, verify=False, route_boundaries=False):

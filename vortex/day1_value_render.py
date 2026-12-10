@@ -377,8 +377,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-root", default="/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO")
     parser.add_argument("--remotion-root", default="tools/day1-broadcast")
+    parser.add_argument("--shared-edition", type=Path)
     args = parser.parse_args()
-    integrate(args.output_root, remotion_root=Path(args.remotion_root).resolve())
+    prepared = None
+    if args.shared_edition:
+        from .day1_shared_cutover import decode_prepared_board
+        prepared = decode_prepared_board(args.shared_edition.read_text())
+    integrate(args.output_root, remotion_root=Path(args.remotion_root).resolve(),
+              prepared_edition=prepared)
 
 
 if __name__ == "__main__":

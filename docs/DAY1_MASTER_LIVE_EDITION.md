@@ -11,3 +11,18 @@ Remaining before cutover: verify the runner credential can read private Actions 
 The Scene 05 renderer now accepts the prepared edition on its isolated validation path. The board records the edition checksum and producer revision and uses the shared weekly xPts, xMins, XI, captain, vice and bench without calling the local optimizer. The narrator labels the result as a model squad rather than a transfer plan for the viewer's own team. The production runner does not yet pass the argument; no production fallback policy was changed by this checkpoint.
 
 An isolated replay of producer run 48466768697, reconciled against the official FPL roster and fixtures, built a board of 11 starters and four ordered substitutes with five projected gameweeks. This does not validate personalized recommendations or the full video.
+
+The draft workflow now takes the recorded MY-FPL-DATA run ID and engine SHA.
+It retrieves the verified archive before the renderer receives any inputs;
+only this retrieval step can read FPL_DATA_READ_TOKEN. It compares the
+edition to the official notebook snapshot, bypasses the old forecast blocks
+while retaining their original presentation utilities and official-result
+review, and supplies the same prepared edition to Scene 05. No personal
+forward lineup or sale recommendation is manufactured from public past picks.
+No new episode outputs or upload receipts are copied to Drive; the existing
+private upload journal is retained for production deduplication.
+
+The draft branch allows only render-only verification, not upload. Verify
+that the GitHub credential has Actions read on the private master and run
+the complete five-scene output check before any main-branch cutover. No
+branch preview is uploaded to YouTube or retained as a public artifact.
