@@ -1,5 +1,5 @@
 (() => {
-  const {scene, cues, captions, cardCss, metricCues} = S4;
+  const {scene, cues, captions, cardCss, fdrCss, metricCues} = S4;
   const stage = document.querySelector('.vx-s4-stage');
   const caption = document.querySelector('.vx-s4-caption');
   const esc = value => String(value ?? 'N/A').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
@@ -12,14 +12,10 @@
     <span>${esc(label)}</span><b>${esc(value)}</b></div>`;
   const group = (title, items, columns) => `<section class="vx-s4-section">
     <h3>${esc(title)}</h3><div class="vx-s4-grid" style="--columns:${columns}">${items.map(item => cell(...item)).join('')}</div></section>`;
-  const nativeCss = `<style>
+  const nativeCss = `<style>${fdrCss}
     .pc-club{white-space:normal;overflow-wrap:anywhere}
     [data-metric]{outline:5px solid rgb(54 224 255 / var(--active,0));outline-offset:-5px}
-    .pc-fixture-fdr[data-band="easy"]{background:#73e5a6;color:#170e20}
-    .pc-fixture-fdr[data-band="medium"]{background:#7bc7fc;color:#170e20}
-    .pc-fixture-fdr[data-band="hard"]{background:#f7add7;color:#170e20}
-    .pc-fixture-fdr[data-band="very-hard"]{background:#bc1938;color:white}
-    .pc-fixture-fdr[data-band="missing"]{background:#514262;color:white}
+    .pc-fixture-fdr[data-band]{background:var(--fdr-fill);color:var(--fdr-ink)}
     </style>`;
   const fixtureId = t => `fixtures.${t.gw}.${t.id}`;
   const fixtureWeek = (p, week) => {

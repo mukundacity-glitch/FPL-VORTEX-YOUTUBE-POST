@@ -9,6 +9,8 @@ from zoneinfo import ZoneInfo
 import base64
 import json
 
+from .day1_broadcast import FDR_STYLE
+
 ROOT = Path(__file__).resolve().parent
 EASTERN = ZoneInfo("America/New_York")
 POSITIONS = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}
@@ -210,7 +212,7 @@ def timing(beats, words, span, normalize):
 
 
 def render_html(scene, cues, captions, original_css, original_js, logo, handoff=None):
-    css = (ROOT / "day1_scene3.css").read_text()
+    css = FDR_STYLE.read_text(encoding="utf-8") + (ROOT / "day1_scene3.css").read_text()
     market = "targets" in scene
     js = (ROOT / ("day1_scene3_market.js" if market else "day1_scene3.js")).read_text()
     for family, asset in (("Inter", ROOT / "scene3_assets/Inter.ttf"),

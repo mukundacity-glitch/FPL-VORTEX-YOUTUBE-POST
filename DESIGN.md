@@ -102,10 +102,10 @@ buttons and reach the review; all statuses include text.
 
 ## Day 1 Scene 05 — Value Board
 
-The shared frame surrounds a restrained pitch. Four position rows show the complete 2–5–5–3
-squad. Each card has the official player portrait, club crest, common FPL name,
-price and next-gameweek expected points where available. The budget and
-projection totals sit inside the analytical body below the shared header.
+The shared frame surrounds a striped green pitch. Use the verified starting XI
+in formation above a separate four-player bench. Show the player's official
+portrait, name, next-gameweek forecast and fixture where available. Use the
+approved FDR fills for the fixture strip and keep the pitch free of a side menu.
 
 `tools/day1-broadcast/ValueBoard.jsx` and `value-board.css` own the composition.
 The same verified roster, price and projections feed the graphics and Ryan

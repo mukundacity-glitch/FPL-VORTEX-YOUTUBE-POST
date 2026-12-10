@@ -1,3 +1,5 @@
+@import "./design-system/fdr.css";
+
 @font-face {
   font-family: "Barlow Condensed"; font-style: normal; font-weight: 700; font-display: block;
   src: url("./design-system/fonts/barlow-condensed-700.woff2") format("woff2");
@@ -21,6 +23,7 @@
   color: var(--color-text);
   font: 600 var(--size-body) var(--font-body);
   font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
   background: var(--color-headerCenter);
 }
 .canvas::before {

@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw
 REVIEW_PANEL_CSS = Path(__file__).with_name("day1_review_panels.css")
 PROJECT = Path(__file__).resolve().parents[1] / "tools" / "day1-broadcast"
 DESIGN_TOKENS = PROJECT / "design-system" / "tokens.json"
+FDR_STYLE = PROJECT / "design-system" / "fdr.css"
 DESIGN = json.loads(DESIGN_TOKENS.read_text(encoding="utf-8"))
 # Crop windows describe the native renderer's furniture at 1920×1080.
 SCENES = {
@@ -64,7 +65,7 @@ def scene_manifest(reports, review_gw, next_gw, fps, *, review_status, latest_co
 def presentation_digest():
     digest = hashlib.sha256()
     files = [
-        Path(__file__), DESIGN_TOKENS, PROJECT / "index.jsx", PROJECT / "BroadcastFrame.jsx",
+        Path(__file__), DESIGN_TOKENS, FDR_STYLE, PROJECT / "index.jsx", PROJECT / "BroadcastFrame.jsx",
         PROJECT / "broadcast.css", PROJECT / "render-rails.cjs", PROJECT / "package-lock.json",
         *sorted((PROJECT / "public" / "brand").glob("*.png")),
         *sorted((PROJECT / "design-system" / "fonts").glob("*.woff2")),
