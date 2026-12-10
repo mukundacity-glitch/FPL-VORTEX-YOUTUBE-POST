@@ -19,7 +19,7 @@ async function main() {
       });
       for (const [label, frame] of [['settled', 35], ['entrance', 12]]) {
         await renderStill({
-          serveUrl, composition, inputProps, frame, puppeteerInstance: browser,
+          serveUrl, composition, inputProps, frame, scale: 2, puppeteerInstance: browser,
           output: path.join(output, `rail-${scene.number}-${label}.png`),
         });
       }

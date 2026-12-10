@@ -1,7 +1,11 @@
 """Frame the current Day 1 scene outputs with the shared broadcast rails."""
 
+from datetime import datetime, timezone
 import hashlib
 import json
+import os
+from io import BytesIO
+import base64
 from pathlib import Path
 import subprocess
 
@@ -19,7 +23,46 @@ SCENES = {
 }
 
 
-def scene_manifest(reports, review_gw, next_gw, fps, logo, *, review_status, latest_completed):
+# Approved landscape master A is downloaded by the existing asset-preparation
+# step from the pinned FPL-SHORTS-1 raw URL. Use its native pixels, never the
+# upscaled template or a reconstructed logo. No access to the source repo to write.
+MASTER_A_BLOB = "8db2748ee2665af5035ebfb6f63aa7c55c7a230f"
+MASTER_A_SIZE = (1672, 941)
+BRAND_CROPS = ((16, 4, 590, 147), (1387, 7, 1644, 130))
+
+
+def approved_brand_images(asset_dir=None):
+    root = Path(asset_dir or os.environ.get("DAY1_ASSET_DIR",
+                    "/content/drive/MyDrive/FPL_VORTEX/Assets"))
+    source = root / "_templates" / "template_a_source.png"
+    raw = source.read_bytes()
+    if hashlib.sha1(f"blob {len(raw)}".encode() + b"\x00" + raw).hexdigest() != MASTER_A_BLOB:
+        raise ValueError("Day 1 branding source differs from approved landscape master A")
+    with Image.open(BytesIO(raw)) as master:
+        if master.format != "PNG" or master.size != MASTER_A_SIZE:
+            raise ValueError("Day 1 branding requires the approved landscape PNG")
+        result = []
+        for box in BRAND_CROPS:
+            output = BytesIO()
+            master.crop(box).save(output, format="PNG")
+            result.append(output.getvalue())
+    return tuple(result)
+
+
+def approved_brand_uris(asset_dir=None):
+    return tuple("data:image/png;base64," + base64.b64encode(raw).decode("ascii")
+                 for raw in approved_brand_images(asset_dir))
+
+
+def season_label(season_start=None):
+    if season_start is None:
+        now = datetime.now(timezone.utc)
+        season_start = now.year if now.month >= 7 else now.year - 1
+    return f"{season_start}/{(season_start + 1) % 100:02d}"
+
+
+def scene_manifest(reports, review_gw, next_gw, fps, logo, *, review_status, latest_completed,
+                   league_logo="", season_start=None):
     if not isinstance(review_gw, int) or not isinstance(next_gw, int) or not 1 <= review_gw < next_gw <= 38:
         raise ValueError("Expected a completed review gameweek and an upcoming planning gameweek")
     if review_gw != next_gw - 1 or review_status not in {"FINAL", "LIVE/PARTIAL"}:
@@ -36,7 +79,8 @@ def scene_manifest(reports, review_gw, next_gw, fps, logo, *, review_status, lat
         if frames < 1:
             raise ValueError(f"{key} has no usable video frames")
         entry = dict(number=number, title=title, top=top, bottom=bottom, frames=frames,
-                     label=f"GW{review_gw if key in {'gw_review', '03_projected_goals'} else next_gw}", logo=logo)
+                     label=f"GW{review_gw if key in {'gw_review', '03_projected_goals'} else next_gw}", logo=logo,
+                     leagueLogo=league_logo, season=season_label(season_start))
         if key == "04_value_board" and report.get("value_board") is not None:
             payload = report["value_board"]
             if payload.get("nextGameweek") != next_gw:

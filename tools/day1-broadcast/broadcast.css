@@ -2,15 +2,23 @@
 .canvas { color:white; font:700 26px Arial,sans-serif; overflow:hidden; background:radial-gradient(ellipse at 80% 0%,#31104e 0%,#160b2c 35%,#10091f 64%,#1d0c32 100%) }
 .scene-window { position:absolute; top:112px; overflow:hidden }
 .rail { position:absolute; display:flex; align-items:center; overflow:hidden; isolation:isolate; border:2px solid #c985ff; border-radius:16px; background:linear-gradient(125deg,#3e1762 0%,#190e30 29%,#140b26 67%,#32114d 100%); box-shadow:0 0 18px #b545ff70,inset 0 0 15px #9b37ff60 }
-.header { left:23px; right:29px; top:10px; height:97px; padding:9px 19px 9px 38px; gap:36px }
-.brand { display:flex; align-items:center; gap:13px; min-width:256px; border-right:2px solid #d5b6e6; font-size:31px; line-height:.92; font-style:italic; letter-spacing:-.03em }
-.brand img { width:64px; height:64px; border:1px solid #c58cf5; object-fit:cover; border-radius:13px; box-shadow:0 0 12px #b94cff70 }
-.heading { flex:1; min-width:0 }
+.header { left:0; right:0; top:0; height:97px; padding:4px 8px; display:grid; grid-template-columns:minmax(0,454px) minmax(0,1fr) minmax(0,454px); gap:12px }
+.header-side { display:flex; align-items:center; min-width:0; gap:8px }
+.header-side--right { justify-content:flex-end }
+.brand { display:flex; align-items:center; flex:0 0 166px; min-width:0; height:85px }
+.brand img,.footer-brand img { display:block; width:100%; height:100%; object-fit:contain; object-position:left center }
+.brand img { object-position:left top }
+.heading { min-width:0; text-align:center }
+.edition { display:grid; justify-items:end; gap:2px; min-width:0 }
+.season { color:#ffe86d; font-size:24px; line-height:1.1; white-space:nowrap }
+.vb-league { flex:0 0 112px; height:85px; display:grid; place-items:center }
+.vb-league img { display:block; width:100%; height:100%; object-fit:contain; object-position:right top }
 .heading>div { color:#ffe86d; font-size:24px; letter-spacing:.055em }
-h1 { margin:0; color:#fff; font-size:51px; line-height:1.02; font-weight:900; text-transform:uppercase; letter-spacing:-.03em }
+h1 { margin:0; color:#fff; font-size:51px; line-height:1.08; font-weight:900; text-transform:uppercase; letter-spacing:-.03em }
 .gameweek { color:#ffe86d; font-size:46px; border:2px solid #d497ff; border-radius:15px; padding:2px 20px; box-shadow:inset 0 0 11px #8e40df70; white-space:nowrap }
-.footer { left:18px; right:18px; bottom:13px; height:86px; padding:0 24px; justify-content:space-around }
-.social { display:flex; align-items:center; justify-content:center; gap:16px; white-space:nowrap; padding:0 25px; flex:auto; font-size:36px; letter-spacing:-.035em }
+.footer { left:0; right:0; bottom:0; height:86px; padding:0 8px; justify-content:space-between }
+.footer-brand { flex:0 0 166px; height:72px }
+.social { display:flex; align-items:center; justify-content:center; gap:12px; white-space:nowrap; padding:0 12px; flex:auto; min-width:0; font-size:36px; letter-spacing:-.035em }
 .social + .social { border-left:2px solid #be91dc }
 .icon { width:54px; height:54px; display:grid; place-items:center; flex:none }
 .icon svg { width:51px; height:51px }
@@ -19,54 +27,13 @@ h1 { margin:0; color:#fff; font-size:51px; line-height:1.02; font-weight:900; te
 .icon.instagram { background:linear-gradient(35deg,#ffce58,#ff325e,#913cfb); border-radius:13px }
 .sheen { position:absolute; z-index:-1; width:300px; height:160%; top:-25%; transform:skew(-31deg); background:linear-gradient(90deg,transparent,#9235e344,#c771ff67,transparent); pointer-events:none }
 
-/* Value Board rails follow the supplied full-width pitch reference. */
-.canvas--value-board .rail {
-  left:0; right:0; border-radius:0; border:0;
-  background:linear-gradient(180deg,#4f0795 0%,#25013f 40%,#140322 78%,#420675 100%);
-}
-.canvas--value-board .header { top:0; height:123px; padding:0 43px; gap:16px; border-bottom:4px solid #e783ff; box-shadow:0 3px 15px #f36cff; }
-.canvas--value-board .brand { min-width:397px; gap:19px; font-size:51px; letter-spacing:-.06em; }
-.canvas--value-board .brand img { width:97px; height:108px; object-fit:contain; border:0; border-radius:0; box-shadow:none; }
-.canvas--value-board .heading { text-align:center; }
-.canvas--value-board .heading h1 { font-size:66px; white-space:nowrap; text-shadow:0 3px 5px #100020; }
-.canvas--value-board .heading h1 span { color:var(--vb-yellow); }
-.value-board-kicker {
-  display:inline-block; min-width:575px; padding:1px 27px 2px; margin-top:2px;
-  border-radius:18px; background:var(--vb-cyan); color:#0b1434; font-size:35px;
-  line-height:1.12; font-weight:900; text-transform:uppercase; letter-spacing:.015em;
-}
-.vb-league { width:110px; height:105px; display:grid; place-items:center; text-align:center; font-size:21px; }
-.vb-league img { width:100%; height:100%; object-fit:contain; }
-.canvas--value-board .footer { bottom:0; height:69px; padding:0 55px; border-top:4px solid #e783ff; box-shadow:0 -3px 14px #f36cff; }
-.canvas--value-board .social { font-size:32px; gap:14px; }
-.canvas--value-board .icon { width:43px; height:43px; }
-.canvas--value-board .icon svg { width:39px; height:39px; }
-.canvas--value-board .icon.youtube { width:65px; height:44px; border-radius:11px; }
-
-.canvas--value-board .brand { min-width:252px; font-size:37px; gap:11px; padding-right:14px; }
-.canvas--value-board .brand img { width:78px; height:93px; }
-.canvas--value-board .heading h1 { font-size:53px; }
-.vb-total { display:grid; gap:4px; min-width:226px; padding:10px 17px;
-  border:1px solid #8cebfd6b; border-radius:12px; background:#151532; }
-.vb-total span { color:#c2edfb; font-size:20px; letter-spacing:.1em; text-transform:uppercase; }
-.vb-total strong { color:#fff; font-size:43px; line-height:1; font-variant-numeric:tabular-nums; }
-.value-board-kicker { min-width:0; font-size:25px; }
-
-
-/* Three live metrics fit the Value Board rail without shrinking the player canvas. */
-.canvas--value-board .vb-total {
-  flex:0 0 420px; min-width:420px; display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr)); gap:0;
-  align-items:center; padding:10px 8px;
-}
-.canvas--value-board .vb-total>div {
-  min-width:0; display:grid; gap:5px; justify-items:center; text-align:center;
-  padding:0 8px;
-}
-.canvas--value-board .vb-total>div+div { border-left:1px solid #8cebfd55; }
-.canvas--value-board .vb-total span {
-  font-size:15px; line-height:1.1; letter-spacing:.045em;
-}
-.canvas--value-board .vb-total strong {
-  font-size:29px; line-height:1.05; white-space:nowrap;
-}
+/* Value Board uses the same rails and corner branding as Scenes 1–4.
+   Keep the existing, approved 53px heading and 25px kicker. */
+.canvas--value-board .heading h1 { font-size:53px; white-space:nowrap; text-shadow:0 3px 5px #100020 }
+.canvas--value-board .heading h1 span { color:var(--vb-yellow) }
+.value-board-kicker { display:inline-block; margin-top:2px; padding:1px 14px 2px; border-radius:18px; background:var(--vb-cyan); color:#0b1434; font-size:25px; line-height:1.12; font-weight:900; text-transform:uppercase; letter-spacing:.015em }
+.vb-total { flex:1 1 auto; min-width:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:center; padding:7px 3px; border:1px solid #8cebfd6b; border-radius:12px; background:#151532 }
+.vb-total>div { min-width:0; display:grid; gap:5px; justify-items:center; text-align:center; padding:0 3px }
+.vb-total>div+div { border-left:1px solid #8cebfd55 }
+.vb-total span { color:#c2edfb; font-size:15px; line-height:1.1; letter-spacing:.045em; text-transform:uppercase }
+.vb-total strong { color:#fff; font-size:23px; line-height:1.05; font-variant-numeric:tabular-nums; white-space:nowrap }

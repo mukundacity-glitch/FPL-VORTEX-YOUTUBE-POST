@@ -7,7 +7,7 @@
   background: #11800a;
 }
 .vb-pitch {
-  position: absolute; inset: 122px 0 67px; overflow: hidden;
+  position: absolute; inset: 97px 0 86px; overflow: hidden;
   background:
     radial-gradient(ellipse at 51% -8%, #91ff118c 0%, transparent 58%),
     repeating-conic-gradient(from 78deg at 50% -106%, #45dd161f 0deg 3.5deg, #0a640d24 3.5deg 7deg),
