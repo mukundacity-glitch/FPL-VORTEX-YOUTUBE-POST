@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from vortex.day1_broadcast import scene_manifest
+from vortex.day1_broadcast import scene_manifest, season_label
 
 
 class Day1BroadcastTests(unittest.TestCase):
@@ -27,6 +27,16 @@ class Day1BroadcastTests(unittest.TestCase):
         self.assertIn("Bank left", rails)
         self.assertIn("forecastHorizonWeeks", rails)
         self.assertIn("fiveGwXpts", rails)
+
+    def test_shared_branding_and_dynamic_season(self):
+        scenes = scene_manifest(self.reports, 10, 11, 24, "exact-vortex-logo",
+                                review_status="FINAL", latest_completed=10,
+                                league_logo="exact-league-logo", season_start=2026)
+        self.assertTrue(all(s["logo"] == "exact-vortex-logo" for s in scenes))
+        self.assertTrue(all(s["leagueLogo"] == "exact-league-logo" for s in scenes))
+        self.assertTrue(all(s["season"] == "2026/27" for s in scenes))
+        self.assertEqual(season_label(2027), "2027/28")
+        self.assertEqual(season_label(2099), "2099/00")
 
     def test_current_labels_and_media_durations(self):
         for review in (10, 24):

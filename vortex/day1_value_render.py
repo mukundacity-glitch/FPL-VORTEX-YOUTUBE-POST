@@ -23,6 +23,7 @@ import requests
 from PIL import Image
 
 from .day1_value_live import make_live_value_board
+from .day1_broadcast import season_label
 from .day1_final_scenes import SCENE_KEYS
 from .youtube_studio_package import DAY1_MAX_EXPORT_SECONDS
 
@@ -207,20 +208,15 @@ def local_assets(board, root):
     original = Path(os.environ.get("DAY1_LOGO_FILE", "/content/drive/MyDrive/elements/logo.png"))
     if not original.is_file():
         raise FileNotFoundError(f"Approved original FPL VORTEX logo missing: {original}")
-    with Image.open(original) as img:
-        img.convert("RGBA").save(root / "original-logo.png", format="PNG")
+    shutil.copyfile(original, root / "original-logo.png")
     league = original.with_name("pl.png")
     if not league.is_file():
         league = next(Path("/content/drive/MyDrive").rglob("pl.png"), league)
-    if league.is_file():
-        with Image.open(league) as img:
-            rgba = img.convert("RGBA")
-            if rgba.getchannel("A").getextrema()[0] < 255:
-                alpha = rgba.getchannel("A")
-                rgba = Image.new("RGBA", rgba.size, "white")
-                rgba.putalpha(alpha)
-            rgba.crop(rgba.getbbox()).save(root / "league-logo.png")
-        board["leagueLogo"] = "value-assets/league-logo.png"
+    if not league.is_file():
+        raise FileNotFoundError(f"Approved original Premier League logo missing: {league}")
+    shutil.copyfile(league, root / "league-logo.png")
+    board["leagueLogo"] = "value-assets/league-logo.png"
+    board["season"] = season_label()
 
     with requests.Session() as session:
         for player in [*board["starters"], *board["bench"]]:

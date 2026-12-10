@@ -1,5 +1,6 @@
 """Frame the current Day 1 scene outputs with the shared broadcast rails."""
 
+from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -19,7 +20,15 @@ SCENES = {
 }
 
 
-def scene_manifest(reports, review_gw, next_gw, fps, logo, *, review_status, latest_completed):
+def season_label(season_start=None):
+    if season_start is None:
+        now = datetime.now(timezone.utc)
+        season_start = now.year if now.month >= 7 else now.year - 1
+    return f"{season_start}/{(season_start + 1) % 100:02d}"
+
+
+def scene_manifest(reports, review_gw, next_gw, fps, logo, *, review_status, latest_completed,
+                   league_logo="", season_start=None):
     if not isinstance(review_gw, int) or not isinstance(next_gw, int) or not 1 <= review_gw < next_gw <= 38:
         raise ValueError("Expected a completed review gameweek and an upcoming planning gameweek")
     if review_gw != next_gw - 1 or review_status not in {"FINAL", "LIVE/PARTIAL"}:
@@ -36,7 +45,8 @@ def scene_manifest(reports, review_gw, next_gw, fps, logo, *, review_status, lat
         if frames < 1:
             raise ValueError(f"{key} has no usable video frames")
         entry = dict(number=number, title=title, top=top, bottom=bottom, frames=frames,
-                     label=f"GW{review_gw if key in {'gw_review', '03_projected_goals'} else next_gw}", logo=logo)
+                     label=f"GW{review_gw if key in {'gw_review', '03_projected_goals'} else next_gw}", logo=logo,
+                     leagueLogo=league_logo, season=season_label(season_start))
         if key == "04_value_board" and report.get("value_board") is not None:
             payload = report["value_board"]
             if payload.get("nextGameweek") != next_gw:
