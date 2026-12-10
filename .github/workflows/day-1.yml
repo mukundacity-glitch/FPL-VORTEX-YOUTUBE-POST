@@ -289,6 +289,7 @@ jobs:
         env:
           VORTEX_MASTER_RUN_ID: ${{ inputs.shared_forecast_run }}
           VORTEX_MASTER_ENGINE_SHA: ${{ inputs.shared_forecast_commit }}
+          DAY1_RENDER_ONLY: ${{ inputs.render_only && 'true' || 'false' }}
           VORTEX_MASTER_ACTIONS_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
         run: python -m vortex.day1_acquire_shared
 

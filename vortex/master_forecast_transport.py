@@ -67,7 +67,7 @@ def _get(opener, url, *, token=None, limit=MAX_JSON, redirect=False):
             raise ValueError(f"GitHub forecast request failed (HTTP {error.code})") from None
 
 
-def acquire_edition(run_id, approved_commit, token, *, opener=None):
+def acquire_edition(run_id, approved_commit, token, *, opener=None, draft_preview=False):
     """Return verified archive bytes, plus immutable run/artifact evidence.
 
     This proves provenance and integrity, not recency or fitness for a show.
@@ -83,7 +83,8 @@ def acquire_edition(run_id, approved_commit, token, *, opener=None):
     run_url = f"{API}/actions/runs/{run_id}"
     run = _object(_get(opener, run_url, token=token))
     actual = tuple(run.get(k) for k in ("id", "head_branch", "head_sha", "status", "conclusion"))
-    if actual != (run_id, "main", approved_commit, "completed", "success") or run.get("path", "").split("@")[0] != WORKFLOW:
+    branch = "engine/day1-value-board-101" if draft_preview and actual[1] == "engine/day1-value-board-101" else "main"
+    if actual != (run_id, branch, approved_commit, "completed", "success") or run.get("path", "").split("@")[0] != WORKFLOW:
         raise ValueError("Run is not a successful approved MY-FPL-DATA forecast")
     listing = _object(_get(opener, run_url + "/artifacts?per_page=100", token=token))
     items = listing["artifacts"]
