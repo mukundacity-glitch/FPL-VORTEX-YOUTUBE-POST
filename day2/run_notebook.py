@@ -28,19 +28,12 @@ QUALITY_PATTERN = re.compile(
 
 
 def _configure_edge_transport() -> None:
-    if edge_tts.__version__ != "7.2.8":
-        raise RuntimeError("Day 2 Edge transport requires the tested edge-tts 7.2.8")
-
-    # Edge's Bing endpoint rejects synthesis; keep its speech engine on the working Edge endpoint.
-    endpoint = (
-        "wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1"
-        f"?Ocp-Apim-Subscription-Key={edge_constants.TRUSTED_CLIENT_TOKEN}"
-    )
-    edge_constants.WSS_URL = endpoint
-    edge_communicate.WSS_URL = endpoint
-    edge_constants.WSS_HEADERS["Sec-WebSocket-Protocol"] = "synthesize"
-    edge_communicate.WSS_HEADERS["Sec-WebSocket-Protocol"] = "synthesize"
-    print("[DAY 2] Edge speech transport: api.msedgeservices.com; Ryan profiles unchanged")
+    from edge_tts.drm import DRM
+    if edge_tts.__version__ != "7.3.1" or not edge_constants.SEC_MS_GEC_VERSION.startswith("2-"):
+        raise RuntimeError("Day 2 requires the same Edge TTS v2 transport as Day 1")
+    if not re.fullmatch(r"[0-9A-F]{16}-[0-9A-F]{64}", DRM.generate_sec_ms_gec()):
+        raise RuntimeError("Invalid Edge TTS v2 token")
+    print("[DAY 2] Ryan Edge transport matches Day 1; approved profile unchanged")
 
 
 async def _verify_edge_ryan(profile: dict) -> None:
@@ -1197,8 +1190,7 @@ def _patch_hosted_edition(payload: dict, output: Path, input_root: Path, profile
             source = source.replace(repr(LEGACY_ROOT + "/FPL_VORTEX/Day_2"), repr(str(output)))
             source = source.replace("'/content/FPL_VORTEX_DAY2_TEMP'", repr(str(output / ".temp")))
             source = source.replace("Google Drive Mounted & Day 2 Directories Ready", "Day 2 runner directories ready")
-        # Old optional model caches are never mounted or written. This intentionally
-        # uses the established local model path until a canonical model is released.
+        # Old optional model caches are never mounted or written.
         source = source.replace(LEGACY_ROOT, str(input_root / "unavailable-legacy-cache"))
         source = source.replace('"FINAL": (3840, 2160, 24)', '"FINAL": (3840, 2160, 30)')
         _set_cell_source(cell, source)
@@ -1261,6 +1253,9 @@ def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output
     _patch_hosted_edition(payload, output, input_root, shared.speech(input_root))
     _patch_brand_asset(payload)
     patch_player_images(payload)
+    from .master_notebook import patch_audio, patch_minutes_card
+    _set_cell_source(payload["cells"][4], patch_audio(_cell_source(payload["cells"][4])))
+    _set_cell_source(payload["cells"][7], patch_minutes_card(_cell_source(payload["cells"][7])))
     _audit_notebook(payload)
     return payload
 

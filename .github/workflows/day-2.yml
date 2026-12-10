@@ -4,13 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       quality:
-        description: "Quality: Draft (480p, 5 fps) or Final (4K, 30 fps)"
+        description: "Draft MP4 (480p, 5 fps); no upload"
         required: true
-        default: final
+        default: draft
         type: choice
         options:
           - draft
-          - final
   pull_request:
     paths:
       - ".github/workflows/day-2.yml"
@@ -26,7 +25,7 @@ permissions:
 
 jobs:
   day2:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/day2/master-math' && inputs.quality == 'draft'
     concurrency:
       group: fpl-vortex-day-2
       cancel-in-progress: false
@@ -42,6 +41,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Isolate Day 2 runner paths
         shell: bash
@@ -97,6 +97,33 @@ jobs:
         shell: bash
         run: python -m unittest discover -s day2 -p 'test_asset_recovery.py' -v
 
+      - name: Check out the same mathematical engine used by Day 1
+        uses: actions/checkout@v4
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: 05c49f7ed272fbaead2690b49a94eb18a125963a
+          token: ${{ secrets.FPL_DATA_READ_TOKEN }}
+          path: master-engine
+          persist-credentials: false
+
+      - name: Check out current read-only statistical source
+        uses: actions/checkout@v4
+        with:
+          repository: olbauday/FPL-Core-Insights
+          ref: main
+          path: original-core-data
+          persist-credentials: false
+
+      - name: Calculate fresh MY-FPL-DATA forecasts through GW38
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+        shell: bash
+        run: |
+          python -m pip install -e './master-engine/fpl_vortex_core[fdr,incumbent]'
+          python -m fpl_vortex_core.publishing.current_predictions --root master-engine --core-root original-core-data --output "$RUNNER_TEMP/day2-current-predictions.json"
+          echo "DAY2_MASTER_PREDICTIONS=$RUNNER_TEMP/day2-current-predictions.json" >> "$GITHUB_ENV"
+
       - name: Lock approved MY-FPL-DATA inputs and one official FPL edition
         shell: bash
         env:
@@ -111,8 +138,13 @@ jobs:
             "requests>=2.32,<3" "pandas>=2.2,<3" "numpy>=2.0,<3" \
             "Pillow>=10.4,<12" "scipy>=1.14,<2" "matplotlib>=3.9,<4" \
             "ipython>=8.27,<10" "nest-asyncio>=1.6,<2" "playwright>=1.46,<2" \
-            "edge-tts==7.2.8"
+            "edge-tts==7.3.1"
           python -m playwright install --with-deps chromium
+
+      - name: Verify actual master numbers and prepare all 21 original notebook cells before rendering
+        shell: bash
+        run: |
+          python -m day2.test_master_cutover --live
 
       - name: Generate shared 16:9 media from FPL-SHORTS-1 and Creative Claw
         shell: bash
@@ -202,44 +234,14 @@ jobs:
           print("[DAY 2] Private-only metadata + measured voice-first ducking: PASS")
           PY
 
-      - name: Install YouTube dependencies
-        shell: bash
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install \
-            "requests>=2.32,<3" \
-            "google-api-python-client>=2.147,<3" \
-            "google-auth>=2.35,<3" \
-            "google-auth-httplib2>=0.2,<1"
-
-      - name: Upload fresh Day 2 privately to YouTube
-        id: youtube
-        env:
-          YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID || secrets.GOOGLE_OAUTH_CLIENT_ID }}
-          YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET || secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
-          YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
-          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
-        shell: bash
-        run: |
-          bash day2/run_private_step.sh youtube python -m day2.youtube upload \
-            --output-root "${DAY2_OUTPUT_ROOT}"
-
-      - name: Require a verified Private YouTube video
-        id: youtube_verify
-        shell: bash
-        run: |
-          bash day2/run_private_step.sh youtube-verify python - <<'PY'
-          import json, os
-          from pathlib import Path
-          root = Path(os.environ["DAY2_OUTPUT_ROOT"])
-          report = json.loads((root / "Data/day2_youtube_private_upload.json").read_text())
-          if report.get("status") != "private_upload_complete":
-              raise SystemExit(f"Day 2 YouTube upload did not complete: {report.get('status')}")
-          youtube = report.get("youtube") or {}
-          if youtube.get("privacy_status") != "private" or not youtube.get("video_id"):
-              raise SystemExit("Day 2 YouTube upload is missing a verified Private video ID")
-          print("[DAY 2] Verified Private YouTube video")
-          PY
+      - name: Save private draft MP4
+        if: github.event.repository.private == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: day2-draft-mp4
+          path: ${{ runner.temp }}/day2-output/**/FPL_VORTEX_DAY2_FINAL.mp4
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Summarize Day 2 production without private data
         if: always()
@@ -248,13 +250,11 @@ jobs:
           NOTEBOOK_RESULT: ${{ steps.notebook.outcome }}
           MEDIA_RESULT: ${{ steps.media.outcome }}
           METADATA_RESULT: ${{ steps.metadata.outcome }}
-          UPLOAD_RESULT: ${{ steps.youtube.outcome }}
-          VERIFY_RESULT: ${{ steps.youtube_verify.outcome }}
         run: |
           {
             echo '### Day 2 production'
             printf -- '- Render quality: %s\n' "$DAY2_QUALITY"
-            echo '- Storage: isolated runner only (no Drive or public artifacts).'
+            echo '- Storage: isolated runner and private draft artifact; no YouTube upload.'
             python - <<'PY'
           import json, os
           from pathlib import Path
@@ -269,10 +269,50 @@ jobs:
             printf -- '- Notebook render: %s\n' "${NOTEBOOK_RESULT:-not run}"
             printf -- '- Media mix: %s\n' "${MEDIA_RESULT:-not run}"
             printf -- '- Metadata checks: %s\n' "${METADATA_RESULT:-not run}"
-            printf -- '- Private YouTube upload: %s\n' "${UPLOAD_RESULT:-not run}"
-            printf -- '- Private YouTube status check: %s\n' "${VERIFY_RESULT:-not run}"
-            echo 'No private files, video identifiers, or raw execution logs are attached to this run.'
+            echo '- YouTube upload: disabled for draft.'
+            echo 'No raw execution logs or video identifiers are attached.'
           } >> "${GITHUB_STEP_SUMMARY}"
+
+  master-cutover:
+    name: Verify fresh master forecasts and original Day 2 notebook
+    if: github.event_name == 'pull_request' && github.event.repository.private && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'day2/master-math'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: 05c49f7ed272fbaead2690b49a94eb18a125963a
+          token: ${{ secrets.FPL_DATA_READ_TOKEN }}
+          path: master-engine
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: olbauday/FPL-Core-Insights
+          ref: main
+          path: original-core-data
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install shared engine and notebook preparation dependencies
+        run: |
+          python -m pip install -e './master-engine/fpl_vortex_core[fdr,incumbent]' edge-tts==7.3.1 'ipython>=8.27,<10'
+      - name: Calculate the actual season forecast and verify the existing 21-cell input contract
+        env:
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
+        run: |
+          export DAY2_MASTER_PREDICTIONS="$RUNNER_TEMP/current-predictions.json"
+          export DAY2_SHARED_ROOT="$RUNNER_TEMP/day2-inputs"
+          python -m fpl_vortex_core.publishing.current_predictions --root master-engine --core-root original-core-data --output "$DAY2_MASTER_PREDICTIONS"
+          python -m day2.shared "$DAY2_SHARED_ROOT"
+          python -m day2.test_master_cutover --live
 
   asset-recovery:
     name: Day 2 asset recovery
