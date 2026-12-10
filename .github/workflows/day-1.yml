@@ -127,82 +127,7 @@ permissions:
   contents: read
 
 jobs:
-  master-refresh:
-    name: Refresh FPL DATA before Day 1
-    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/day1/v3-planning-preview')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    steps:
-      - name: Request the data-only master refresh and await its exact run
-        env:
-          FPL_DATA_REFRESH_TOKEN: ${{ secrets.FPL_DATA_REFRESH_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import json
-          import os
-          import time
-          from urllib.error import HTTPError, URLError
-          from urllib.request import HTTPRedirectHandler, Request, build_opener
-
-          token = os.environ.get("FPL_DATA_REFRESH_TOKEN")
-          if not token:
-              raise SystemExit("Configure FPL_DATA_REFRESH_TOKEN: MY-FPL-DATA Actions write only.")
-          root = "https://api.github.com/repos/mukundacity-glitch/MY-FPL-DATA"
-          class NoRedirect(HTTPRedirectHandler):
-              def redirect_request(self, *args, **kwargs):
-                  return None
-          opener = build_opener(NoRedirect())
-          headers = {"Authorization": f"Bearer {token}",
-                     "Accept": "application/vnd.github+json",
-                     "X-GitHub-Api-Version": "2026-03-10",
-                     "User-Agent": "FPL-Vortex-Day-1",
-                     "Content-Type": "application/json"}
-
-          def request(path, payload=None):
-              body = None if payload is None else json.dumps(payload).encode()
-              req = Request(root + path, data=body, headers=headers)
-              with opener.open(req, timeout=20) as response:
-                  return json.loads(response.read(512000))
-
-          correlation = "day1-" + os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
-          # Never retry a dispatch with an unknown outcome; that could duplicate runs.
-          try:
-              dispatched = request("/actions/workflows/master-data-refresh.yml/dispatches",
-                                   {"ref": "main", "inputs": {"request_id": correlation}})
-          except (HTTPError, URLError, TimeoutError, ValueError) as exc:
-              raise SystemExit("FPL DATA dispatch failed; check Actions write permission and master workflow.") from None
-          run_id = dispatched.get("workflow_run_id")
-          if type(run_id) is not int or run_id <= 0:
-              raise SystemExit("Master refresh did not return a valid run ID")
-          print(f"Waiting for FPL DATA run {run_id}")
-          deadline = time.monotonic() + 40 * 60
-          while time.monotonic() < deadline:
-              try:
-                  run = request(f"/actions/runs/{run_id}")
-              except HTTPError as exc:
-                  if exc.code not in (404, 429, 500, 502, 503, 504):
-                      raise SystemExit(f"Master status request failed: HTTP {exc.code}") from None
-              except (URLError, TimeoutError):
-                  pass
-              else:
-                  if run.get("id") != run_id or run.get("event") != "workflow_dispatch" or run.get("head_branch") != "main":
-                      raise SystemExit("Unexpected master refresh run identity")
-                  if run.get("status") == "completed":
-                      if run.get("conclusion") != "success":
-                          raise SystemExit(f"FPL DATA refresh did not succeed: {run.get('conclusion')}")
-                      print(f"FPL DATA refresh succeeded: {run_id}. Existing forecast release validation remains mandatory.")
-                      break
-              time.sleep(20)
-          else:
-              raise SystemExit("FPL DATA refresh timed out; no Day 1 production allowed")
-          PY
-
   master-planning-preview:
-    needs: master-refresh
     name: Validate current master planning (no render or upload)
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/day1/v3-planning-preview'
     runs-on: ubuntu-24.04
@@ -255,7 +180,6 @@ jobs:
           PY
 
   fpl-preflight:
-    needs: master-refresh
     name: Check official FPL Gameweek readiness
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -400,7 +324,7 @@ jobs:
     needs: fpl-preflight
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.fpl-preflight.outputs.route == 'standard'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -410,37 +334,32 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11.18"
-      - name: Load current FPL DATA observations and approved presentation settings
+      - name: Checkout the master mathematical helper (read-only, immutable)
+        uses: actions/checkout@v7
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: 53b8bd0635dea493dcb9217da22528b2d910f762
+          token: ${{ secrets.FPL_DATA_READ_TOKEN }}
+          path: .day1-master
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Install the existing master helper dependencies
+        run: python -m pip install -e './.day1-master/fpl_vortex_core[fdr]'
+      - name: Calculate fresh master observations and full-season research locally
         env:
           FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
           TARGET_GW: ${{ needs.fpl-preflight.outputs.preview }}
+          TARGET_DEADLINE: ${{ needs.fpl-preflight.outputs.deadline }}
         run: |
           set -euo pipefail
           umask 077
-          python - <<'PY'
-          import os
-          from pathlib import Path
-          from datetime import datetime, timezone
-          from vortex.day1_preflight import fetch_json
-          from vortex.day1_engine.snapshot import validate_official
-          from vortex.day1_shared_inputs import materialize_source, prepare
-          from vortex.day1_voice import read_profile, settings
-          from vortex.day1_design import load_profile, render_theme
-          from vortex.day1_master_presentation import font_css
-          season = validate_official(fetch_json("/bootstrap-static/"), fetch_json("/fixtures/"), {})
-          root = Path(os.environ["RUNNER_TEMP"]) / "day1-master-inputs"
-          root.mkdir(mode=0o700)
-          profile = root / "profile"
-          materialize_source(profile, os.environ["FPL_DATA_READ_TOKEN"])
-          receipt = prepare(profile, root / "observations.json", season, int(os.environ["TARGET_GW"]))
-          design = profile / "design_system/premium_4k"
-          tokens, faces = load_profile(design), font_css(design)
-          for kind in ("market", "review", "numbers", "broadcast"):
-              render_theme(kind, tokens, faces)
-          settings(read_profile(profile / "configs/voice_narration.yaml"))
-          print(f"FPL DATA observations verified: {receipt['validated_players']} players, {receipt['validated_clubs']} clubs. Fonts, colors and Ryan settings validated.")
-          PY
-      - name: Require verified MY-FPL-DATA before Day 1 forecasts
+          python -m vortex.day1_master_helper \
+            --master-root .day1-master \
+            --output "${RUNNER_TEMP}/day1-master-inputs" \
+            --target "${TARGET_GW}" \
+            --deadline "${TARGET_DEADLINE}"      - name: Require verified MY-FPL-DATA before Day 1 forecasts
         env:
           FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
         run: python -m vortex.day1_master_readiness
@@ -648,7 +567,9 @@ jobs:
       - name: Prove original Day 1 cell exceptions surface clearly
         run: python -m unittest discover -s tests -p 'test_day1_runner_diagnostics.py' -v
       - name: Verify canonical Day 1 hold without production
-        run: python -m unittest discover -s tests -p 'test_day1_master_readiness.py'
+        run: |
+          python -m unittest discover -s tests -p 'test_day1_master_readiness.py'
+          python -m unittest discover -s tests -p 'test_day1_master_helper.py' -v
 
       - name: Test canonical V3 planning admission and presentation adapters
         run: python -m unittest discover -s tests -p 'test_day1_master_planning.py' -v

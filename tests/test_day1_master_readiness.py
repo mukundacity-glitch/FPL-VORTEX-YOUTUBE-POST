@@ -64,7 +64,11 @@ class Day1ReleaseHold(unittest.TestCase):
         self.assertIn("needs: fpl-preflight", run)
         self.assertIn("Require verified MY-FPL-DATA before Day 1 forecasts", run)
         self.assertIn("python -m vortex.day1_master_readiness", run)
-        self.assertIn("needs: master-refresh", manual)
+        self.assertNotIn("/dispatches", manual)
+        self.assertNotIn("FPL_DATA_REFRESH_TOKEN", manual)
+        self.assertIn("python -m vortex.day1_master_helper", run)
+        self.assertIn("persist-credentials: false", run)
+        self.assertIn("repository: mukundacity-glitch/MY-FPL-DATA", run)
         for prohibited in ("Clone Day 1 FPL Core data", "Execute Day 1 cells",
                            "python -m vortex.day1_value_render", "SOURCE_FILE:",
                            "python -m vortex.youtube_private_upload", "ODDS_API_KEY:",
