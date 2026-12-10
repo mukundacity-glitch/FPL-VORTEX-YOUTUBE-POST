@@ -28,6 +28,23 @@ class Day1BroadcastTests(unittest.TestCase):
         self.assertIn("forecastHorizonWeeks", rails)
         self.assertIn("fiveGwXpts", rails)
 
+    def test_original_branding_and_4k_heading_scale(self):
+        root = Path(__file__).resolve().parents[1]
+        rails = (root / "tools/day1-broadcast/index.jsx").read_text(encoding="utf-8")
+        css = (root / "tools/day1-broadcast/branding.css").read_text(encoding="utf-8")
+        for asset in ("1.png", "2.png", "3.png"):
+            self.assertIn(f"../../{asset}", rails)
+            self.assertTrue((root / asset).is_file())
+        self.assertNotIn("../../4.png", rails)
+        self.assertIn("src={vortexLogo}", rails)
+        self.assertIn("src={leagueLogo}", rails)
+        self.assertIn("src={footerArtwork}", rails)
+        self.assertIn("font-size: 53px; font-weight: 800", css)
+        self.assertIn("font-size: 32px; font-weight: 600", css)
+        self.assertIn("#230b36", css)
+        from vortex.day1_broadcast import CONTENT_TOP, CONTENT_HEIGHT
+        self.assertEqual(CONTENT_TOP + CONTENT_HEIGHT, 920)
+
     def test_current_labels_and_media_durations(self):
         for review in (10, 24):
             scenes = scene_manifest(

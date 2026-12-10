@@ -9,6 +9,10 @@ from PIL import Image, ImageDraw
 
 REVIEW_PANEL_CSS = Path(__file__).with_name("day1_review_panels.css")
 PROJECT = Path(__file__).resolve().parents[1] / "tools" / "day1-broadcast"
+REPO = PROJECT.parents[1]
+# Logical 1920×1080 safe area: reserve the full header and original footer artwork.
+CONTENT_TOP = 137
+CONTENT_HEIGHT = 783
 # Crop windows describe the native renderer's furniture at 1920×1080.
 SCENES = {
     "00_intro": (1, "The Gameweek Brief", 150, 1080),
@@ -51,7 +55,10 @@ def scene_manifest(reports, review_gw, next_gw, fps, logo, *, review_status, lat
 def presentation_digest():
     digest = hashlib.sha256()
     for path in (Path(__file__), PROJECT / "index.jsx", PROJECT / "broadcast.css",
-                 PROJECT / "render-rails.cjs", PROJECT / "package-lock.json"):
+                 PROJECT / "render-rails.cjs", PROJECT / "package-lock.json", PROJECT / "branding.css",
+                 *(REPO / f"{n}.png" for n in (1, 2, 3)),
+                 *(REPO / "day3" / "assets" / "fonts" / f"BarlowCondensed-{weight}.ttf"
+                   for weight in ("Medium", "SemiBold", "Bold", "ExtraBold"))):
         digest.update(path.read_bytes())
     return digest.hexdigest()
 
@@ -67,11 +74,11 @@ def render_rails(scenes, work):
 def video_filter(scene, index, rails_index, work, width, height, fps):
     """Keep source timing and aspect ratio. Rail rasters have transparent content windows."""
     number = scene["number"]
-    scale = min(1, 868 / (scene["bottom"] - scene["top"]))
+    scale = min(1, CONTENT_HEIGHT / (scene["bottom"] - scene["top"]))
     out_w = 2 * int(width * scale / 2)
     out_h = 2 * int(height * (scene["bottom"] - scene["top"]) * scale / 2160)
     x = 2 * ((width - out_w) // 4)
-    y = 2 * int((112 * height / 1080 + (868 * height / 1080 - out_h) / 2) / 2)
+    y = 2 * int((CONTENT_TOP * height / 1080 + (CONTENT_HEIGHT * height / 1080 - out_h) / 2) / 2)
     crop_y = 2 * int(scene["top"] * height / 2160)
     crop_h = 2 * int((scene["bottom"] - scene["top"]) * height / 2160)
     inputs = []
