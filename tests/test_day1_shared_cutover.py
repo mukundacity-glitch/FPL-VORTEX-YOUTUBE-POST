@@ -1,13 +1,10 @@
 import ast
 import os
 from pathlib import Path
-import tempfile
 import unittest
-from unittest.mock import patch
 
 from vortex.day1_shared_cutover import (CELL_MARKER, without_legacy_models, bind_edition,
                                        encode_prepared_board, decode_prepared_board)
-from vortex import day1_acquire_shared
 
 
 class Day1Cutover(unittest.TestCase):
@@ -39,15 +36,10 @@ class Day1Cutover(unittest.TestCase):
                     "provenance":{"start_gameweek":15}}
         self.assertEqual(decode_prepared_board(encode_prepared_board(prepared)),prepared)
 
-    def test_read_token_removed_before_render(self):
-        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ,{
-                "VORTEX_MASTER_ACTIONS_TOKEN":"test-token", "VORTEX_MASTER_RUN_ID":"123",
-                "RUNNER_TEMP":directory,"VORTEX_MASTER_ENGINE_SHA":"a"*40}):
-            with patch.object(day1_acquire_shared,"acquire_edition",
-                              return_value=(b"verified",{"artifact_id":42})) as get:
-                day1_acquire_shared.main()
-                get.assert_called_once_with(123,"a"*40,"test-token")
-            self.assertNotIn("VORTEX_MASTER_ACTIONS_TOKEN", os.environ)
-            target=Path(directory)/"vortex-day1-shared.zip"
-            self.assertEqual(target.read_bytes(),b"verified")
-            self.assertEqual(target.stat().st_mode & 0o777,0o600)
+
+    def test_no_external_forecast_dependency(self):
+        w = Path(".github/workflows/day-1.yml").read_text()
+        for old in ("FPL_DATA_READ_TOKEN", "VORTEX_MASTER_RUN_ID", "shared_forecast_run", "MY-FPL-DATA"):
+            self.assertNotIn(old, w)
+        self.assertIn("python -m vortex.day1_build_forecast", w)
+        self.assertIn("from vortex.day1_local_inputs import prepare", w)

@@ -59,7 +59,7 @@ def load_edition(path, *, engine_commit, run_id, expected_gameweek, expected_sea
                 raise ValueError("Unexpected forecast artifact members")
             raw = archive.read("current-predictions.json")
             receipt = json.loads(archive.read("receipt.json"))
-    if (receipt.get("schema_version") != 1 or receipt.get("scope") != "verified_live_draft_no_consumer_activation"
+    if (receipt.get("schema_version") != 1 or receipt.get("scope") != "day1_local_validated"
             or not re.fullmatch(r"[0-9a-f]{40}", engine_commit) or receipt.get("engine_commit") != engine_commit
             or receipt.get("run_id") != str(run_id) or sha256(raw).hexdigest() != receipt.get("forecast_sha256")):
         raise ValueError("Untrusted or corrupt forecast edition")
@@ -186,6 +186,6 @@ def value_board_inputs(doc):
                 for f in doc["tables"]["team_fixture"] if start <= f["gameweek"] < start+6]
     teams = {t["id"]:dict(id=t["id"],name=t["name"],short=t["short_name"],badge=f"https://resources.premierleague.com/premierleague/badges/100/t{t['code']}.png") for t in doc["teams"]}
     return dict(gameweek=start, squad=squad, forecasts=forecasts, fixtures=fixtures, teams=teams,
-                model_label="MY-FPL-DATA · next-gameweek xPts", budget=101.0, horizon_weeks=1,
+                model_label="Vortex V3 · next-gameweek xPts", budget=101.0, horizon_weeks=1,
                 canonical_weekly_plans=[dict(gameweek=start,xi=xi,bench=bench,captain=captain,vice=vice,
                                      xi_plus_captain_xpts=draft["xi_plus_captain_xpts"])])

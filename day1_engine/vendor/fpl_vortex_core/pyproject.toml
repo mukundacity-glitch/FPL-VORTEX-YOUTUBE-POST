@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "fpl-vortex-core"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["jsonschema>=4.20,<5"]
+[project.optional-dependencies]
+fdr = ["numpy>=1.26,<3", "scipy>=1.11,<2"]
+incumbent = ["numpy>=1.26,<3", "scipy>=1.11,<2", "pandas>=2.2,<4"]
+parquet = ["pyarrow>=16"]
+voice = ["edge-tts>=7.3.1,<8"]
+media = ["Pillow>=11,<13"]
+[tool.setuptools.packages.find]
+where = ["src"]

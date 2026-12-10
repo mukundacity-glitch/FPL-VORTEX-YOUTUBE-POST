@@ -90,7 +90,7 @@ class Day1WorkflowGates(unittest.TestCase):
         manual = "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
         standard, boundary = JOBS["run-day-1"], JOBS["render-boundary"]
         self.assertIn(manual + " && needs.fpl-preflight.outputs.route == 'boundary'", boundary)
-        self.assertIn("inputs.render_only && github.ref == 'refs/heads/day1/master-live-edition'", standard)
+        self.assertIn("inputs.render_only && github.ref == 'refs/heads/day1/standalone-forecast'", standard)
         self.assertIn("needs.fpl-preflight.outputs.route == 'standard'", standard)
         self.assertIn("contents: read", boundary)
         self.assertIn("persist-credentials: false", boundary)
@@ -198,3 +198,4 @@ class Day1WorkflowGates(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

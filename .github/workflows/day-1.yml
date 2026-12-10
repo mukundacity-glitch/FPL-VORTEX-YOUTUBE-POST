@@ -3,14 +3,6 @@ name: Day 1
 on:
   workflow_dispatch:
     inputs:
-      shared_forecast_run:
-        description: "MY-FPL-DATA shared forecast run ID (standard episodes)"
-        type: string
-        required: false
-      shared_forecast_commit:
-        description: "Exact MY-FPL-DATA commit for that forecast run"
-        type: string
-        required: false
       render_only:
         description: "Verify the complete video on the runner without saving media, updating Drive, or uploading to YouTube"
         type: boolean
@@ -57,8 +49,9 @@ on:
       - "vortex/day1_notebook_runtime.py"
       - "vortex/day1_shared_*.py"
       - "vortex/day1_acquire_shared.py"
-      - "vortex/day1_edition_inputs.py"
-      - "vortex/master_forecast_transport.py"
+      - "vortex/day1_build_forecast.py"
+      - "vortex/day1_local_inputs.py"
+      - "day1_engine/vendor/**"
       - "tests/test_day1_shared_*.py"
       - "tests/test_day1_preflight.py"
       - "tests/test_day1_notebook_runtime.py"
@@ -122,7 +115,7 @@ permissions:
 jobs:
   fpl-preflight:
     name: Check official FPL Gameweek readiness
-    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || (inputs.render_only && github.ref == 'refs/heads/day1/master-live-edition'))
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || (inputs.render_only && github.ref == 'refs/heads/day1/standalone-forecast'))
     runs-on: ubuntu-24.04
     timeout-minutes: 7
     outputs:
@@ -247,7 +240,7 @@ jobs:
 
   run-day-1:
     needs: fpl-preflight
-    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || (inputs.render_only && github.ref == 'refs/heads/day1/master-live-edition')) && needs.fpl-preflight.outputs.route == 'standard'
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || (inputs.render_only && github.ref == 'refs/heads/day1/standalone-forecast')) && needs.fpl-preflight.outputs.route == 'standard'
     concurrency:
       group: fpl-vortex-day-1
       cancel-in-progress: false
@@ -285,13 +278,24 @@ jobs:
         with:
           python-version: "3.11.18"
 
-      - name: Retrieve the trusted MY-FPL-DATA edition (no publishing)
+      - name: Check out the existing forecast input provider
+        uses: actions/checkout@v7
+        with:
+          repository: olbauday/FPL-Core-Insights
+          ref: main
+          path: .day1-forecast-provider
+          persist-credentials: false
+
+      - name: Calculate Day 1 forecasts with the bundled engine
+        timeout-minutes: 15
         env:
-          VORTEX_MASTER_RUN_ID: ${{ inputs.shared_forecast_run }}
-          VORTEX_MASTER_ENGINE_SHA: ${{ inputs.shared_forecast_commit }}
-          DAY1_RENDER_ONLY: ${{ inputs.render_only && 'true' || 'false' }}
-          VORTEX_MASTER_ACTIONS_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
-        run: python -m vortex.day1_acquire_shared
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+        run: |
+          python -m pip install './day1_engine/vendor/fpl_vortex_core[incumbent,fdr]'
+          python -m vortex.day1_build_forecast --root day1_engine/vendor \
+            --provider-root .day1-forecast-provider --output "$RUNNER_TEMP/vortex-day1-local"
 
       - name: Verify the 33-cell Day 1 source and production contracts
         shell: bash
@@ -633,8 +637,6 @@ jobs:
       - name: Execute Day 1 cells once in order
         shell: bash
         env:
-          VORTEX_MASTER_RUN_ID: ${{ inputs.shared_forecast_run }}
-          VORTEX_MASTER_ENGINE_SHA: ${{ inputs.shared_forecast_commit }}
           DAY1_RENDER_ONLY: ${{ inputs.render_only && 'true' || 'false' }}
           VORTEX_DAY1_COMPACT: "1"
           VORTEX_DAY1_PREMIUM_BROADCAST: "1"
@@ -743,7 +745,7 @@ jobs:
           shell.user_ns["__name__"] = "__main__"
 
           from vortex.day1_shared_cutover import without_legacy_models, bind_edition, encode_prepared_board
-          from vortex.day1_edition_inputs import prepare
+          from vortex.day1_local_inputs import prepare
           active_cells = without_legacy_models(cells, source_bytes)
 
           import sys
@@ -790,9 +792,9 @@ jobs:
                   ns = shell.user_ns
                   season_start = int(ns["EPL_SEASON"])
                   prepared = prepare(
-                      Path(os.environ["RUNNER_TEMP"]) / "vortex-day1-shared.zip",
-                      engine_commit=os.environ["VORTEX_MASTER_ENGINE_SHA"],
-                      run_id=int(os.environ["VORTEX_MASTER_RUN_ID"]),
+                      Path(os.environ["RUNNER_TEMP"]) / "vortex-day1-local",
+                      engine_commit=os.environ["GITHUB_SHA"],
+                      run_id=int(os.environ["GITHUB_RUN_ID"]),
                       bootstrap=ns["data"]["bootstrap"], fixtures=official_fixtures,
                       season=f"{season_start}-{str(season_start+1)[-2:]}",
                       gameweek=int(ns["NEXT_GW"]),
@@ -1183,11 +1185,10 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_day1_scene3.py' -v
           python -m unittest discover -s tests -p 'test_day1_scene4.py' -v
-      - name: Verify Day 1 shared forecast cutover without publishing
+      - name: Verify the Day 1 standalone forecast without publishing
         run: |
-          python -m pip install -c requirements-day1.constraints.txt pandas
-          python -m unittest discover -s tests -p 'test_day1_shared_*.py' -v
-          python -m unittest discover -s tests -p 'test_master_forecast_transport.py' -v
+          python -m pip install './day1_engine/vendor/fpl_vortex_core[incumbent,fdr]'
+          python -m unittest discover -s tests -p 'test_day1_local_*.py' -v
       - name: Verify protected notebook FPL transport patch
         run: |
           python -m py_compile vortex/day1_notebook_runtime.py
@@ -1316,3 +1317,4 @@ jobs:
         run: |
           node --check vortex/day1_scene2_runtime.js
           node --check vortex/day1_scene2_data_panels.js
+
