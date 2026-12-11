@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       render_previews:
-        description: Render Topic 2 private PNG previews (requires native template)
+        description: Run strict native 4K core verification (requires master assets and manager data)
         type: boolean
         default: false
       render_intro:
@@ -48,25 +48,28 @@ jobs:
       - name: Install private preview dependency
         if: inputs.render_previews || inputs.render_intro
         run: python -m pip install Pillow==12.3.0
-      - name: Verify and render Topic 2 previews
+      - name: Verify strict native 4K core components
         if: inputs.render_previews
         shell: bash
+        env:
+          MANAGER_OVERRIDE: ${{ inputs.manager_id }}
         run: |
           set -euo pipefail
-          python -m unittest discover -s src/components/4k -p test_components.py -v
+          python -m unittest discover -s src/components/4k -p 'test_core_verification.py' -v
           source_commit="$(python -c 'import json; print(json.load(open("gw_payload.json"))["source_repo"]["contract_commit"])')"
           mkdir -p "$RUNNER_TEMP/day3-design"
           git -C "$RUNNER_TEMP/my-fpl-data" archive "$source_commit" design_system/premium_4k | tar -x -C "$RUNNER_TEMP/day3-design"
-          python src/components/4k/preview.py --payload gw_payload.json --design-root "$RUNNER_TEMP/day3-design/design_system/premium_4k" --output topic2-previews
+          manager_id="${MANAGER_OVERRIDE:-145784}"
+          python src/components/4k/core_verification.py --payload gw_payload.json --source-root "$RUNNER_TEMP/my-fpl-data" --design-root "$RUNNER_TEMP/day3-design/design_system/premium_4k" --manager-id "$manager_id" --output topic2-previews
       - uses: actions/upload-artifact@v4
-        if: inputs.render_previews
+        if: always() && inputs.render_previews
         with:
           name: day-3-topic2-previews
           path: topic2-previews/
           if-no-files-found: error
           retention-days: 7
       - name: Verify and render Topic 3 intro only
-        if: inputs.render_intro
+        if: inputs.render_intro && inputs.render_previews
         shell: bash
         env:
           FPL_MANAGER_ID: ${{ inputs.manager_id }}
@@ -79,7 +82,7 @@ jobs:
           git -C "$RUNNER_TEMP/my-fpl-data" archive "$source_commit" design_system/premium_4k | tar -x -C "$RUNNER_TEMP/day3-intro-design"
           python src/scenes/IntroScene4K.py --payload gw_payload.json --config src/scenes/intro_config.json --root . --design-root "$RUNNER_TEMP/day3-intro-design/design_system/premium_4k" --output topic3-intro --preview
       - uses: actions/upload-artifact@v4
-        if: inputs.render_intro
+        if: inputs.render_intro && inputs.render_previews
         with:
           name: day-3-topic3-intro
           path: topic3-intro/
