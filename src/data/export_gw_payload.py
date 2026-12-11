@@ -73,8 +73,18 @@ def build_payload(doc, receipt, observations, provenance, now):
             match_data.append(dict(fixture_id=f['fixture_id'], opponent=teams[t[other+'_team_id']]['short_name'],
                 venue=side, clean_sheet_probability=t[side+'_clean_sheet_probability'], fixture_rating=t['overall_fdr_'+side]))
         yellows = history[p['player_code']] if p['player_code'] in history else None
+        # Display-only normalization of verified upstream metrics. No new model.
+        expected_goals = row.get('expected_goals')
+        expected_assists = row.get('expected_assists')
+        start_prob = row.get('start_any_probability')
+        defcon = [f.get('defcon_points') for f in parts]
         candidates[pid] = dict(player_id=pid, player=p['player_name'], team_id=p['team_id'], team=p['team_name'],
             position=p['position'], xPts=xp if complete else None, npxGI_per90=rate,
+            xMins=mins if complete else None,
+            xGI=expected_goals+expected_assists if complete and expected_goals is not None and expected_assists is not None else None,
+            start_probability_pct=100*start_prob if complete and start_prob is not None else None,
+            defcon_points=sum(defcon) if complete and defcon and all(v is not None for v in defcon) else None,
+            price_gbp_m=market_rows[pid]['price_gbp_m'],
             ownership_pct=p['ownership_percent'], differential=p['ownership_percent']<10, model_edge_score=None,
             minutes_share_pct=100*mins/(90*len(parts)) if complete and parts else None,
             availability_flag=p['status'], chance_of_playing_pct=p['chance_of_playing_next_round'],
@@ -95,7 +105,9 @@ def build_payload(doc, receipt, observations, provenance, now):
     unavailable={'manager_state':'No verified personalized FT, bank, chips or squad in this edition',
         'transfer_matrix':'No personalized transfer or roll scenarios', 'model_edge_score':'No published model edge score',
         'model_verdict':'No published PLAY/HOLD/AVOID verdict', 'assets':'No published player cutout or crest mapping',
-        'price_risk':'Price pressure is not a calibrated rise/drop probability'}
+        'price_risk':'Price pressure is not a calibrated rise/drop probability',
+        'expected_ownership':'Official overall ownership is not predicted captaincy or EO',
+        'analytical_graphs':'No verified personalized five-mode analytical graph blocks in this edition'}
     if coverage_market['non_null']['price_pressure_pct'] < coverage_market['players']:
         unavailable['price_pressure_pct']='Upstream price pressure unavailable for some players; consult market coverage'
     return dict(schema_version=1, status='incomplete_private_draft', source_repo=provenance,
