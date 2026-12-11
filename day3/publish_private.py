@@ -258,6 +258,7 @@ def _metadata(preview_gw: int, review_gw: int | None, plan: str, transfer_mode: 
 
 
 def _youtube_service():
+    from google.auth.exceptions import RefreshError
     from google.auth.transport.requests import Request as GoogleRequest
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
@@ -273,7 +274,15 @@ def _youtube_service():
         ),
         scopes=[YOUTUBE_UPLOAD_SCOPE, YOUTUBE_READ_SCOPE],
     )
-    credentials.refresh(GoogleRequest())
+    try:
+        credentials.refresh(GoogleRequest())
+    except RefreshError as error:
+        if any(isinstance(arg, dict) and arg.get("error") == "invalid_grant" for arg in error.args):
+            raise RuntimeError(
+                "YouTube refresh token expired or revoked. Reauthorize the channel and "
+                "replace YOUTUBE_OAUTH_REFRESH_TOKEN."
+            ) from None
+        raise RuntimeError("YouTube OAuth refresh could not be verified.") from None
     return build("youtube", "v3", credentials=credentials, cache_discovery=False)
 
 

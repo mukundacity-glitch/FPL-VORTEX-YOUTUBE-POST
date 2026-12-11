@@ -1,0 +1,18 @@
+# Install with requirements-day1.constraints.txt for shared transitive versions.
+beautifulsoup4==4.14.3
+edge-tts==7.3.1
+google-api-python-client==2.202.0
+google-auth==2.62.2
+google-auth-httplib2==0.4.4
+ipython==9.18.1
+ipywidgets==8.1.8
+matplotlib==3.11.2
+numpy==2.4.6
+opencv-python-headless==4.13.0.92
+pandas==2.3.3
+Pillow==11.3.0
+playwright==1.65.2
+pyarrow==19.0.1
+requests==2.34.2
+scipy==1.17.1
+pytest==9.0.2

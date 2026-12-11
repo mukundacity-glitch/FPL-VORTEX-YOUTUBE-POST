@@ -70,11 +70,13 @@ class SafeRuntimeStatusTests(unittest.TestCase):
                     self.assertIn(public, public_summary(path))
                     self.assertNotIn("PRIVATE", path.read_text())
 
-    def test_workflow_keeps_tracebacks_private_and_does_not_change_upload_gate(self):
+    def test_workflow_redacts_notebook_output_and_preserves_diagnostics(self):
         workflow = Path(".github/workflows/day-3.yml").read_text(encoding="utf-8")
         body = workflow.split("- name: Run final Day 3 notebook", 1)[1].split(
             "- name: Verify Day 3 render evidence", 1)[0]
         self.assertIn("--status-file", body)
-        self.assertIn(">/dev/null 2>&1", body)
-        self.assertIn("exit \"$code\"", body)
-        self.assertNotIn("upload-artifact", body)
+        self.assertIn("set -o pipefail", body)
+        self.assertIn("2>&1 | python -m day3.log_filter | tee day3.log", body)
+        self.assertIn("tail -n 100 day3.log", workflow)
+        self.assertIn("python -m day3.runtime_status", workflow)
+        self.assertIn("always() && github.event.repository.private", workflow)

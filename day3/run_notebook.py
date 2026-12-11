@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import argparse
+import signal
+import threading
 import ast
 import json
 import os
@@ -1527,6 +1529,8 @@ def run_notebook(notebook_path: Path, *, status: RuntimeStatus | None = None) ->
             print(f"\n{'=' * 76}\n▶ DAY 3 NOTEBOOK CELL {cell_index}\n{'=' * 76}", flush=True)
             result = shell.run_cell(source, store_history=False, silent=False)
             error = result.error_before_exec or result.error_in_exec
+            if isinstance(error, SystemExit) and error.code == 128 + signal.SIGTERM:
+                raise error
             if error is not None:
                 raise RuntimeError(f"Day 3 notebook cell {cell_index} failed") from error
             if cell_index == NOTEBOOK_CONTROL_CELL_INDEX:
@@ -1556,11 +1560,19 @@ def main() -> None:
         print(f"✅ Day 3 preflight passed: {len(cells)} patched code cells compile")
     else:
         status = RuntimeStatus(args.status_file)
+        status.log_heartbeats = True
+        stop = threading.Event()
+        watcher = threading.Thread(target=status.watch, args=(stop,), daemon=True)
+        previous_handler = signal.signal(signal.SIGTERM, status.terminate)
+        watcher.start()
         try:
             run_notebook(notebook_path, status=status)
         except Exception as error:
             status.fail(error)
             raise
+        finally:
+            stop.set()
+            signal.signal(signal.SIGTERM, previous_handler)
 
 
 if __name__ == "__main__":

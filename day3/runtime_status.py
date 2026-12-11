@@ -6,6 +6,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
+import threading
+import time
 import subprocess
 from pathlib import Path
 
@@ -29,6 +32,7 @@ KINDS = {
     "narration_text": "the final narration text did not pass the speech checks",
     "narration_cues": "required narration and animation cues could not be matched",
     "file_missing": "required input file missing",
+    "sigterm": "received SIGTERM",
     "timeout": "operation timed out",
     "subprocess": "renderer or subprocess failed",
     "data": "unexpected data shape or field",
@@ -80,10 +84,40 @@ class RuntimeStatus:
         self.path = path
         self.phase = "prepare"
         self.cell = None
+        self.started = self.phase_started = time.monotonic()
+        self.log_heartbeats = False
 
     def checkpoint(self, phase: str, cell: int | None = None) -> None:
         self.phase, self.cell = phase, cell
+        self.phase_started = time.monotonic()
         self._write(None)
+        if self.log_heartbeats:
+            self.heartbeat()
+
+    def heartbeat(self) -> None:
+        phase, cell = self.phase, self.cell
+        rss_kib = "unavailable"
+        try:
+            for line in Path("/proc/self/status").read_text().splitlines():
+                if line.startswith("VmRSS:"):
+                    rss_kib = line.split()[1]
+                    break
+        except OSError:
+            pass
+        disk_path = Path("/content") if Path("/content").is_dir() else Path.cwd()
+        free_mib = shutil.disk_usage(disk_path).free // (1024 * 1024)
+        print(f"[day3] phase={phase} cell={cell} elapsed_s={time.monotonic() - self.started:.1f} "
+              f"phase_elapsed_s={time.monotonic() - self.phase_started:.1f} "
+              f"python_rss_kib={rss_kib} free_disk_mib={free_mib}", flush=True)
+
+    def watch(self, stop: threading.Event) -> None:
+        while not stop.wait(30):
+            self.heartbeat()
+
+    def terminate(self, signum: int, _frame) -> None:
+        self._write("sigterm")
+        self.heartbeat()
+        raise SystemExit(128 + signum)
 
     def fail(self, exc: BaseException) -> None:
         seen = set()
