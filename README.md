@@ -168,7 +168,7 @@ No credential value is written to logs, source, artifacts, or metadata files.
 - The official fixture gate supplies `DAY3_PREFLIGHT_GW` and `DAY3_PREFLIGHT_DEADLINE`. A moved deadline or a material change in the published statistics blocks delivery. Start a fresh dispatch for the current round.
 - Read YouTube and Drive errors separately. For an `invalid_grant`, reauthorize the affected account with offline access and replace `GOOGLE_OAUTH_REFRESH_TOKEN` or `YOUTUBE_OAUTH_REFRESH_TOKEN`. An exhausted YouTube quota requires a retry after the reset. YouTube's Shorts thumbnail is exported as a file. The API applies the landscape thumbnail.
 - The workflow logs notebook output through a credential filter and emits phase and cell heartbeats every 30 seconds. Read the last lines of `day3.log` and `day3-status.json` in the private diagnostics artifact. A runner termination can still prevent the artifact step from running.
-- YouTube uploads carry a stable episode tag. A retry looks for the existing private video under the authenticated channel before creating a new draft. A newly uploaded video can take time to appear in the uploads playlist.
+- YouTube uploads carry a stable episode tag. A retry looks for the existing private video under the authenticated channel. It reuses a matching media hash and stops for an existing episode with different media. A newly uploaded video can take time to appear in the uploads playlist.
 
 ### Local verification and resume
 

@@ -436,7 +436,7 @@ def prepare_delivery(output_root: Path, plan: str, transfer_mode: str):
     return (final_video, thumbnail_path, probe, metadata), short, snapshot
 
 
-def _find_episode(youtube, playlist: str, tag: str) -> str | None:
+def _find_episode(youtube, playlist: str, tag: str, media_tag: str) -> str | None:
     if not playlist:
         raise RuntimeError("YouTube verification requires access to the channel uploads playlist")
     page = None
@@ -450,11 +450,13 @@ def _find_episode(youtube, playlist: str, tag: str) -> str | None:
             videos = youtube.videos().list(
                 part="snippet", id=",".join(ids), fields="items(id,snippet/tags)",
             ).execute(num_retries=5)
-            matches = [item["id"] for item in videos.get("items", []) if tag in item["snippet"].get("tags", [])]
+            matches = [item for item in videos.get("items", []) if tag in item["snippet"].get("tags", [])]
             if len(matches) > 1:
                 raise RuntimeError("Multiple existing YouTube uploads have the Day 3 episode tag")
             if matches:
-                return matches[0]
+                if media_tag not in matches[0]["snippet"]["tags"]:
+                    raise RuntimeError("A private Day 3 draft already exists for this plan with different media.")
+                return matches[0]["id"]
         page = result.get("nextPageToken")
         if not page:
             return None
@@ -462,7 +464,7 @@ def _find_episode(youtube, playlist: str, tag: str) -> str | None:
 
 def publish(output_root: Path, plan: str, transfer_mode: str) -> dict[str, Any]:
     from googleapiclient.errors import HttpError
-    from day3.verify_evidence import verify_bundle
+    from day3.verify_evidence import file_hash, verify_bundle
 
     output_root = output_root.resolve()
     verify_bundle(output_root)
@@ -485,8 +487,9 @@ def publish(output_root: Path, plan: str, transfer_mode: str) -> dict[str, Any]:
                 if plan == "TRANSFER" and transfer_mode == "MANUAL":
                     inputs.extend(os.environ.get(f"DAY3_{side}_{i}", "") for i in range(1, 6) for side in ("OUT", "IN"))
                 tag = "fpl-vortex-day3-" + hashlib.sha256(json.dumps(inputs).encode()).hexdigest()[:24]
-                existing = _find_episode(youtube, channel["uploads"], tag)
-                metadata = {**metadata, "tags": [*metadata["tags"], tag]}
+                media_tag = "fpl-vortex-media-" + file_hash(video)
+                existing = _find_episode(youtube, channel["uploads"], tag, media_tag)
+                metadata = {**metadata, "tags": [*metadata["tags"], tag, media_tag]}
                 video_id = existing or _upload_video(youtube, video, metadata)
                 _verify_private(youtube, video_id)
                 if form == "main":
