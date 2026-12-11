@@ -88,13 +88,14 @@ class NativeBroadcast4K:
         self.assets = assets
         self.root = root
         self.font_cache = {}
+        self.font_files = json.loads(Path(__file__).with_name('template.json').read_text())['font_files']
         require(self.tokens['slide']['width']==SIZE[0] and self.tokens['slide']['height']==SIZE[1], 'Wrong master design dimensions')
         self.template = self.build()
 
     def font(self, size, role='label'):
         key = size,role
         if key not in self.font_cache:
-            rel = {'title':'bebasneue/BebasNeue-Regular.ttf','name':'barlowcondensed/BarlowCondensed-Bold.ttf','label':'inter/Inter[opsz,wght].ttf'}[role]
+            rel = self.font_files[role]
             self.font_cache[key] = ImageFont.truetype(str(self.root/'fonts'/rel),size)
         return self.font_cache[key]
 
@@ -154,7 +155,9 @@ def render(frame, payload, mode, rows, verdict):
     for i,(label,key) in enumerate(columns):
         frame.text(d,data_start+i*cell,start,label,cell-18,56,'label','grey_text')
     xp_key=next((i for i,(_,key) in enumerate(columns) if key=='xPts'),None)
-    scale=max([1]+[r.get('xPts') or 0 for r in rows])
+    xp_values = [r.get('xPts') for r in rows] if xp_key is not None else []
+    require(all(type(v) in (int,float) and math.isfinite(v) for v in xp_values),'Invalid xPts')
+    lo=min([0]+xp_values); hi=max([1]+xp_values)
     for i,row in enumerate(rows):
         y=700+i*row_height
         if i%2==0:
@@ -168,12 +171,15 @@ def render(frame, payload, mode, rows, verdict):
             frame.text(d,x,y+30,metric(row,key),cell-18,70,'name','cyan' if key=='xPts' else 'white')
             if j==xp_key:
                 value=row['xPts']
-                require(type(value) in (int,float) and math.isfinite(value) and value>=0,'Invalid xPts')
-                d.rectangle((x,y+124,x+cell-25,y+145),fill=frame.colors['grey'])
-                if value>0: d.rectangle((x,y+124,x+int((cell-25)*value/scale),y+145),fill=frame.colors['cyan'])
+                span=cell-25
+                zero=x+round(span*(0-lo)/(hi-lo))
+                end=x+round(span*(value-lo)/(hi-lo))
+                d.rectangle((x,y+124,x+span,y+145),fill=frame.colors['grey'])
+                if value!=0: d.rectangle((min(zero,end),y+124,max(zero,end),y+145),fill=frame.colors['cyan'] if value>0 else frame.colors['red'])
+                d.line((zero,y+120,zero,y+150),fill=frame.colors['white'],width=3)
         d.line((160,y+192,3680,y+192),fill=frame.colors['grey'],width=2)
     if xp_key is not None:
-        frame.text(d,160,1740,f'xPts bars: zero to {scale:.2f} expected points (common scale)',3520,52,'label','grey_text')
+        frame.text(d,160,1740,f'xPts bars: {lo:.2f} to {hi:.2f} expected points (common scale, zero marked)',3520,52,'label','grey_text')
     frame.text(d,160,1810,verdict,3520,62,'name','gold')
     require(image.size==SIZE,'Invalid output dimensions')
     return image
@@ -181,15 +187,26 @@ def render(frame, payload, mode, rows, verdict):
 def verified_rows(payload,mode,manager_id):
     state=payload.get('manager_state')
     require(isinstance(state,dict) and state.get('verified') is True and state.get('manager_id')==manager_id and state.get('season')==payload['meta']['season'] and state.get('gameweek')==payload['meta']['gameweek'],'MANAGER_STATE_UNVERIFIED')
+    ids=state.get('squad_player_ids')
+    require(isinstance(ids,list) and len(ids)==15 and len(set(ids))==15,'MANAGER_SQUAD_UNVERIFIED')
     # An upstream decision block must identify both candidates and its conclusion.
     # No fabricated verdict or generic squad masquerading as the requested manager.
     block=payload.get('analytical_graphs',{}).get(mode)
     require(isinstance(block,dict) and block.get('manager_id')==manager_id,'MASTER_ANALYTICAL_BLOCK_MISSING: '+mode)
     rows=block.get('rows')
     require(isinstance(rows,list) and 1<=len(rows)<=5,'Invalid analytical rows')
+    known={}
+    for p in payload.get('model_candidates',[])+payload.get('availability_flags',[]):
+        known[p['player_id']]=p
+    require(len({r.get('player_id') for r in rows})==len(rows),'Duplicate chart player')
     for row in rows:
         require(all(k in row for k in ('player_id','player_code','team_code','player','team')),'Missing player identity')
-        for _,key in MODES[mode][1]: metric(row,key)
+        original=known.get(row['player_id'])
+        require(original is not None and all(row[k]==original.get(k) for k in ('player_code','team_code','player','team')),'Analytical row identity mismatch')
+        for _,key in MODES[mode][1]:
+            metric(row,key)
+            if key in original and original[key] is not None:
+                require(row[key]==original[key],f'Analytical metric mismatch: {key}')
     return rows,block.get('verdict')
 
 def main():
@@ -204,19 +221,26 @@ def main():
     a=p.parse_args()
     payload=json.loads(a.payload.read_text())
     a.output.mkdir(parents=True,exist_ok=True)
+    require(not any(a.output.iterdir()),'Verification output must be empty; stale frame prevention')
     receipt=dict(manager_id=a.manager_id,gameweek=payload['meta']['gameweek'],source=payload.get('source_repo'),fps_target=FPS,width=SIZE[0],height=SIZE[1],publishing=False,status='blocked')
     try:
         assets=MasterAssets(a.source_root,payload)
         frame=NativeBroadcast4K(a.design_root,assets)
-        rows,verdict=verified_rows(payload,a.mode,a.manager_id)
-        image=render(frame,payload,a.mode,rows,verdict)
+        counts={}
+        image=None
+        for mode in MODES:
+            rows,verdict=verified_rows(payload,mode,a.manager_id)
+            candidate=render(frame,payload,mode,rows,verdict)
+            counts[mode]=len(rows)
+            if mode==a.mode: image=candidate
+        require(image is not None,'Selected frame missing')
         frame.template.save(a.output/'vortex.png')
         target=a.output/'verification.png'
         image.save(target)
         with Image.open(target) as check:
             require(check.size==SIZE and check.format=='PNG','PNG verification failed')
             check.verify()
-        receipt.update(status='passed',frame_sha256=hashlib.sha256(target.read_bytes()).hexdigest(),verified_rows=len(rows),mode=a.mode)
+        receipt.update(status='passed',frame_sha256=hashlib.sha256(target.read_bytes()).hexdigest(),verified_rows=counts,mode=a.mode)
     except Exception as exc:
         receipt.update(error=str(exc))
         raise
