@@ -179,7 +179,12 @@ def _metadata(preview_gw: int, review_gw: int | None, plan: str, transfer_mode: 
     if plan == "TRANSFER":
         transfer_note = f" • {transfer_mode.title()} transfer selection"
 
-    title = f"FPL GW{preview_gw} Final Decisions: Transfers, Bench & Captain | FPL VORTEX"
+    hook = {
+        "ROLL": "Roll the Transfer?",
+        "TRANSFER": "Which Transfer Makes the XI?",
+        "NEITHER": "Who Starts and Who Sits?",
+    }.get(plan, "Who's Worth Starting?")
+    title = f"{hook} FPL GW{preview_gw} Final Thoughts"
     if len(title) > 100:
         raise RuntimeError("Generated YouTube title exceeds 100 characters.")
 

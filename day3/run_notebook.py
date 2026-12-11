@@ -282,6 +282,13 @@ def _patch_pitch_player_names(source: str) -> str:
         raise RuntimeError(f"Pitch player names: expected exactly one match, found {count}")
     # Use the existing condensed name font so long names fit without falling below readable type sizes.
     source = source.replace(old, new, 1)
+    source = source.replace(
+        "</style>",
+        ".pitch{filter:saturate(1.12) brightness(1.07)}\n"
+        ".playerName{background:linear-gradient(180deg,#17384c,#081b29)!important;"
+        "border-top-color:#92dcca!important;border-bottom-color:#5a8d88!important}\n</style>",
+        1,
+    )
     print("✅ Compact pitch labels use the shared condensed font for full player names")
     return source
 
@@ -1150,7 +1157,8 @@ _vx_pc_sample_css = r"""
 .vx-player-card.vx-player-card .pc-fixture-card.fdr-1{background:linear-gradient(180deg,#27d66a,#0da74f)!important;color:#052614!important}
 .vx-player-card.vx-player-card .pc-fixture-card.fdr-2{background:linear-gradient(180deg,#3094ff,#1172de)!important;color:#fff!important}
 .vx-player-card.vx-player-card .pc-fixture-card.fdr-3{background:linear-gradient(180deg,#e8edf5,#cbd3de)!important;color:#081226!important}
-.vx-player-card.vx-player-card .pc-fixture-card.fdr-5{background:linear-gradient(180deg,#ffd91f,#f2bb00)!important;color:#171100!important}
+.vx-player-card.vx-player-card .pc-fixture-card.fdr-4{background:linear-gradient(180deg,#f7add7,#da81b5)!important;color:#231328!important}
+.vx-player-card.vx-player-card .pc-fixture-card.fdr-5{background:linear-gradient(180deg,#bc1938,#8e1630)!important;color:#fff!important}
 .vx-player-card.vx-player-card .pc-fixture-card.fdr-none{background:linear-gradient(180deg,#354a70,#243655)!important;color:#fff!important}
 .vx-player-card.vx-player-card .pc-fixture-main{display:grid!important;grid-template-columns:1fr!important;justify-items:center!important;gap:2px!important;flex-shrink:0!important}
 .vx-player-card.vx-player-card .pc-fixture-crest{width:40px!important;height:40px!important;object-fit:contain!important}

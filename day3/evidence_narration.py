@@ -186,12 +186,14 @@ def defcon_narration(namespace: dict[str, Any]) -> str:
                                     normalize_note=namespace["vx_full_word_narration"])
         individuals.append({"player_id": int(row["player_id"]), "anchor": spoken_anchor(cue)})
         parts.append(text)
-    team_intro = "Now let's examine every club on the defensive-workload board."
-    parts += [team_intro, "An action total does not measure chances prevented. The official data does not provide a tactical explanation for every change, so I will distinguish the recorded outcomes from possible causes."]
+    team_intro = "Which clubs give defenders the most work?"
+    parts += [team_intro, "More defensive actions can help a player reach the threshold for defensive contribution points. Clean-sheet prospects are a separate question."]
     top_cues, bottom_cues = [], []
     bottom_intro = "Now to the clubs with the lowest recorded defensive workload."
     model = namespace.get("PROJECTED_GOALS_PAYLOAD", {}).get("teams", {})
     for rank, row in enumerate(teams, 1):
+        if 5 < rank <= len(teams) - 3:
+            continue
         if rank == len(teams) - 2:
             parts.append(bottom_intro)
         team_id = int(row["team_id"])

@@ -9,14 +9,6 @@ on:
       - 'day3/**'
   workflow_dispatch:
     inputs:
-      notebook_source:
-        description: "Day 3 notebook source"
-        required: true
-        default: drive
-        type: choice
-        options:
-          - drive
-          - pinned
       plan:
         description: "My Plan"
         required: true
@@ -2940,7 +2932,6 @@ env:
   DAY3_IN_4: ${{ inputs.player_in_4 }}
   DAY3_OUT_5: ${{ inputs.player_out_5 }}
   DAY3_IN_5: ${{ inputs.player_in_5 }}
-  DAY3_NOTEBOOK_SOURCE: ${{ inputs.notebook_source || 'drive' }}
   DAY3_NOTEBOOK_ID: "1zKWruOYPPstyyr42y6q-MKwE3-6qTh0s"
   DAY3_NOTEBOOK_PATH: "/tmp/fpl-vortex-day3-final.ipynb"
   DAY3_OUTPUT_ROOT: "/content/drive/MyDrive/FPL_VORTEX/Day_3_3"
@@ -2962,7 +2953,7 @@ jobs:
           python-version: '3.12'
       - name: Install pinned notebook import dependency
         run: python -m pip install -c requirements-day1.constraints.txt 'ipython==9.18.1'
-      - name: Check pinned Day 3 notebook and compile patched cells
+      - name: Check the Day 3 reference notebook and compile patched cells
         run: |
           sha256sum --check day3/sources/SHA256SUMS
           python day3/run_notebook.py day3/sources/day3.ipynb --validate-only
@@ -3178,7 +3169,7 @@ jobs:
         shell: bash
         run: python -m playwright install --with-deps chromium
 
-      - name: Configure Drive and stage the selected Day 3 notebook
+      - name: Configure Drive and download final Day 3 notebook
         shell: bash
         run: |
           set -euo pipefail
@@ -3260,31 +3251,23 @@ jobs:
           )
           config_path.chmod(0o600)
 
-          source = os.environ["DAY3_NOTEBOOK_SOURCE"]
-          if source == "pinned":
-              import subprocess
-              subprocess.run(["sha256sum", "--check", "day3/sources/SHA256SUMS"], check=True)
-              notebook_bytes = Path("day3/sources/day3.ipynb").read_bytes()
-          elif source == "drive":
-              notebook_url = (
-                  "https://www.googleapis.com/drive/v3/files/"
-                  + os.environ["DAY3_NOTEBOOK_ID"]
-                  + "?alt=media"
-              )
-              notebook_request = urllib.request.Request(
-                  notebook_url,
-                  headers={"Authorization": f"Bearer {access_token}"},
-              )
-              try:
-                  with urllib.request.urlopen(notebook_request, timeout=120) as response:
-                      notebook_bytes = response.read()
-              except (OSError, ValueError) as error:
-                  raise SystemExit(f"Cannot read Drive notebook {os.environ['DAY3_NOTEBOOK_ID']}: {error}") from error
-          else:
-              raise SystemExit(f"Unknown Day 3 notebook source: {source}")
-          parsed = json.loads(notebook_bytes)
+          notebook_url = (
+              "https://www.googleapis.com/drive/v3/files/"
+              + os.environ["DAY3_NOTEBOOK_ID"]
+              + "?alt=media"
+          )
+          notebook_request = urllib.request.Request(
+              notebook_url,
+              headers={"Authorization": f"Bearer {access_token}"},
+          )
+          try:
+              with urllib.request.urlopen(notebook_request, timeout=120) as response:
+                  notebook_bytes = response.read()
+              parsed = json.loads(notebook_bytes)
+          except (OSError, ValueError) as error:
+              raise SystemExit(f"Cannot read Drive notebook {os.environ['DAY3_NOTEBOOK_ID']}: {error}") from error
           if not isinstance(parsed, dict) or not isinstance(parsed.get("cells"), list) or len(parsed["cells"]) < 30:
-              raise SystemExit(f"Selected {source} source is not a complete Day 3 notebook.")
+              raise SystemExit(f"Drive file {os.environ['DAY3_NOTEBOOK_ID']} is not the expected final Day 3 notebook.")
 
           notebook_path = Path(os.environ["DAY3_NOTEBOOK_PATH"])
           notebook_path.parent.mkdir(parents=True, exist_ok=True)
@@ -3292,7 +3275,7 @@ jobs:
 
           with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as env_file:
               env_file.write(f"RCLONE_CONFIG={config_path}\n")
-          print(f"Day 3 notebook staged from {source}: {len(parsed['cells'])} cells")
+          print(f"Final Day 3 notebook downloaded: {len(parsed['cells'])} cells")
           PY
 
       - name: Research current AllAboutFPL article references and author positions
