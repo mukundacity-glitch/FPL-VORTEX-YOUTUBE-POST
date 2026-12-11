@@ -50,8 +50,9 @@ class OutroContractTests(unittest.TestCase):
             r"(?<![A-Za-z0-9])(?:[A-Z]\.\s*)+[A-Z][A-Za-z'’\-]+"
             r"(?:\s+[A-Z][A-Za-z'’\-]+)*(?![A-Za-z0-9])"
         )
-        self.assertIn("on X for updates.", self.script)
-        broken = self.script.replace("on X for updates.", "on X.")
+        call_to_action = "Before you go, tell me which player you are still torn about starting."
+        self.assertIn(call_to_action, self.script)
+        broken = self.script.replace(call_to_action, "Before you go, follow FPL Vortex on X.")
         self.assertEqual(initials.findall(broken), ["X.\nThank"])
         for text in (self.script, " ".join(self.script.split())):
             self.assertEqual(initials.findall(text), [])

@@ -704,6 +704,7 @@ class NotebookPreflightTests(unittest.TestCase):
             "_patch_narration_exports",
             "_patch_outro_social_icon",
             "_patch_outro_narration",
+            "_patch_intro_narration",
             "_patch_intro_motion",
             "_patch_tts_profile",
             "_patch_tts_retries",

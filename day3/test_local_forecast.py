@@ -74,6 +74,8 @@ class Day3LocalForecastTests(unittest.TestCase):
         self.assertIn("#47df81", production[24])
         self.assertIn("#da265c", production[24])
         self.assertIn("HARDER → EASIER", production[24])
+        self.assertIn("Start, bench or sell?", production[32])
+        self.assertIn('_sync("Here is the plan",0.45)', production[33])
 
     def test_history_loader_requires_local_season_and_never_fetches(self):
         with TemporaryDirectory() as temp:
