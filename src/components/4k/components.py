@@ -38,9 +38,9 @@ class BroadcastFrame4K:
             if src.format != 'PNG' or abs(src.width / src.height - 16 / 9) > .01:
                 raise ValueError('Expected a 16:9 PNG template')
             self.native_template = src.size == (self.width, self.height)
-            if not self.native_template and not allow_upscale:
-                raise ValueError('Native 3840×2160 template required; upscale is preview-only')
-            self.background = src.convert('RGB').resize((self.width, self.height), Image.Resampling.LANCZOS)
+            if not self.native_template:
+                raise ValueError('Native 3840×2160 template required; no raster upscaling')
+            self.background = src.convert('RGB')
         self.fonts = {}
 
     def font(self, role, size):

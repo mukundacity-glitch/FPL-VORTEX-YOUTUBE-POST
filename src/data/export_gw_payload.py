@@ -29,7 +29,7 @@ def require(ok, message):
     if not ok:
         raise ValueError(message)
 
-def build_payload(doc, receipt, observations, provenance, now):
+def build_payload(doc, receipt, observations, provenance, now, manager, media):
     gw = receipt['start_gameweek']
     require(stamp(receipt['calculated_at']) <= now < stamp(receipt['target_deadline']), 'Forecast not pre-deadline')
     require((now-stamp(receipt['calculated_at'])).total_seconds() <= 12*3600, 'Stale forecast')
@@ -55,6 +55,12 @@ def build_payload(doc, receipt, observations, provenance, now):
             fixtures[row['player_id']].append(row)
     team_fixtures = {r['fixture_id']:r for r in doc['tables']['team_fixture'] if r['gameweek']==gw}
     teams = {r['id']:r for r in doc['teams']}
+    def asset(kind, code):
+        item = media[(kind, int(code))]
+        require(item['kind']==kind and item['code']==int(code), 'Asset identity mismatch')
+        path = Path(item['file']).resolve()
+        require(path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest()==item['sha256'], 'Asset integrity failure')
+        return path.relative_to(Path.cwd().resolve()).as_posix()
     candidates = {}
     for row in doc['tables']['player_gameweek']:
         if row['gameweek'] != gw:
@@ -71,6 +77,7 @@ def build_payload(doc, receipt, observations, provenance, now):
             t = team_fixtures[f['fixture_id']]; side = 'home' if t['home_team_id']==p['team_id'] else 'away'
             other = 'away' if side=='home' else 'home'
             match_data.append(dict(fixture_id=f['fixture_id'], opponent=teams[t[other+'_team_id']]['short_name'],
+                opponent_team_id=t[other+'_team_id'], crest=asset('club',teams[t[other+'_team_id']]['code']),
                 venue=side, clean_sheet_probability=t[side+'_clean_sheet_probability'], fixture_rating=t['overall_fdr_'+side]))
         yellows = history[p['player_code']] if p['player_code'] in history else None
         candidates[pid] = dict(player_id=pid, player=p['player_name'], team_id=p['team_id'], team=p['team_name'],
@@ -80,30 +87,33 @@ def build_payload(doc, receipt, observations, provenance, now):
             availability_flag=p['status'], chance_of_playing_pct=p['chance_of_playing_next_round'],
             yellow_cards=yellows, yellow_card_display=f'{yellows}/5' if yellows is not None and gw<=19 else None,
             price_change_momentum=market_rows[pid],
-            model_verdict=None, fixtures=match_data, cutout=None, crest=None, player_code=p['player_code'], team_code=teams[p['team_id']]['code'], coverage=row['coverage'])
+            model_verdict=None, fixtures=match_data, cutout=asset('player',p['player_code']), crest=asset('club',teams[p['team_id']]['code']), player_code=p['player_code'], team_code=teams[p['team_id']]['code'], coverage=row['coverage'])
     require(set(candidates)==set(roster), 'Incomplete active gameweek roster')
     ranked = sorted((p for p in candidates.values() if p['xPts'] is not None), key=lambda p:(-p['xPts'], -(p['minutes_share_pct'] or 0),p['player_id']))
-    scope = 'generic_free_hit_one_week'
-    plans = [p for p in doc['decisions']['plans'] if p['gameweek']==gw and p['decision']==scope]
-    require(len(plans)==1, 'Missing or ambiguous generic lineup')
-    plan=plans[0]; picks=[p for p in doc['decisions']['picks'] if p['gameweek']==gw and p['decision']==scope]
-    require(len(picks)==15 and len({p['player_id'] for p in picks})==15, 'Invalid squad')
-    xi=[dict(candidates[p['player_id']], C=p['player_id']==plan['captain_id'], VC=p['player_id']==plan['vice_id']) for p in picks if p['starts']]
-    bench=[dict(candidates[p['player_id']], bench_order=p['bench_order']) for p in sorted((p for p in picks if not p['starts']),key=lambda p:p['bench_order'])]
-    require(len(xi)==11 and len(bench)==4 and sum(p['C'] for p in xi)==sum(p['VC'] for p in xi)==1 and plan['captain_id']!=plan['vice_id'], 'Invalid XI or captaincy')
-    require([p['bench_order'] for p in bench]==[1,2,3,4], 'Invalid bench order')
-    unavailable={'manager_state':'No verified personalized FT, bank, chips or squad in this edition',
-        'transfer_matrix':'No personalized transfer or roll scenarios', 'model_edge_score':'No published model edge score',
-        'model_verdict':'No published PLAY/HOLD/AVOID verdict', 'assets':'No published player cutout or crest mapping',
-        'price_risk':'Price pressure is not a calibrated rise/drop probability'}
+    require(manager['verified'] is True and manager['gameweek']==gw and manager['season']==receipt['season'], 'Manager target mismatch')
+    scope = 'verified_current_manager_squad'
+    picks = sorted(manager['picks'], key=lambda p:p['position'])
+    require(len(picks)==15 and len({p['element'] for p in picks})==15, 'Invalid current manager squad')
+    def picked(p):
+        return dict(candidates[p['element']], C=p['is_captain'], VC=p['is_vice_captain'],
+                    selling_price_gbp_m=p['selling_price']/10, squad_position=p['position'])
+    xi=[picked(p) for p in picks if p['position']<=11]
+    bench=[dict(picked(p),bench_order=p['position']-11) for p in picks if p['position']>11]
+    require(len(xi)==11 and len(bench)==4 and sum(p['C'] for p in xi)==sum(p['VC'] for p in xi)==1, 'Invalid manager XI or captaincy')
+    unavailable={'transfer_matrix':'No personalized transfer or roll scenarios', 'model_edge_score':'No published model edge score',
+        'model_verdict':'No published PLAY/HOLD/AVOID verdict', 'price_risk':'Price pressure is not a calibrated rise/drop probability'}
     if coverage_market['non_null']['price_pressure_pct'] < coverage_market['players']:
         unavailable['price_pressure_pct']='Upstream price pressure unavailable for some players; consult market coverage'
-    return dict(schema_version=1, status='incomplete_private_draft', source_repo=provenance,
-        meta=dict(gameweek=gw, season=receipt['season'], deadline=receipt['target_deadline'], FT=None, ITB=None, available_chips=None, active_chip=None),
+    return dict(schema_version=1, status='verified_topic3_private_draft', source_repo=provenance,
+        meta=dict(gameweek=gw, season=receipt['season'], deadline=receipt['target_deadline'], manager_id=manager['manager_id'], FT=manager['free_transfers'], ITB=manager['bank_gbp_m'], available_chips=manager['available_chips'], active_chip=manager['active_chip']),
+        manager_state=manager, players=list(candidates.values()),
+        teams=[dict(t,crest=asset('club',t['code'])) for t in teams.values()],
+        asset_coverage=dict(players=len(candidates),player_images=len(candidates),teams=len(teams),team_crests=len(teams),missing=0,source_namespace='premierleague25'),
+        media_manifest=[dict(item,file=Path(item['file']).resolve().relative_to(Path.cwd().resolve()).as_posix()) for item in media.values()],
         model_candidates=ranked, availability_flags=[p for p in candidates.values() if p['availability_flag']!='a' or (p['chance_of_playing_pct'] is not None and p['chance_of_playing_pct']<100)],
         transfer_matrix=dict(status='unavailable', scenarios=[]), bench_order=dict(scope=scope, starting_xi=xi, bench=bench),
         captaincy=dict(ranking=ranked[:10], differentials=[p for p in ranked if p['differential']][:10]),
-        final_squad=dict(scope=scope, personalized=False, starting_xi=xi, bench=bench, captain_adjusted_xpts=plan['captain_adjusted_xpts'], next_gw_chip_notes=None),
+        final_squad=dict(scope=scope, personalized=True, starting_xi=xi, bench=bench, captain_adjusted_xpts=None, next_gw_chip_notes=None),
         market_coverage=coverage_market, unavailable=unavailable, definitions=dict(npxGI_per90='90 × (forecast non-penalty goals + forecast assists) / forecast minutes', minutes_share_pct='expected minutes / scheduled fixture minutes × 100', yellow_cards='settled season total; /5 only shown before GW20, not a suspension prediction', price_change_momentum='official observed market pressure, not probability', clean_sheet_probability='team model probability, not bookmaker odds'))
 
 def git_env():
@@ -130,7 +140,7 @@ def sync(root):
     require(not git(root,'status','--porcelain','--untracked-files=no').strip(),'Source checkout is dirty')
     return root
 
-def export(root, output):
+def export(root, output, manager_id):
     now=datetime.now(timezone.utc); root=sync(root)
     git(root,'fetch','--no-tags','--depth=1','origin','main')
     contract_commit=git(root,'rev-parse','FETCH_HEAD').decode().strip()
@@ -154,7 +164,7 @@ def export(root, output):
     token=os.environ['FPL_DATA_READ_TOKEN']
     with tempfile.TemporaryDirectory() as temp:
         base=Path(temp); reader=base/'reader'; reader.mkdir()
-        for name in ('current.py','verify_forecast.py'):
+        for name in ('current.py','verify_forecast.py','topic3_inputs.py'):
             (reader/name).write_bytes(git(root,'show',contract_commit+':consumer/'+name))
         sys.path.insert(0,str(reader))
         from current import fetch_current
@@ -164,7 +174,9 @@ def export(root, output):
         receipt=fetch_current(edition,token=token,now=now,target=lambda _:target)
         doc=json.loads((edition/'current-predictions.json').read_bytes())
         provenance=dict(url=REPO,sync_timestamp=now.isoformat(),branch=contract['live_forecast']['ref'],commit=receipt['engine_commit'],run_id=receipt['run_id'],forecast_sha256=receipt['forecast_sha256'],contract_commit=contract_commit,observation_commit=obs_commit,observations_as_of=obs_receipt['market_as_of'],observation_snapshot_sha256=obs_receipt['bundle_sha256'],source_files_read=['consumer/consumer.json','consumer/current.py','consumer/verify_forecast.py',product['receipt'],product['file'],'current-predictions.json','receipt.json','metrics/manifest.json'])
-        payload=build_payload(doc,receipt,observations,provenance,now)
+        from topic3_inputs import resolve_inputs
+        manager, media = resolve_inputs(doc,receipt,manager_id,output.parent/'topic3-media')
+        payload=build_payload(doc,receipt,observations,provenance,now,manager,media)
     output.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.NamedTemporaryFile(mode='w',dir=output.parent,delete=False,encoding='utf-8') as f:
         tmp=Path(f.name); json.dump(payload,f,indent=2,allow_nan=False); f.write('\n')
@@ -175,4 +187,5 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--source',type=Path,default=Path(os.environ.get('FPL_DATA_PATH','.cache/my-fpl-data')))
     p.add_argument('--output',type=Path,default=Path('gw_payload.json'))
-    a=p.parse_args(); export(a.source,a.output)
+    p.add_argument('--manager-id',type=int,default=int(os.environ.get('FPL_MANAGER_ID') or 145784))
+    a=p.parse_args(); export(a.source,a.output,a.manager_id)

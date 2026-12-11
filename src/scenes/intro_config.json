@@ -2,12 +2,58 @@
   "manager_id": 145784,
   "broadcast_config": "src/components/4k/template.json",
   "component_dir": "src/components/4k",
-  "template_aliases": ["Vortex.png", "src/components/4k/assets/day3/4.png", "src/components/4k/assets/day3/67614.png"],
-  "tint_alpha": 214,
+  "template_aliases": [
+    ".cache/topic3/vortex.png",
+    ".cache/topic3/4.png",
+    ".cache/topic3/67614.png",
+    "vortex.png",
+    "4.png",
+    "67614.png"
+  ],
+  "tint_alpha": 70,
   "duration_seconds": 40,
   "fps": 60,
-  "cue_seconds": [0, 4, 9, 15, 21, 28, 34, 40],
+  "cue_seconds": [
+    0,
+    4,
+    9,
+    15,
+    21,
+    28,
+    34,
+    40
+  ],
   "reveal_frames": 18,
   "candidate_limit": 4,
-  "differential_ownership_pct": 10
+  "differential_ownership_pct": 10,
+  "template_source_aliases": [
+    "Vortex.png",
+    "day3/assets/master.png",
+    "4.png",
+    "67614.png"
+  ],
+  "brand_crops": {
+    "reference_size": [
+      1672,
+      941
+    ],
+    "left": [
+      0,
+      0,
+      580,
+      290
+    ],
+    "right": [
+      1330,
+      0,
+      1672,
+      140
+    ]
+  },
+  "footer_handles": [
+    "YouTube: @FPLVORTEX",
+    "X: @FPLVORTEXM",
+    "Telegram: t.me/FPLVortexDailyBot",
+    "Instagram: @fplvortex"
+  ]
 }

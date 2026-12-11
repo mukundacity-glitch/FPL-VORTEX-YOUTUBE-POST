@@ -117,7 +117,7 @@ class IntroScene4K:
         self.squad_rows=[]
         if self.state:
             ids=set(self.state['squad_player_ids'])
-            self.squad_rows=[p for p in payload['model_candidates'] if p['player_id'] in ids]
+            self.squad_rows=[p for p in payload['players'] if p['player_id'] in ids]
             if {p['player_id'] for p in self.squad_rows}!=ids:
                 raise ValueError('Missing forecast rows for verified squad')
         root=Path(root).resolve()
@@ -125,20 +125,22 @@ class IntroScene4K:
         mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
         bc=load(root/config['broadcast_config'])
         bc.update(template_aliases=config['template_aliases'],tint_alpha=config['tint_alpha'])
-        self.frame=mod.BroadcastFrame4K(payload,bc,root,design_root,allow_upscale=preview)
+        from native_template import build_native
+        build_native(root,design_root,config,bc)
+        self.frame=mod.BroadcastFrame4K(payload,bc,root,design_root,allow_upscale=False)
         self.root=root
 
     def _asset(self,p,key):
         # Only payload-supplied, repository-relative PNG assets; never guess asset paths.
         value=p.get(key)
         if not isinstance(value,str) or not value:
-            return None
+            raise ValueError(f'Missing required {key} for player {p.get("player_id")}')
         relative=Path(value)
         if relative.is_absolute() or '..' in relative.parts:
             raise ValueError('Unsafe asset reference')
         resolved=(self.root/relative).resolve()
         if not resolved.is_relative_to(self.root) or resolved.suffix.lower()!='.png' or not resolved.is_file():
-            return None
+            raise FileNotFoundError(f'Missing required {key}: {value}')
         return resolved
 
     def render(self,index):
@@ -223,12 +225,28 @@ class IntroScene4K:
             else:
                 badge(650,'TOP EXPECTED POINTS',fmt(leader.get('xPts'))); badge(875,'LEADER npxGI / 90',fmt(leader.get('npxGI_per90'),2)); badge(1100,'LEADER OWNERSHIP',fmt(leader.get('ownership_pct'),1,'%'),'gold')
         elif cue==5:
-            state=self.state or {}; fields=[('OVERALL RANK','overall_rank'),('TOTAL POINTS','total_points'),('FREE TRANSFERS','free_transfers'),('BANK (£m)','bank_gbp_m')]
-            txt(x,594,'PERSONAL DATA VERIFICATION',1650,50,'grey_text')
-            for i,(label,key) in enumerate(fields):
-                y=680+i*190; value=state.get(key); txt(x,y,label,780,62,'grey_text');bar(y+20,1 if value is not None else 0,1,'green')
-                txt(x+1680,y,fmt(value,1 if key=='bank_gbp_m' else 0),230,64,'cyan','name','rt');rowline(y+154)
-            badge(650,'MANAGER ID',str(self.cues['manager_id'])); badge(875,'SQUAD STATUS','VERIFIED' if self.state else 'UNVERIFIED','green' if self.state else 'yellow'); badge(1100,'FIELDS AVAILABLE',f'{sum(state.get(k) is not None for _,k in fields)}/{len(fields)}','gold')
+            if not self.state:
+                raise ValueError('Verified manager required for review')
+            state=self.state
+            squad=sorted(self.payload['final_squad']['starting_xi']+self.payload['final_squad']['bench'],
+                         key=lambda p:p['squad_position'])
+            chips=', '.join(state['available_chips']) or 'None available'
+            summary=f"Manager {state['manager_id']}  |  FT {state['free_transfers']}  |  ITB £{state['bank_gbp_m']:.1f}m  |  Chips: {chips}"
+            txt(x,575,summary,right-x,66,'cyan','name')
+            columns=5
+            gap=20
+            w=(right-x-(columns-1)*gap)//columns
+            for i,p in enumerate(squad):
+                xx=x+(i%columns)*(w+gap)
+                yy=680+(i//columns)*340
+                d.rounded_rectangle((xx,yy,xx+w,yy+310),radius=24,fill=c['navy_end'],outline=c['grey'],width=3)
+                for key,offset,size in [('crest',22,92),('cutout',w-180,158)]:
+                    with Image.open(self._asset(p,key)) as im:
+                        im=im.convert('RGBA'); im.thumbnail((size,size)); image.paste(im,(xx+offset,yy+20),im)
+                txt(xx+22,yy+182,p['player'],w-44,68,'white','name')
+                role='C' if p['C'] else 'VC' if p['VC'] else ('BENCH' if p['squad_position']>11 else 'XI')
+                txt(xx+22,yy+255,f"{role}  |  {fmt(p.get('xPts'))} xPts",w-44,50,'gold','name')
+            return image
         else:
             for i,(label,desc) in enumerate([('TRANSFERS','Compare options and net points'),('CAPTAINCY','Expected points and upside'),('BENCH','Minutes, fixtures and priority'),('FINAL XI','Review verified selection')]):
                 step=ease(index,self.cues['speech_events'][-4+i]['start_frame'],self.config['reveal_frames'])
@@ -263,6 +281,14 @@ def main():
     p.add_argument('--manager-id'); p.add_argument('--preview',action='store_true')
     a=p.parse_args(); cfg=load(a.config)
     scene=IntroScene4K(load(a.payload),cfg,a.root,a.design_root,manager_id(cfg,a.manager_id),a.preview)
-    write_outputs(scene,a.output)
+    if scene.state is None:
+        raise ValueError('Personalized verification required')
+    a.output.mkdir(parents=True,exist_ok=True)
+    target=a.output/'verification_3840x2160.png'
+    scene.render(1697).save(target,format='PNG')
+    from PIL import Image
+    with Image.open(target) as check:
+        if check.size!=(3840,2160): raise ValueError('Verification PNG dimensions mismatch')
+    (a.output/'preview_receipt.json').write_text(json.dumps(dict(width=3840,height=2160,template_native=scene.frame.native_template,manager_id=scene.state['manager_id'],asset_coverage=scene.payload['asset_coverage'],FT=scene.state['free_transfers'],ITB=scene.state['bank_gbp_m'],chips=scene.state['available_chips']),indent=2)+'\n')
 
 if __name__=='__main__':main()
