@@ -12,9 +12,10 @@ import sys
 from pathlib import Path
 
 import edge_tts
-import edge_tts.communicate as edge_communicate
 from edge_tts import constants as edge_constants
 from IPython.core.interactiveshell import InteractiveShell
+
+from day3.wcfh_delivery import INTRO_PROFILE, PROFILE, VOICE
 
 from . import shared
 from .visuals import install_visual_polish
@@ -28,19 +29,10 @@ QUALITY_PATTERN = re.compile(
 
 
 def _configure_edge_transport() -> None:
-    if edge_tts.__version__ != "7.2.8":
-        raise RuntimeError("Day 2 Edge transport requires the tested edge-tts 7.2.8")
+    if edge_tts.__version__ != "7.3.1" or not edge_constants.SEC_MS_GEC_VERSION.startswith("2-"):
+        raise RuntimeError("Day 2 Edge transport requires the tested edge-tts 7.3.1 v2 client")
+    print("[DAY 2] Edge v2 speech transport ready")
 
-    # Edge's Bing endpoint rejects synthesis; keep its speech engine on the working Edge endpoint.
-    endpoint = (
-        "wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1"
-        f"?Ocp-Apim-Subscription-Key={edge_constants.TRUSTED_CLIENT_TOKEN}"
-    )
-    edge_constants.WSS_URL = endpoint
-    edge_communicate.WSS_URL = endpoint
-    edge_constants.WSS_HEADERS["Sec-WebSocket-Protocol"] = "synthesize"
-    edge_communicate.WSS_HEADERS["Sec-WebSocket-Protocol"] = "synthesize"
-    print("[DAY 2] Edge speech transport: api.msedgeservices.com; Ryan profiles unchanged")
 
 
 async def _verify_edge_ryan(profile: dict) -> None:
@@ -1215,8 +1207,8 @@ def _patch_hosted_edition(payload: dict, output: Path, input_root: Path, profile
         raise RuntimeError("Day 2 Ryan identity anchor changed")
     a = audio.index("MOODS = {")
     b = audio.index("def vx_tts_profile", a)
-    variants = {key: {k: v for k, v in profile.items() if k != "voice"}
-                for key in ("intro", "analysis", "key_stat", "warning", "outro")}
+    variants = {"intro": dict(INTRO_PROFILE)}
+    variants.update({key: dict(PROFILE) for key in ("analysis", "key_stat", "warning", "outro")})
     audio = audio[:a] + "MOODS = " + repr(variants) + "\n\n\n" + audio[b:]
     a = audio.index("    if rate is not None:", audio.index("async def vx_generate_voiceover"))
     b = audio.index("    audio_bytes, words", a)
@@ -1279,7 +1271,7 @@ def execute_notebook(notebook_path: Path, quality: str) -> None:
     payload = prepare_notebook(notebook_path, quality, input_root, output)
     notebook_path = input_root / "edition.ipynb"
     _configure_edge_transport()
-    asyncio.run(_verify_edge_ryan(shared.speech(input_root)))
+    asyncio.run(_verify_edge_ryan({"voice": VOICE, **PROFILE}))
 
     # Cards and animations remain unchanged: inject source-attributed language
     # only into the existing Day 2 measured Ryan outro narration.
