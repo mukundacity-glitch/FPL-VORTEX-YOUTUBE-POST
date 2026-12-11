@@ -70,13 +70,18 @@ def build_outlook(bootstrap, fixtures, gameweek, captured_at):
     if not players:
         raise ValueError("Official FPL snapshot has no usable player transfer counts")
     hook = select_title_hook(players, gameweek)
+    incoming_rows = sorted((p for p in players if p["in"] > 0), key=lambda p: (-p["in"], -p["net"], p["id"]))[:ROWS]
+    outgoing_rows = sorted((p for p in players if p["net"] < 0), key=lambda p: (p["net"], -p["out"], p["id"]))[:ROWS]
+    # The headline must be discussed even if gross sales and net sales rank differently.
+    headline = next((p for p in players if p["id"] == hook.get("player_id")), None)
+    if headline is not None:
+        headline_rows = outgoing_rows if hook["action"] == "sell" else incoming_rows
+        if headline["id"] not in {p["id"] for p in headline_rows}:
+            headline_rows[-1:] = [headline]
     return {
         "gameweek": gameweek, "captured": captured_at.astimezone(timezone.utc).isoformat(),
         "title_hook": hook,
-        "in": sorted((p for p in players if p["in"] > 0),
-                     key=lambda p: (-p["in"], -p["net"], p["id"]))[:ROWS],
-        "out": sorted((p for p in players if p["net"] < 0),
-                      key=lambda p: (p["net"], -p["out"], p["id"]))[:ROWS],
+        "in": incoming_rows, "out": outgoing_rows,
     }
 
 
@@ -100,9 +105,29 @@ def _evidence(player, *, compact=False):
     return ""
 
 
-def narration(board, name_for, *, compact=False):
-    sells, buys = (board[side][:SPOKEN_ROWS] for side in ("out", "in"))
+def comparison_plan(board):
+    """One deterministic editorial plan for narration and the on-screen cards."""
+    hook = board.get("title_hook") or {}
+    sides = {}
+    for side,action in (("out","sell"),("in","buy")):
+        rows = list(board[side])
+        if hook.get("action")==action:
+            rows.sort(key=lambda p: p["id"] != hook.get("player_id"))
+        sides[side] = rows[:SPOKEN_ROWS]
+    sells, buys = sides["out"], sides["in"]
     remaining = dict(enumerate(buys))
+    plan = []
+    for index,sell in enumerate(sells):
+        paired = next((i for i,buy in remaining.items() if buy["id"] != sell["id"] and buy["position"] == sell["position"]), None)
+        buy = remaining.pop(paired) if paired is not None else None
+        plan.append(("out",index,sell,buy))
+        if buy is not None:
+            plan.append(("in",paired,buy,sell))
+    plan.extend(("in",i,buy,None) for i,buy in remaining.items())
+    return plan
+
+
+def narration(board, name_for, *, compact=False):
     beats = []
 
     def beat(side, index, player, comparison=None):
@@ -113,18 +138,18 @@ def narration(board, name_for, *, compact=False):
         if evidence := _evidence(player, compact=compact):
             line += f"; {evidence}"
         parts = [line + "."]
-        if comparison and player["price"] is not None and comparison["price"] is not None:
+        if side == "in" and comparison and player["price"] is not None and comparison["price"] is not None:
             difference = round(player["price"] - comparison["price"], 1)
             if difference:
                 parts.append(f"{name} is {abs(difference):.1f} million "
                              f"{'cheaper' if difference < 0 else 'more expensive'} than {name_for(comparison)}.")
         if not compact and player["opponents"] and player["form"] is not None:
             parts.append(f"{name} next faces {player['opponents'][0]}.")
-        if comparison and not compact and player["form"] is not None and comparison["form"] is not None:
+        if side == "in" and comparison and not compact and player["form"] is not None and comparison["form"] is not None:
             gap = round(player["form"] - comparison["form"], 1)
             if abs(gap) >= 1:
                 parts.append(f"{name} has {abs(gap):g} {'more' if gap > 0 else 'fewer'} form points per match than {name_for(comparison)}.")
-        if comparison:
+        if side == "in" and comparison:
             a,b = player.get("xgi90"),comparison.get("xgi90")
             if not compact and a is not None and b is not None and min(a,b)>=0 and min(player.get("season_minutes") or 0,comparison.get("season_minutes") or 0)>=450:
                 parts.append(f"Expected goal involvements per ninety: {a:.2f} against {b:.2f}.")
@@ -136,13 +161,8 @@ def narration(board, name_for, *, compact=False):
                 parts.append(f"Is {name} enough of an upgrade to spend a transfer now?")
         return {"anchor": anchor, "row": f"{side}-{player['id']}", "text": " ".join(filter(None, parts))}
 
-    for index, sell in enumerate(sells):
-        beats.append(beat("out", index, sell))
-        paired = next((i for i, buy in remaining.items()
-                       if buy["id"] != sell["id"] and buy["position"] == sell["position"]), None)
-        if paired is not None:
-            beats.append(beat("in", paired, remaining.pop(paired), sell))
-    beats.extend(beat("in", i, buy) for i, buy in remaining.items())
+    for side,index,player,comparison in comparison_plan(board):
+        beats.append(beat(side,index,player,comparison))
     intro = f"The Gameweek {board['gameweek']} transfer market. The tables show separate totals by player. A popular move still needs a football reason."
     if not beats:
         intro += (" There is no official transfer activity to rank in this snapshot. "
@@ -184,7 +204,7 @@ def render(board, cues, assets, captions, logo):
     <body><header>{logo}<div><span>FPL VORTEX</span><h1>Market Outlook</h1></div>
     <strong>GAMEWEEK {board['gameweek']}</strong></header>
     <main>{table("in", "Transfers In", "Ranked by transfers in")}
-    {table("out", "Transfers Out", "Ranked by net losses")}{comparisons}</main>
+    {table("out", "Transfers Out", "Net-loss leaders + headline")}{comparisons}</main>
     <footer><span>OFFICIAL FPL · {stamp}</span><span id="caption"></span></footer>
     <script>
     const {{cues,captions}}={payload};

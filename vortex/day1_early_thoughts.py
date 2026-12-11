@@ -47,17 +47,16 @@ def _card(player, assets, limits):
 
 def comparison_cards(board, assets):
     screens=[]
-    # Same-position comparison using the exact visible market watchlists.
-    for side, other in (("out","in"),("in","out")):
-        for player in board[side][:3]:
-            opponent = next((p for p in board[other][:3] if p["id"] != player["id"] and p["position"] == player["position"]), None)
-            selected = [player] + ([opponent] if opponent else [])
-            limits = [max([1]+[max(0,p.get(key) or 0) for p in selected]) for key in ("season_points","xgi90")]
-            limits.append(max([1]+[max(0,_value(p) or 0) for p in selected]))
-            delta=""
-            if opponent and player.get("price") is not None and opponent.get("price") is not None:
-                delta=f' · List-price difference £{abs(player["price"]-opponent["price"]):.1f}m'
-            heading="Same-position alternatives" if opponent else "Player dilemma"
-            cards="".join(_card(p, assets, limits) for p in selected)
-            screens.append(f'<section hidden class="decision-screen" data-row="{side}-{player["id"]}"><div class="decision-heading">{heading}{delta}</div><div class="decision-pair {"single" if not opponent else ""}">{cards}</div><p class="decision-note">Official FPL snapshot · Bars share a scale within this comparison · Verify selling price and availability before moving.</p></section>')
+    # The same pairing and order used by the spoken editorial.
+    from .day1_transfer_outlook import comparison_plan
+    for side, _, player, opponent in comparison_plan(board):
+        selected = [player] + ([opponent] if opponent else [])
+        limits = [max([1]+[max(0,p.get(key) or 0) for p in selected]) for key in ("season_points","xgi90")]
+        limits.append(max([1]+[max(0,_value(p) or 0) for p in selected]))
+        delta=""
+        if opponent and player.get("price") is not None and opponent.get("price") is not None:
+            delta=f' · List-price difference £{abs(player["price"]-opponent["price"]):.1f}m'
+        heading="Same-position alternatives" if opponent else "Player dilemma"
+        cards="".join(_card(p, assets, limits) for p in selected)
+        screens.append(f'<section hidden class="decision-screen" data-row="{side}-{player["id"]}"><div class="decision-heading">{heading}{delta}</div><div class="decision-pair {"single" if not opponent else ""}">{cards}</div><p class="decision-note">Official FPL snapshot · Bars share a scale within this comparison · Verify selling price and availability before moving.</p></section>')
     return "".join(screens)

@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 import re
 import unittest
 
-from vortex.day1_transfer_outlook import build_outlook, narration, render
+from vortex.day1_transfer_outlook import build_outlook, narration, render, comparison_plan
 from vortex.day1_title import early_thoughts_title, select_title_hook
 
 
@@ -99,3 +99,17 @@ class DynamicComparisonTests(unittest.TestCase):
         self.assertIn('Verify selling price',html)
         self.assertNotIn('Jackson',html)
         self.assertIn('Player 12',html)
+
+
+class ComparisonPlanTests(unittest.TestCase):
+    def test_gross_sales_headline_is_covered_even_outside_first_three_net(self):
+        board=example()
+        board["title_hook"]=dict(board["title_hook"], player_id=7,name="Player 7")
+        plan=comparison_plan(board)
+        self.assertEqual(plan[0][2]["id"],7)
+        for side,_,p,other in plan:
+            if other:
+                self.assertEqual(p["position"],other["position"])
+                self.assertNotEqual(p["id"],other["id"])
+        _,beats=narration(board,lambda p:p["name"])
+        self.assertEqual([b["row"] for b in beats],[f"{side}-{p['id']}" for side,_,p,_ in plan])
