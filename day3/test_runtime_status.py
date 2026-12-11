@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import signal
 from pathlib import Path
 import tempfile
 import unittest
@@ -34,6 +35,16 @@ class SafeRuntimeStatusTests(unittest.TestCase):
             status.checkpoint("notebook_cell", 18)
             self.assertEqual(public_summary(path),
                              "execute notebook (cell 18): process stopped before reporting an error.")
+
+    def test_sigterm_reports_active_cell_and_preserves_exit_code(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "safe.json"
+            status = RuntimeStatus(path)
+            status.checkpoint("notebook_cell", 34)
+            with self.assertRaises(SystemExit) as caught:
+                status.terminate(signal.SIGTERM, None)
+            self.assertEqual(caught.exception.code, 143)
+            self.assertEqual(public_summary(path), "execute notebook (cell 34): received SIGTERM.")
 
     def test_rejects_raw_diagnostic_fields_and_untrusted_values(self):
         bad_payloads = (

@@ -10,7 +10,7 @@ Use these **six** links for normal operation. Each opens the workflow without st
 | --- | --- |
 | [Day 1](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-1.yml) | Five-scene gameweek review and value board. |
 | [Day 2](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-2.yml) | Produce the Day 2 video, upload a **private** YouTube draft and save verified outputs to Drive. |
-| [Day 3](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-3.yml) | Check official FPL fixture results first. If ready, produce the transfer and chip plan as a **private** draft. |
+| [Day 3](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-3.yml) | Check official FPL fixture readiness and render the transfer and chip plan. Disable dry run to upload private drafts. |
 | [WC-FH](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/wc-fh.yml) | **Render and upload** creates private Wildcard and/or Free Hit drafts. **Refresh player picker** does not upload a video. The scheduled run checks for missing source videos for social posts; it does not publish to YouTube. |
 | [FPL-FDR](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/fpl-fdr.yml) | Refresh fixture difficulty ratings and deliver the output to Drive. Runs every 12 hours or on demand; not a YouTube upload. |
 | [XG-DEFCON](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/xg-defcon.yml) | Produce the xG and defensive-contribution video and upload a **private** YouTube draft. Nothing is scheduled. [Review guide](docs/XG_DEFCON_PRIVATE_REVIEW.md). |
@@ -161,7 +161,42 @@ No credential value is written to logs, source, artifacts, or metadata files.
 
 ## Day 3 workflow and authentication
 
-[`day-3.yml`](.github/workflows/day-3.yml) is a manually dispatched workflow. It downloads the production notebook and model inputs from Drive, fetches approved 16:9 templates from `FPL-SHORTS-1`, generates audio from Creative Claw and builds the missing media locally, then runs the patched notebook in FINAL / FULL_VIDEO mode, uploads one private YouTube draft with its thumbnail, syncs the output to Drive, and exposes the finished video as an Actions artifact.
+[`day-3.yml`](.github/workflows/day-3.yml) checks official fixture readiness, downloads the production notebook and model state from Drive, and builds media from checksum-verified assets in the repository. The workflow renders a 60 fps landscape master and a 60 fps portrait Short. `dry_run` defaults to true and runs preflight, rendering, and verification. It writes to the runner and Actions artifacts. Disabling `dry_run` enables private YouTube delivery and verified Drive copies. `upload_main` controls whether private delivery includes the landscape master.
+
+- `plan=ROLL` means zero transfers and no active chip. The mandatory `planned_chip` dropdown, including its Wildcard default, applies only to `NEITHER`.
+- `TRANSFER — MANUAL` needs one to five complete, consecutive OUT/IN pairs. `TRANSFER — AUTO` uses the existing optimizer.
+- The official fixture gate supplies `DAY3_PREFLIGHT_GW` and `DAY3_PREFLIGHT_DEADLINE`. A moved deadline or a material change in the published statistics blocks delivery. Start a fresh dispatch for the current round.
+- Read YouTube and Drive errors separately. For an `invalid_grant`, reauthorize the affected account with offline access and replace `GOOGLE_OAUTH_REFRESH_TOKEN` or `YOUTUBE_OAUTH_REFRESH_TOKEN`. An exhausted YouTube quota requires a retry after the reset. YouTube's Shorts thumbnail is exported as a file. The API applies the landscape thumbnail.
+- The workflow logs notebook output through a credential filter and emits phase and cell heartbeats every 30 seconds. Read the last lines of `day3.log` and `day3-status.json` in the private diagnostics artifact. A runner termination can still prevent the artifact step from running.
+- YouTube uploads carry a stable episode tag. A retry looks for the existing private video under the authenticated channel before creating a new draft. A newly uploaded video can take time to appear in the uploads playlist.
+
+### Local verification and resume
+
+Use Python 3.12, ffmpeg/ffprobe, rclone, Chromium and the fonts shipped with the repository.
+
+```bash
+python -m pip install -c requirements-day1.constraints.txt -r day3/requirements.txt
+python -m playwright install --with-deps chromium
+python -m pytest -q day3
+sha256sum --check day3/sources/SHA256SUMS
+python -m day3.run_notebook day3/sources/day3.ipynb --validate-only
+```
+
+For a live local dry run, provision a writable `/content/drive/MyDrive`, restore the same model archive and state as the workflow, and download the production notebook using the Google Drive credentials. Prepare assets with `python -m day3.prepare_assets "$DAY1_ASSET_DIR"`. Export the current values for `DAY3_PREFLIGHT_GW`, `DAY3_PREFLIGHT_DEADLINE`, `FPL_ENTRY_ID`, `ODDS_API_KEY` and `DAY3_OUTPUT_ROOT`. Generate the cited editorial brief with `python -m vortex.expert_editorial --output "$VORTEX_EDITORIAL_BRIEF"` if needed.
+
+```bash
+set -o pipefail
+export MPLBACKEND=Agg DAY3_BUILD_SHORT=1
+export DAY3_PLAN_SELECTION=ROLL DAY3_PLANNED_CHIP=Wildcard
+python -m day3.run_notebook "$DAY3_NOTEBOOK_PATH" --status-file day3-status.json \
+  2>&1 | python -m day3.log_filter | tee day3.log
+python -m day3.verify_evidence --output-root "$DAY3_OUTPUT_ROOT"
+python -m day3.publish_private --prepare-only --output-root "$DAY3_OUTPUT_ROOT" \
+  --plan ROLL --transfer-mode AUTO
+```
+
+Use `--resume` with the same notebook, input values and local work/output directories. A complete checkpoint is reused only when the input fingerprint and live evidence still validate. An incomplete run can reuse matching scene MP4s through notebook render fingerprints. GitHub-hosted runners start with a fresh filesystem, so local scene checkpoints do not persist across Actions attempts.
+
 
 The **Elite Ownership** field under **Run workflow** starts blank. Paste the full visible text from `https://fpl.team/top/`, including Gameweek, sample size, template XI and bench, seven captains, and current/total chip panels for Top 10k and Overall. Line breaks and flattened text are supported. The paste supplies the slide and its narration for that run; player IDs come from official FPL data. It does not replace official effective ownership calculated from manager picks.
 
@@ -173,9 +208,10 @@ The authentication components are:
 | --- | --- | --- |
 | GitHub checkout | GitHub's job `GITHUB_TOKEN` | The workflow grants `contents: read`; `actions/checkout` uses the token to fetch the repo. This token is separate from the Google credentials. |
 | Drive setup in `day-3.yml` | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REFRESH_TOKEN` | POST a form with `grant_type=refresh_token` to `https://oauth2.googleapis.com/token`. Download the notebook with `Authorization: Bearer <access_token>`. Store the client credentials, refresh token, access token, and expiry in `$RUNNER_TEMP/rclone/rclone.conf`, with mode `0600`. |
-| Drive data/state transfer | The same temporary rclone configuration | `vortex-drive` accesses My Drive for notebooks, model inputs, state and output sync. The numbered PNGs and opening/outro/background media are not read from Drive; they are downloaded from `FPL-SHORTS-1` and Creative Claw, then generated locally. Only the configuration path is written to `GITHUB_ENV`. |
-| Colab compatibility in [`day3/run_notebook.py`](day3/run_notebook.py) | Runner environment variables | `google.colab.userdata.get(name)` reads the corresponding environment value. The Drive mount shim creates local directories; rclone restores notebook inputs and model state, while the workflow generates media assets locally from FPL-SHORTS-1 and Creative Claw. |
+| Drive data/state transfer | The same temporary rclone configuration | `vortex-drive` accesses My Drive for notebooks, model inputs, state and output sync. The numbered PNGs and opening, outro and background media are built from the checksum-verified repository assets. Only the configuration path is written to `GITHUB_ENV`. |
+| Colab compatibility in [`day3/run_notebook.py`](day3/run_notebook.py) | Runner environment variables | `google.colab.userdata.get(name)` reads the corresponding environment value. The Drive mount shim creates local directories; rclone restores notebook inputs and model state, while the workflow builds media from the repository assets. |
 | YouTube in [`day3/publish_private.py`](day3/publish_private.py) | `YOUTUBE_OAUTH_REFRESH_TOKEN`, YouTube client ID/secret, `YOUTUBE_CHANNEL_ID` | `Credentials(token=None, ...)` refreshes through Google's token endpoint. The client ID/secret individually fall back to their `GOOGLE_OAUTH_*` counterparts when absent; the YouTube refresh token has no fallback. The API client retains the access token in memory. |
+| Odds benchmark | `ODDS_API_KEY` | The Odds API EPL request uses the key from the environment. |
 | Official FPL data | No FPL login credentials | Public bootstrap, fixtures, entry/picks, and event-live reads use HTTP requests. OAuth tokens for Drive/YouTube are not FPL session tokens. |
 
 The YouTube credentials request `youtube.upload` and `youtube.readonly`. `_verify_channel()` calls `channels.list(mine=True)` and rejects a channel other than `YOUTUBE_CHANNEL_ID`. `_upload_video()` explicitly sets `privacyStatus=private` and `notifySubscribers=false`; `_verify_private()` checks the resulting status. Upload metadata and reports contain video/channel information, not OAuth credentials. The repository uses preauthorized refresh tokens; it does not implement an interactive OAuth consent/callback flow or store Google passwords.
