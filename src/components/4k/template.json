@@ -3,14 +3,18 @@
   "height": 2160,
   "fps": 60,
   "template_aliases": [
+    "assets/day3/vortex.png",
     "assets/day3/4.png",
-    "assets/day3/67614.png"
+    "assets/day3/67614.png",
+    "Vortex.png",
+    "4.png",
+    "67614.png"
   ],
   "safe_box": [
-    500,
-    360,
-    3340,
-    1690
+    160,
+    330,
+    3680,
+    1840
   ],
   "tint_alpha": 76,
   "glow_alpha": 0,
