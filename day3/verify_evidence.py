@@ -26,7 +26,7 @@ def file_hash(path: Path) -> str:
     return hasher.hexdigest()
 
 
-def finalize_evidence_bundle(namespace: dict[str, Any]) -> None:
+def finalize_evidence_bundle(namespace: dict[str, Any], *, build_short: Callable[[], None] | None = None) -> None:
     snapshot = namespace["DAY3_EVIDENCE"]
     output_root = Path(namespace["OUTPUT_ROOT"])
     directory = output_root / "DATA"
@@ -43,6 +43,8 @@ def finalize_evidence_bundle(namespace: dict[str, Any]) -> None:
     snapshot["video_source_state"] = scoped_source_state(
         snapshot["_bootstrap"], snapshot["fixtures"], snapshot["video_scope"], snapshot["next_gw"],
     )
+    if build_short:
+        build_short()
     save_snapshot(snapshot, directory)
     payload = {
         "version": VERSION, "cutoff": snapshot["cutoff"], "next_gw": snapshot["next_gw"],
@@ -51,6 +53,17 @@ def finalize_evidence_bundle(namespace: dict[str, Any]) -> None:
         "snapshot_sha256": file_hash(directory / "day3_live_evidence.json"),
         "video": videos[0].name, "video_sha256": file_hash(videos[0]),
     }
+    if snapshot.get("short_claims"):
+        short = output_root / "MP4" / f"Day3_GW{snapshot['next_gw']}_SHORT.mp4"
+        payload["short_sha256"] = file_hash(short)
+        payload["short_delivery"] = {name: file_hash(directory / name) for name in (
+            "day3_short_metadata.json", "day3_short_thumbnail.jpg",
+        )}
+    if qa_path := namespace.get("QA_FILE"):
+        qa = json.loads(Path(qa_path).read_text(encoding="utf-8"))
+        payload["delivery_timeline"] = [
+            {key: row[key] for key in ("kind", "label", "duration")} for row in qa["timeline"]
+        ]
     (directory / "day3_script_evidence.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
     (directory / "Day3_Complete_Narration.txt").write_text(
         "\n\n".join(filename + "\n" + text for filename, text in scripts.items()), encoding="utf-8")
@@ -89,6 +102,13 @@ def verify_bundle(
         raise RuntimeError("Invalid final video path")
     if file_hash(output_root / "MP4" / filename) != evidence["video_sha256"]:
         raise RuntimeError("Final video does not match the sealed narration run")
+    if snapshot.get("short_claims"):
+        short = output_root / "MP4" / f"Day3_GW{snapshot['next_gw']}_SHORT.mp4"
+        if file_hash(short) != evidence.get("short_sha256"):
+            raise RuntimeError("Day 3 Short does not match the sealed evidence")
+        for name in ("day3_short_metadata.json", "day3_short_thumbnail.jpg"):
+            if file_hash(folder / name) != evidence["short_delivery"].get(name):
+                raise RuntimeError("Day 3 Short delivery file does not match the sealed evidence")
     assert_snapshot_current(snapshot, loader)
     print("Day 3 upload evidence verified: current sources, matching scripts, matching final video")
 

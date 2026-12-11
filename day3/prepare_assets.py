@@ -42,7 +42,7 @@ BACKGROUNDS = (
     "#0c1420", "#151a27", "#122021", "#201b2b", "#161f2c",
     "#142225", "#201f27", "#151e30", "#212129", "#171e26",
 )
-WIDTH, HEIGHT, FPS = 3840, 2160, 24
+WIDTH, HEIGHT, FPS = 3840, 2160, 60
 SIZE = (WIDTH, HEIGHT)
 
 
@@ -58,7 +58,10 @@ def _backgrounds(source: Path, staging: Path) -> None:
     with Image.open(source) as artwork:
         if artwork.format != "PNG" or abs(artwork.width / artwork.height - 16 / 9) > .003:
             raise ValueError("Day 3 master artwork must be a landscape 16:9 PNG")
-        master = artwork.convert("RGB").resize(SIZE, Image.Resampling.LANCZOS)
+        graphic = artwork.convert("RGB")
+        graphic.thumbnail(SIZE, Image.Resampling.LANCZOS)
+        master = Image.new("RGB", SIZE, "#0c1420")
+        master.paste(graphic, ((WIDTH - graphic.width) // 2, (HEIGHT - graphic.height) // 2))
 
     muted = ImageEnhance.Color(master).enhance(.40)
     muted = ImageEnhance.Brightness(muted).enhance(.64)

@@ -13,6 +13,10 @@ on:
         description: "Render and verify without uploading to YouTube or writing to Drive"
         type: boolean
         default: true
+      upload_main:
+        description: "Also upload the landscape main video when dry_run is off"
+        type: boolean
+        default: true
       plan:
         description: "My Plan"
         required: true
@@ -2924,6 +2928,8 @@ concurrency:
 env:
   PYTHONUNBUFFERED: "1"
   MPLBACKEND: Agg
+  DAY3_BUILD_SHORT: "1"
+  DAY3_UPLOAD_MAIN: ${{ inputs.upload_main }}
   FPL_ENTRY_ID: "145784"
   DAY3_PLAN_SELECTION: ${{ inputs.plan || 'ROLL' }}
   DAY3_PLANNED_CHIP: ${{ inputs.planned_chip || 'Wildcard' }}
@@ -3156,7 +3162,7 @@ jobs:
 
       - name: Test Day 3 runtime guards
         shell: bash
-        run: python -m unittest discover -s day3 -p 'test_*.py' -v
+        run: python -m pytest -q day3
 
       - name: Install Chromium runtime
         shell: bash
@@ -3283,6 +3289,10 @@ jobs:
           print(f"Final Day 3 notebook downloaded: {len(parsed['cells'])} cells")
           PY
 
+      - name: Verify read access to the required Drive archive
+        shell: bash
+        run: rclone lsf "vortex-drive:FPL_VORTEX_DATA/00_SOURCE_ARCHIVE/FPL_CORE/data" --max-depth 1 >/dev/null
+
       - name: Research current AllAboutFPL article references and author positions
         shell: bash
         run: |
@@ -3369,7 +3379,15 @@ jobs:
           python -m day3.verify_evidence --output-root "$DAY3_OUTPUT_ROOT" \
             2>&1 | python -m day3.log_filter | tee -a day3.log
 
-      - name: Upload one private YouTube draft with matching thumbnail
+      - name: Validate the final media and prepare delivery files
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m day3.publish_private --prepare-only --output-root "$DAY3_OUTPUT_ROOT" \
+            --plan "$DAY3_PLAN" --transfer-mode "$DAY3_TRANSFER_MODE" \
+            2>&1 | python -m day3.log_filter | tee -a day3.log
+
+      - name: Upload verified private YouTube drafts
         if: ${{ !inputs.dry_run }}
         shell: bash
         run: |
@@ -3419,6 +3437,10 @@ jobs:
             day3.log
             ${{ runner.temp }}/day3-status.json
             ${{ env.DAY3_OUTPUT_ROOT }}/MP4/*.mp4
+            ${{ env.DAY3_OUTPUT_ROOT }}/DATA/youtube_metadata.json
+            ${{ env.DAY3_OUTPUT_ROOT }}/DATA/youtube_thumbnail.jpg
+            ${{ env.DAY3_OUTPUT_ROOT }}/DATA/day3_short_metadata.json
+            ${{ env.DAY3_OUTPUT_ROOT }}/DATA/day3_short_thumbnail.jpg
           if-no-files-found: ignore
           compression-level: 0
           retention-days: 7

@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import argparse
-import signal
-import threading
 import ast
 import json
 import os
 import re
+import signal
 import sys
+import threading
 import types
 from datetime import datetime, timezone
 from pathlib import Path
@@ -110,9 +110,22 @@ def _manual_pairs_from_env() -> tuple[list[int], list[int]]:
     return outs, ins
 
 
+def _requested_plan() -> tuple[str, str]:
+    presets = {"ROLL": ("ROLL", "AUTO"), "NEITHER": ("NEITHER", "AUTO"),
+               "TRANSFER — AUTO": ("TRANSFER", "AUTO"), "TRANSFER — MANUAL": ("TRANSFER", "MANUAL")}
+    selection = os.environ.get("DAY3_PLAN_SELECTION", "").strip().upper()
+    if selection and selection not in presets:
+        raise ValueError("Unknown DAY3_PLAN_SELECTION")
+    selected_plan, selected_mode = presets.get(selection, ("NEITHER", "AUTO"))
+    plan = os.environ.get("DAY3_PLAN", selected_plan).strip().upper()
+    mode = os.environ.get("DAY3_TRANSFER_MODE", selected_mode).strip().upper()
+    if selection and (plan, mode) != (selected_plan, selected_mode):
+        raise ValueError("DAY3_PLAN_SELECTION conflicts with the resolved plan or transfer mode")
+    return plan, mode
+
+
 def _patch_control_cell(source: str) -> str:
-    plan = str(os.environ.get("DAY3_PLAN", "NEITHER")).strip().upper()
-    transfer_mode = str(os.environ.get("DAY3_TRANSFER_MODE", "AUTO")).strip().upper()
+    plan, transfer_mode = _requested_plan()
 
     if plan not in PLAN_VALUES:
         raise ValueError(f"DAY3_PLAN must be one of {sorted(PLAN_VALUES)}, got {plan!r}")
@@ -131,6 +144,13 @@ def _patch_control_cell(source: str) -> str:
             f'PLANNED_CHIP = "{chip}"  # @param ["Triple Captain", "Wildcard", "Free Hit", "Bench Boost"]',
             "planned chip",
         )
+
+    # Keep scene motion and the assembly contract on the same 60 Hz grid.
+    for key in ("fps", "cell20_capture_fps", "gw_review_capture_fps"):
+        source = _replace_once(source, rf'^        "{key}": 24,$', f'        "{key}": 60,', key)
+    source = _replace_once(source, r'^        "ffmpeg_preset": "medium",$',
+                           '        "ffmpeg_preset": "slow",', "final FFmpeg preset")
+    source = source.replace("(3840, 2160, 24)", "(3840, 2160, 60)")
 
     # Production workflow is intentionally fixed to FINAL + FULL_VIDEO.
     source = _replace_once(
@@ -1384,6 +1404,56 @@ def _patch_transition_titles(source: str) -> str:
     return source
 
 
+def _patch_scene_frame_pipe(source: str) -> str:
+    start = source.index("    def _vx20_encode_concat_with_audio(")
+    stop = source.index("    # PLAN EACH SCENE", start)
+    source = source[:start] + source[stop:]
+    source = source.replace("VX20-EVENT-KEYFRAMES-V12-DEFCON-PRODUCTION-V7", "VX20-STREAMED-KEYFRAMES-V1")
+    source = source.replace(
+        "for temporary in frame_paths + [concat_file, silent, local_final]:",
+        "for temporary in (local_final,):",
+    )
+    start = source.index("        frame_paths = []", source.index("    async def _vx20_render_scene"))
+    end = source.index("        valid, media = _vx20_valid_mp4(local_final, grid_duration)", start)
+    return source[:start] + """        from day3.frame_pipe import frame_spans, jpeg_encoder
+
+        silent = scene_work / "silent.mp4"
+        local_final = scene_work / "muxed.mp4"
+        spans = frame_spans(sample_times, FPS, frames)
+        report_every = max(1, len(sample_times) // 20)
+        try:
+            async with jpeg_encoder(silent, fps=FPS, preset=_VX20_FFMPEG_PRESET, crf=_VX20_CRF) as pipe:
+                for index, (timeline_t, count) in enumerate(zip(sample_times, spans)):
+                    if count == 0:
+                        continue
+                    seek_t = min(float(timeline_t), max(0.0, duration - 1.0 / FPS))
+                    await page.evaluate("t => window.__seek(t)", seek_t)
+                    if not _VX20_DRAFT_FAST_RENDER:
+                        await vx_prepare_capture(page)
+                    jpeg = await page.screenshot(type="jpeg", quality=JPEG_QUALITY)
+                    for _ in range(count):
+                        pipe.write(jpeg)
+                        await pipe.drain()
+                    if index % report_every == 0:
+                        print(f"Streamed keyframe {index + 1:,}/{len(sample_times):,}", flush=True)
+
+            preview_t = max(0.05, duration - 0.20)
+            await page.evaluate("t => window.__seek(t)", preview_t)
+            if not _VX20_DRAFT_FAST_RENDER:
+                await vx_prepare_capture(page)
+            await page.screenshot(path=str(preview), type="png")
+            subprocess.run([
+                "ffmpeg", "-nostdin", "-y", "-v", "error", "-i", str(silent), "-i", str(audio),
+                "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
+                "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-af", "apad",
+                "-t", f"{float(grid_duration):.9f}", "-movflags", "+faststart", str(local_final),
+            ], check=True)
+        finally:
+            silent.unlink(missing_ok=True)
+
+""" + source[end:]
+
+
 def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
     notebook = json.loads(notebook_path.read_text(encoding="utf-8"))
     cells = list(_iter_code_cells(notebook))
@@ -1410,6 +1480,12 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = _patch_narration_name_aliases(source)
             source = _patch_player_club_context(source)
             source = _patch_wc_fh_speech_text(source)
+        if cell_index == 13 and "def _vx_phase5_request_odds(" in source:
+            source = replace_function(source, "_vx_phase5_request_odds", """
+                def _vx_phase5_request_odds(api_key):
+                    from day3.odds import current_epl_odds
+                    return current_epl_odds(api_key)
+            """)
         if cell_index == PITCH_SOURCE_CELL_INDEX:
             source = _patch_pitch_player_names(source)
         if cell_index == INTRO_OUTRO_SOURCE_CELL_INDEX:
@@ -1439,9 +1515,21 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = patch_transfer_desk_frame_source(source)
         if cell_index == SCENE_RENDER_CELL_INDEX:
             source = _patch_defcon_render_preflight(source)
+            if "async def _vx20_render_scene(" in source:
+                source = _patch_scene_frame_pipe(source)
         if cell_index == ELITE_TOP10K_CELL_INDEX:
             source = _patch_elite_template_parser(source)
-        if cell_index == 35:
+        if cell_index == 35 and "MASTER_FFMPEG_PRESET" in source:
+            source = source.replace("(3840, 2160, 24)", "(3840, 2160, 60)").replace("24fps", "60fps")
+            source = source.replace('("medium", "16")', '("slow", "16")').replace("medium / CRF 16", "slow / CRF 16")
+            source = _replace_once(
+                source, r'^( +)"-pix_fmt", "yuv420p",\n +"-c:a", "aac", "-b:a", "192k", "-ar", "48000",$',
+                r'\1"-pix_fmt", "yuv420p", "-threads", "4",\n'
+                r'\1"-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",\n'
+                r'\1"-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1",\n'
+                r'\1"-c:a", "aac", "-b:a", "192k", "-ar", "48000",',
+                "final master color metadata",
+            )
             source = patch_narration_pacing_source(source)
             source = _patch_transition_titles(source)
             source = patch_popup_audio_source(source)
@@ -1490,7 +1578,15 @@ def run_notebook(notebook_path: Path, *, status: RuntimeStatus | None = None) ->
     shell.user_ns["__file__"] = str(notebook_path)
     status.checkpoint("official_snapshot")
     preflight_gw = os.environ.get("DAY3_PREFLIGHT_GW")
-    expected_target = (int(preflight_gw), os.environ["DAY3_PREFLIGHT_DEADLINE"]) if preflight_gw else None
+    preflight_deadline = os.environ.get("DAY3_PREFLIGHT_DEADLINE")
+    expected_target = None
+    if preflight_gw or preflight_deadline:
+        if not preflight_gw or not preflight_gw.isdigit() or not 1 <= int(preflight_gw) <= 38 or not preflight_deadline:
+            raise ValueError("Day 3 preflight requires a Gameweek between 1 and 38 and its official deadline")
+        parsed = datetime.fromisoformat(preflight_deadline.replace("Z", "+00:00"))
+        if parsed.tzinfo is None or parsed <= datetime.now(timezone.utc):
+            raise RuntimeError("Day 3 planning deadline passed or has no time zone")
+        expected_target = (int(preflight_gw), preflight_deadline)
     # Never wait hours on a production runner or reuse the public preflight's dataset.
     snapshot = capture_evidence(expected_target=expected_target, max_wait_seconds=0)
     deadline = datetime.fromisoformat(snapshot["deadline"].replace("Z", "+00:00"))
@@ -1533,16 +1629,47 @@ def run_notebook(notebook_path: Path, *, status: RuntimeStatus | None = None) ->
                 raise error
             if error is not None:
                 raise RuntimeError(f"Day 3 notebook cell {cell_index} failed") from error
+            if cell_index == PITCH_ANIMATION_CELL_INDEX:
+                from day3.plan_validation import validate_plan
+
+                for key, name, roll in (
+                    ("05a_my_plan_roll", "DAY3_MY_PLAN_5A_PACKAGE", True),
+                    ("05b_my_plan_transfer", "DAY3_MY_PLAN_5B_PACKAGE", False),
+                ):
+                    if shell.user_ns["SLIDE_SELECTION"].get(key):
+                        validate_plan(shell.user_ns[name]["summary"], snapshot["players"], roll=roll)
             if cell_index == NOTEBOOK_CONTROL_CELL_INDEX:
                 purge_shortlist_artifacts(shell.user_ns["OUTPUT_ROOT"], shell.user_ns["WORK_ROOT"])
         status.checkpoint("verify_frozen")
         frozen.verify()
 
+    def build_short():
+        from day3.short_video import render_short
+
+        status.checkpoint("short")
+        render_short(shell.user_ns, _requested_plan()[0], shell.user_ns.get("PLANNED_CHIP"))
+        status.checkpoint("finalize")
+
     status.checkpoint("finalize")
     from day3.verify_evidence import finalize_evidence_bundle
-    finalize_evidence_bundle(shell.user_ns)
+    finalize_evidence_bundle(shell.user_ns, build_short=build_short if os.environ.get("DAY3_BUILD_SHORT") == "1" else None)
     status.checkpoint("finished")
     print("✅ Final Day 3 notebook execution completed.")
+
+
+def _delivery_identity(notebook_path: Path) -> str:
+    from day3.live_evidence import digest
+    from day3.verify_evidence import file_hash
+
+    names = ("DAY3_PLAN_SELECTION", "DAY3_PLAN", "DAY3_TRANSFER_MODE", "DAY3_PLANNED_CHIP", "DAY3_BUILD_SHORT",
+             "DAY3_PREFLIGHT_GW", "DAY3_PREFLIGHT_DEADLINE", "FPL_ENTRY_ID",
+             *(f"DAY3_{side}_{i}" for side in ("OUT", "IN") for i in range(1, 6)))
+    brief = os.environ.get("VORTEX_EDITORIAL_BRIEF")
+    sources = [notebook_path, *sorted(Path(__file__).resolve().parent.glob("*.py"))]
+    if brief:
+        sources.append(Path(brief))
+    return digest({"inputs": {name: os.environ.get(name) for name in names},
+                   "files": [file_hash(source) for source in sources]})
 
 
 def main() -> None:
@@ -1550,6 +1677,7 @@ def main() -> None:
     parser.add_argument("notebook", type=Path)
     parser.add_argument("--validate-only", action="store_true", help="Validate every patched cell without executing the notebook.")
     parser.add_argument("--status-file", type=Path, help="Write only redacted workflow checkpoints.")
+    parser.add_argument("--resume", action="store_true", help="Reuse a complete, current delivery or existing scene checkpoints.")
     args = parser.parse_args()
 
     notebook_path = args.notebook.resolve()
@@ -1566,7 +1694,23 @@ def main() -> None:
         previous_handler = signal.signal(signal.SIGTERM, status.terminate)
         watcher.start()
         try:
-            run_notebook(notebook_path, status=status)
+            from day3.verify_evidence import verify_bundle
+
+            output = Path(os.environ.get("DAY3_OUTPUT_ROOT", "/content/drive/MyDrive/FPL_VORTEX/Day_3_3"))
+            identity = _delivery_identity(notebook_path)
+            checkpoint = output / "DATA" / "day3_delivery_checkpoint.txt"
+            if args.resume and checkpoint.is_file():
+                if checkpoint.read_text(encoding="utf-8").strip() != identity:
+                    raise RuntimeError("Day 3 checkpoint inputs changed. Prepare a clean output before rendering.")
+                verify_bundle(output)
+                status.checkpoint("finished")
+                print("Reused verified Day 3 delivery.")
+            else:
+                run_notebook(notebook_path, status=status)
+                if checkpoint.parent.is_dir():
+                    pending = checkpoint.with_suffix(".tmp")
+                    pending.write_text(identity + "\n", encoding="utf-8")
+                    pending.replace(checkpoint)
         except Exception as error:
             status.fail(error)
             raise

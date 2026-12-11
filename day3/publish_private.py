@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -68,10 +70,8 @@ def _probe_video(video_path: Path) -> dict[str, Any]:
             "ffprobe",
             "-v",
             "error",
-            "-select_streams",
-            "v:0",
             "-show_entries",
-            "stream=width,height,codec_name,avg_frame_rate",
+            "stream=codec_type,width,height,codec_name,avg_frame_rate,pix_fmt,color_space,color_transfer,color_primaries,sample_rate,bit_rate",
             "-show_entries",
             "format=duration",
             "-of",
@@ -81,15 +81,42 @@ def _probe_video(video_path: Path) -> dict[str, Any]:
         check=True,
         capture_output=True,
         text=True,
+        timeout=30,
     )
     payload = json.loads(completed.stdout)
-    stream = (payload.get("streams") or [{}])[0]
+    streams = payload.get("streams") or []
+    video = next((stream for stream in streams if stream.get("codec_type") == "video"), {})
+    audio = next((stream for stream in streams if stream.get("codec_type") == "audio"), {})
     return {
-        "width": int(stream.get("width") or 0),
-        "height": int(stream.get("height") or 0),
-        "codec": str(stream.get("codec_name") or ""),
+        "width": int(video.get("width") or 0),
+        "height": int(video.get("height") or 0),
+        "codec": video.get("codec_name"),
+        "fps": video.get("avg_frame_rate"),
+        "pixel_format": video.get("pix_fmt"),
+        "color": [video.get(field) for field in ("color_space", "color_transfer", "color_primaries")],
+        "audio_codec": audio.get("codec_name"),
+        "audio_sample_rate": int(audio.get("sample_rate") or 0),
+        "audio_bit_rate": int(audio.get("bit_rate") or 0),
         "duration": float((payload.get("format") or {}).get("duration") or 0.0),
     }
+
+
+def validate_master(video_path: Path, *, short: bool = False) -> dict[str, Any]:
+    probe = _probe_video(video_path)
+    expected = {
+        "width": 3840, "height": 2160, "codec": "h264", "fps": "60/1",
+        "pixel_format": "yuv420p", "color": ["bt709"] * 3, "audio_codec": "aac",
+        "audio_sample_rate": 48000,
+    }
+    if short:
+        expected.update(width=2160, height=3840)
+    failures = [key for key, value in expected.items() if probe[key] != value]
+    if not math.isfinite(probe["duration"]) or probe["duration"] <= 0 or (short and probe["duration"] > 60):
+        failures.append("duration")
+    if failures:
+        raise RuntimeError("Day 3 master media contract failed: " + ", ".join(failures))
+    print("Verified Day 3 master: " + json.dumps(probe, sort_keys=True))
+    return probe
 
 
 def _infer_gameweeks(output_root: Path, final_video: Path) -> tuple[int, int | None]:
@@ -207,10 +234,10 @@ def _metadata(preview_gw: int, review_gw: int | None, plan: str, transfer_mode: 
     news_hook = _availability_hook(snapshot or {}, preview_gw)
     if news_hook:
         candidate = f"{news_hook} | FPL GW{preview_gw} Final Thoughts"
-        if len(candidate) <= 100:
+        if len(candidate) <= 70:
             title = candidate
-    if len(title) > 100:
-        raise RuntimeError("Generated YouTube title exceeds 100 characters.")
+    if len(title) > 70:
+        raise RuntimeError("Generated YouTube title exceeds 70 characters.")
 
     review_line = (
         f"Includes the GW{review_gw} review and the complete GW{preview_gw} decision process."
@@ -289,9 +316,9 @@ def _youtube_service():
 def _verify_channel(youtube) -> dict[str, str]:
     expected_channel_id = _required_env("YOUTUBE_CHANNEL_ID")
     response = youtube.channels().list(
-        part="id,snippet",
+        part="id,snippet,contentDetails",
         mine=True,
-        fields="items(id,snippet/title)",
+        fields="items(id,snippet/title,contentDetails/relatedPlaylists/uploads)",
     ).execute(num_retries=5)
     items = response.get("items") or []
     if len(items) != 1:
@@ -304,6 +331,7 @@ def _verify_channel(youtube) -> dict[str, str]:
         )
     return {
         "id": actual_id,
+        "uploads": str(items[0].get("contentDetails", {}).get("relatedPlaylists", {}).get("uploads") or ""),
         "title": str((items[0].get("snippet") or {}).get("title") or ""),
     }
 
@@ -378,60 +406,106 @@ def _verify_private(youtube, video_id: str) -> None:
         raise RuntimeError(f"Upload safety check failed: privacyStatus={privacy!r}")
 
 
-def publish(output_root: Path, plan: str, transfer_mode: str) -> dict[str, Any]:
-    output_root = output_root.resolve()
+def prepare_delivery(output_root: Path, plan: str, transfer_mode: str):
     final_video = _one_final_video(output_root)
-    probe = _probe_video(final_video)
-    if (probe["width"], probe["height"]) != (3840, 2160):
-        raise RuntimeError(
-            "Day 3 GitHub workflow is FINAL-only and requires true 4K output; "
-            f"found {probe['width']}x{probe['height']}."
-        )
-
+    probe = validate_master(final_video)
     preview_gw, review_gw = _infer_gameweeks(output_root, final_video)
     thumbnail_path = _build_thumbnail(output_root, plan)
-    evidence_path = output_root / "DATA" / "day3_live_evidence.json"
-    snapshot = json.loads(evidence_path.read_text(encoding="utf-8")) if evidence_path.is_file() else None
+    data = output_root / "DATA"
+    snapshot = json.loads((data / "day3_live_evidence.json").read_text(encoding="utf-8"))
     metadata = _metadata(preview_gw, review_gw, plan, transfer_mode, snapshot=snapshot)
+    evidence = json.loads((data / "day3_script_evidence.json").read_text(encoding="utf-8"))
+    elapsed = 0.0
+    chapters = []
+    for entry in evidence["delivery_timeline"]:
+        if entry["kind"] != "transition":
+            seconds = int(elapsed)
+            chapters.append(f"{seconds // 60}:{seconds % 60:02d} {entry['label']}")
+        elapsed += float(entry["duration"])
+    metadata["description"] += "\n\nTimeline\n" + "\n".join(chapters)
+    metadata["description"] += "\n\nOfficial FPL data https://fantasy.premierleague.com/\nOdds benchmark https://the-odds-api.com/"
+    (data / "youtube_metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+    short = None
+    if snapshot.get("short_claims"):
+        short_path = output_root / "MP4" / f"Day3_GW{snapshot['next_gw']}_SHORT.mp4"
+        short_thumbnail = data / "day3_short_thumbnail.jpg"
+        if not short_thumbnail.is_file() or short_thumbnail.stat().st_size == 0:
+            raise ValueError("Missing Day 3 Short thumbnail")
+        short = (short_path, short_thumbnail, validate_master(short_path, short=True),
+                 json.loads((data / "day3_short_metadata.json").read_text(encoding="utf-8")))
+    return (final_video, thumbnail_path, probe, metadata), short, snapshot
 
+
+def _find_episode(youtube, playlist: str, tag: str) -> str | None:
+    if not playlist:
+        raise RuntimeError("YouTube verification requires access to the channel uploads playlist")
+    page = None
+    while True:
+        result = youtube.playlistItems().list(
+            part="contentDetails", playlistId=playlist, maxResults=50, pageToken=page,
+            fields="nextPageToken,items(contentDetails/videoId)",
+        ).execute(num_retries=5)
+        ids = [item["contentDetails"]["videoId"] for item in result.get("items", [])]
+        if ids:
+            videos = youtube.videos().list(
+                part="snippet", id=",".join(ids), fields="items(id,snippet/tags)",
+            ).execute(num_retries=5)
+            matches = [item["id"] for item in videos.get("items", []) if tag in item["snippet"].get("tags", [])]
+            if len(matches) > 1:
+                raise RuntimeError("Multiple existing YouTube uploads have the Day 3 episode tag")
+            if matches:
+                return matches[0]
+        page = result.get("nextPageToken")
+        if not page:
+            return None
+
+
+def publish(output_root: Path, plan: str, transfer_mode: str) -> dict[str, Any]:
+    from googleapiclient.errors import HttpError
+    from day3.verify_evidence import verify_bundle
+
+    output_root = output_root.resolve()
+    verify_bundle(output_root)
+    main, short, snapshot = prepare_delivery(output_root, plan, transfer_mode)
+    videos = {}
+    if short:
+        videos["short"] = short
+    if not short or os.environ.get("DAY3_UPLOAD_MAIN", "true").lower() == "true":
+        videos["main"] = main
     report_path = output_root / "DATA" / "youtube_private_upload.json"
-    report: dict[str, Any] = {
-        "version": "FPL-VORTEX-DAY3-GITHUB-PRIVATE-V1",
-        "started_at": _utc_now(),
-        "plan": plan,
-        "transfer_mode": transfer_mode,
-        "video_file": str(final_video),
-        "thumbnail_file": str(thumbnail_path),
-        "video_probe": probe,
-        "metadata": metadata,
-        "privacy_status": "private",
-        "automatic_publish": False,
-        "notify_subscribers": False,
-    }
+    report: dict[str, Any] = {"privacy_status": "private", "plan": plan, "uploads": {}}
+    try:
+        with _youtube_service() as youtube:
+            channel = _verify_channel(youtube)
+            report["channel"] = channel
+            for form, (video, thumbnail, probe, metadata) in videos.items():
+                inputs = [snapshot["deadline"], plan, transfer_mode, form]
+                if plan == "NEITHER":
+                    inputs.append(os.environ.get("DAY3_PLANNED_CHIP", "Wildcard"))
+                if plan == "TRANSFER" and transfer_mode == "MANUAL":
+                    inputs.extend(os.environ.get(f"DAY3_{side}_{i}", "") for i in range(1, 6) for side in ("OUT", "IN"))
+                tag = "fpl-vortex-day3-" + hashlib.sha256(json.dumps(inputs).encode()).hexdigest()[:24]
+                existing = _find_episode(youtube, channel["uploads"], tag)
+                metadata = {**metadata, "tags": [*metadata["tags"], tag]}
+                video_id = existing or _upload_video(youtube, video, metadata)
+                _verify_private(youtube, video_id)
+                if form == "main":
+                    _set_thumbnail(youtube, video_id, thumbnail)
+                report["uploads"][form] = {"video_id": video_id, "reused": bool(existing),
+                                           "video_probe": probe, "thumbnail_file": thumbnail.name}
+                pending = report_path.with_suffix(".tmp")
+                pending.write_text(json.dumps(report, indent=2), encoding="utf-8")
+                pending.replace(report_path)
+    except HttpError as error:
+        try:
+            reasons = {item.get("reason") for item in json.loads(error.content)["error"]["errors"]}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            reasons = set()
+        if "quotaExceeded" in reasons or "dailyLimitExceeded" in reasons:
+            raise RuntimeError("YouTube quota exceeded. Retry after quota resets.") from None
+        raise RuntimeError(f"YouTube API request failed (HTTP {error.resp.status}).") from None
 
-    youtube = _youtube_service()
-    channel = _verify_channel(youtube)
-    report["channel"] = channel
-
-    video_id = _upload_video(youtube, final_video, metadata)
-    report["youtube"] = {
-        "video_id": video_id,
-        "studio_url": f"https://studio.youtube.com/video/{video_id}/edit",
-        "watch_url": f"https://www.youtube.com/watch?v={video_id}",
-    }
-    report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-
-    _set_thumbnail(youtube, video_id, thumbnail_path)
-    _verify_private(youtube, video_id)
-
-    report["completed_at"] = _utc_now()
-    report["thumbnail_applied"] = True
-    report["status"] = "private_draft_ready"
-    report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-
-    print("✅ Day 3 private YouTube draft is ready.")
-    print(f"✅ Studio: {report['youtube']['studio_url']}")
-    print("🔒 Automatic publication remains disabled.")
+    print(f"Verified {len(report['uploads'])} private Day 3 draft(s).")
     return report
 
 
@@ -440,8 +514,12 @@ def main() -> None:
     parser.add_argument("--output-root", required=True, type=Path)
     parser.add_argument("--plan", required=True, choices=["NEITHER", "ROLL", "TRANSFER"])
     parser.add_argument("--transfer-mode", required=True, choices=["AUTO", "MANUAL"])
+    parser.add_argument("--prepare-only", action="store_true", help="Validate media and write metadata and thumbnail locally.")
     args = parser.parse_args()
-    publish(args.output_root, args.plan, args.transfer_mode)
+    if args.prepare_only:
+        prepare_delivery(args.output_root.resolve(), args.plan, args.transfer_mode)
+    else:
+        publish(args.output_root, args.plan, args.transfer_mode)
 
 
 if __name__ == "__main__":

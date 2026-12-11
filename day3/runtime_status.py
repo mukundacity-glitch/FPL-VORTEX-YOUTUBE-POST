@@ -20,6 +20,7 @@ PHASES = {
     "freeze_inputs": "freeze official FPL inputs",
     "notebook_cell": "execute notebook",
     "verify_frozen": "verify frozen FPL inputs",
+    "short": "render vertical Short",
     "finalize": "finalize render evidence",
     "finished": "finished",
 }

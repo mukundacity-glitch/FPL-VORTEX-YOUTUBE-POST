@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from day3.http_retry import fetch_json
+
 
 API_ROOT = "https://fantasy.premierleague.com/api"
 VERSION = "DAY3-LIVE-EVIDENCE-V3-SCOPED"
@@ -51,15 +53,7 @@ def get_json(path: str) -> Any:
         API_ROOT + path + "?_vortex=" + str(time.time_ns()),
         headers={"User-Agent": "FPL-VORTEX/3.0", "Cache-Control": "no-cache", "Pragma": "no-cache"},
     )
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(request, timeout=30) as response:
-                return json.load(response)
-        except (OSError, ValueError):
-            if attempt == 2:
-                raise
-            time.sleep(attempt + 1)
-    raise RuntimeError("Official FPL request failed")
+    return fetch_json(request, "Official FPL")[0]
 
 
 def material_state(bootstrap: dict[str, Any], fixtures: list[dict[str, Any]]) -> dict[str, Any]:
@@ -449,6 +443,7 @@ def capture_evidence(
         snapshot = build_evidence(bootstrap, fixtures, live_events, cutoff)
         snapshot["_event_payloads"] = live_events
         snapshot["_bootstrap"] = bootstrap
+        snapshot["_short_fixtures"] = fixtures
         if snapshot["next_gw"] != requested_next_gw:
             raise RuntimeError("The official deadline changed during data capture")
         return snapshot
@@ -606,6 +601,13 @@ def assert_snapshot_current(snapshot: dict[str, Any], loader: Callable[[str], An
     official_deadline = datetime.fromisoformat(target["deadline_time"].replace("Z", "+00:00"))
     if int(target["id"]) != snapshot["next_gw"] or official_deadline != deadline:
         raise RuntimeError("Day 3 planning Gameweek or deadline changed; start a new run with current inputs")
+    if claims := snapshot.get("short_claims"):
+        from day3.short_video import build_beats
+
+        beats, change = build_beats(bootstrap, fixtures, snapshot["next_gw"], claims["plan"], claims["chip"])
+        if [list(beat) for beat in beats] != claims["beats"] or change != claims["change"]:
+            raise SourceChanged("Official FPL claims used by the Short changed",
+                                (snapshot["next_gw"], snapshot["deadline"]))
     if "video_scope" in snapshot:
         state = scoped_source_state(bootstrap, fixtures, snapshot["video_scope"], snapshot["next_gw"])
         changes = list(scoped_source_changes(snapshot["video_source_state"], state))
