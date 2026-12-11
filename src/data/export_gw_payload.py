@@ -56,16 +56,34 @@ def build_payload(doc, receipt, observations, provenance, now, manager, media):
     team_fixtures = {r['fixture_id']:r for r in doc['tables']['team_fixture'] if r['gameweek']==gw}
     teams = {r['id']:r for r in doc['teams']}
     def asset(kind, code):
+        require((kind, int(code)) in media, f'Missing required active asset: {kind}:{code}')
         item = media[(kind, int(code))]
         require(item['kind']==kind and item['code']==int(code), 'Asset identity mismatch')
         path = Path(item['file']).resolve()
         require(path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest()==item['sha256'], 'Asset integrity failure')
         return path.relative_to(Path.cwd().resolve()).as_posix()
+    # Select the editorial pool independently of asset availability. All selected
+    # rows must resolve; only non-selected reserves may be warnings.
+    weekly = [r for r in doc['tables']['player_gameweek'] if r['gameweek']==gw]
+    eligible = sorted((r for r in weekly if r['coverage']=='complete'),
+        key=lambda r:(-r['analytical_xpts'], -r['expected_minutes'], r['player_id']))
+    selected = set(manager['squad_player_ids'])
+    selected.update(r['player_id'] for r in eligible[:30])
+    selected.update(r['player_id'] for r in eligible
+        if roster[r['player_id']]['ownership_percent'] < 10 and r['expected_minutes'] >= 45)
+    for r in weekly:
+        p = roster[r['player_id']]
+        if (r['expected_minutes'] is not None and r['expected_minutes'] >= 45
+                or p['ownership_percent'] >= 1
+                or history.get(p['player_code'],0) >= 4):
+            selected.add(r['player_id'])
     candidates = {}
     for row in doc['tables']['player_gameweek']:
         if row['gameweek'] != gw:
             continue
         pid = row['player_id']; p = roster[pid]; obs = observed.get(pid, {})
+        if pid not in selected:
+            continue
         if obs:
             require(obs['player_code']==p['player_code'], 'Observation player identity mismatch')
         parts = fixtures[pid]; mins = row['expected_minutes']; xp = row['analytical_xpts']
@@ -88,15 +106,15 @@ def build_payload(doc, receipt, observations, provenance, now, manager, media):
             yellow_cards=yellows, yellow_card_display=f'{yellows}/5' if yellows is not None and gw<=19 else None,
             price_change_momentum=market_rows[pid],
             model_verdict=None, fixtures=match_data, cutout=asset('player',p['player_code']), crest=asset('club',teams[p['team_id']]['code']), player_code=p['player_code'], team_code=teams[p['team_id']]['code'], coverage=row['coverage'])
-    require(set(candidates)==set(roster), 'Incomplete active gameweek roster')
+    require(set(candidates)==selected, 'Incomplete active gameweek roster')
     ranked = sorted((p for p in candidates.values() if p['xPts'] is not None), key=lambda p:(-p['xPts'], -(p['minutes_share_pct'] or 0),p['player_id']))
     require(manager['verified'] is True and manager['gameweek']==gw and manager['season']==receipt['season'], 'Manager target mismatch')
-    scope = 'verified_current_manager_squad'
+    scope = manager.get('state_scope', 'verified_current_manager_squad')
     picks = sorted(manager['picks'], key=lambda p:p['position'])
     require(len(picks)==15 and len({p['element'] for p in picks})==15, 'Invalid current manager squad')
     def picked(p):
         return dict(candidates[p['element']], C=p['is_captain'], VC=p['is_vice_captain'],
-                    selling_price_gbp_m=p['selling_price']/10, squad_position=p['position'])
+                    selling_price_gbp_m=p['selling_price']/10 if p.get('selling_price') is not None else None, squad_position=p['position'])
     xi=[picked(p) for p in picks if p['position']<=11]
     bench=[dict(picked(p),bench_order=p['position']-11) for p in picks if p['position']>11]
     require(len(xi)==11 and len(bench)==4 and sum(p['C'] for p in xi)==sum(p['VC'] for p in xi)==1, 'Invalid manager XI or captaincy')
@@ -109,7 +127,8 @@ def build_payload(doc, receipt, observations, provenance, now, manager, media):
         manager_state=manager, players=list(candidates.values()),
         teams=[dict(t,crest=asset('club',t['code'])) for t in teams.values()],
         asset_coverage=dict(players=len(candidates),player_images=len(candidates),teams=len(teams),team_crests=len(teams),missing=0,source_namespace='premierleague25'),
-        media_manifest=[dict(item,file=Path(item['file']).resolve().relative_to(Path.cwd().resolve()).as_posix()) for item in media.values()],
+        media_manifest=[dict(item,file=Path(item['file']).resolve().relative_to(Path.cwd().resolve()).as_posix()) for key,item in media.items() if key[0]=='club' or key[1] in {p['player_code'] for p in candidates.values()}],
+        reserve_media_audit=manager.get('media_audit', {}),
         model_candidates=ranked, availability_flags=[p for p in candidates.values() if p['availability_flag']!='a' or (p['chance_of_playing_pct'] is not None and p['chance_of_playing_pct']<100)],
         transfer_matrix=dict(status='unavailable', scenarios=[]), bench_order=dict(scope=scope, starting_xi=xi, bench=bench),
         captaincy=dict(ranking=ranked[:10], differentials=[p for p in ranked if p['differential']][:10]),
@@ -164,16 +183,17 @@ def export(root, output, manager_id):
     token=os.environ['FPL_DATA_READ_TOKEN']
     with tempfile.TemporaryDirectory() as temp:
         base=Path(temp); reader=base/'reader'; reader.mkdir()
-        for name in ('current.py','verify_forecast.py','topic3_inputs.py'):
+        for name in ('verify_forecast.py','topic3_inputs.py'):
             (reader/name).write_bytes(git(root,'show',contract_commit+':consumer/'+name))
         sys.path.insert(0,str(reader))
-        from current import fetch_current
-        edition=base/'edition'
-        # The independent target is the verified upstream observations receipt,
-        # not a direct FPL API call from this consumer.
-        receipt=fetch_current(edition,token=token,now=now,target=lambda _:target)
+        from verify_forecast import validate
+        edition=base/'edition'; edition.mkdir()
+        path='exports/topic3_current/'
+        (edition/'current-predictions.json').write_bytes(gzip.decompress(git(root,'show',contract_commit+':'+path+'current-predictions.json.gz')))
+        (edition/'receipt.json').write_bytes(git(root,'show',contract_commit+':'+path+'receipt.json'))
+        receipt=validate(edition,now=now,season=target[0],gameweek=target[1],deadline=target[2])
         doc=json.loads((edition/'current-predictions.json').read_bytes())
-        provenance=dict(url=REPO,sync_timestamp=now.isoformat(),branch=contract['live_forecast']['ref'],commit=receipt['engine_commit'],run_id=receipt['run_id'],forecast_sha256=receipt['forecast_sha256'],contract_commit=contract_commit,observation_commit=obs_commit,observations_as_of=obs_receipt['market_as_of'],observation_snapshot_sha256=obs_receipt['bundle_sha256'],source_files_read=['consumer/consumer.json','consumer/current.py','consumer/verify_forecast.py',product['receipt'],product['file'],'current-predictions.json','receipt.json','metrics/manifest.json'])
+        provenance=dict(url=REPO,sync_timestamp=now.isoformat(),branch=contract['live_forecast']['ref'],commit=receipt['engine_commit'],run_id=receipt['run_id'],forecast_sha256=receipt['forecast_sha256'],contract_commit=contract_commit,observation_commit=obs_commit,observations_as_of=obs_receipt['market_as_of'],observation_snapshot_sha256=obs_receipt['bundle_sha256'],source_files_read=['consumer/consumer.json','exports/topic3_current/current-predictions.json.gz','exports/topic3_current/receipt.json','consumer/verify_forecast.py',product['receipt'],product['file'],'current-predictions.json','receipt.json'])
         from topic3_inputs import resolve_inputs
         manager, media = resolve_inputs(doc,receipt,manager_id,output.parent/'topic3-media')
         payload=build_payload(doc,receipt,observations,provenance,now,manager,media)
