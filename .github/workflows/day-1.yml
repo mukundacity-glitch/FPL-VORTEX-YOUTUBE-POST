@@ -201,7 +201,6 @@ jobs:
             --name "FPL-FDR-${run_id}-${attempt}" --dir "$fdr_dir"
           test -s "$fdr_dir/forecasts.json"
           test -s "$fdr_dir/manifest.json"
-          echo "VORTEX_DAY1_FDR_DIR=$fdr_dir" >> "$GITHUB_ENV"
           echo "Day 1 fixture ratings use FPL-FDR run ${run_id}, attempt ${attempt}."
 
       - name: Clone Day 1 FPL Core data
@@ -539,6 +538,7 @@ jobs:
       - name: Execute Day 1 cells once in order
         shell: bash
         env:
+          VORTEX_DAY1_FDR_DIR: ${{ runner.temp }}/day1-fpl-fdr
           VORTEX_DAY1_COMPACT: "1"
           VORTEX_DAY1_PREMIUM_BROADCAST: "1"
         run: |
@@ -686,6 +686,8 @@ jobs:
 
       - name: Build and verify the live Value Board
         shell: bash
+        env:
+          VORTEX_DAY1_FDR_DIR: ${{ runner.temp }}/day1-fpl-fdr
         run: |
           set -euo pipefail
           python -m vortex.day1_value_render
