@@ -714,6 +714,8 @@ class NotebookPreflightTests(unittest.TestCase):
             "patch_narration_pacing_source",
             "patch_popup_audio_source",
             "patch_evidence_pipeline",
+            "patch_local_forecast",
+            "patch_fdr_colours",
             "_patch_transition_titles",
             "_patch_player_card_sample",
             "_patch_narration_tone",

@@ -2919,7 +2919,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fpl-vortex-day-3${{ github.event_name == 'pull_request' && format('-pr-{0}', github.event.pull_request.number) || '' }}
+  group: fpl-vortex-day-3${{ github.event_name == 'pull_request' && format('-pr-{0}', github.event.pull_request.number) || inputs.verify_only && '-verification' || '' }}
   cancel-in-progress: false
 
 env:
