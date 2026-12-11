@@ -17,6 +17,7 @@ import re
 import subprocess
 
 from .day1_final_scenes import capture_scene_evidence, scene_timeline
+from .day1_render_profile import profile, probe as verify_profile
 
 
 DEFAULT_OUTPUT_ROOT = Path("/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO")
@@ -123,8 +124,9 @@ def _vx23_chapters(timeline, review_gw):
     ]
 
 
-def _vx23_metadata(preview_gw, review_gw, review_status, timeline, board=None):
-    title = f"FPL GW{preview_gw} | Transfer Market Outlook & Best £100m Squad"
+def _vx23_metadata(preview_gw, review_gw, review_status, timeline, board=None, title_hook=None):
+    from .day1_title import early_thoughts_title
+    title = early_thoughts_title(preview_gw, title_hook)
     status = "provisional" if review_status == "LIVE/PARTIAL" else "final"
     hashtags = ["#FPL", "#FantasyPremierLeague", f"#FPLGameweek{preview_gw}"]
     chapters = _vx23_chapters(timeline, review_gw)
@@ -232,15 +234,13 @@ def build_youtube_studio_package(output_root):
             f"Day 1 final export is {video_probe['duration']:.2f}s. "
             f"The private upload requires {DAY1_MAX_EXPORT_SECONDS:.0f}s or less."
         )
-    if (video_probe["width"], video_probe["height"]) != YT_VIDEO_SIZE:
-        raise RuntimeError(
-            "YouTube Studio package requires a true 4K final MP4; "
-            f"found {video_probe['width']}x{video_probe['height']}"
-        )
-    if list(qa.get("video_output") or []) != [3840, 2160]:
-        raise RuntimeError(
-            f"Final video QA is not true 4K: {qa.get('video_output')}"
-        )
+    selected = profile()
+    selected.verify(video_probe["width"], video_probe["height"], video_probe["fps"])
+    verify_profile(final_video, selected)
+    if list(qa.get("video_output") or []) != list(selected.size):
+        raise RuntimeError("Final QA resolution differs from selected profile")
+    if qa.get("render_profile", "final") != selected.name:
+        raise RuntimeError("Final QA render profile differs from requested profile")
 
     match = re.search(r"(?:^|_)GW(\d{1,2})(?:_|$)", final_video.name, re.I)
     preview_gw = int(match.group(1)) if match else 0
@@ -259,7 +259,10 @@ def build_youtube_studio_package(output_root):
         raise RuntimeError("Value Board Gameweek does not match the rendered video")
     timeline = scene_timeline(qa, video_probe["duration"])
     capture_scene_evidence(final_video, timeline, output_root / "SLIDE")
-    metadata = _vx23_metadata(preview_gw, review_gw, review_status, timeline, board)
+    title_hook = _vx23_read_json(data_dir / "day1_title_hook.json", "Current transfer title evidence")
+    metadata = _vx23_metadata(preview_gw, review_gw, review_status, timeline, board, title_hook)
+    if selected.name == "draft":
+        metadata["description"] = "PRIVATE REVIEW COPY — 480p at 10 fps. Not the final master.\n\n" + metadata["description"]
     qa["verified_final_scenes"] = timeline
     _vx23_atomic_json(data_dir / "final_video_qa.json", qa)
     chapters = metadata["chapters"]
@@ -276,6 +279,7 @@ def build_youtube_studio_package(output_root):
         "version": "FPL-VORTEX-YOUTUBE-PRIVATE-AUTO-V4",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "render_revision": os.environ.get("GITHUB_SHA") or None,
+        "render_profile": selected.name,
         "manual_upload_only": False,
         "youtube_api_upload_enabled": True,
         "automatic_publication_enabled": False,
@@ -296,7 +300,7 @@ def build_youtube_studio_package(output_root):
         },
         "metadata": metadata,
         "studio_checklist": [
-            "GitHub uploads the packaged 4K MP4 to the verified channel as Private.",
+            f"GitHub uploads the packaged {selected.name} MP4 to the verified channel as Private.",
             "GitHub applies this generated title, description, and tags.",
             "Add your thumbnail manually in YouTube Studio after reviewing the Private upload.",
             "Open the video in YouTube Studio and review every field.",

@@ -18,7 +18,7 @@ from typing import Any
 
 
 _ANIMATION_TIMES = (
-    "t0", "t1", "speech_end_at", "reveal_at",
+    "t0", "t1", "speech_end_at", "reveal_at", "card_end_at",
     "hero_on", "hero_exit_at", "hero_off",
 )
 _ANIMATION_FIELDS = ("id", "player_id", "spotlight_player_id", "kind", *_ANIMATION_TIMES)

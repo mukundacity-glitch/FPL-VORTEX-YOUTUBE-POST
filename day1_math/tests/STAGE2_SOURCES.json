@@ -1,0 +1,30 @@
+{
+  "commit": "5a268e9962afeadc0bf49a54e315df16848d2bec",
+  "tests": [
+    {
+      "path": "test_day3_team_odds.py",
+      "upstream_blob": "461fe6a7d6e3dfa4d5ab3ba3aca9745cfdc07a03",
+      "change": "redirect imports only"
+    },
+    {
+      "path": "test_day3_team_goal_components.py",
+      "upstream_blob": "b49bdbae738091924d7761ae9c22f5ecbfc50ee9",
+      "change": "redirect imports only"
+    },
+    {
+      "path": "test_day3_team_prior.py",
+      "upstream_blob": "c28d2c10869f4da9d99331db5d2f5d8f96a5655f",
+      "change": "redirect imports only"
+    },
+    {
+      "path": "test_walk_forward.py",
+      "upstream_blob": "1bb18f5c1951781e490a573052acf9102d95b94d",
+      "change": "redirect imports only"
+    },
+    {
+      "path": "test_day3_news_context.py",
+      "upstream_blob": "467720b6559d6be0ebc79f85f963decb5547a708",
+      "change": "redirect imports only"
+    }
+  ]
+}

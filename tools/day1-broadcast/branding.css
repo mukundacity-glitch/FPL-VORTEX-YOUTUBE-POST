@@ -1,0 +1,79 @@
+/* Day 1 only. The reference 4.png defines placement, never a rendered asset.
+   Logical canvas 1920x1080; final 3840x2160 doubles the type sizes. */
+@font-face { font-family: "Barlow Condensed"; src: url("../../day3/assets/fonts/BarlowCondensed-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; }
+@font-face { font-family: "Barlow Condensed"; src: url("../../day3/assets/fonts/BarlowCondensed-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; }
+@font-face { font-family: "Barlow Condensed"; src: url("../../day3/assets/fonts/BarlowCondensed-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; }
+@font-face { font-family: "Barlow Condensed"; src: url("../../day3/assets/fonts/BarlowCondensed-ExtraBold.ttf") format("truetype"); font-weight: 800; font-style: normal; }
+
+.canvas, .canvas.canvas--value-board {
+  font-family: "Barlow Condensed", Arial, sans-serif;
+  font-weight: 500;
+  color: #fff;
+  background: #230b36;
+}
+.canvas .header, .canvas.canvas--value-board .header {
+  top: 8px; left: 10px; right: 10px; height: 121px;
+  display: grid; grid-template-columns: 405px minmax(0, 1fr) 146px 280px;
+  align-items: center; gap: 12px; padding: 4px 13px;
+  border: 2px solid #f5cb65; border-radius: 20px;
+  background: linear-gradient(125deg, #3b1059, #230b36 46%, #230b36 70%, #3b1059);
+  box-shadow: 0 0 8px #d844fa80, inset 0 0 10px #d844fa50;
+}
+.canvas .brand, .canvas.canvas--value-board .brand {
+  width: 100%; height: 100%; min-width: 0; padding: 0 12px 0 0;
+  display: flex; align-items: center; justify-content: center;
+  border-right: 2px solid #f5cb65;
+}
+.canvas .brand img, .canvas.canvas--value-board .brand img {
+  width: 100%; height: 108px; object-fit: contain;
+  border: 0; border-radius: 0; box-shadow: none; filter: none;
+}
+.canvas .heading, .canvas.canvas--value-board .heading {
+  min-width: 0; display: grid; gap: 0; text-align: center; align-content: center;
+}
+.canvas .heading h1, .canvas.canvas--value-board .heading h1 {
+  font-size: 53px; font-weight: 800; color: #fff; line-height: .98;
+  letter-spacing: 0; white-space: nowrap; text-transform: uppercase;
+  text-shadow: 0 2px 5px #100020;
+}
+.canvas .heading .scene-kicker, .canvas .heading .value-board-kicker {
+  font-size: 32px; font-weight: 600; color: #f5cb65; line-height: 1;
+  letter-spacing: .025em; background: transparent; padding: 0;
+  border-radius: 0; margin: 0; min-width: 0; white-space: nowrap;
+}
+.canvas .heading h1 span { color: #fff; }
+.canvas .gameweek {
+  font-size: 44px; font-weight: 700; padding: 3px 0; text-align: center;
+  border: 1px solid #f5cb65; color: #f5cb65; border-radius: 14px;
+}
+.canvas .vb-league {
+  width: 100%; height: 108px; padding-left: 12px; border-left: 2px solid #f5cb65;
+}
+.canvas .vb-league img { width: 100%; height: 100%; object-fit: contain; filter: none; }
+.canvas .brand-footer {
+  position: absolute; left: 10px; right: 10px; top: 920px; bottom: 0;
+  overflow: hidden; pointer-events: none;
+}
+.canvas .brand-footer img {
+  position: absolute; left: 0; width: 100%; height: auto; top: 80px;
+  /* Asset 3.png includes transparent padding; align its visible artwork, not the file bounds. */
+  transform: translateY(-59.5%); object-fit: contain; filter: none;
+}
+.canvas.canvas--value-board .vb-total {
+  width: 100%; min-width: 0; padding: 2px 0 0; gap: 0;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 0; background: transparent;
+}
+.canvas.canvas--value-board .vb-total > div {
+  display: flex; align-items: baseline; justify-content: center; gap: 6px; padding: 0 4px;
+}
+.canvas.canvas--value-board .vb-total span { font-size: 17px; font-weight: 600; color: #e5dded; letter-spacing: 0; white-space: nowrap; }
+.canvas.canvas--value-board .vb-total strong { font-size: 23px; font-weight: 700; color: #fff; }
+.canvas.canvas--value-board .vb-pitch {
+  /* Preserve the football pitch and existing player coordinates without covering the footer. */
+  inset: auto; top: 137px; left: 50%; width: 1920px; height: 891px;
+  transform: translateX(-50%) scale(.875); transform-origin: top center;
+}
+.canvas .vb-name { font-weight: 700; }
+.canvas .vb-position { font-weight: 700; }
+.canvas .vb-hero-title h2 { font-weight: 700; }

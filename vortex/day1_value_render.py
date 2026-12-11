@@ -23,6 +23,7 @@ import requests
 from PIL import Image
 
 from .day1_value_live import make_live_value_board
+from .day1_render_profile import profile, probe as verify_profile
 from .day1_final_scenes import SCENE_KEYS
 from .youtube_studio_package import DAY1_MAX_EXPORT_SECONDS
 
@@ -271,8 +272,10 @@ def integrate(output_root, *, remotion_root):
     if len(originals) != 1 or len(audios) != 1:
         raise RuntimeError("Missing or ambiguous current-run four-scene combined master")
     master = originals[0]
-    if video_size(master) != (3840, 2160):
-        raise RuntimeError("Canonical first-four-scene program is not true 3840x2160")
+    selected = profile()
+    width, height = selected.size
+    fps = selected.fps
+    verify_profile(master, selected)
     before_seconds = duration(master)
     with tempfile.TemporaryDirectory(prefix="vortex-scene5-") as staging:
         work = Path(staging)
@@ -295,20 +298,20 @@ def integrate(output_root, *, remotion_root):
         board["narrationCues"] = [dict(playerId=c["playerId"], start=c["start"], end=c["end"])
                                  for c in cues if c["playerId"] is not None]
         props = {"board": board,
-                 "durationInFrames": int(math.ceil((voice_duration + .5) * 30))}
+                 "durationInFrames": int(math.ceil((voice_duration + .5) * fps)), "fps": fps}
         props_path = work / "value-board-props.json"
         write_json(props_path, props)
-        clip_1080 = work / "value-board-1080.mp4"
+        clip_1080 = work / "value-board-native.mp4"
         run("npx", "remotion", "render", "index.jsx", "ValueBoardStandalone",
-            clip_1080, "--props", props_path, "--codec", "h264", cwd=remotion_root)
-        clip = work / "value-board-4k.mp4"
+            clip_1080, "--props", props_path, "--codec", "h264",
+            "--scale", str(selected.remotion_scale), "--crf", str(selected.crf), cwd=remotion_root)
+        clip = work / "value-board-profile.mp4"
         run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-            "-i", clip_1080, "-vf", "scale=3840:2160:flags=lanczos,setsar=1",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+            "-i", clip_1080, "-vf", f"scale={width}:{height}:flags=lanczos,setsar=1,fps={fps}",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", str(selected.crf),
             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
             "-ar", "48000", "-movflags", "+faststart", clip)
-        if video_size(clip) != (3840, 2160):
-            raise RuntimeError("Scene 05 video dimensions invalid")
+        verify_profile(clip, selected)
         scene_duration = duration(clip)
         run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", "1",
             "-i", clip, "-frames:v", "1", root / "SLIDE" / "scene05_value_board.png")
@@ -316,18 +319,17 @@ def integrate(output_root, *, remotion_root):
         try:
             run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
                 "-i", master, "-i", clip, "-filter_complex",
-                "[0:v]fps=30,scale=3840:2160,setsar=1,format=yuv420p[v0];"
-                "[1:v]fps=30,scale=3840:2160,setsar=1,format=yuv420p[v1];"
+                f"[0:v]fps={fps},scale={width}:{height},setsar=1,format=yuv420p[v0];"
+                f"[1:v]fps={fps},scale={width}:{height},setsar=1,format=yuv420p[v1];"
                 "[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];"
                 "[1:a]aresample=48000,aformat=channel_layouts=stereo[a1];"
                 "[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]",
-                "-map", "[v]", "-map", "[a]", "-c:v", "libx264",
-                "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+                "-map", "[v]", "-map", "[a]", "-r", str(fps), "-fps_mode", "cfr", "-c:v", "libx264",
+                "-preset", "veryfast", "-crf", str(selected.crf), "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
                 "-movflags", "+faststart", temporary)
             measured = duration(temporary)
-            if video_size(temporary) != (3840, 2160):
-                raise RuntimeError("Combined five-scene master is not 4K")
+            verify_profile(temporary, selected)
             if abs(measured - (before_seconds + scene_duration)) > .5:
                 raise RuntimeError("Five-scene duration mismatch")
             # Perform video+audio decoding, not simply a file existence check.
@@ -357,7 +359,7 @@ def integrate(output_root, *, remotion_root):
             "bench": 4, "budget": board["totalCost"],
             "video_seconds": scene_duration, "narration_seconds": voice_duration,
             "generation_method": board["method"],
-            "frame_size": [3840, 2160],
+            "frame_size": [width, height], "fps": fps, "render_profile": selected.name,
             "sha256": hashlib.sha256(master.read_bytes()).hexdigest(),
         }
         write_json(qa_file, qa)

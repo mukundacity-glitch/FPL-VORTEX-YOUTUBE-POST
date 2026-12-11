@@ -2,48 +2,45 @@ import React from 'react';
 import {AbsoluteFill, Audio, Composition, Img, OffthreadVideo, Sequence, interpolate, registerRoot, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 import './broadcast.css';
 import ValueBoard from './ValueBoard';
-
-const socials = [
-  ['youtube', '@FPLVORTEX', <path d="M10 6v12l10-6z" fill="white"/>],
-  ['x', '@FPLVORTEXM', <path d="M4 3h5l11 18h-5L4 3Zm16 0L4 21" fill="none" stroke="white" strokeWidth="1.6"/>],
-  ['telegram', 't.me/FPLVortexDailyBot', <path d="m2 10 20-8-4 20-6-5-4 3 1-6 9-8-12 7z" fill="#4be5ff"/>],
-  ['instagram', '@fplvortex', <><rect x="4" y="4" width="16" height="16" rx="5" fill="none" stroke="white" strokeWidth="2"/><circle cx="12" cy="12" r="3.5" fill="none" stroke="white" strokeWidth="2"/><circle cx="17" cy="7" r="1" fill="white"/></>],
-];
+import './branding.css';
+import vortexLogo from '../../1.png';
+import leagueLogo from '../../2.png';
+import footerArtwork from '../../3.png';
 
 function Broadcast({scene, media = false}) {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const value = scene.number === 5 && scene.valueBoard;
   const sourceHeight = scene.bottom - scene.top;
-  const scale = Math.min(1, 868 / sourceHeight);
+  const scale = Math.min(1, 783 / sourceHeight);
   const light = interpolate(frame, [0, fps * 1.15], [-35, 112], {extrapolateRight: 'clamp'});
   return <AbsoluteFill className={`canvas ${value ? "canvas--value-board" : ""}`}>
     {media && scene.number === 5 && scene.valueBoard && <><ValueBoard board={scene.valueBoard}/><Audio src={staticFile(scene.narrationAudio || `scene-${scene.number}.mp4`)}/></>}
-    {media && !(scene.number === 5 && scene.valueBoard) && <div className="scene-window" style={{width:1920*scale,height:sourceHeight*scale,left:(1920-1920*scale)/2,top:112+(868-sourceHeight*scale)/2}}>
+    {media && !(scene.number === 5 && scene.valueBoard) && <div className="scene-window" style={{width:1920*scale,height:sourceHeight*scale,left:(1920-1920*scale)/2,top:137+(783-sourceHeight*scale)/2}}>
       <OffthreadVideo src={staticFile(`scene-${scene.number}.mp4`)} style={{position:'absolute',top:-scene.top*scale,width:1920*scale,height:1080*scale}}/>
     </div>}
     <header className="rail header">
       <div className="sheen" style={{left:`${light}%`,opacity:light>100?0:.7}}/>
-      <div className="brand" aria-label="FPL VORTEX official channel branding"><Img src={scene.logo || staticFile('vortex.jpg')} alt="FPL VORTEX original channel logo"/><strong>FPL<br/>VORTEX</strong></div>
-      {value ? <>
-        <div className="vb-total" aria-label="Squad value, bank and projected points">
-          <div><span>Squad value</span><strong>£{scene.valueBoard.totalCost.toFixed(1)}m</strong></div>
-          <div><span>Bank left</span><strong>£{scene.valueBoard.bank.toFixed(1)}m</strong></div>
-          <div><span>{scene.valueBoard.forecastHorizonWeeks}-GW xPts</span><strong>{scene.valueBoard.fiveGwXpts.toFixed(1)}</strong></div>
-        </div>
-        <div className="heading"><h1>Value Board <span>– Gameweek {scene.valueBoard.nextGameweek}</span></h1>
-          <span className="value-board-kicker">Research estimate · official prices, availability and fixtures</span></div>
-        <div className="vb-league">{scene.leagueLogo ? <Img src={scene.leagueLogo} alt="Premier League"/> : <span>Premier League</span>}</div>
-      </> : <>
-        <div className="heading"><div>FPL VORTEX · DAY 1 · SCENE {String(scene.number).padStart(2,'0')}</div><h1>{scene.title}</h1></div>
-        <b className="gameweek">{scene.label}</b>
-      </>}
+      <div className="brand" aria-label="FPL VORTEX"><Img src={vortexLogo} alt="FPL VORTEX original logo"/></div>
+      <div className="heading">
+        {value ? <>
+          <span className="value-board-kicker">Research estimate · official prices, availability and fixtures</span>
+          <h1>Value Board <span>– Gameweek {scene.valueBoard.nextGameweek}</span></h1>
+          <div className="vb-total" aria-label="Squad value, bank and projected points">
+            <div><span>Squad value</span><strong>£{scene.valueBoard.totalCost.toFixed(1)}m</strong></div>
+            <div><span>Bank left</span><strong>£{scene.valueBoard.bank.toFixed(1)}m</strong></div>
+            <div><span>{scene.valueBoard.forecastHorizonWeeks}-GW xPts</span><strong>{scene.valueBoard.fiveGwXpts.toFixed(1)}</strong></div>
+          </div>
+        </> : <>
+          <div className="scene-kicker">FPL VORTEX · DAY 1 · SCENE {String(scene.number).padStart(2,'0')}</div>
+          <h1>{scene.title}</h1>
+        </>}
+      </div>
+      <b className="gameweek">{scene.label}</b>
+      <div className="vb-league"><Img src={leagueLogo} alt="Premier League original logo"/></div>
     </header>
-    <footer className="rail footer">
-      <div className="sheen" style={{left:`${light}%`,opacity:light>100?0:.5}}/>
-      {socials.map(([platform, handle, mark])=><div className="social" key={platform}>
-        <span className={`icon ${platform}`}><svg viewBox="0 0 24 24">{mark}</svg></span>{handle}
-      </div>)}
+    <footer className="brand-footer">
+      <Img src={footerArtwork} alt="FPL VORTEX social channels: YouTube, X, Telegram and Instagram"/>
     </footer>
   </AbsoluteFill>;
 }
@@ -66,7 +63,7 @@ function ValueBoardStandalone({board}) {
 
 function Root() {
   return <>
-    <Composition id="ValueBoardStandalone" component={ValueBoardStandalone} fps={30} width={1920} height={1080} durationInFrames={1800} defaultProps={{board:null,durationInFrames:1800}} calculateMetadata={async ({props}) => ({props,durationInFrames:props.durationInFrames})}/>
+    <Composition id="ValueBoardStandalone" component={ValueBoardStandalone} fps={30} width={1920} height={1080} durationInFrames={1800} defaultProps={{board:null,durationInFrames:1800,fps:30}} calculateMetadata={async ({props}) => ({props,durationInFrames:props.durationInFrames,fps:props.fps ?? 30})}/>
     <Composition id="Day1Broadcast" component={Episode} fps={30} width={1920} height={1080} durationInFrames={1} calculateMetadata={async ({props}) => {
       const scenes = props.scenes ?? await (await fetch(staticFile("scenes.json"))).json();
       return {props:{scenes},durationInFrames:scenes.reduce((sum,scene)=>sum+scene.frames,0)};

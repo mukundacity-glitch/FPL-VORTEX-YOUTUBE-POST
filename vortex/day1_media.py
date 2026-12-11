@@ -91,6 +91,67 @@ def _duration(payload: dict[str, Any]) -> float:
     raise RuntimeError("Media duration is missing or invalid")
 
 
+def preserve_player_card_holds(narration, anchors, *, phrase_span, settle_seconds, fps):
+    """Keep each card steady for four seconds using the measured speech cues."""
+    if not anchors:
+        return narration
+    words = narration["words"]
+    seconds = narration["duration"]
+    starts = [phrase_span(words, anchor, required=True, context="Day 1 player cards")[0]
+              for anchor in anchors]
+    if starts != sorted(set(starts)) or not 0 <= starts[0] <= starts[-1] < seconds:
+        raise RuntimeError("Day 1 player-card cues are out of order")
+
+    # Reserve one frame so the renderer can sample the entire steady hold.
+    minimum_window = 4.0 + settle_seconds + 1 / fps
+    insertions = []
+    for start, end in zip(starts, [*starts[1:], seconds]):
+        extra = minimum_window - (end - start)
+        if extra <= 0:
+            continue
+        if end == seconds:
+            cut = end
+        else:
+            previous_end = max(w["start"] + w["duration"] for w in words if w["start"] < end)
+            if previous_end > end + .04:
+                raise RuntimeError("Day 1 player-card cue has overlapping speech boundaries")
+            cut = (min(previous_end, end) + end) / 2
+        insertions.append((cut, extra + .04))  # MP3 frame rounding
+    if not insertions:
+        return narration
+
+    audio = Path(narration["audio"])
+    filters = []
+    chunks = []
+    begin = 0.0
+    for index, (end, extra) in enumerate(insertions):
+        chunk = f"[part{index}]"
+        filters.append(f"[0:a]atrim=start={begin:.6f}:end={end:.6f},"
+                       f"asetpts=PTS-STARTPTS,apad=pad_dur={extra:.6f}{chunk}")
+        chunks.append(chunk)
+        begin = end
+    if begin < seconds:
+        filters.append(f"[0:a]atrim=start={begin:.6f},asetpts=PTS-STARTPTS[tail]")
+        chunks.append("[tail]")
+    filters.append(f"{''.join(chunks)}concat=n={len(chunks)}:v=0:a=1[voice]")
+
+    shifted = [dict(word, start=word["start"] + sum(
+        extra for cut, extra in insertions if cut <= word["start"]
+    )) for word in words]
+    with tempfile.TemporaryDirectory(dir=audio.parent) as work:
+        padded = Path(work) / audio.name
+        _run(["ffmpeg", "-v", "error", "-i", str(audio), "-filter_complex", ";".join(filters),
+              "-map", "[voice]", "-c:a", "libmp3lame", "-q:a", "3", str(padded)])
+        seconds = _duration(_probe(padded))
+        starts = [phrase_span(shifted, anchor, required=True, context="Day 1 player cards")[0]
+                  for anchor in anchors]
+        if any(end - start < minimum_window
+               for start, end in zip(starts, [*starts[1:], seconds])):
+            raise RuntimeError("Day 1 player card failed four-second full-visibility floor")
+        padded.replace(audio)
+    return dict(narration, duration=seconds, words=shifted)
+
+
 def _fps(stream: dict[str, Any]) -> Fraction:
     for key in ("avg_frame_rate", "r_frame_rate"):
         value = str(stream.get(key) or "")
@@ -363,6 +424,9 @@ def integrate_media(output_root: Path, asset_dir: Path) -> dict[str, Any]:
     opening_width = int(opening_video.get("width") or 0)
     opening_height = int(opening_video.get("height") or 0)
     fps = _fps(program_video)
+    from .day1_render_profile import profile
+    selected = profile()
+    selected.verify(width, height, float(fps))
     if width <= 0 or height <= 0:
         raise RuntimeError("The final program resolution is invalid")
     if abs((width / height) - (16 / 9)) > 0.003:
@@ -440,6 +504,7 @@ def integrate_media(output_root: Path, asset_dir: Path) -> dict[str, Any]:
 
         staged_probe = _probe(staged_mp4)
         staged_video = _stream(staged_probe, "video")
+        selected.verify(int(staged_video["width"]), int(staged_video["height"]), float(_fps(staged_video)))
         _stream(staged_probe, "audio")
         staged_duration = _duration(staged_probe)
         expected_duration = opening_duration + program_duration
@@ -573,6 +638,9 @@ def integrate_media(output_root: Path, asset_dir: Path) -> dict[str, Any]:
             "combined_mp3": str(combined_mp3),
             "combined_mp3_duration": combined_mp3_duration,
             "external_media_integration": report,
+            "render_profile": selected.name,
+            "video_output": [width,height],
+            "fps": float(fps),
         }
     )
     assembly_mode = str(existing_qa.get("assembly_mode") or "").strip()

@@ -1,0 +1,46 @@
+{
+  "status": "partial_rule_registry_not_full_scoring_engine",
+  "seasons": {
+    "2025-26": {
+      "defcon": {
+        "DEF": 10,
+        "MID": 12,
+        "FWD": 12,
+        "points": 2,
+        "cap_per_fixture": 2
+      },
+      "bonus": {
+        "awards": [
+          3,
+          2,
+          1
+        ],
+        "bps_version": "2025-26"
+      }
+    },
+    "2026-27": {
+      "defcon": {
+        "DEF": 10,
+        "MID": 12,
+        "FWD": 12,
+        "points": 2,
+        "cap_per_fixture": 2
+      },
+      "bonus": {
+        "awards": [
+          3,
+          2,
+          1
+        ],
+        "bps_version": "2026-27",
+        "tackled_penalty_removed": true,
+        "full_bps_table_verified": false
+      }
+    }
+  },
+  "sources": [
+    "https://www.premierleague.com/en/news/4361991/whats-new-in-202526-fantasy-defensive-contributions",
+    "https://www.premierleague.com/en/news/4679946/",
+    "https://fantasy.premierleague.com/help/new"
+  ]
+}

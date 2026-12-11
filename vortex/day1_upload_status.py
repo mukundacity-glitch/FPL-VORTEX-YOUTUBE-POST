@@ -45,6 +45,11 @@ def validated_private_receipt(receipt_path: Path) -> dict[str, Any]:
 def main() -> None:
     receipt_path = Path(os.environ.get("DAY1_YOUTUBE_RECEIPT") or DEFAULT_RECEIPT)
     result = validated_private_receipt(receipt_path)
+    from .day1_render_profile import profile
+    selected = profile()
+    if json.loads(receipt_path.read_text()).get("render_profile", "final") != selected.name:
+        raise RuntimeError("Upload receipt profile does not match requested render")
+    print(f"[YOUTUBE] Render profile: {selected.name}")
     outcome = (
         "New private upload completed"
         if result["status"] == "private_upload_complete"

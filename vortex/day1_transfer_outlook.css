@@ -30,3 +30,45 @@ tbody tr.active{background:rgba(var(--tint),calc(.075 + .16 * var(--highlight)))
 .positive{color:#7deaba}.negative{color:#ff9aa9}
 footer{display:flex;align-items:center;gap:36px;border-top:2px solid #664f85;color:#cbbada;font-size:34px}
 #caption{margin-left:auto;text-align:right;color:#fff;font-size:43px}
+
+/* Shared portrait colour and larger table text, without changing row timing. */
+.avatar{background:linear-gradient(145deg,color-mix(in srgb,var(--club,#8095a8) 38%,white),var(--club,#8095a8));width:124px;height:130px}.name strong{font-size:55px}.meta{font-size:38px}th{font-size:42px}td{font-size:60px}
+
+/* Full-size decision cards replace the ranked table while the corresponding
+   narration is active; no hardcoded player identity, value or chart data. */
+main{position:relative;min-height:0}
+main.decision-active>.panel{visibility:hidden}
+.decision-screen[hidden]{display:none!important}
+.decision-screen{position:absolute;inset:0;display:grid;grid-template-rows:90px 1fr 65px;gap:25px;--fill:0;min-height:0}
+.decision-heading{font-size:56px;font-weight:800;color:#f5efff;letter-spacing:-.015em}
+.decision-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px;min-height:0}
+.decision-pair.single{grid-template-columns:minmax(0,1fr);width:80%;margin:auto;height:100%}
+.decision-card{display:grid;grid-template-rows:440px minmax(0,1fr);border:3px solid #6c5a8d;border-radius:28px;background:#111020;overflow:hidden;min-height:0}
+.decision-card.elite{border-color:#dbc88d}.decision-card.strong{border-color:#69d9b8}
+.decision-person{position:relative;background:linear-gradient(135deg,color-mix(in srgb,var(--club) 70%,#141422),var(--club));overflow:hidden;text-align:center}
+.decision-person>img:not(.decision-crest){height:100%;max-width:100%;object-fit:contain}
+.decision-crest{position:absolute;right:28px;top:28px;width:118px;height:118px;object-fit:contain}
+.decision-rank{position:absolute;top:26px;left:26px;padding:18px 26px;background:#111020e8;color:#fff;font-size:48px;font-weight:900;border-radius:14px}
+.decision-data{padding:26px 36px;display:grid;grid-template-rows:auto auto auto repeat(3, minmax(0,1fr)) auto auto;gap:12px;min-height:0}
+.decision-data h2{font-size:76px;color:#f6f2ff;line-height:1.02;overflow-wrap:anywhere}
+.decision-meta{font-size:38px;color:#d3c8eb;font-weight:700}
+.decision-returns{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.decision-returns>div{padding:12px 18px;border-radius:12px;background:#26203a}
+.decision-returns small{font-size:34px;color:#d7ccee;display:block}
+.decision-returns b{font-size:57px;font-weight:900;display:block;line-height:1.12}
+.decision-metric{display:grid;grid-template-columns:1fr auto;gap:4px 20px;align-content:center;color:#d9d1eb;font-size:42px}
+.decision-metric b{font-size:50px;color:#f5f2ff}
+.decision-track{grid-column:1/-1;height:16px;background:#332b49;border-radius:10px;overflow:hidden}
+.decision-track i{display:block;height:100%;width:calc(var(--width)*var(--fill));background:linear-gradient(90deg,#8962ed,#75dfdd);border-radius:10px}
+.decision-fixtures{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.decision-fixtures span{background:#2a2340;border-radius:10px;padding:12px 7px;text-align:center}
+.decision-fixtures small{display:block;font-size:30px;color:#d1c2ed}
+.decision-fixtures b{display:block;font-size:35px;overflow-wrap:anywhere;color:#fff}
+.decision-fdr{display:block;margin-top:5px;border-radius:5px;text-align:center;font-size:32px;font-variant-numeric:tabular-nums}
+.decision-fdr[data-band="easy"]{background:#73e5a6;color:#170e20}
+.decision-fdr[data-band="medium"]{background:#7bc7fc;color:#170e20}
+.decision-fdr[data-band="hard"]{background:#f7add7;color:#170e20}
+.decision-fdr[data-band="very-hard"]{background:#bc1938;color:#fff}
+.decision-fdr[data-band="missing"]{background:#514262;color:#fff}
+.decision-transfers{font-size:35px;color:#bfb1db;line-height:1.16}
+.decision-note{font-size:34px;color:#cdbfe8;margin:0;align-self:center}

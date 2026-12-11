@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "mode": "shadow_only",
+  "canonical_publisher": "mukundacity-glitch/MY-FPL-DATA",
+  "production_release_enabled": false,
+  "forecast": {
+    "max_age_hours": 12,
+    "require_current_season": true,
+    "require_expected_gameweek": true,
+    "require_pre_deadline": true,
+    "require_validated_release": true,
+    "allow_legacy_fallback": false,
+    "allow_seed_fallback": false,
+    "allow_mixed_snapshot_ids": false,
+    "current_source_max_age_hours": {}
+  },
+  "graphics": {
+    "design_tokens": "design_system/design_tokens.json",
+    "voice_profile": "configs/voice_narration.yaml",
+    "allow_legacy_rendered_media": false,
+    "allow_previous_gameweek_media": false,
+    "require_fresh_render": true,
+    "require_snapshot_binding": true,
+    "require_template_digest": true,
+    "require_design_digest": true,
+    "allow_approved_static_brand_assets": true,
+    "landscape_master": {
+      "width": 3840,
+      "height": 2160,
+      "aspect_ratio": "16:9",
+      "fps": 40,
+      "frame_rate_mode": "constant",
+      "native_canvas_required": true,
+      "full_screen": true,
+      "allow_upscale_from_lower_resolution": false,
+      "allow_letterbox": false,
+      "allow_crop_to_fit": false,
+      "allow_shrunken_content_window": false,
+      "require_rendered_frame_layout_qa": true,
+      "require_media_decode_qa": true,
+      "portrait_shorts_policy": "separate existing native 9:16 workflow; do not convert to landscape"
+    }
+  },
+  "history": {
+    "preserve_originals": true,
+    "purpose": "training, benchmarking, audit and rollback only",
+    "allow_as_current_forecast": false
+  },
+  "release": {
+    "required_gates": [
+      "point_in_time_integrity",
+      "team_benchmark",
+      "player_benchmark",
+      "decision_benchmark",
+      "cross_repository_parity",
+      "render_audio_quality"
+    ],
+    "failure_action": "block_new_release_and_report; never substitute stale artifacts",
+    "migrate_one_consumer_at_a_time": true
+  },
+  "live_review": {
+    "max_age_hours": 12,
+    "allow_legacy_fallback": false,
+    "allow_seed_fallback": false,
+    "allow_mixed_snapshot_ids": false,
+    "current_source_max_age_hours": {}
+  }
+}

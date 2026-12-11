@@ -41,6 +41,8 @@ def scene_timeline(qa, video_seconds):
 
 
 def capture_scene_evidence(video, timeline, slide_dir):
+    from .day1_render_profile import profile
+    selected = profile()
     frames = []
     for scene in timeline:
         sample = scene["start_seconds"] + scene["duration"] / 2
@@ -51,8 +53,8 @@ def capture_scene_evidence(video, timeline, slide_dir):
             "-frames:v", "1", "-threads", "1", str(path),
         ], check=True)
         with Image.open(path) as image:
-            if image.size != (3840, 2160):
-                raise RuntimeError(f"Final scene {scene['number']} frame is not 4K")
+            if image.size != selected.size:
+                raise RuntimeError(f"Final scene {scene['number']} frame does not match {selected.name}")
             frame = image.convert("L").resize((192, 108))
         dark_pixels = sum(frame.histogram()[:24])
         if dark_pixels >= frame.width * frame.height * .98:

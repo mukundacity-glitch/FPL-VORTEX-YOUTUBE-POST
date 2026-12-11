@@ -123,7 +123,7 @@ class Day1EditorialIntegrationTests(unittest.TestCase):
         self.assertIn('Day 1 final MP4 has missing or invalid duration', workflow)
         self.assertNotIn('Day 1 exceeds strict 7-minute MP4 limit', workflow)
         self.assertLess(workflow.index("Day 1 soft 7-minute goal exceeded"),
-                        workflow.index("Upload final 4K video privately to YouTube"))
+                        workflow.index("Upload selected Day 1 profile privately to YouTube"))
 
 
 if __name__ == "__main__":

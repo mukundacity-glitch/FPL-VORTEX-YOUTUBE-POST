@@ -3,6 +3,14 @@ name: Day 1
 on:
   workflow_dispatch:
     inputs:
+      render_profile:
+        description: "draft: 480p 10fps fast review | final: 4K 30fps"
+        type: choice
+        options:
+          - draft
+          - final
+        default: final
+        required: true
       verify_history_only:
         description: "Verify private historical archive access only (NO VIDEO OR UPLOAD)"
         type: boolean
@@ -29,6 +37,8 @@ on:
       - "vortex/day1_brief.py"
       - "vortex/day1_brief.html"
       - "vortex/day1_media.py"
+      - "vortex/day1_render_profile.py"
+      - "tests/test_day1_render_profile.py"
       - "tests/test_day1_brief*.py"
       - "vortex/youtube_studio_package.py"
       - "tests/test_day1_live_editorial.py"
@@ -158,6 +168,7 @@ jobs:
 
     env:
       PYTHONUNBUFFERED: "1"
+      VORTEX_DAY1_RENDER_PROFILE: ${{ inputs.render_profile || 'final' }}
       VORTEX_DAY1_VIDEO_TARGET_SECONDS: "330"
       SOURCE_FILE: 1_final_day1.py
       VORTEX_DAY1_REVIEW_GW: ${{ needs.fpl-preflight.outputs.review }}
@@ -238,6 +249,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_day1_soft_duration.py' -v
           python -m unittest discover -s tests -p 'test_day1_runner_diagnostics.py' -v
           python -m unittest discover -s tests -p 'test_day1_publish_contract.py' -v
+          python -m unittest discover -s tests -p 'test_day1_render_profile.py' -v
           python -m unittest discover -s tests -p 'test_day1_season_dedup.py' -v
           python -m unittest discover -s tests -p 'test_day1_player_card.py' -v
           python -m unittest discover -s tests -p 'test_day1_value_board.py' -v
@@ -725,8 +737,11 @@ jobs:
           scene5_qa = qa.get("scene05_verified") or {}
           if scene5_qa.get("squad") != 15 or scene5_qa.get("start_xi") != 11 or scene5_qa.get("bench") != 4:
               raise SystemExit("Scene 05 fifteen-player squad verification missing")
-          if scene5_qa.get("frame_size") != [3840, 2160] or not scene5_qa.get("sha256"):
-              raise SystemExit("Scene 05 4K source and hash verification missing")
+          from vortex.day1_render_profile import profile, probe
+          selected = profile()
+          if (scene5_qa.get("frame_size") != list(selected.size) or scene5_qa.get("fps") != selected.fps
+                  or scene5_qa.get("render_profile") != selected.name or not scene5_qa.get("sha256")):
+              raise SystemExit("Scene 05 render profile and hash verification missing")
 
           final_mp4s = [
               path for path in (root / "MP4").glob("*COMBINED*.mp4")
@@ -741,6 +756,7 @@ jobs:
                   "Expected exactly one combined final MP4 and MP3; "
                   f"found MP4={len(final_mp4s)}, MP3={len(final_mp3s)}"
               )
+          probe(final_mp4s[0], selected)
           # Duration is a SOFT 7-minute production preference, not a reason
           # to discard a fully verified render or accelerate Ryan's natural TTS.
           # Keep a positive-duration integrity check, preserve the real duration
@@ -831,6 +847,13 @@ jobs:
           set -euo pipefail
           first_video_path="FPL_VORTEX/FIRST VIDEO"
           first_video_local="/content/drive/MyDrive/${first_video_path}"
+          if [[ "${VORTEX_DAY1_RENDER_PROFILE}" == "draft" ]]; then
+            rclone copy "${first_video_local}" "vortex-drive:FPL_VORTEX/DAY1_DRAFTS/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+              --create-empty-src-dirs --transfers 4 --checkers 8 \
+              --filter '+ /MP4/*COMBINED*.mp4' --filter '- /MP4/**.mp4'
+            echo "Draft isolated from final master and production state"
+            exit 0
+          fi
           if [[ -d "${first_video_local}" ]]; then
             rclone sync "${first_video_local}" "vortex-drive:${first_video_path}" \
               --create-empty-src-dirs --transfers 4 --checkers 8 \
@@ -857,7 +880,7 @@ jobs:
           publish_if_present "FPL_VORTEX_DATA/06_SNAPSHOTS"
           publish_if_present "FPL_VORTEX_DATA/07_LOGS"
 
-      - name: Upload final 4K video privately to YouTube
+      - name: Upload selected Day 1 profile privately to YouTube
         shell: bash
         env:
           VORTEX_DAY1_UPLOAD_JOURNAL: vortex-drive:FPL_VORTEX/DAY1_UPLOAD_JOURNAL
@@ -873,9 +896,13 @@ jobs:
         run: |
           receipt="/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO/DATA/youtube_private_upload.json"
           if [[ -s "${receipt}" ]]; then
+            destination="FPL_VORTEX/FIRST VIDEO/DATA/youtube_private_upload.json"
+            if [[ "${VORTEX_DAY1_RENDER_PROFILE}" == "draft" ]]; then
+              destination="FPL_VORTEX/DAY1_DRAFTS/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}/DATA/youtube_private_upload.json"
+            fi
             rclone copyto \
               "${receipt}" \
-              "vortex-drive:FPL_VORTEX/FIRST VIDEO/DATA/youtube_private_upload.json"
+              "vortex-drive:${destination}"
             echo "Saved YouTube private-upload receipt to Google Drive"
           else
             echo "No YouTube private-upload receipt was created"
@@ -1069,6 +1096,10 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_day1_publish_contract.py' -v
       - name: Verify the Value Board budget, selection rules and hero cards
         run: python -m unittest discover -s tests -p 'test_day1_value_*.py' -v
+      - name: Install FFmpeg for the comparison audio regression
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
       - name: Verify Market Outlook transfer counts and narration
         run: python -m unittest discover -s tests -p 'test_day1_transfer_outlook.py' -v
       - name: Verify Day 1 player hero points and missing-data rules
