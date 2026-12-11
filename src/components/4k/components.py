@@ -31,6 +31,8 @@ class BroadcastFrame4K:
         self.x0, self.y0, self.x1, self.y1 = config['safe_box']
         if not (0 < self.x0 < self.x1 < self.width and 0 < self.y0 < self.y1 < self.height):
             raise ValueError('Invalid content safe box')
+        if allow_upscale:
+            raise ValueError('Template upscale is prohibited, including preview mode')
         self.template = next((self.root / p for p in config['template_aliases'] if (self.root / p).is_file()), None)
         if self.template is None:
             raise FileNotFoundError('Upload the configured Day 3 template PNG')
@@ -38,9 +40,9 @@ class BroadcastFrame4K:
             if src.format != 'PNG' or abs(src.width / src.height - 16 / 9) > .01:
                 raise ValueError('Expected a 16:9 PNG template')
             self.native_template = src.size == (self.width, self.height)
-            if not self.native_template and not allow_upscale:
-                raise ValueError('Native 3840×2160 template required; upscale is preview-only')
-            self.background = src.convert('RGB').resize((self.width, self.height), Image.Resampling.LANCZOS)
+            if not self.native_template:
+                raise ValueError(f'Native 3840×2160 template required; found {src.size}')
+            self.background = src.convert('RGB')
         self.fonts = {}
 
     def font(self, role, size):
