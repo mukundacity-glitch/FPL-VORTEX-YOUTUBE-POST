@@ -29,6 +29,7 @@ from day3.popup_audio import patch_popup_audio_source
 from day3.evidence_pipeline import patch_evidence_pipeline, replace_function
 from day3.frozen_fpl import FrozenFPL
 from day3.live_evidence import capture_evidence
+from day3.local_forecast import patch_fdr_colours, patch_local_forecast
 from day3.runtime_status import RuntimeStatus
 
 
@@ -1445,6 +1446,9 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = patch_popup_audio_source(source)
         source = remove_shortlist_cell(cell_index, source)
         source = patch_evidence_pipeline(cell_index, source)
+        source = patch_local_forecast(cell_index, source)
+        if cell_index == SCENE_DESIGN_CELL_INDEX:
+            source = patch_fdr_colours(source)
         # Add dated independent-author comparison only to the existing
         # final-verdict speech. Never touch player-card art or motion.
         if cell_index == SHARED_NARRATION_CELL_INDEX and os.environ.get("VORTEX_EDITORIAL_BRIEF"):

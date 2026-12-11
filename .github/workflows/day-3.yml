@@ -9,6 +9,11 @@ on:
       - 'day3/**'
   workflow_dispatch:
     inputs:
+      verify_only:
+        description: "Render and verify without YouTube upload or Drive writes"
+        required: true
+        default: false
+        type: boolean
       plan:
         description: "My Plan"
         required: true
@@ -2951,13 +2956,13 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - name: Install pinned notebook import dependency
-        run: python -m pip install -c requirements-day1.constraints.txt 'ipython==9.18.1'
+      - name: Install notebook and forecast test dependencies
+        run: python -m pip install -c requirements-day1.constraints.txt 'ipython==9.18.1' numpy
       - name: Check the Day 3 reference notebook and compile patched cells
         run: |
           sha256sum --check day3/sources/SHA256SUMS
           python day3/run_notebook.py day3/sources/day3.ipynb --validate-only
-      - run: python -m unittest -v day3.test_readiness day3.test_outro_contract day3.test_runtime_status day3.test_optional_lineups day3.test_voice_loader day3.test_speech_contract day3.test_wc_fh_delivery
+      - run: python -m unittest -v day3.test_readiness day3.test_outro_contract day3.test_runtime_status day3.test_optional_lineups day3.test_voice_loader day3.test_speech_contract day3.test_wc_fh_delivery day3.test_local_forecast
 
   official-fixture-gate:
     if: github.event_name == 'workflow_dispatch'
@@ -2982,6 +2987,7 @@ jobs:
     env:
       DAY3_PREFLIGHT_GW: ${{ needs.official-fixture-gate.outputs.gw }}
       DAY3_PREFLIGHT_DEADLINE: ${{ needs.official-fixture-gate.outputs.deadline }}
+      DAY3_VERIFY_ONLY: ${{ inputs.verify_only }}
       GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
       GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
       GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
@@ -3004,8 +3010,10 @@ jobs:
           # YouTube can reuse the Drive OAuth client ID and secret.
           required=(
             GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET GOOGLE_OAUTH_REFRESH_TOKEN
-            YOUTUBE_OAUTH_REFRESH_TOKEN YOUTUBE_CHANNEL_ID
           )
+          if [[ "$DAY3_VERIFY_ONLY" != true ]]; then
+            required+=(YOUTUBE_OAUTH_REFRESH_TOKEN YOUTUBE_CHANNEL_ID)
+          fi
           missing=()
           for name in "${required[@]}"; do
             value="${!name-}"
@@ -3154,11 +3162,12 @@ jobs:
           except (OSError, ValueError, AttributeError) as error:
               raise SystemExit(f"Official FPL API /bootstrap-static/ failed: {error}") from error
 
-          from day3.publish_private import _verify_channel, _youtube_service
-
-          with _youtube_service() as youtube:
-              _verify_channel(youtube)
-          print("YouTube OAuth and channel verified by a read-only request.")
+          import os
+          if os.environ.get("DAY3_VERIFY_ONLY") != "true":
+              from day3.publish_private import _verify_channel, _youtube_service
+              with _youtube_service() as youtube:
+                  _verify_channel(youtube)
+              print("YouTube OAuth and channel verified by a read-only request.")
           PY
 
       - name: Test Day 3 runtime guards
@@ -3368,6 +3377,7 @@ jobs:
             --rerender-notebook "$DAY3_NOTEBOOK_PATH" >/dev/null 2>&1 || { code=$?; echo "::error::Day 3 evidence verification failed (exit $code)."; exit "$code"; }
 
       - name: Upload one private YouTube draft with matching thumbnail
+        if: ${{ !inputs.verify_only }}
         shell: bash
         run: |
           python day3/publish_private.py \
@@ -3376,7 +3386,7 @@ jobs:
             --transfer-mode "$DAY3_TRANSFER_MODE" >/dev/null 2>&1 || { code=$?; echo "::error::Private YouTube upload failed (exit $code)."; exit "$code"; }
 
       - name: Sync Day 3 output and persistent model state back to Drive
-        if: ${{ always() && steps.restore_state.outcome == 'success' && steps.run_notebook.outcome == 'success' }}
+        if: ${{ always() && !inputs.verify_only && steps.restore_state.outcome == 'success' && steps.run_notebook.outcome == 'success' }}
         shell: bash
         env:
           DAY3_EVIDENCE_OUTCOME: ${{ steps.verify_evidence.outcome }}
