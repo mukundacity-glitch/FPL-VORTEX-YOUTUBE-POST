@@ -107,7 +107,7 @@ class TestDay1Diagnostics(unittest.TestCase):
 
     def test_market_contract_runs_after_its_pandas_dependency_is_installed(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
-        production = workflow.split("\n  run-day-1:\n", 1)[1].split("\n  verify-private-history:\n", 1)[0]
+        production = workflow.split("\n  run-day-1:\n", 1)[1].split("\n  foundation-runtime:\n", 1)[0]
         install = production.index("python -m pip install -c requirements-day1.constraints.txt -r requirements-day1.txt")
         requirements = WORKFLOW.parents[2] / "requirements-day1.txt"
         self.assertIn("pandas==", requirements.read_text(encoding="utf-8"))
@@ -119,24 +119,23 @@ class TestDay1Diagnostics(unittest.TestCase):
 
     def test_checks_run_before_full_day1_video_generation(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
-        production = workflow.split("\n  run-day-1:\n", 1)[1].split("\n  verify-private-history:\n", 1)[0]
+        production = workflow.split("\n  run-day-1:\n", 1)[1].split("\n  foundation-runtime:\n", 1)[0]
         self.assertIn("test_day1_runner_diagnostics.py", production)
         self.assertLess(production.index("test_day1_runner_diagnostics.py"),
                         production.index("Execute Day 1 cells once in order"))
 
-    def test_private_history_dispatch_never_runs_video_or_upload(self):
+    def test_manual_dispatch_runs_final_profile_and_keeps_artifacts_private(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
+        dispatch = workflow.split("  workflow_dispatch:\n", 1)[1].split("  pull_request:", 1)[0]
+        self.assertFalse(dispatch.strip())
         for name in ("fpl-preflight", "run-day-1"):
-            job = workflow.split(f"\n  {name}:\n", 1)[1]
-            guard = job.splitlines()[:5]
-            self.assertTrue(any("github.event_name == 'workflow_dispatch' && !inputs.verify_history_only" in line for line in guard))
-        check = workflow.split("\n  verify-private-history:\n", 1)[1].split("\n  foundation-runtime:\n", 1)[0]
-        self.assertIn("inputs.verify_history_only && github.ref == 'refs/heads/main'", check)
-        self.assertIn("secrets.DAY1_HISTORY_READ_TOKEN", check)
-        self.assertIn("python -m vortex.day1_engine.history_import", check)
-        self.assertIn("trap 'rm -rf --", check)
-        self.assertNotIn("upload-artifact", check)
-        self.assertNotIn("youtube_private_upload", check)
+            guard = workflow.split(f"\n  {name}:\n", 1)[1].splitlines()[:5]
+            self.assertTrue(any("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'" in line for line in guard))
+        self.assertIn("VORTEX_DAY1_RENDER_PROFILE: final", workflow)
+        self.assertIn("run: python -m vortex.youtube_private_upload", workflow)
+        for label in ("Save the complete five-scene Day 1 MP4", "Upload Day 1 execution log"):
+            guard = workflow.split(f"- name: {label}\n", 1)[1].splitlines()[0]
+            self.assertIn("github.event.repository.private == true", guard)
 
 
 if __name__ == "__main__":

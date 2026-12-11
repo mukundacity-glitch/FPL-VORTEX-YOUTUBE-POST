@@ -22,6 +22,8 @@ import edge_tts
 import requests
 from PIL import Image
 
+from day3.wcfh_delivery import PROFILE, VOICE
+
 from .day1_value_live import make_live_value_board
 from .day1_render_profile import profile, probe as verify_profile
 from .day1_final_scenes import SCENE_KEYS
@@ -159,7 +161,7 @@ async def render_voice(parts, work):
     pieces, times, elapsed = [], [], 0.0
     for index, (player_id, text) in enumerate(parts):
         target = work / f"voice-{index:02d}.mp3"
-        voice = edge_tts.Communicate(text, voice="en-GB-RyanNeural", rate="+6%", pitch="-2Hz")
+        voice = edge_tts.Communicate(text, voice=VOICE, **PROFILE)
         await voice.save(str(target))
         seconds = duration(target)
         pieces.append(target)

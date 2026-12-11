@@ -2,20 +2,6 @@ name: Day 1
 
 on:
   workflow_dispatch:
-    inputs:
-      render_profile:
-        description: "draft: 480p 10fps fast review | final: 4K 30fps"
-        type: choice
-        options:
-          - draft
-          - final
-        default: final
-        required: true
-      verify_history_only:
-        description: "Verify private historical archive access only (NO VIDEO OR UPLOAD)"
-        type: boolean
-        default: false
-        required: true
   pull_request:
     paths:
       - "1_final_day1.py"
@@ -38,6 +24,8 @@ on:
       - "vortex/day1_brief.html"
       - "vortex/day1_media.py"
       - "vortex/day1_render_profile.py"
+      - "vortex/day1_fdr.py"
+      - "day3/wcfh_delivery.py"
       - "tests/test_day1_render_profile.py"
       - "tests/test_day1_brief*.py"
       - "vortex/youtube_studio_package.py"
@@ -46,6 +34,7 @@ on:
       - "tests/test_day1_agenda.py"
       - "tests/test_day1_intro_voice_gate.py"
       - "tests/test_day1_runner_diagnostics.py"
+      - "tests/test_day1_fdr.py"
       - "tests/test_day1_publish_contract.py"
       - "tests/test_day1_player_card.py"
       - "vortex/day1_publish_contract.py"
@@ -116,7 +105,7 @@ permissions:
 jobs:
   fpl-preflight:
     name: Check official FPL Gameweek readiness
-    if: github.event_name == 'workflow_dispatch' && !inputs.verify_history_only
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 7
     outputs:
@@ -161,14 +150,17 @@ jobs:
 
   run-day-1:
     needs: fpl-preflight
-    if: github.event_name == 'workflow_dispatch' && !inputs.verify_history_only
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
     concurrency:
       group: fpl-vortex-day-1
       cancel-in-progress: false
 
     env:
       PYTHONUNBUFFERED: "1"
-      VORTEX_DAY1_RENDER_PROFILE: ${{ inputs.render_profile || 'final' }}
+      VORTEX_DAY1_RENDER_PROFILE: final
       VORTEX_DAY1_VIDEO_TARGET_SECONDS: "330"
       SOURCE_FILE: 1_final_day1.py
       VORTEX_DAY1_REVIEW_GW: ${{ needs.fpl-preflight.outputs.review }}
@@ -190,6 +182,27 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      - name: Download the latest successful FPL-FDR forecast
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow fpl-fdr.yml --branch main \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          if [[ ! "$run_id" =~ ^[0-9]+$ ]]; then
+            echo "::error::No successful FPL-FDR run on main"
+            exit 1
+          fi
+          attempt="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq '.run_attempt')"
+          fdr_dir="$RUNNER_TEMP/day1-fpl-fdr"
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
+            --name "FPL-FDR-${run_id}-${attempt}" --dir "$fdr_dir"
+          test -s "$fdr_dir/forecasts.json"
+          test -s "$fdr_dir/manifest.json"
+          echo "VORTEX_DAY1_FDR_DIR=$fdr_dir" >> "$GITHUB_ENV"
+          echo "Day 1 fixture ratings use FPL-FDR run ${run_id}, attempt ${attempt}."
 
       - name: Clone Day 1 FPL Core data
         uses: actions/checkout@v7
@@ -319,6 +332,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_day1_source_loader.py' -v
           python -m unittest discover -s tests -p 'test_day1_market_desk.py' -v
+          python -m unittest discover -s tests -p 'test_day1_fdr.py' -v
           python -m unittest discover -s tests -p 'test_day1_value_live.py' -v
           # Broadcast imports Pillow; validate it only after Python dependencies exist.
           python -m unittest discover -s tests -p 'test_day1_broadcast.py' -v
@@ -847,13 +861,6 @@ jobs:
           set -euo pipefail
           first_video_path="FPL_VORTEX/FIRST VIDEO"
           first_video_local="/content/drive/MyDrive/${first_video_path}"
-          if [[ "${VORTEX_DAY1_RENDER_PROFILE}" == "draft" ]]; then
-            rclone copy "${first_video_local}" "vortex-drive:FPL_VORTEX/DAY1_DRAFTS/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
-              --create-empty-src-dirs --transfers 4 --checkers 8 \
-              --filter '+ /MP4/*COMBINED*.mp4' --filter '- /MP4/**.mp4'
-            echo "Draft isolated from final master and production state"
-            exit 0
-          fi
           if [[ -d "${first_video_local}" ]]; then
             rclone sync "${first_video_local}" "vortex-drive:${first_video_path}" \
               --create-empty-src-dirs --transfers 4 --checkers 8 \
@@ -880,7 +887,7 @@ jobs:
           publish_if_present "FPL_VORTEX_DATA/06_SNAPSHOTS"
           publish_if_present "FPL_VORTEX_DATA/07_LOGS"
 
-      - name: Upload selected Day 1 profile privately to YouTube
+      - name: Upload final Day 1 privately to YouTube
         shell: bash
         env:
           VORTEX_DAY1_UPLOAD_JOURNAL: vortex-drive:FPL_VORTEX/DAY1_UPLOAD_JOURNAL
@@ -897,9 +904,6 @@ jobs:
           receipt="/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO/DATA/youtube_private_upload.json"
           if [[ -s "${receipt}" ]]; then
             destination="FPL_VORTEX/FIRST VIDEO/DATA/youtube_private_upload.json"
-            if [[ "${VORTEX_DAY1_RENDER_PROFILE}" == "draft" ]]; then
-              destination="FPL_VORTEX/DAY1_DRAFTS/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}/DATA/youtube_private_upload.json"
-            fi
             rclone copyto \
               "${receipt}" \
               "vortex-drive:${destination}"
@@ -909,7 +913,7 @@ jobs:
           fi
 
       - name: Save the complete five-scene Day 1 MP4
-        if: ${{ !cancelled() && steps.validate_day1_output.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event.repository.private == true && steps.validate_day1_output.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           path: /content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO/MP4/*COMBINED*.mp4
@@ -918,43 +922,13 @@ jobs:
           retention-days: 14
 
       - name: Upload Day 1 execution log
-        if: always()
+        if: always() && github.event.repository.private == true
         uses: actions/upload-artifact@v7
         with:
           name: day-1-log-${{ github.run_number }}
           path: ${{ runner.temp }}/day-1.log
           if-no-files-found: warn
           retention-days: 14
-
-  verify-private-history:
-    name: Day 1 private historical archive access (non-publishing)
-    if: github.event_name == 'workflow_dispatch' && inputs.verify_history_only && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 7
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.11.18"
-      - name: Verify pinned private archive in temporary runner storage
-        shell: bash
-        env:
-          DAY1_HISTORY_READ_TOKEN: ${{ secrets.DAY1_HISTORY_READ_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [[ -z "${DAY1_HISTORY_READ_TOKEN:-}" ]]; then
-            echo "::error::DAY1_HISTORY_READ_TOKEN is not configured. A read-only MY-FPL-DATA credential is required."
-            exit 1
-          fi
-          umask 077
-          archive_dir="$(mktemp -d "${RUNNER_TEMP}/day1-history.XXXXXXXX")"
-          trap 'rm -rf -- "$archive_dir"' EXIT
-          python -m vortex.day1_engine.history_import 828d288b4dc82c38b0dfabc2b10a125487b3f4a4 "$archive_dir"
-          echo "Private historical archive validation: PASS (pinned historical replay only; no publication)." >> "${GITHUB_STEP_SUMMARY}"
 
   foundation-runtime:
     name: Day 1 locked runtime and approved media
@@ -1092,6 +1066,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_day1_intro_voice_gate.py' -v
       - name: Prove original Day 1 cell exceptions surface clearly
         run: python -m unittest discover -s tests -p 'test_day1_runner_diagnostics.py' -v
+      - name: Verify FPL-FDR edition and fixture matching
+        run: python -m unittest discover -s tests -p 'test_day1_fdr.py' -v
       - name: Validate retrospective review manifest and legitimate script file
         run: python -m unittest discover -s tests -p 'test_day1_publish_contract.py' -v
       - name: Verify the Value Board budget, selection rules and hero cards

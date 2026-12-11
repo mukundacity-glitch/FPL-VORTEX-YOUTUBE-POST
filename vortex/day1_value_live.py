@@ -19,6 +19,7 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 import numpy as np
 import requests
 
+from .day1_fdr import load_fixture_ratings
 from .day1_value_board import SQUAD_BUDGET, build_value_board, gameweek_horizon
 from .day1_preflight import (
     FPL_REQUEST_HEADERS, fetch_json as fetch_official_json, verify_run_gameweeks,
@@ -156,13 +157,16 @@ def _fetch_recent(players, session, priority=()):
     return result
 
 
-def _week_ratings(fixtures, team_id, gw):
+def _week_ratings(fixtures, team_id, gw, fpl_fdr=None):
     matches = [f for f in fixtures if f.get("event") == gw and
                team_id in (f.get("team_h"), f.get("team_a"))]
     if not matches:
         return [(None, 3.0)]
     out = []
     for fixture in matches:
+        if fpl_fdr is not None:
+            out.append((fixture["id"], fpl_fdr[fixture["id"], team_id]["overall_fdr"]))
+            continue
         home = fixture["team_h"] == team_id
         # Official FDR is the starting point. FPL rates the opponent from 1-5.
         raw_rating = fixture.get("team_h_difficulty" if home else "team_a_difficulty")
@@ -315,6 +319,11 @@ def make_live_value_board(*, session=None, snapshot=None):
             recent_club_matches[match["team_a"]] += 1
 
     forecast_weeks = tuple(gameweek_horizon(gw))
+    fpl_fdr = None
+    if os.environ.get("VORTEX_DAY1_FDR_DIR"):
+        year = min(int(event["deadline_time"][:4]) for event in bootstrap["events"])
+        fpl_fdr = load_fixture_ratings(f"{year}-{(year + 1) % 100:02d}", fixtures, forecast_weeks)
+    rating_source = "FPL-FDR" if fpl_fdr is not None else "official FPL fixture difficulty"
     for player in all_players:
         if player.get("element_type") not in (1, 2, 3, 4):
             continue
@@ -343,7 +352,7 @@ def make_live_value_board(*, session=None, snapshot=None):
         series = []
         for index, week in enumerate(forecast_weeks):
             actual_fixtures = [(fid, rating) for fid, rating in
-                               _week_ratings(fixtures, player["team"], week) if fid is not None]
+                               _week_ratings(fixtures, player["team"], week, fpl_fdr) if fid is not None]
             match_scores = [_model_points(player, rating if rating is not None else 3.0,
                                           avg, next_gw=index==0 and len(actual_fixtures)==1)
                             for _, rating in actual_fixtures]
@@ -371,18 +380,18 @@ def make_live_value_board(*, session=None, snapshot=None):
     selected_forecast = [row for row in forecast if row["player_id"] in selected_ids]
     enriched = []
     for match in fixtures:
-        if match.get("event") not in range(gw, gw+6):
+        if match.get("event") not in forecast_weeks:
             continue
         item = dict(match)
         item["fdr_by_team"] = {
-            match["team_h"]: _week_ratings([match], match["team_h"], match["event"])[0][1],
-            match["team_a"]: _week_ratings([match], match["team_a"], match["event"])[0][1],
+            match["team_h"]: _week_ratings([match], match["team_h"], match["event"], fpl_fdr)[0][1],
+            match["team_a"]: _week_ratings([match], match["team_a"], match["event"], fpl_fdr)[0][1],
         }
         enriched.append(item)
     board = build_value_board(
         gameweek=gw, squad=selected, forecasts=selected_forecast,
         fixtures=enriched, teams=team_map,
-        model_label="VORTEX research xPts · official FPL form / price / minutes / FDR",
+        model_label=f"VORTEX research xPts · official FPL form / price / minutes · {rating_source}",
         budget=budget,
     )
     board["marketSnapshotUTC"] = datetime.now(timezone.utc).isoformat()
@@ -460,10 +469,9 @@ def make_live_value_board(*, session=None, snapshot=None):
             "A strong data signal describes recent sample coverage, not a probability of return.",
         ],
     }
-    board["modelLabel"] = "VORTEX research xPts · official form / minutes / availability / fixture FDR"
     board["method"] = (
         "Weighted historic PPG/form, immediate-GW FPL ep_next blend, xGI/90, "
-        "official availability, recent minutes and official fixture difficulty. "
+        f"official availability, recent minutes and {rating_source}. "
         "Squad selection balances 60% next-GW xPts with 40% average xPts across "
         f"the {len(forecast_weeks)}-GW available horizon; £{budget:g}m, 3 per club."
     )

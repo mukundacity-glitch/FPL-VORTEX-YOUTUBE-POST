@@ -4272,35 +4272,14 @@ print(f"✅ Footer data stamp: Updated: {VX_FOOTER_UPDATED_DATE}")
 # ============================================================
 # EDGE-TTS NARRATION PROFILE — SINGLE SOURCE OF TRUTH
 # ============================================================
-# RyanNeural remains the project voice.
-# Optimized for a modern faceless YouTube/FPL analysis pace:
-# energetic enough to hold attention, but controlled around dense numbers.
-# Keep volume flat here; final loudness belongs in audio mastering.
-
-VOICE = "en-GB-RyanNeural"
-
-# FPL VORTEX two-tone Ryan delivery:
-# - Professor (Calm): clear, confident, analytical explanation.
-# - Match Impact: a short energetic lift for important numbers / reveals.
-#
-# Target delivery:
-# - Intro: fast, confident hook.
-# - Analysis: energetic but easy to follow.
-# - Key Stat: strongest lift for rankings, numbers and reveals.
-# - Warning: slightly slower than normal analysis for clarity.
-# - Outro: quick, energetic close.
-#
-# IMPORTANT:
-# Do NOT slow Ryan to -10%.
-# These rates are designed for roughly 165–175 WPM final narration,
-# depending on punctuation and sentence structure.
+from day3.wcfh_delivery import VOICE, PROFILE as WC_FH_BODY, INTRO_PROFILE as WC_FH_INTRO
 
 MOODS = {
-    "intro":    {"rate": "+13%", "pitch": "-4Hz", "volume": "+0%"},
-    "analysis": {"rate": "+10%", "pitch": "-4Hz", "volume": "+0%"},
-    "key_stat": {"rate": "+15%", "pitch": "+0Hz", "volume": "+0%"},
-    "warning":  {"rate":  "+7%", "pitch": "-4Hz", "volume": "+0%"},
-    "outro":    {"rate": "+11%", "pitch": "-4Hz", "volume": "+0%"},
+    "intro": dict(WC_FH_INTRO),
+    "analysis": dict(WC_FH_BODY),
+    "key_stat": dict(WC_FH_BODY),
+    "warning": dict(WC_FH_BODY),
+    "outro": dict(WC_FH_BODY),
 }
 
 _REQUIRED_TTS_MOODS = {"intro", "analysis", "key_stat", "warning", "outro"}
@@ -14637,41 +14616,55 @@ _vx_team_short = {
 _vx_display_gws = list(range(int(NEXT_GW), int(NEXT_GW) + 6))
 
 # ------------------------------------------------------------
-# CANONICAL MODEL FDR PRESENTATION CONTRACT
-# ------------------------------------------------------------
-# fixture_fdr_model_only (Phase 4B) is the ONLY FDR math source.
-# No official FPL team_h/team_a difficulty fields are read here.
-# The compatibility table keeps attack and defence FDR separately; the legacy
-# single `fdr` presentation field is an alias of attack FDR only (not a blend).
+# FPL-FDR ratings for production graphics and speech. The separate Day 1
+# projections still consume their own model probabilities and player estimates.
+# Local notebook sessions can retain their legacy FDR when no edition is staged.
+from vortex.day1_fdr import load_fixture_ratings
+
+_vx_display_ratings = load_fixture_ratings(
+    f"{EPL_SEASON}-{(EPL_SEASON + 1) % 100:02d}",
+    fixtures_raw.to_dict(orient="records"),
+    _vx_display_gws,
+)
+_vx_fdr_source = "FPL_FDR" if _vx_display_ratings is not None else "PHASE4_MODEL_ONLY"
+_vx_brief_fixture_rows = []
 _vx_model_fdr_rows = []
 for _, _vx_fdr in fixture_fdr_model_only.iterrows():
-    for _vx_side in ("home", "away"):
+    _vx_brief_fixture = _vx_fdr.to_dict()
+    _vx_fixture_id = int(_vx_fdr["fixture_id"])
+    _vx_gw = int(_vx_fdr["gameweek"])
+    if _vx_display_ratings is not None and _vx_gw not in _vx_display_gws:
+        continue
+    for _vx_side, _vx_opp_side, _vx_venue in (("home", "away", "H"), ("away", "home", "A")):
         _vx_team_id = int(_vx_fdr[f"{_vx_side}_team_id"])
-        _vx_opp_side = "away" if _vx_side == "home" else "home"
         _vx_opponent_id = int(_vx_fdr[f"{_vx_opp_side}_team_id"])
         _vx_attack = float(_vx_fdr[f"attack_fdr_{_vx_side}"])
         _vx_defence = float(_vx_fdr[f"defence_fdr_{_vx_side}"])
+        if _vx_display_ratings is not None:
+            _vx_rating = _vx_display_ratings[_vx_fixture_id, _vx_team_id]
+            _vx_attack = _vx_rating["attack_fdr"]
+            _vx_defence = _vx_rating["defence_fdr"]
+            _vx_brief_fixture.update({
+                f"attack_fdr_{_vx_side}": _vx_attack,
+                f"defence_fdr_{_vx_side}": _vx_defence,
+                "model_version": _vx_rating["model_version"],
+                "source_name": "FPL-FDR",
+                "source_timestamp": _vx_rating["generated_at_utc"],
+            })
         if not (1.0 <= _vx_attack <= 5.0 and 1.0 <= _vx_defence <= 5.0):
-            raise RuntimeError(
-                f"Phase-4 model FDR outside 1..5 for fixture {int(_vx_fdr['fixture_id'])}"
-            )
+            raise RuntimeError(f"FDR outside 1..5 for fixture {_vx_fixture_id}")
         _vx_model_fdr_rows.append({
-            "fixture_id": int(_vx_fdr["fixture_id"]),
-            "gw": int(_vx_fdr["gameweek"]),
+            "fixture_id": _vx_fixture_id,
+            "gw": _vx_gw,
             "team_id": _vx_team_id,
             "team": str(team_meta_by_id[_vx_team_id]["short"]).upper(),
             "opponent_id": _vx_opponent_id,
             "opponent": str(team_meta_by_id[_vx_opponent_id]["short"]).upper(),
-            "venue": "H" if _vx_side == "home" else "A",
+            "venue": _vx_venue,
             "attack_fdr_model": _vx_attack,
             "defence_fdr_model": _vx_defence,
-            "attack_fdr_colour_band": str(
-                _vx_fdr.get(f"attack_fdr_{_vx_side}_colour_band", "")
-            ),
-            "defence_fdr_colour_band": str(
-                _vx_fdr.get(f"defence_fdr_{_vx_side}_colour_band", "")
-            ),
         })
+    _vx_brief_fixture_rows.append(_vx_brief_fixture)
 
 model_fixture_fdr_df = pd.DataFrame(_vx_model_fdr_rows).sort_values(
     ["gw", "fixture_id", "team_id"], kind="stable"
@@ -14682,8 +14675,10 @@ if model_fixture_fdr_df.empty:
 _vx_fdr_rows = []
 for _vx_team_id, _vx_meta in sorted(team_meta_by_id.items()):
     _vx_fixture_slots = []
+    _vx_overall_slots = []
     _vx_attack_slots = []
     _vx_defence_slots = []
+    _vx_exact_overall = []
     _vx_exact_attack = []
     _vx_exact_defence = []
 
@@ -14694,6 +14689,7 @@ for _vx_team_id, _vx_meta in sorted(team_meta_by_id.items()):
         ].sort_values("fixture_id", kind="stable")
 
         _vx_labels = []
+        _vx_overall_values = []
         _vx_attack_values = []
         _vx_defence_values = []
         for _, _vx_model_row in _vx_gw_model.iterrows():
@@ -14702,12 +14698,16 @@ for _vx_team_id, _vx_meta in sorted(team_meta_by_id.items()):
             )
             _vx_attack = float(_vx_model_row["attack_fdr_model"])
             _vx_defence = float(_vx_model_row["defence_fdr_model"])
+            _vx_overall = (_vx_attack + _vx_defence) / 2 if _vx_display_ratings is not None else _vx_attack
+            _vx_overall_values.append(_vx_overall)
+            _vx_exact_overall.append(_vx_overall)
             _vx_attack_values.append(_vx_attack)
             _vx_defence_values.append(_vx_defence)
             _vx_exact_attack.append(_vx_attack)
             _vx_exact_defence.append(_vx_defence)
 
         _vx_fixture_slots.append(" / ".join(_vx_labels) if _vx_labels else "BLANK")
+        _vx_overall_slots.append(" + ".join(f"{value:.2f}" for value in _vx_overall_values) or "—")
         _vx_attack_slots.append(
             " + ".join(f"{value:.2f}" for value in _vx_attack_values)
             if _vx_attack_values else "—"
@@ -14722,14 +14722,14 @@ for _vx_team_id, _vx_meta in sorted(team_meta_by_id.items()):
         "team": str(_vx_meta.get("name") or _vx_team_id),
         "team_short": str(_vx_meta.get("short") or _vx_team_id).upper(),
         "fixtures": _vx_fixture_slots,
-        "fdr": _vx_attack_slots,
+        "fdr": _vx_overall_slots,
         "attack_fdr": _vx_attack_slots,
         "defence_fdr": _vx_defence_slots,
-        "average_fdr": float(np.mean(_vx_exact_attack)) if _vx_exact_attack else np.nan,
+        "average_fdr": float(np.mean(_vx_exact_overall)) if _vx_exact_overall else np.nan,
         "average_attack_fdr": float(np.mean(_vx_exact_attack)) if _vx_exact_attack else np.nan,
         "average_defence_fdr": float(np.mean(_vx_exact_defence)) if _vx_exact_defence else np.nan,
-        "fixture_ease": float(np.mean([6.0 - x for x in _vx_exact_attack])) if _vx_exact_attack else np.nan,
-        "fdr_source": "PHASE4_MODEL_ONLY",
+        "fixture_ease": float(6.0 - np.mean(_vx_exact_overall)) if _vx_exact_overall else np.nan,
+        "fdr_source": _vx_fdr_source,
     })
 
 fdr_table = pd.DataFrame(_vx_fdr_rows).sort_values(
@@ -15897,7 +15897,11 @@ def vx_review_context(player: dict[str, Any]) -> dict[str, Any]:
         opponent_id = fixture["team_a"] if home else fixture["team_h"]
         opponent = str((review_teams.get(opponent_id) or {}).get("name") or "")
         if opponent:
-            fixtures.append({"opponent": opponent, "home": home, "gw": fixture["event"], "fdr": vx_review_number(fixture.get("fdr"))})
+            if _vx_display_ratings is None:
+                rating = fixture.get("fdr")
+            else:
+                rating = _vx_display_ratings.get((fixture["id"], element["team"]), {}).get("overall_fdr")
+            fixtures.append({"opponent": opponent, "home": home, "gw": fixture["event"], "fdr": vx_review_number(rating)})
     points = {}
     live_element = next((row for row in live.get("elements", []) if int(row.get("id") or 0) == identity), {})
     for fixture in live_element.get("explain", []):
@@ -16436,7 +16440,7 @@ async def make_segment(seg):
     words=[]
 
     mood = review_tts_mood(seg)
-    profile = review_voice_profile(mood, variation=int(seg.get("player_id") or 0))
+    profile = review_voice_profile(mood)
     seg["tts_mood"] = mood
     seg["tts_profile"] = profile
 
@@ -19334,7 +19338,7 @@ from vortex.day1_agenda import spoken_intro_agenda, render_intro_agenda
 from vortex.day1_brief import build_intro_agenda, build_brief, render_brief, build_timeline
 VX_BRIEF = build_brief(GW_REVIEW, next_gw=int(NEXT_GW),
     player_model_rows=phase10_player_fixture_expected_points.to_dict(orient="records"),
-    fixture_model_rows=fixture_fdr_model_only.to_dict(orient="records"))
+    fixture_model_rows=_vx_brief_fixture_rows)
 from vortex.day1_title import title_hook_from_bootstrap, opening_question
 VX_EARLY_THOUGHTS_HOOK = title_hook_from_bootstrap(data["bootstrap"], int(NEXT_GW))
 VX_BRIEF["headlineDilemma"] = opening_question(int(NEXT_GW), VX_EARLY_THOUGHTS_HOOK)
@@ -19666,12 +19670,11 @@ required_columns={
 }
 missing_columns=required_columns-set(fdr_table.columns)
 if missing_columns: raise ValueError("fdr_table is missing required model-FDR columns: "+str(sorted(missing_columns)))
-if not fdr_table["fdr_source"].astype(str).eq("PHASE4_MODEL_ONLY").all():
-    raise RuntimeError("FDR slide refuses any non-Phase4 FDR source")
+if not fdr_table["fdr_source"].astype(str).eq(_vx_fdr_source).all():
+    raise RuntimeError(f"FDR slide expected a single {_vx_fdr_source} edition")
 df=(fdr_table.copy().sort_values(["average_attack_fdr","team_short"],ascending=[True,True],na_position="last").reset_index(drop=True))
 GW_HEADERS=[f"GW{int(NEXT_GW)+offset}" for offset in range(6)]
-print("✅ FDR source: Cell 9 / Phase 4B model-only attack + defence FDR")
-print("✅ No official FPL difficulty and no new blend used")
+print(f"✅ Attack and defence FDR source: {_vx_fdr_source}")
 print("✅ Next GW:",NEXT_GW); print("✅ Horizon: 6 GWs"); print("✅ Teams:",len(df)); print("✅ Sorted by ATTACK FDR: EASY → HARD")
 
 

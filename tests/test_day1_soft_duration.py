@@ -47,7 +47,7 @@ class Day1SoftDurationTests(unittest.TestCase):
         self.assertIn("no voice speed correction", self.notebook)
         # WordBoundary reveal/caption mapping must remain intact.
         self.assertIn("seg[\"name_time\"]", self.notebook)
-        self.assertIn("review_voice_profile(mood, variation=", self.notebook)
+        self.assertIn("review_voice_profile(mood)", self.notebook)
 
     def test_brief_nonspotlights_while_preserving_original_fpl_maths(self):
         self.assertIn("if not spotlight:\n        return first", self.editorial)

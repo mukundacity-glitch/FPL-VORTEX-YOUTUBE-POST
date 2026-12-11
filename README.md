@@ -116,6 +116,11 @@ The existing **Day 1** workflow preserves all 33 original source cells and fifte
 2. Select **Day 1**.
 3. Choose **Run workflow** on `main`.
 
+The manual workflow has no input fields. It runs the final 4K render, uploads to
+YouTube as Private, and saves the verified MP4 in GitHub Actions when the
+repository is private. It uses fixture ratings from the latest successful
+FPL-FDR run on `main` and the approved WC/FH Ryan narration profiles.
+
 No Day 2 input or file is required for Day 1.
 
 ### Run Day 2 manually

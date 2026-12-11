@@ -14,6 +14,8 @@ import re
 from typing import Any
 
 
+from day3.wcfh_delivery import INTRO_PROFILE, PROFILE
+
 BANNED_STOCK = (
     'elite upside', 'tactical blueprint', 'midfield matrix',
     'ultimate asset', 'optimal long-term play', 'must-buy',
@@ -833,28 +835,9 @@ def validate_narration(segments: list[dict[str, Any]], *, player_ids: list[int],
         raise ValueError('Excessive repeated sentences across player segments')
 
 
-def review_voice_profile(mood: str, variation: int = 0) -> dict[str, str]:
-    """Conversational Ryan delivery, matching the proven Day 3 production profile.
-
-    Rate is set for natural long-form speech, not manipulated to hit a runtime.
-    A very small repeatable variation keeps adjacent player beats from sounding
-    identical while retaining the same voice, measured WordBoundary captions
-    and segment timing.
-    """
-    profiles = {
-        'intro': ('+8%', '-2Hz'),
-        'analysis': ('+6%', '-2Hz'),
-        'key_stat': ('+7%', '+0Hz'),
-        'warning': ('+3%', '-2Hz'),
-        'outro': ('+3%', '-2Hz'),
-    }
-    rate, pitch = profiles.get(mood, profiles['analysis'])
-    if variation and mood == 'analysis':
-        rate_delta = (0, 1, -1, 2, -2)[variation % 5]
-        pitch_delta = (0, 0, 1, -1, 0)[variation % 5]
-        rate = f'{int(rate.rstrip("%")) + rate_delta:+d}%'
-        pitch = f'{int(pitch.removesuffix("Hz")) + pitch_delta:+d}Hz'
-    return {'rate': rate, 'pitch': pitch, 'volume': '+0%'}
+def review_voice_profile(mood: str) -> dict[str, str]:
+    """Apply the approved WC/FH intro and body settings to Day 1."""
+    return dict(INTRO_PROFILE if mood == "intro" else PROFILE)
 
 
 def measured_audio_report(segments: list[dict[str, Any]], duration: float, *, target_seconds: int = 480) -> dict[str, Any]:

@@ -140,10 +140,10 @@ class LiveValueTests(unittest.TestCase):
         path = Path(__file__).resolve().parents[1] / "vortex" / "day1_value_render.py"
         source = path.read_text(encoding="utf-8")
         self.assertIn(
-            'edge_tts.Communicate(text, voice="en-GB-RyanNeural", rate="+6%", pitch="-2Hz")',
+            'edge_tts.Communicate(text, voice=VOICE, **PROFILE)',
             source,
         )
-        self.assertNotIn('voice="en-GB-RyanNeural", rate="+0%"', source)
+        self.assertIn("from day3.wcfh_delivery import PROFILE, VOICE", source)
 
     def test_playing_keeper_filter_and_hero_narration(self):
         snap = snapshot()
