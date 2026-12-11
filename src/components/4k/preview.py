@@ -15,7 +15,7 @@ def main():
     a = p.parse_args()
     payload = json.loads(a.payload.read_text())
     config = json.loads(a.config.read_text())
-    frame = BroadcastFrame4K(payload, config, a.config.parent, a.design_root, a.allow_upscale)
+    frame = BroadcastFrame4K(payload, config, Path(__file__).resolve().parents[3], a.design_root, a.allow_upscale)
     a.output.mkdir(parents=True, exist_ok=True)
     blank, _ = frame.base('FINAL THOUGHTS', 'Gameweek plan  |  Private graphics preview')
     charts = {'broadcast-frame': blank, 'edge-comparison': EdgeComparisonChart4K(payload).render(frame),
