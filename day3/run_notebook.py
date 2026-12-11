@@ -1677,7 +1677,9 @@ def main() -> None:
     parser.add_argument("notebook", type=Path)
     parser.add_argument("--validate-only", action="store_true", help="Validate every patched cell without executing the notebook.")
     parser.add_argument("--status-file", type=Path, help="Write only redacted workflow checkpoints.")
-    parser.add_argument("--resume", action="store_true", help="Reuse a complete, current delivery or existing scene checkpoints.")
+    resume_mode = parser.add_mutually_exclusive_group()
+    resume_mode.add_argument("--resume", action="store_true", help="Reuse a complete, current delivery or existing scene checkpoints.")
+    resume_mode.add_argument("--check-resume", action="store_true", help="Verify a complete checkpoint without rendering.")
     args = parser.parse_args()
 
     notebook_path = args.notebook.resolve()
@@ -1699,7 +1701,9 @@ def main() -> None:
             output = Path(os.environ.get("DAY3_OUTPUT_ROOT", "/content/drive/MyDrive/FPL_VORTEX/Day_3_3"))
             identity = _delivery_identity(notebook_path)
             checkpoint = output / "DATA" / "day3_delivery_checkpoint.txt"
-            if args.resume and checkpoint.is_file():
+            if args.check_resume and not checkpoint.is_file():
+                raise FileNotFoundError("Complete Day 3 checkpoint is missing")
+            if (args.resume or args.check_resume) and checkpoint.is_file():
                 if checkpoint.read_text(encoding="utf-8").strip() != identity:
                     raise RuntimeError("Day 3 checkpoint inputs changed. Prepare a clean output before rendering.")
                 verify_bundle(output)

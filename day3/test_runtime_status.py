@@ -87,7 +87,7 @@ class SafeRuntimeStatusTests(unittest.TestCase):
             "- name: Verify Day 3 render evidence", 1)[0]
         self.assertIn("--status-file", body)
         self.assertIn("set -o pipefail", body)
-        self.assertIn("2>&1 | python -m day3.log_filter | tee day3.log", body)
+        self.assertIn("2>&1 | python -m day3.log_filter | tee -a day3.log", body)
         self.assertIn("tail -n 100 day3.log", workflow)
         self.assertIn("python -m day3.runtime_status", workflow)
         self.assertIn("always() && github.event.repository.private", workflow)

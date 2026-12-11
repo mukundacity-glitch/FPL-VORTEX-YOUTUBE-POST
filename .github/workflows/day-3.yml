@@ -3313,18 +3313,47 @@ jobs:
         shell: bash
         run: python day3/run_notebook.py "$DAY3_NOTEBOOK_PATH" --validate-only
 
+      - name: Prepare writable Day 3 output directories
+        run: python -m day3.verify_evidence --output-root "$DAY3_OUTPUT_ROOT" --prepare-output
+
+      - name: Restore completed delivery from an earlier attempt
+        if: ${{ github.run_attempt > 1 && github.event.repository.private == true }}
+        id: restore_delivery
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.DAY3_OUTPUT_ROOT }}
+          key: day3-delivery-v1-${{ github.run_id }}-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: day3-delivery-v1-${{ github.run_id }}-${{ github.sha }}-
+
+      - name: Validate restored Day 3 delivery
+        if: ${{ steps.restore_delivery.outputs.cache-matched-key != '' }}
+        id: resume
+        shell: bash
+        run: |
+          set -o pipefail
+          if python -m day3.run_notebook "$DAY3_NOTEBOOK_PATH" --check-resume \
+            --status-file "$RUNNER_TEMP/day3-status.json" 2>&1 | python -m day3.log_filter | tee day3.log; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            python -m day3.verify_evidence --output-root "$DAY3_OUTPUT_ROOT" --prepare-output
+          fi
+
       - name: Check shared player card layouts in Chromium
+        if: ${{ steps.resume.outputs.ready != 'true' }}
         shell: bash
         run: python -m day3.check_player_cards "$DAY3_NOTEBOOK_PATH"
 
       - name: Check changing DEFCON forecast widths in Chromium
+        if: ${{ steps.resume.outputs.ready != 'true' }}
         shell: bash
         run: python -m day3.check_defcon_forecasts "$DAY3_NOTEBOOK_PATH"
 
       - name: Prepare Day 3 production media
+        if: ${{ steps.resume.outputs.ready != 'true' }}
         run: python -m day3.prepare_assets "$DAY1_ASSET_DIR"
 
       - name: Restore Day 3 model state
+        if: ${{ steps.resume.outputs.ready != 'true' }}
         id: restore_state
         shell: bash
         run: |
@@ -3364,10 +3393,8 @@ jobs:
           restore_optional "FPL_VORTEX_DATA/06_SNAPSHOTS"
           restore_optional "FPL_VORTEX_DATA/07_LOGS"
 
-      - name: Prepare writable Day 3 output directories
-        run: python -m day3.verify_evidence --output-root "$DAY3_OUTPUT_ROOT" --prepare-output
-
       - name: Run final Day 3 notebook
+        if: ${{ steps.resume.outputs.ready != 'true' }}
         id: run_notebook
         timeout-minutes: 270
         shell: bash
@@ -3375,7 +3402,7 @@ jobs:
           set -o pipefail
           status_file="$RUNNER_TEMP/day3-status.json"
           python day3/run_notebook.py "$DAY3_NOTEBOOK_PATH" --status-file "$status_file" \
-            2>&1 | python -m day3.log_filter | tee day3.log
+            2>&1 | python -m day3.log_filter | tee -a day3.log
 
       - name: Verify Day 3 render evidence
         id: verify_evidence
@@ -3392,6 +3419,13 @@ jobs:
           python -m day3.publish_private --prepare-only --output-root "$DAY3_OUTPUT_ROOT" \
             --plan "$DAY3_PLAN" --transfer-mode "$DAY3_TRANSFER_MODE" \
             2>&1 | python -m day3.log_filter | tee -a day3.log
+
+      - name: Save verified Day 3 delivery checkpoint
+        if: ${{ steps.resume.outputs.ready != 'true' && github.event.repository.private == true }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.DAY3_OUTPUT_ROOT }}
+          key: day3-delivery-v1-${{ github.run_id }}-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Upload verified private YouTube drafts
         if: ${{ !inputs.dry_run }}

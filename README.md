@@ -195,7 +195,7 @@ python -m day3.publish_private --prepare-only --output-root "$DAY3_OUTPUT_ROOT" 
   --plan ROLL --transfer-mode AUTO
 ```
 
-Use `--resume` with the same notebook, input values and local work/output directories. A complete checkpoint is reused only when the input fingerprint and live evidence still validate. An incomplete run can reuse matching scene MP4s through notebook render fingerprints. GitHub-hosted runners start with a fresh filesystem, so local scene checkpoints do not persist across Actions attempts.
+Use `--resume` with the same notebook, input values and local work/output directories. A complete checkpoint is reused only when the input fingerprint and live evidence still validate. An incomplete run can reuse matching scene MP4s through notebook render fingerprints. A repeat attempt of the same GitHub run can restore a completed delivery checkpoint from the private repository cache and revalidate it before uploading. Incomplete scene checkpoints stay local to the runner.
 
 
 The **Elite Ownership** field under **Run workflow** starts blank. Paste the full visible text from `https://fpl.team/top/`, including Gameweek, sample size, template XI and bench, seven captains, and current/total chip panels for Top 10k and Overall. Line breaks and flattened text are supported. The paste supplies the slide and its narration for that run; player IDs come from official FPL data. It does not replace official effective ownership calculated from manager picks.
