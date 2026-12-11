@@ -1598,6 +1598,9 @@ def run_notebook(notebook_path: Path, *, status: RuntimeStatus | None = None) ->
         expected_gw, os.environ.get("DAY3_RECOVERY_DEADLINE")
     ):
         raise RuntimeError("Day 3 recovery target moved before rendering; start a new run")
+    # The model's clean-room scan walks notebook globals and rejects official FDR keys.
+    # Keep the raw Short feed in the runner until all notebook cells have finished.
+    short_fixtures = snapshot.pop("_short_fixtures", None)
     shell.user_ns["DAY3_EVIDENCE"] = snapshot
     final_thoughts = os.environ.get("DAY3_FORMAT", "final-thoughts") == "final-thoughts"
     frozen = FrozenFPL(snapshot)
@@ -1661,6 +1664,8 @@ def run_notebook(notebook_path: Path, *, status: RuntimeStatus | None = None) ->
         status.checkpoint("verify_frozen")
         frozen.verify()
 
+    if short_fixtures is not None:
+        snapshot["_short_fixtures"] = short_fixtures
     if final_thoughts:
         from day3.final_thoughts import build_episode, notebook_model, official_inputs
         from day3.final_thoughts_render import render_episode
