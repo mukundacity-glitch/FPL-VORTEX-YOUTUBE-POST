@@ -2968,7 +2968,11 @@ jobs:
         run: |
           sha256sum --check day3/sources/SHA256SUMS
           python day3/run_notebook.py day3/sources/day3.ipynb --validate-only
-      - run: python -m unittest -v day3.test_readiness day3.test_outro_contract day3.test_runtime_status day3.test_optional_lineups day3.test_voice_loader day3.test_speech_contract day3.test_wc_fh_delivery
+      - name: Test offline contracts
+        run: |
+          env -u DAY3_PLAN_SELECTION -u DAY3_BUILD_SHORT python -m unittest -v \
+            day3.test_readiness day3.test_outro_contract day3.test_runtime_status day3.test_optional_lineups \
+            day3.test_voice_loader day3.test_speech_contract day3.test_wc_fh_delivery
 
   official-fixture-gate:
     if: github.event_name == 'workflow_dispatch'
@@ -3162,7 +3166,9 @@ jobs:
 
       - name: Test Day 3 runtime guards
         shell: bash
-        run: python -m pytest -q day3
+        run: |
+          env -u DAY3_PLAN_SELECTION -u DAY3_PLAN -u DAY3_TRANSFER_MODE -u DAY3_PLANNED_CHIP \
+            -u DAY3_BUILD_SHORT -u VORTEX_EDITORIAL_BRIEF python -m pytest -q day3
 
       - name: Install Chromium runtime
         shell: bash
