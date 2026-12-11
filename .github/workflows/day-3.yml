@@ -3477,6 +3477,7 @@ jobs:
             day3.log
             ${{ runner.temp }}/day3-status.json
             ${{ env.DAY3_OUTPUT_ROOT }}/MP4/*.mp4
+            ${{ env.DAY3_OUTPUT_ROOT }}/SLIDE/benching_dilemma_scene_4k.png
             ${{ env.DAY3_OUTPUT_ROOT }}/DATA/youtube_metadata.json
             ${{ env.DAY3_OUTPUT_ROOT }}/DATA/youtube_thumbnail.jpg
             ${{ env.DAY3_OUTPUT_ROOT }}/DATA/day3_short_metadata.json

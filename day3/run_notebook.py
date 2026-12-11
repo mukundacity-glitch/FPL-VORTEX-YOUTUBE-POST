@@ -1659,7 +1659,8 @@ def run_notebook(notebook_path: Path, *, status: RuntimeStatus | None = None) ->
                         rank = get_json(f"/entry/{int(entry)}/").get("summary_overall_rank")
                     except (OSError, ValueError, AttributeError):
                         print("[day3] Current rank unavailable", flush=True)
-                snapshot["frozen_endpoint_hash"] = frozen.seal()
+            if final_thoughts and cell_index == 25:
+                shell.run_cell("await vx_close_shared_browser()", store_history=False)
                 break
         status.checkpoint("verify_frozen")
         frozen.verify()
@@ -1668,7 +1669,7 @@ def run_notebook(notebook_path: Path, *, status: RuntimeStatus | None = None) ->
         snapshot["_short_fixtures"] = short_fixtures
     if final_thoughts:
         from day3.final_thoughts import build_episode, notebook_model, official_inputs
-        from day3.final_thoughts_render import render_episode
+        from day3.final_thoughts_render import existing_graphics, render_episode
 
         namespace = shell.user_ns
         plan, mode = _requested_plan()
@@ -1684,7 +1685,9 @@ def run_notebook(notebook_path: Path, *, status: RuntimeStatus | None = None) ->
             "short_opening": [chapters[0].rows[1], chapters[0].concise],
         }
         status.checkpoint("final_thoughts")
-        exports, qa = render_episode(Path(namespace["OUTPUT_ROOT"]), snapshot["next_gw"], chapters)
+        assets = Path(os.environ.get("DAY1_ASSET_DIR", "/content/drive/MyDrive/FPL_VORTEX/Assets"))
+        exports, qa = render_episode(Path(namespace["OUTPUT_ROOT"]), snapshot["next_gw"], chapters,
+                                     native_slides=existing_graphics(namespace), asset_dir=assets)
         namespace["vx_export_narration_scripts"] = lambda **_: exports
         namespace["QA_FILE"] = qa
 

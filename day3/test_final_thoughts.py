@@ -158,3 +158,22 @@ def test_raw_fixture_feed_stays_outside_notebook_globals(monkeypatch, tmp_path):
     ))
     monkeypatch.setattr(verify_evidence, "finalize_evidence_bundle", finalize)
     run_notebook.run_notebook(tmp_path / "fixture.ipynb")
+
+
+def test_existing_benching_graphic_carries_through_at_native_size(tmp_path):
+    from PIL import Image
+
+    from day3.final_thoughts_render import NATIVE_HOLD_SECONDS, NATIVE_SLIDES, existing_graphics
+
+    image = tmp_path / "benching_dilemma_scene_4k.png"
+    Image.new("RGB", (3840, 2160)).save(image)
+    graphics = existing_graphics({name: image for name in NATIVE_SLIDES.values()})
+    assert graphics[5] == image
+    snapshot, model = episode(17, "Beta")
+    chapters, _ = build_episode(snapshot, model, plan="ROLL")
+    def measure_with(native):
+        return fit_narration(chapters, lambda _index, _text: image, lambda _: 10, native)
+
+    before, after = measure_with(()), measure_with(graphics)
+    assert after[5][2] == before[5][2] + NATIVE_HOLD_SECONDS
+    assert after[1][2] == before[1][2]
