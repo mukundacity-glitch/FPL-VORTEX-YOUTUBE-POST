@@ -46,7 +46,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Install private preview dependency
-        if: inputs.render_previews || inputs.render_intro
+        if: inputs.render_previews
         run: python -m pip install Pillow==12.3.0
       - name: Verify strict native 4K core components
         if: inputs.render_previews
@@ -68,23 +68,8 @@ jobs:
           path: topic2-previews/
           if-no-files-found: error
           retention-days: 7
-      - name: Verify and render Topic 3 intro only
-        if: inputs.render_intro && inputs.render_previews
-        shell: bash
-        env:
-          FPL_MANAGER_ID: ${{ inputs.manager_id }}
+      - name: Hold scene rendering during core repair
+        if: inputs.render_intro
         run: |
-          set -euo pipefail
-          python -m py_compile src/scenes/IntroScene4K.py
-          python -m unittest discover -s src/scenes -p test_intro.py -v
-          source_commit="$(python -c 'import json; print(json.load(open("gw_payload.json"))["source_repo"]["contract_commit"])')"
-          mkdir -p "$RUNNER_TEMP/day3-intro-design"
-          git -C "$RUNNER_TEMP/my-fpl-data" archive "$source_commit" design_system/premium_4k | tar -x -C "$RUNNER_TEMP/day3-intro-design"
-          python src/scenes/IntroScene4K.py --payload gw_payload.json --config src/scenes/intro_config.json --root . --design-root "$RUNNER_TEMP/day3-intro-design/design_system/premium_4k" --output topic3-intro --preview
-      - uses: actions/upload-artifact@v4
-        if: inputs.render_intro && inputs.render_previews
-        with:
-          name: day-3-topic3-intro
-          path: topic3-intro/
-          if-no-files-found: error
-          retention-days: 7
+          echo "Scene rendering is paused on the core repair branch until native template, assets and analytical checks pass."
+          exit 1
