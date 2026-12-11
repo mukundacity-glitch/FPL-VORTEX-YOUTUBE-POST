@@ -166,7 +166,8 @@ def render_short(namespace, plan, chip):
                 "-vf", "scale=out_color_matrix=bt709,format=yuv420p,fade=t=in:d=0.15",
                 "-c:v", "libx264", "-threads", "4", "-preset", "slow", "-crf", "17",
                 "-colorspace", "bt709", "-color_trc", "bt709", "-color_primaries", "bt709",
-                "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-af", "apad",
+                "-c:a", "aac", "-b:a", "320k", "-aac_ms", "0", "-aac_is", "0", "-aac_pns", "0",
+                "-ar", "48000", "-ac", "2", "-af", "apad",
                 str(video),
             ], check=True, timeout=600)
             files.extend([f"file {video.name}", f"duration {duration:.9f}"])

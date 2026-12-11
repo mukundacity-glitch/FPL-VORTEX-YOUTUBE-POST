@@ -36,7 +36,7 @@ def test_beat_claims_use_fixture_eligibility_and_verified_market_values(planning
 def test_short_encodes_native_vertical_media(planning_data, tmp_path, monkeypatch):
     async def fake_speech(path, text):
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
-                        "sine=frequency=500:duration=0.1", str(path)], check=True)
+                        "anoisesrc=duration=0.85:amplitude=0.4:seed=42", str(path)], check=True)
 
     monkeypatch.setattr(short_video, "_speak", fake_speech)
     for dirname in ("MP4", "DATA"):

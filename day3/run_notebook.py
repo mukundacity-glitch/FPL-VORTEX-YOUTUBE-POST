@@ -1527,8 +1527,9 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
                 r'\1"-pix_fmt", "yuv420p", "-threads", "4",\n'
                 r'\1"-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",\n'
                 r'\1"-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1",\n'
-                r'\1"-c:a", "aac", "-b:a", "192k", "-ar", "48000",',
-                "final master color metadata",
+                r'\1"-c:a", "aac", "-b:a", "320k", "-aac_ms", "0", "-aac_is", "0", "-aac_pns", "0",\n'
+                r'\1"-ar", "48000", "-ac", "2",',
+                "final master media settings",
             )
             source = patch_narration_pacing_source(source)
             source = _patch_transition_titles(source)

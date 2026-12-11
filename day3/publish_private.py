@@ -113,6 +113,8 @@ def validate_master(video_path: Path, *, short: bool = False) -> dict[str, Any]:
     failures = [key for key, value in expected.items() if probe[key] != value]
     if not math.isfinite(probe["duration"]) or probe["duration"] <= 0 or (short and probe["duration"] > 60):
         failures.append("duration")
+    if probe["audio_bit_rate"] < 192_000:
+        failures.append("AAC bitrate below 192 kb/s")
     if failures:
         raise RuntimeError("Day 3 master media contract failed: " + ", ".join(failures))
     print("Verified Day 3 master: " + json.dumps(probe, sort_keys=True))
