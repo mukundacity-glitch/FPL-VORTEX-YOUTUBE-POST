@@ -135,6 +135,18 @@ class Day1ReviewContractTests(unittest.TestCase):
         self.assertAlmostEqual(package["segments"][1]["reveal_at"], 3.8)
         self.assertAlmostEqual(timeline["narration_end"], 9.0)
 
+    def test_short_player_name_gets_full_card_hold(self) -> None:
+        timing = {"first_player_at":0.0,"goalkeeper_card_out":23.0,"hero_fade_out":.34,"final_hold":3.0}
+        package = {"starters":[{"id":71,"pos":"GK"}],"segments":[
+            {"id":"headline","duration":3.0,"words":[]},
+            {"id":"player_71","player_id":71,"kind":"starter","duration":1.2,"name_time":.1,"words":[]},
+            {"id":"player_72","player_id":72,"kind":"bench","duration":.8,"name_time":.1,"words":[]},
+            {"id":"metrics_intro","duration":2.0,"words":[]} ]}
+        self.env["_vx_build_review_timeline"](package,timing)
+        for cue,next_cue in zip(package["segments"][1:3],package["segments"][2:]):
+            self.assertGreaterEqual(cue["card_end_at"]-cue["reveal_at"]+1e-9,4.32)
+            self.assertLess(cue["speech_end_at"],cue["card_end_at"])
+            self.assertGreaterEqual(next_cue["t0"],cue["card_end_at"]+1.0)
     def test_first_frame_motion_is_configured(self) -> None:
         source = SOURCE.read_text(encoding="utf-8")
         for field in ("premier_league_logo_at", "review_title_at", "pitch_at"):

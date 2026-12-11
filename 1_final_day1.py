@@ -16308,14 +16308,12 @@ if __import__("os").environ.get("VORTEX_DAY1_COMPACT") == "1":
         review_gw=REVIEW_GW, points=gw_points if _review_points_available else None,
         rank_change=int(prev_rank) - int(cur_rank) if prev_rank and cur_rank else None,
         partial=GW_REVIEW_PARTIAL, automatic_subs=picks.get("automatic_subs") or [],
+        bench=review_bench,
     )
 _bench_line = next((beat for beat in segments if beat["id"] == "bench_intro"), None)
 if _bench_line:
-    _bench_line["text"] = "On the bench, I had..."
+    _bench_line["text"] = "Now the bench. What cover did we actually have?"
 for _segment in segments:
-    if _segment.get("kind") == "bench":
-        _prefix = "and " if _segment["player_id"] == review_bench[-1]["id"] else ""
-        _segment["text"] = _prefix + _segment["spoken_name"] + "."
     _segment["text"] = vx_review_clean_text(_segment["text"])
 validate_narration(
     segments, player_ids=[int(p["id"]) for p in review_starters + review_bench],
@@ -17156,7 +17154,14 @@ PLAYER_CARD_CSS = r"""
 
 /* Light reference-inspired player dashboard, with club-specific portrait background. */
 .vx-player-card{border-radius:28px;border-color:#c6d4df;background:#f8fbfd;color:#122737;box-shadow:0 20px 45px #06142070;text-transform:none}
-.vx-player-card .pc-card-glow{background:#f8fbfd}
+.vx-player-card .pc-card-glow{background:#111020}
+.vx-player-card{background:#111020!important;color:#f5f0ff!important;border-color:#685486!important}
+.vx-player-card .pc-name-first,.vx-player-card .pc-name-last{color:#f5f0ff!important}
+.vx-player-card .pc-stat-row{background:#2a203d!important;border-color:#59446f!important}
+.vx-player-card .pc-stat-label{color:#e4d8f8!important}
+.vx-player-card .pc-stat-value{color:#8ae9d5!important}
+.vx-player-card .pc-brand,.vx-player-card .pc-position,.vx-player-card .pc-club,.vx-player-card .pc-banner-price,.vx-player-card .pc-banner-own{background:#322549!important;color:#f5f0ff!important}
+.vx-player-card .pc-brand b,.vx-player-card .pc-brand span,.vx-player-card .pc-brand small,.vx-player-card .pc-fixtures-tab,.vx-player-card .pc-legend,.vx-player-card .pc-legend-title{color:#f5f0ff!important}
 .vx-player-card .pc-top{background:linear-gradient(100deg,color-mix(in srgb,var(--club,#8095a8) 28%,white),var(--club,#8095a8));border-radius:18px;padding:calc(var(--u) * 9)}
 .vx-player-card .pc-brand,.vx-player-card .pc-position{background:#f6fafc;color:#142a38;border-color:#bacad4;font-style:normal}
 .vx-player-card .pc-brand b,.vx-player-card .pc-brand span,.vx-player-card .pc-brand small{color:#142a38}
@@ -18061,6 +18066,20 @@ def _vx_build_review_timeline(review_pkg, timing):
         # overlap because it contains silence, not narration.
         pause = .18 if segment.get("kind") == "bench" or segment["id"] == "bench_intro" else .35
         cursor = min(float(segment["t1"]), float(segment["speech_end_at"]) + pause)
+        if player_id is not None or segment.get("spotlight_player_id") is not None:
+            # Fully visible for four seconds, EXCLUDING the .20 entrance and
+            # .12 exit. Keep the actual measured speech end independently.
+            card_end = max(float(segment["speech_end_at"]), float(segment["reveal_at"]) + 4.32)
+            segment["card_end_at"] = card_end
+            if segment.get("kind") == "starter":
+                segment["hero_exit_at"] = card_end
+                segment["hero_off"] = card_end + float(timing["hero_fade_out"])
+                if is_first_player:
+                    timing["goalkeeper_card_out"] = card_end
+            cursor = max(cursor, card_end + (1.03 if player_id is not None and index < len(review_segments)-1 else 0))
+        elif segment["id"] in ("market_buy","market_hold","market_sell"):
+            segment["t1"] = max(float(segment["t1"]), float(start) + 4.64)
+            cursor = max(cursor,float(segment["t1"]))
 
     if not first_player_seen:
         raise RuntimeError("Goalkeeper narration segment is missing from GW Review.")
@@ -18101,6 +18120,8 @@ if _actual_sync_ids != _expected_sync_ids:
 for s in _player_sync_segments:
     if not (float(s["t0"]) <= float(s["reveal_at"]) < float(s["t1"])):
         raise RuntimeError(f"Reveal outside narration window: {s['id']}")
+    if float(s["card_end_at"]) - float(s["reveal_at"]) < 4.32 - 1e-6:
+        raise RuntimeError(f"Player card failed four-second full-visibility floor: {s['id']}")
     if s.get("kind") == "starter":
         if abs(float(s["hero_on"])-float(s["reveal_at"])) > 1e-6:
             raise RuntimeError(f"Hero/pitch reveal not aligned to Ryan name: {s['id']}")
@@ -18159,7 +18180,7 @@ for _audio_index, _segment in enumerate(pkg["segments"]):
 _review_audio_filters.append(
     "".join(_review_audio_labels)
     + f"amix=inputs={len(_review_audio_labels)}:duration=longest:normalize=0,"
-      f"apad=pad_dur={float(GW_REVIEW_ANIMATION_TIMING['final_hold']):.6f},"
+      f"apad=whole_dur={TOTAL:.6f},"
       f"atrim=start=0:end={TOTAL:.6f}[reviewmaster]"
 )
 
@@ -18588,7 +18609,7 @@ window.__seek=function(t){
 
         if(!el) return;
 
-        const end=Number(s.speech_end_at ?? s.t1);
+        const end=Number(s.card_end_at ?? s.speech_end_at ?? s.t1);
         const flightSeconds=Number(timing.hero_to_pitch_duration||.56);
         const p=ease((t-end-flightSeconds)/Number(timing.entrance_duration||.42));
         el.style.opacity=p;
@@ -18616,7 +18637,7 @@ window.__seek=function(t){
         const el=$v(`#vxb_${s.player_id}`);
         if(!el) return;
 
-        const end=Number(s.speech_end_at ?? s.t1);
+        const end=Number(s.card_end_at ?? s.speech_end_at ?? s.t1);
         const flightSeconds=Number(timing.hero_to_pitch_duration||.56);
         const p=ease((t-end-flightSeconds)/Number(timing.entrance_duration||.42));
         el.style.opacity=p;
@@ -18631,11 +18652,11 @@ window.__seek=function(t){
     const heroSeg = VX.segments
       .filter(s => s.player_id && (s.kind==="starter" || s.kind==="bench") &&
         t >= Math.max(s.t0, Number(s.hero_on ?? s.reveal_at)-.14) &&
-        t < Number(s.speech_end_at ?? s.t1))
+        t < Number(s.card_end_at ?? s.speech_end_at ?? s.t1))
       .sort((a,b)=>Number(b.reveal_at)-Number(a.reveal_at))[0];
 
     const spotlight = VX.segments.find(s => s.spotlight_player_id &&
-      t >= Math.max(s.t0, s.reveal_at-.14) && t < s.speech_end_at);
+      t >= Math.max(s.t0, s.reveal_at-.14) && t < Number(s.card_end_at ?? s.speech_end_at));
     const activeHero = spotlight || (t < VX.metrics_t ? heroSeg : null);
 
     const desk = (VX.market_cards || []).find(item => VX.segments.some(
@@ -18664,7 +18685,7 @@ window.__seek=function(t){
             const nameAt=Number(activeHero.hero_on ?? activeHero.reveal_at);
             const enterAt=Math.max(activeHero.t0,nameAt-.14);
             const ein=.18+.82*ease((t-enterAt)/.20);
-            const spokenEnd=Number(activeHero.speech_end_at ?? activeHero.t1);
+            const spokenEnd=Number(activeHero.card_end_at ?? activeHero.speech_end_at ?? activeHero.t1);
             const eout=1-ease((t-(spokenEnd-.12))/.12);
             const vis=Math.min(ein,eout);
 
@@ -18691,8 +18712,8 @@ window.__seek=function(t){
     /* ---------- HERO CARD FLIES TO ORIGINAL PITCH/BENCH SLOT ---------- */
     const flightSeconds=Number(timing.hero_to_pitch_duration||.56);
     const flying=VX.segments.find(s => s.player_id &&
-      t >= Number(s.speech_end_at ?? s.t1) &&
-      t < Number(s.speech_end_at ?? s.t1)+flightSeconds);
+      t >= Number(s.card_end_at ?? s.speech_end_at ?? s.t1) &&
+      t < Number(s.card_end_at ?? s.speech_end_at ?? s.t1)+flightSeconds);
     const flightEl=$v("#vxHeroFlight");
     if(flying && !desk){
         const p=[...VX.starters,...VX.bench].find(x=>x.id===flying.player_id);
@@ -18709,7 +18730,7 @@ window.__seek=function(t){
             if(window.VXPlayerCard.fitText) window.VXPlayerCard.fitText(mounted);
             window.__vxFlightPlayer=p.id;
         }
-        const q=ease((t-Number(flying.speech_end_at ?? flying.t1))/flightSeconds);
+        const q=ease((t-Number(flying.card_end_at ?? flying.speech_end_at ?? flying.t1))/flightSeconds);
         flightEl.style.visibility="visible";
         flightEl.style.width=from.width+"px";
         flightEl.style.height=from.height+"px";
@@ -18723,7 +18744,7 @@ window.__seek=function(t){
     }
     document.documentElement.dataset.vxSquadSettled=String(
       VX.segments.filter(s=>s.player_id && t >=
-        Number(s.speech_end_at ?? s.t1)+flightSeconds).length
+        Number(s.card_end_at ?? s.speech_end_at ?? s.t1)+flightSeconds).length
     );
     if(desk) benchPanel.style.setProperty("opacity",0,"important");
     $v("#pitchGW").textContent=desk
@@ -18936,7 +18957,7 @@ _review_motion_windows = [
 for _segment in pkg["segments"]:
     if _segment.get("player_id") is not None or _segment.get("spotlight_player_id") is not None:
         _name_at = float(_segment["reveal_at"])
-        _speech_end = float(_segment["speech_end_at"])
+        _speech_end = float(_segment.get("card_end_at", _segment["speech_end_at"]))
         _review_motion_windows.extend([
             {"id": f"{_segment['id']}_name", "start": max(float(_segment["t0"]), _name_at - .14),
              "end": min(_speech_end, _name_at + .20)},
@@ -24381,7 +24402,7 @@ else:
                 # its pitch slot AFTER speech. Old hero_exit_at/hero_off
                 # metadata do not describe this live seek engine and must
                 # not be used for pitch-presence assertions.
-                goalkeeper_speech_end = float(_vx17_first_segment["speech_end_at"])
+                goalkeeper_speech_end = float(_vx17_first_segment.get("card_end_at", _vx17_first_segment["speech_end_at"]))
                 goalkeeper_exit_mid = goalkeeper_speech_end - 0.06
                 goalkeeper_exit_done = goalkeeper_speech_end + 0.05
                 goalkeeper_landed = (
@@ -25155,7 +25176,7 @@ for key,text in scripts.items():
     if key == "02_fdr":
         from vortex.day1_transfer_outlook import NARRATION_LIMIT as TRANSFER_NARRATION_LIMIT
         if manifest[key]["duration"] >= TRANSFER_NARRATION_LIMIT:
-            text, _ = transfer_narration(VX_TRANSFER_OUTLOOK, _vx_transfer_spoken_name, compact=True)
+            text, VX_TRANSFER_BEATS = transfer_narration(VX_TRANSFER_OUTLOOK, _vx_transfer_spoken_name, compact=True)
             manifest[key] = await make_audio(key, text)
         if manifest[key]["duration"] >= TRANSFER_NARRATION_LIMIT:
             raise RuntimeError("Market Outlook narration exceeds the under-two-minute export budget")

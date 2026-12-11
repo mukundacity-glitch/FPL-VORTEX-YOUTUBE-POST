@@ -708,7 +708,7 @@ def build_editorial_review(
 
 
 def tighten_review_narration(segments, starters, context, *, review_gw, points,
-                             rank_change, partial, automatic_subs):
+                             rank_change, partial, automatic_subs, bench=()):
     """Replace the spoken copy while retaining the existing player and panel cue IDs."""
     by_id = {segment['id']: segment for segment in segments}
     if points is None:
@@ -722,11 +722,39 @@ def tighten_review_narration(segments, starters, context, *, review_gw, points,
             lead += ', with overall rank holding steady'
         lead += '.'
 
-    for segment in segments:
-        if segment.get('player_id') is not None:
-            segment['text'] = segment['spoken_name'] + '.'
+    roster = {int(p['id']): p for p in [*starters, *bench]}
+    for index, segment in enumerate(segments):
+        if segment.get('player_id') is None:
+            continue
+        pid = int(segment['player_id'])
+        ctx = context[pid]
+        player = roster.get(pid, {})
+        name = segment['spoken_name']
+        state = str(player.get('review_state') or 'UNKNOWN').upper()
+        stats = ctx.get('stats') or {}
+        minutes, points = _integer(stats.get('minutes')), _integer(stats.get('total_points'))
+        unit = 'point' if points == 1 else 'points'
+        if state == 'FINAL' and minutes is not None and minutes > 0 and points is not None:
+            facts = [
+                f'{name} recorded {points} {unit} in {minutes} minutes.',
+                f'{name} had {minutes} minutes and finished on {points} {unit}.',
+                f'For {name}, the return was {points} {unit} from {minutes} minutes.',
+            ]
+            line = facts[index % len(facts)]
+        elif state in ('LIVE','PARTIAL','PROVISIONAL') and minutes is not None and minutes > 0 and points is not None:
+            line = f'{name} has {points} {unit} so far; the return is provisional.'
+        elif state in ('FINAL','DID_NOT_PLAY') and minutes == 0:
+            line = f'{name} did not play in the completed match.'
+        else:
+            line = f'{name} has no verified final return in this snapshot.'
+        if segment.get('spotlight'):
+            if str(ctx.get('status') or 'a').lower() != 'a':
+                line += ' I would wait for an official availability update.'
+            elif state == 'FINAL' and minutes is not None and 0 < minutes < 65:
+                line += ' Watch the role, but one short outing does not establish a trend.'
+        segment['text'] = line
     first = by_id[f"player_{starters[0]['id']}"]
-    first['text'] = f"In goal, {first['spoken_name']} was the starting pick."
+    first['text'] = "In goal, " + first['text']
 
     captain = next((p for p in starters if p.get('captain')), None)
     flagged = next((p for p in starters
@@ -762,10 +790,7 @@ def tighten_review_narration(segments, starters, context, *, review_gw, points,
                             'I’d only change my approach if there was a warning I could have spotted before the deadline.'),
         'availability_review': news,
         'review_close': 'That was the deadline lineup.',
-        'market_intro': 'The market cards show where managers are moving.',
-        'market_buy': 'For a buy, ask how often you’d start them.',
-        'market_hold': 'A hold gives you another deadline to judge the role.',
-        'market_sell': 'For a sell, check who takes the spot.',
+        'market_intro': 'Now the transfer dilemmas. A popular move still needs a football reason.',
         'editorial_squad_context': 'Start your plan with the current squad.',
         'editorial_squad_data': 'Price the move at your actual selling price.',
         'editorial_routes': 'Check the bank and your free transfers before acting.',
