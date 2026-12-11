@@ -87,3 +87,37 @@ def test_rejects_overlength_finished_media(monkeypatch):
         publish_private.validate_master(None, max_duration=720)
     probe["duration"] = 720
     assert publish_private.validate_master(None, max_duration=720) == probe
+
+
+def test_sealed_episode_rejects_late_news_before_delivery(tmp_path):
+    from datetime import datetime, timedelta, timezone
+
+    from day3.live_evidence import VERSION, SourceChanged
+    from day3.verify_evidence import finalize_evidence_bundle, verify_bundle
+
+    snapshot, model = episode(17, "Beta")
+    _, ids = build_episode(snapshot, model, plan="ROLL")
+    bootstrap, fixtures = snapshot["_bootstrap"], snapshot["_short_fixtures"]
+    now = datetime.now(timezone.utc)
+    deadline = (now + timedelta(hours=1)).isoformat()
+    bootstrap["events"] = [{"id": 17, "deadline_time": deadline}]
+    snapshot.update(version=VERSION, cutoff=now.isoformat(), deadline=deadline, fixtures=fixtures,
+                    frozen_endpoint_hash="fixture", source_hash="fixture")
+    snapshot["final_thoughts"] = {
+        "player_ids": sorted(ids), "input_state": official_inputs(bootstrap, fixtures, 17, ids),
+    }
+    data, video = tmp_path / "DATA", tmp_path / "MP4"
+    data.mkdir()
+    video.mkdir()
+    script = data / "news.txt"
+    script.write_text("Beta4 is flagged.", encoding="utf-8")
+    (video / "FINAL_THOUGHTS_COMBINED.mp4").write_bytes(b"fixture")
+    finalize_evidence_bundle({
+        "DAY3_EVIDENCE": snapshot, "OUTPUT_ROOT": tmp_path,
+        "vx_export_narration_scripts": lambda **_: [script],
+    })
+    sources = {"/bootstrap-static/": bootstrap, "/fixtures/": fixtures}
+    verify_bundle(tmp_path, sources.__getitem__)
+    bootstrap["elements"][3]["news"] = "A later update changes the availability outlook"
+    with pytest.raises(SourceChanged, match="Final Thoughts changed"):
+        verify_bundle(tmp_path, sources.__getitem__)
