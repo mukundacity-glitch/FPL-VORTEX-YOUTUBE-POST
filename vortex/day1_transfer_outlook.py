@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from .day1_player_hero import number
+from .day1_scene3 import tile_rating
 from .football_identity import full_club_name
 from .day1_title import select_title_hook
 
@@ -23,11 +24,13 @@ def _count(value):
     return int(parsed) if parsed is not None and parsed >= 0 and parsed.is_integer() else None
 
 
-def build_outlook(bootstrap, fixtures, gameweek, captured_at):
+def build_outlook(bootstrap, fixtures, gameweek, captured_at, *, fdr=(), eo_by_player=None):
     next_event = [event["id"] for event in bootstrap["events"] if event.get("is_next")]
     if next_event != [gameweek]:
         raise ValueError("Transfer snapshot does not match the official upcoming gameweek")
     teams = {team["id"]: team for team in bootstrap["teams"]}
+    ratings = {(int(row["fixture_id"]), int(row["team_id"])): row for row in fdr}
+    eo_by_player = eo_by_player or {}
     positions = {p["id"]: (p["singular_name"], p["singular_name_short"])
                  for p in bootstrap["element_types"]}
     upcoming = sorted((fixture for fixture in fixtures if fixture.get("event") == gameweek),
@@ -42,6 +45,7 @@ def build_outlook(bootstrap, fixtures, gameweek, captured_at):
             continue
         team_id = element["team"]
         position, short_position = positions[element["element_type"]]
+        fdr_side = "defence" if short_position in ("DEF", "GK") else "attack"
         opponents = [full_club_name(teams[f["team_a"] if f["team_h"] == team_id else f["team_h"]], speech=True)
                      for f in upcoming if team_id in (f["team_h"], f["team_a"])]
         players.append({
@@ -49,6 +53,7 @@ def build_outlook(bootstrap, fixtures, gameweek, captured_at):
             "club": teams[team_id].get("short_name") or full_club_name(teams[team_id], speech=True),
             "position": position, "short_position": short_position,
             "price": cost / 10 if cost is not None else None,
+            "eo": number(eo_by_player.get(element["id"])),
             "in": incoming, "out": outgoing, "net": incoming - outgoing,
             "form": number(element.get("form")), "status": element.get("status"),
             "chance": number(element.get("chance_of_playing_next_round")),
@@ -64,7 +69,8 @@ def build_outlook(bootstrap, fixtures, gameweek, captured_at):
             "yellow_cards": _count(element.get("yellow_cards")),
             "fixture_run": [
                 {"gw": match["event"], "opponent": teams[match["team_a"] if match["team_h"] == team_id else match["team_h"]].get("short_name") or full_club_name(teams[match["team_a"] if match["team_h"] == team_id else match["team_h"]], speech=True),
-                 "venue": "H" if match["team_h"] == team_id else "A"}
+                 "venue": "H" if match["team_h"] == team_id else "A",
+                 **tile_rating(ratings.get((match["id"], team_id), {}).get(f"{fdr_side}_fdr_model"))}
                 for match in sorted(fixtures, key=lambda m: (m.get("event") or 99, m.get("kickoff_time") or "", m["id"]))
                 if type(match.get("event")) is int and gameweek <= match["event"] <= gameweek + 4
                 and team_id in (match["team_h"], match["team_a"])

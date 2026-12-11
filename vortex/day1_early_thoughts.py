@@ -31,16 +31,22 @@ def _card(player, assets, limits):
     for index,(label,val,dec) in enumerate(metrics):
         width = 100 * max(0, val) / limits[index] if val is not None and limits[index] > 0 else 0
         bars.append(f'<div class="decision-metric"><span>{label}</span><b>{_fmt(val,dec)}</b><div class="decision-track"><i style="--width:{min(100,width):.2f}%"></i></div></div>')
-    fixtures = "".join(f'<span><small>GW {row["gw"]}</small><b>{escape(str(row["opponent"]))} ({row["venue"]})</b></span>' for row in player.get("fixture_run",[])[:5])
+    fixtures = "".join(
+        f'<span><small>GW {row["gw"]}</small><b>{escape(str(row["opponent"]))} ({row["venue"]})</b>'
+        f'<strong class="decision-fdr" data-band="{row["band"]}">{row["rating"]}</strong></span>'
+        for row in player.get("fixture_run", [])[:5]
+    )
     status = player.get("status")
     chance = player.get("chance")
     availability = {"i":"Injured","s":"Suspended","u":"Unavailable","n":"Unavailable","d":"Doubtful"}.get(status,"Available" if status=="a" else "Status unknown")
     if chance is not None and 0 <= chance < 100:
         availability += f" · {chance:g}% chance"
     price = "£"+_fmt(player["price"],1)+"m" if player.get("price") is not None else "Price unavailable"
+    eo = player.get("eo")
+    eo_text = "—" if eo is None else f"{eo:.1f}%"
     return f'''<article class="decision-card {tier}" style="--club:{club_colour(player.get("club"))}">
       <div class="decision-person"><div class="decision-rank">{rank_text}</div>{image}{badge}</div>
-      <div class="decision-data"><h2>{escape(player["name"])}</h2><div class="decision-meta">{escape(player["short_position"])} · {price} · {escape(availability)}</div>
+      <div class="decision-data"><h2>{escape(player["name"])}</h2><div class="decision-meta">{escape(player["short_position"])} · Price {price} · EO% (Top 10K) {eo_text} · {escape(availability)}</div>
       <div class="decision-returns"><div><small>Minutes</small><b>{_fmt(mins)}</b></div><div><small>Starts</small><b>{_fmt(starts)}</b></div><div><small>Goals / assists</small><b>{_fmt(player.get("goals"))} / {_fmt(player.get("assists"))}</b></div></div>
       {''.join(bars)}<div class="decision-fixtures">{fixtures or '<span>Fixtures unavailable</span>'}</div>
       <div class="decision-transfers">Transfers in {player["in"]:,} · out {player["out"]:,} · yellow cards {_fmt(player.get("yellow_cards"))}</div></div></article>'''
