@@ -134,15 +134,12 @@ class EditorialTests(unittest.TestCase):
         self.assertIn('1 point.', second['text'])
         self.assertNotIn('1 points', second['text'])
 
-    def test_conversational_voice_profiles_use_supported_controls(self):
-        p=review_voice_profile('analysis')
-        self.assertEqual(set(p),{'rate','pitch','volume'})
-        self.assertNotEqual(review_voice_profile('intro'),review_voice_profile('warning'))
-        self.assertEqual(p['rate'],'+6%')
-        self.assertEqual(review_voice_profile('intro')['rate'], '+8%')
-        self.assertEqual(review_voice_profile('key_stat')['rate'], '+7%')
-        self.assertEqual(review_voice_profile('warning')['rate'], '+3%')
-        self.assertEqual(review_voice_profile('outro')['rate'], '+3%')
+    def test_conversational_voice_profiles_match_wc_fh(self):
+        from day3.wcfh_delivery import INTRO_PROFILE, PROFILE
+
+        self.assertEqual(review_voice_profile('intro'), INTRO_PROFILE)
+        for mood in ('analysis', 'key_stat', 'warning', 'outro'):
+            self.assertEqual(review_voice_profile(mood), PROFILE)
 
     def test_captions_follow_word_boundaries(self):
         one=dict(id='a',t0=0.,t1=3.,duration=3.,words=[
@@ -273,15 +270,5 @@ class VarietyTests(unittest.TestCase):
         self.assertTrue(any('We got' in text or 'brought in' in text or 'finished the week' in text
                             for text in players))
         self.assertIn('Do not force it', ' '.join(item['text'] for item in scripts))
-
-    def test_voice_varies_between_players_but_keeps_safe_bounds(self):
-        profiles={tuple(review_voice_profile('analysis',v).items()) for v in range(1,16)}
-        self.assertGreater(len(profiles),3)
-        for v in range(0,40):
-            p=review_voice_profile('analysis',v)
-            self.assertTrue(4<=int(p['rate'].rstrip('%'))<=8)
-            self.assertTrue(-3<=int(p['pitch'].removesuffix('Hz'))<=-1)
-        self.assertEqual(review_voice_profile('analysis'),review_voice_profile('analysis',0))
-        self.assertEqual(review_voice_profile('outro',7),review_voice_profile('outro'))
 
 if __name__=='__main__':unittest.main()

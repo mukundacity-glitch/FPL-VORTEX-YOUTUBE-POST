@@ -96,7 +96,7 @@ class Day1EditorialIntegrationTests(unittest.TestCase):
 
     def test_measured_voice_and_subtitles_replace_short_report(self):
         source = SOURCE.read_text(encoding="utf-8")
-        self.assertIn("review_voice_profile(mood, variation=", source)
+        self.assertIn("review_voice_profile(mood)", source)
         self.assertIn('word_timed_vtt(pkg["segments"], max_words=8, max_seconds=3.8)', source)
         self.assertIn("measured_audio_report(", source)
         self.assertIn("gw_review_editorial_qa.json", source)
@@ -123,7 +123,7 @@ class Day1EditorialIntegrationTests(unittest.TestCase):
         self.assertIn('Day 1 final MP4 has missing or invalid duration', workflow)
         self.assertNotIn('Day 1 exceeds strict 7-minute MP4 limit', workflow)
         self.assertLess(workflow.index("Day 1 soft 7-minute goal exceeded"),
-                        workflow.index("Upload selected Day 1 profile privately to YouTube"))
+                        workflow.index("Upload final Day 1 privately to YouTube"))
 
 
 if __name__ == "__main__":
