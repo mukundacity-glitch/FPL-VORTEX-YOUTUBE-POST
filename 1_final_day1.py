@@ -14675,8 +14675,10 @@ if model_fixture_fdr_df.empty:
 _vx_fdr_rows = []
 for _vx_team_id, _vx_meta in sorted(team_meta_by_id.items()):
     _vx_fixture_slots = []
+    _vx_overall_slots = []
     _vx_attack_slots = []
     _vx_defence_slots = []
+    _vx_exact_overall = []
     _vx_exact_attack = []
     _vx_exact_defence = []
 
@@ -14687,6 +14689,7 @@ for _vx_team_id, _vx_meta in sorted(team_meta_by_id.items()):
         ].sort_values("fixture_id", kind="stable")
 
         _vx_labels = []
+        _vx_overall_values = []
         _vx_attack_values = []
         _vx_defence_values = []
         for _, _vx_model_row in _vx_gw_model.iterrows():
@@ -14695,12 +14698,16 @@ for _vx_team_id, _vx_meta in sorted(team_meta_by_id.items()):
             )
             _vx_attack = float(_vx_model_row["attack_fdr_model"])
             _vx_defence = float(_vx_model_row["defence_fdr_model"])
+            _vx_overall = (_vx_attack + _vx_defence) / 2 if _vx_display_ratings is not None else _vx_attack
+            _vx_overall_values.append(_vx_overall)
+            _vx_exact_overall.append(_vx_overall)
             _vx_attack_values.append(_vx_attack)
             _vx_defence_values.append(_vx_defence)
             _vx_exact_attack.append(_vx_attack)
             _vx_exact_defence.append(_vx_defence)
 
         _vx_fixture_slots.append(" / ".join(_vx_labels) if _vx_labels else "BLANK")
+        _vx_overall_slots.append(" + ".join(f"{value:.2f}" for value in _vx_overall_values) or "—")
         _vx_attack_slots.append(
             " + ".join(f"{value:.2f}" for value in _vx_attack_values)
             if _vx_attack_values else "—"
@@ -14715,13 +14722,13 @@ for _vx_team_id, _vx_meta in sorted(team_meta_by_id.items()):
         "team": str(_vx_meta.get("name") or _vx_team_id),
         "team_short": str(_vx_meta.get("short") or _vx_team_id).upper(),
         "fixtures": _vx_fixture_slots,
-        "fdr": _vx_attack_slots,
+        "fdr": _vx_overall_slots,
         "attack_fdr": _vx_attack_slots,
         "defence_fdr": _vx_defence_slots,
-        "average_fdr": float(np.mean(_vx_exact_attack)) if _vx_exact_attack else np.nan,
+        "average_fdr": float(np.mean(_vx_exact_overall)) if _vx_exact_overall else np.nan,
         "average_attack_fdr": float(np.mean(_vx_exact_attack)) if _vx_exact_attack else np.nan,
         "average_defence_fdr": float(np.mean(_vx_exact_defence)) if _vx_exact_defence else np.nan,
-        "fixture_ease": float(np.mean([6.0 - x for x in _vx_exact_attack])) if _vx_exact_attack else np.nan,
+        "fixture_ease": float(6.0 - np.mean(_vx_exact_overall)) if _vx_exact_overall else np.nan,
         "fdr_source": _vx_fdr_source,
     })
 
@@ -15890,7 +15897,11 @@ def vx_review_context(player: dict[str, Any]) -> dict[str, Any]:
         opponent_id = fixture["team_a"] if home else fixture["team_h"]
         opponent = str((review_teams.get(opponent_id) or {}).get("name") or "")
         if opponent:
-            fixtures.append({"opponent": opponent, "home": home, "gw": fixture["event"], "fdr": vx_review_number(fixture.get("fdr"))})
+            if _vx_display_ratings is None:
+                rating = fixture.get("fdr")
+            else:
+                rating = _vx_display_ratings.get((fixture["id"], element["team"]), {}).get("overall_fdr")
+            fixtures.append({"opponent": opponent, "home": home, "gw": fixture["event"], "fdr": vx_review_number(rating)})
     points = {}
     live_element = next((row for row in live.get("elements", []) if int(row.get("id") or 0) == identity), {})
     for fixture in live_element.get("explain", []):
