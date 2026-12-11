@@ -23682,7 +23682,7 @@ if SLIDE_SELECTION.get("02_fdr", True):
     VX_TRANSFER_OUTLOOK = build_outlook(
         data["bootstrap"], data["fixtures"].to_dict("records"), int(NEXT_GW),
         datetime.fromisoformat(data_snapshot_timestamp),
-        fdr=fixture_fdr_model_only.to_dict("records"),
+        fdr=_vx_model_fdr_rows,
         eo_by_player=_eo_pivot.set_index("player_id").get("eo_top_10k", pd.Series(dtype=float)).to_dict(),
     )
     if VX_TRANSFER_OUTLOOK["title_hook"] != VX_EARLY_THOUGHTS_HOOK:
