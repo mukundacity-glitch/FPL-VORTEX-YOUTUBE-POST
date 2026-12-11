@@ -29,7 +29,7 @@ def require(ok, message):
     if not ok:
         raise ValueError(message)
 
-def build_payload(doc, receipt, observations, provenance, now):
+def build_payload(doc, receipt, observations, provenance, now, asset_manifest):
     gw = receipt['start_gameweek']
     require(stamp(receipt['calculated_at']) <= now < stamp(receipt['target_deadline']), 'Forecast not pre-deadline')
     require((now-stamp(receipt['calculated_at'])).total_seconds() <= 12*3600, 'Stale forecast')
@@ -55,6 +55,9 @@ def build_payload(doc, receipt, observations, provenance, now):
             fixtures[row['player_id']].append(row)
     team_fixtures = {r['fixture_id']:r for r in doc['tables']['team_fixture'] if r['gameweek']==gw}
     teams = {r['id']:r for r in doc['teams']}
+    require(asset_manifest['season']==receipt['season'] and asset_manifest['gameweek']==gw, 'Asset edition mismatch')
+    assets = asset_manifest['players']
+    require(set(assets)==set(roster), 'Incomplete player asset coverage')
     candidates = {}
     for row in doc['tables']['player_gameweek']:
         if row['gameweek'] != gw:
@@ -80,7 +83,7 @@ def build_payload(doc, receipt, observations, provenance, now):
             availability_flag=p['status'], chance_of_playing_pct=p['chance_of_playing_next_round'],
             yellow_cards=yellows, yellow_card_display=f'{yellows}/5' if yellows is not None and gw<=19 else None,
             price_change_momentum=market_rows[pid],
-            model_verdict=None, fixtures=match_data, cutout=None, crest=None, player_code=p['player_code'], team_code=teams[p['team_id']]['code'], coverage=row['coverage'])
+            model_verdict=None, fixtures=match_data, cutout=assets[pid]['cutout']['path'], crest=assets[pid]['crest']['path'], asset_verification=assets[pid], xMins=mins if complete else None, xGI=(sum(f['expected_goals']+f['expected_assists'] for f in parts) if complete and parts and all(f.get('expected_goals') is not None and f.get('expected_assists') is not None for f in parts) else None), price=p['price'], player_code=p['player_code'], team_code=teams[p['team_id']]['code'], coverage=row['coverage'])
     require(set(candidates)==set(roster), 'Incomplete active gameweek roster')
     ranked = sorted((p for p in candidates.values() if p['xPts'] is not None), key=lambda p:(-p['xPts'], -(p['minutes_share_pct'] or 0),p['player_id']))
     scope = 'generic_free_hit_one_week'
@@ -94,7 +97,7 @@ def build_payload(doc, receipt, observations, provenance, now):
     require([p['bench_order'] for p in bench]==[1,2,3,4], 'Invalid bench order')
     unavailable={'manager_state':'No verified personalized FT, bank, chips or squad in this edition',
         'transfer_matrix':'No personalized transfer or roll scenarios', 'model_edge_score':'No published model edge score',
-        'model_verdict':'No published PLAY/HOLD/AVOID verdict', 'assets':'No published player cutout or crest mapping',
+        'model_verdict':'No published PLAY/HOLD/AVOID verdict',
         'price_risk':'Price pressure is not a calibrated rise/drop probability'}
     if coverage_market['non_null']['price_pressure_pct'] < coverage_market['players']:
         unavailable['price_pressure_pct']='Upstream price pressure unavailable for some players; consult market coverage'
@@ -104,7 +107,7 @@ def build_payload(doc, receipt, observations, provenance, now):
         transfer_matrix=dict(status='unavailable', scenarios=[]), bench_order=dict(scope=scope, starting_xi=xi, bench=bench),
         captaincy=dict(ranking=ranked[:10], differentials=[p for p in ranked if p['differential']][:10]),
         final_squad=dict(scope=scope, personalized=False, starting_xi=xi, bench=bench, captain_adjusted_xpts=plan['captain_adjusted_xpts'], next_gw_chip_notes=None),
-        market_coverage=coverage_market, unavailable=unavailable, definitions=dict(npxGI_per90='90 × (forecast non-penalty goals + forecast assists) / forecast minutes', minutes_share_pct='expected minutes / scheduled fixture minutes × 100', yellow_cards='settled season total; /5 only shown before GW20, not a suspension prediction', price_change_momentum='official observed market pressure, not probability', clean_sheet_probability='team model probability, not bookmaker odds'))
+        asset_coverage={k:v for k,v in asset_manifest.items() if k!='players'}, market_coverage=coverage_market, unavailable=unavailable, definitions=dict(npxGI_per90='90 × (forecast non-penalty goals + forecast assists) / forecast minutes', minutes_share_pct='expected minutes / scheduled fixture minutes × 100', yellow_cards='settled season total; /5 only shown before GW20, not a suspension prediction', price_change_momentum='official observed market pressure, not probability', clean_sheet_probability='team model probability, not bookmaker odds'))
 
 def git_env():
     env=os.environ.copy()
@@ -132,7 +135,7 @@ def sync(root):
 
 def export(root, output):
     now=datetime.now(timezone.utc); root=sync(root)
-    git(root,'fetch','--no-tags','--depth=1','origin','main')
+    git(root,'fetch','--no-tags','--depth=1','origin',os.environ.get('FPL_DATA_REF','main'))
     contract_commit=git(root,'rev-parse','FETCH_HEAD').decode().strip()
     contract=json.loads(git(root,'show',contract_commit+':consumer/consumer.json'))
     require(contract['repository']==REPO.split('github.com/')[1],'Wrong contract repository')
@@ -164,7 +167,11 @@ def export(root, output):
         receipt=fetch_current(edition,token=token,now=now,target=lambda _:target)
         doc=json.loads((edition/'current-predictions.json').read_bytes())
         provenance=dict(url=REPO,sync_timestamp=now.isoformat(),branch=contract['live_forecast']['ref'],commit=receipt['engine_commit'],run_id=receipt['run_id'],forecast_sha256=receipt['forecast_sha256'],contract_commit=contract_commit,observation_commit=obs_commit,observations_as_of=obs_receipt['market_as_of'],observation_snapshot_sha256=obs_receipt['bundle_sha256'],source_files_read=['consumer/consumer.json','consumer/current.py','consumer/verify_forecast.py',product['receipt'],product['file'],'current-predictions.json','receipt.json','metrics/manifest.json'])
-        payload=build_payload(doc,receipt,observations,provenance,now)
+        asset_config=contract['day3_assets']
+        (reader/'day3_assets.py').write_bytes(git(root,'show',contract_commit+':'+asset_config['resolver']))
+        from day3_assets import resolve
+        asset_manifest=resolve(doc,receipt,observations,Path.cwd(),Path.cwd()/asset_config['asset_output'],asset_config)
+        payload=build_payload(doc,receipt,observations,provenance,now,asset_manifest)
     output.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.NamedTemporaryFile(mode='w',dir=output.parent,delete=False,encoding='utf-8') as f:
         tmp=Path(f.name); json.dump(payload,f,indent=2,allow_nan=False); f.write('\n')
