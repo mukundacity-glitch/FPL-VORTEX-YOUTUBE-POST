@@ -1,0 +1,13 @@
+{
+  "manager_id": 145784,
+  "broadcast_config": "src/components/4k/template.json",
+  "component_dir": "src/components/4k",
+  "template_aliases": ["Vortex.png", "src/components/4k/assets/day3/4.png", "src/components/4k/assets/day3/67614.png"],
+  "tint_alpha": 214,
+  "duration_seconds": 40,
+  "fps": 60,
+  "cue_seconds": [0, 4, 9, 15, 21, 28, 34, 40],
+  "reveal_frames": 18,
+  "candidate_limit": 4,
+  "differential_ownership_pct": 10
+}
