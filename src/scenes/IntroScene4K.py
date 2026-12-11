@@ -124,21 +124,25 @@ class IntroScene4K:
         spec=importlib.util.spec_from_file_location('topic3_broadcast',root/config['component_dir']/'components.py')
         mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
         bc=load(root/config['broadcast_config'])
-        bc.update(template_aliases=config['template_aliases'],tint_alpha=config['tint_alpha'])
-        self.frame=mod.BroadcastFrame4K(payload,bc,root,design_root,allow_upscale=preview)
+        bc.update(tint_alpha=config['tint_alpha'])
+        self.frame=mod.BroadcastFrame4K(payload,bc,root,design_root,allow_upscale=False)
         self.root=root
 
     def _asset(self,p,key):
         # Only payload-supplied, repository-relative PNG assets; never guess asset paths.
         value=p.get(key)
         if not isinstance(value,str) or not value:
-            return None
+            raise ValueError(f'Missing required {key} for player {p.get("player_id")}')
         relative=Path(value)
         if relative.is_absolute() or '..' in relative.parts:
             raise ValueError('Unsafe asset reference')
         resolved=(self.root/relative).resolve()
         if not resolved.is_relative_to(self.root) or resolved.suffix.lower()!='.png' or not resolved.is_file():
-            return None
+            raise FileNotFoundError(f'Invalid required {key} for player {p.get("player_id")}')
+        import hashlib
+        record = p['asset_verification'][key]
+        if record['path'] != value or hashlib.sha256(resolved.read_bytes()).hexdigest() != record['sha256']:
+            raise ValueError('Asset verification mismatch')
         return resolved
 
     def render(self,index):
