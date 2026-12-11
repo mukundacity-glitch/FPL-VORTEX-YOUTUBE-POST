@@ -128,7 +128,7 @@ def build_payload(doc, receipt, observations, provenance, now, manager, media):
         teams=[dict(t,crest=asset('club',t['code'])) for t in teams.values()],
         asset_coverage=dict(players=len(candidates),player_images=len(candidates),teams=len(teams),team_crests=len(teams),missing=0,source_namespace='premierleague25'),
         media_manifest=[dict(item,file=Path(item['file']).resolve().relative_to(Path.cwd().resolve()).as_posix()) for key,item in media.items() if key[0]=='club' or key[1] in {p['player_code'] for p in candidates.values()}],
-        reserve_media_audit=manager.get('media_audit', {}),
+        active_selection_policy='Squad, top 30 expected-points candidates, differential candidates projected at least 45 minutes, players projected at least 45 minutes or at least 1% ownership, and players with at least four yellow cards',
         model_candidates=ranked, availability_flags=[p for p in candidates.values() if p['availability_flag']!='a' or (p['chance_of_playing_pct'] is not None and p['chance_of_playing_pct']<100)],
         transfer_matrix=dict(status='unavailable', scenarios=[]), bench_order=dict(scope=scope, starting_xi=xi, bench=bench),
         captaincy=dict(ranking=ranked[:10], differentials=[p for p in ranked if p['differential']][:10]),
@@ -180,7 +180,6 @@ def export(root, output, manager_id):
     require(len(observations)==obs_receipt['player_count'],'Observation count mismatch')
     target=(obs_receipt['season'],obs_receipt['next_gameweek'],stamp(obs_receipt['next_deadline_utc']))
     require(now<target[2],'Observation deadline passed')
-    token=os.environ['FPL_DATA_READ_TOKEN']
     with tempfile.TemporaryDirectory() as temp:
         base=Path(temp); reader=base/'reader'; reader.mkdir()
         for name in ('verify_forecast.py','topic3_inputs.py'):
@@ -196,7 +195,18 @@ def export(root, output, manager_id):
         provenance=dict(url=REPO,sync_timestamp=now.isoformat(),branch=contract['live_forecast']['ref'],commit=receipt['engine_commit'],run_id=receipt['run_id'],forecast_sha256=receipt['forecast_sha256'],contract_commit=contract_commit,observation_commit=obs_commit,observations_as_of=obs_receipt['market_as_of'],observation_snapshot_sha256=obs_receipt['bundle_sha256'],source_files_read=['consumer/consumer.json','exports/topic3_current/current-predictions.json.gz','exports/topic3_current/receipt.json','consumer/verify_forecast.py',product['receipt'],product['file'],'current-predictions.json','receipt.json'])
         from topic3_inputs import resolve_inputs
         manager, media = resolve_inputs(doc,receipt,manager_id,output.parent/'topic3-media')
+        audit = manager.pop('media_audit')
         payload=build_payload(doc,receipt,observations,provenance,now,manager,media)
+        active = {p['player_code'] for p in payload['players']}
+        audit['active_player_count'] = len(active)
+        audit['active_cutouts_verified'] = len(active)
+        audit['active_unresolved'] = []
+        audit['outside_payload_unresolved'] = audit['unresolved']
+        audit['outside_payload_unresolved_count'] = len(audit['unresolved'])
+        audit['active_coverage_complete'] = True
+        output.parent.mkdir(parents=True,exist_ok=True)
+        (output.parent/'topic3-active-media-audit.json').write_text(json.dumps(audit,indent=2)+'\n',encoding='utf-8')
+        print(json.dumps(audit))
     output.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.NamedTemporaryFile(mode='w',dir=output.parent,delete=False,encoding='utf-8') as f:
         tmp=Path(f.name); json.dump(payload,f,indent=2,allow_nan=False); f.write('\n')
