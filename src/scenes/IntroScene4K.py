@@ -166,22 +166,23 @@ class IntroScene4K:
         spec=importlib.util.spec_from_file_location('topic3_broadcast',self.root/config['component_dir']/'components.py')
         mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
         bc=load(self.root/config['broadcast_config'])
-        bc.update(template_aliases=config['template_aliases'],tint_alpha=config['tint_alpha'])
+        bc.update(template_aliases=config['template_aliases'],tint_alpha=config['tint_alpha'],fps=config['fps'])
         from native_template import build_native
         build_native(self.root,design_root,config,bc)
         self.frame=mod.BroadcastFrame4K(payload,bc,self.root,design_root,allow_upscale=False)
-        self.frame.fps=config['fps'] # frame geometry is independent of timeline rate
         if (self.frame.x1-self.frame.x0,self.frame.y1-self.frame.y0)!=(3600,1580):raise ValueError('Wrong active area')
         self.images={}
         manifest={m['file']:m for m in payload['media_manifest']}
         import hashlib
-        for p in payload['players']:
-            for key in ('crest','cutout'):
+        start_year=int(payload['meta']['season'].split('-')[0])
+        expected_season=f'{start_year}-{start_year+1}'
+        for p,keys in [(p,('crest','cutout')) for p in payload['players']]+[(p,('crest',)) for p in payload['teams']]:
+            for key in keys:
                 path=self._asset(p,key)
                 if path in self.images:continue
                 item=manifest.get(p[key])
-                if item is None:raise ValueError('Asset missing provenance')
-                if item.get('sha256') and hashlib.sha256(path.read_bytes()).hexdigest()!=item['sha256']:raise ValueError('Asset hash mismatch')
+                if item is None or item.get('season')!=expected_season or item.get('kind')!=('player' if key=='cutout' else 'club'):raise ValueError('Asset missing current-season provenance')
+                if hashlib.sha256(path.read_bytes()).hexdigest()!=item.get('sha256'):raise ValueError('Asset hash mismatch')
                 with Image.open(path) as im:
                     im.verify()
                 with Image.open(path) as im:self.images[path]=im.convert('RGBA')
