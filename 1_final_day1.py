@@ -19335,6 +19335,9 @@ from vortex.day1_brief import build_intro_agenda, build_brief, render_brief, bui
 VX_BRIEF = build_brief(GW_REVIEW, next_gw=int(NEXT_GW),
     player_model_rows=phase10_player_fixture_expected_points.to_dict(orient="records"),
     fixture_model_rows=fixture_fdr_model_only.to_dict(orient="records"))
+from vortex.day1_title import title_hook_from_bootstrap, opening_question
+VX_EARLY_THOUGHTS_HOOK = title_hook_from_bootstrap(data["bootstrap"], int(NEXT_GW))
+VX_BRIEF["headlineDilemma"] = opening_question(int(NEXT_GW), VX_EARLY_THOUGHTS_HOOK)
 VX_INTRO_AGENDA = build_intro_agenda(
     [*SELECTED_SCENES, "04_value_board"] if os.getenv("VORTEX_DAY1_COMPACT") == "1" else SELECTED_SCENES,
     next_gw=int(NEXT_GW),
@@ -23680,8 +23683,10 @@ if SLIDE_SELECTION.get("02_fdr", True):
         data["bootstrap"], data["fixtures"].to_dict("records"), int(NEXT_GW),
         datetime.fromisoformat(data_snapshot_timestamp),
     )
+    if VX_TRANSFER_OUTLOOK["title_hook"] != VX_EARLY_THOUGHTS_HOOK:
+        raise RuntimeError("Opening and title must use the same official transfer evidence")
     (Path(DATA_DIR) / "day1_title_hook.json").write_text(
-        json.dumps(VX_TRANSFER_OUTLOOK["title_hook"], ensure_ascii=False, indent=2), encoding="utf-8")
+        json.dumps(VX_EARLY_THOUGHTS_HOOK, ensure_ascii=False, indent=2), encoding="utf-8")
     VX_TRANSFER_ASSETS = {
         row["id"]: (resolve_player_photo(row["element"]), team_meta_by_id[row["team"]]["badge"])
         for side in ("in", "out") for row in VX_TRANSFER_OUTLOOK[side]
@@ -24991,7 +24996,7 @@ scripts = {
 
 f"""
 
-Who makes the squad?
+{VX_BRIEF["headlineDilemma"]}
 This is Fantasy Premier League Vortex.
 Welcome to Gameweek {NEXT_GW}.
 

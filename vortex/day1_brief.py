@@ -306,12 +306,12 @@ def build_intro_agenda(selected_scenes, *, next_gw, review_gw=None,
     rows = [
         ("gw_review", "review", "GAMEWEEK REVIEW", f"GW{review_gw} · " + ("Final points" if review_status == "FINAL" else "Provisional — results may change"),
          "Gameweek review", "Gameweek review."),
-        ("03_projected_goals", "numbers", "NUMBERS BEHIND THE POINTS", "The completed gameweek’s standout player",
-         "Numbers behind the points", "Numbers behind the points."),
+        ("03_projected_goals", "numbers", "NUMBERS BEHIND THE POINTS", "What the returns say about repeatable value",
+         "Numbers behind the points", "Numbers behind the points: what might carry forward?"),
         ("02_fdr", "fixtures", "PLAYERS AND FIXTURES", "Position comparisons and next-opponent context",
          "Players and fixtures", "Players and fixtures."),
-        ("02_fdr", "market", "MARKET OUTLOOK", "Transfers in, transfers out and net movement",
-         "Market outlook", "Market outlook."),
+        ("02_fdr", "market", "MARKET OUTLOOK", "Buy, hold or wait — compare the alternatives",
+         "Market outlook", "Market outlook: which moves are worth making?"),
         ("04_value_board", "value", "THE VALUE BOARD", f"Recommended squad for Gameweek {next_gw}",
          "Value Board", "The Value Board picks the squad for the deadline."),
     ]
@@ -366,6 +366,7 @@ def render_brief(brief, *, logo_html="", cards=(), timeline=None, review_uri=Non
         player_rows.append('<tr><th scope="row">'+escape(player["name"])+'</th>'+cells+'<td>'+fixtures+'</td></tr>')
     payload = json.dumps(dict(brief=brief, timeline=timeline, reviewUri=review_uri), ensure_ascii=False).replace("<", "\\u003c")
     for key, value in {"LOGO": logo_html, "AGENDA": agenda, "METRICS": metrics,
+                       "HOOK_TEXT": escape(str(brief.get("headlineDilemma") or "Which transfers are worth making?")),
                        "GW": str(brief["reviewGW"]), "NEXT": str(brief["nextGW"]),
                        "STATUS": escape(brief["status"]), "STAMP": escape(badge(brief["reviewSource"])),
                        "PLAYERS": "".join(player_rows), "PAYLOAD": payload}.items():

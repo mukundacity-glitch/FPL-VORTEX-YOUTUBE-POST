@@ -37,3 +37,25 @@ def early_thoughts_title(gameweek, hook=None):
         if len(opening+" "+suffix)<=70:
             return opening+" "+suffix
     return f"Time to rethink your team? 🤔 {suffix}"
+
+
+
+def title_hook_from_bootstrap(bootstrap, gameweek):
+    """Use the same official transfer counts as the market outlook."""
+    marked = [e["id"] for e in bootstrap.get("events",[]) if e.get("is_next")]
+    if marked != [gameweek]:
+        raise ValueError("Title snapshot does not match the official upcoming gameweek")
+    from .day1_player_hero import number
+    players = []
+    for row in bootstrap.get("elements",[]):
+        incoming, outgoing = number(row.get("transfers_in_event")), number(row.get("transfers_out_event"))
+        if incoming is None or outgoing is None or min(incoming,outgoing)<0 or not incoming.is_integer() or not outgoing.is_integer() or not row.get("web_name"):
+            continue
+        incoming,outgoing = int(incoming),int(outgoing)
+        players.append({"id":row["id"],"name":row["web_name"],"in":incoming,"out":outgoing,"net":incoming-outgoing})
+    return select_title_hook(players,gameweek)
+
+
+def opening_question(gameweek, hook):
+    title = early_thoughts_title(gameweek, hook)
+    return title.split(" 🤔",1)[0]
