@@ -14,6 +14,7 @@ import re
 import unittest
 
 from vortex.day1_agenda import build_intro_agenda, spoken_intro_agenda
+from vortex.day1_title import opening_question, title_hook_from_bootstrap
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,17 +79,30 @@ class IntroSpeechContractTests(unittest.TestCase):
         cls.expression = expression
         cls.full_word = staticmethod(namespace["vx_full_word_narration"])
 
-    def _actual_intro(self, next_gw, cards):
+    def _actual_intro(self, next_gw, cards, headline):
         return eval(
             compile(ast.Expression(body=deepcopy(self.expression)), str(SOURCE), "eval"),
             {
                 "NEXT_GW": next_gw,
+                "VX_BRIEF": {"headlineDilemma": headline},
                 "VX_INTRO_AGENDA_SPOKEN": spoken_intro_agenda(cards),
             },
         ).strip()
 
     def test_default_intro_and_other_scene_combinations_pass_production_gate(self):
-        for next_gw in (2, 11, 38):
+        for next_gw, incoming, outgoing, expected_headline in (
+            (2, 4, 20, "Time to sell Example Player?"),
+            (11, 20, 4, "Time to buy Example Player?"),
+            (38, 4, 4, "Time to rethink your team?"),
+        ):
+            bootstrap = {
+                "events": [{"id": next_gw, "is_next": True}],
+                "elements": [{
+                    "id": 17, "web_name": "Example Player",
+                    "transfers_in_event": incoming, "transfers_out_event": outgoing,
+                }],
+            }
+            headline = opening_question(next_gw, title_hook_from_bootstrap(bootstrap, next_gw))
             for selected in (
                 ["00_intro", "gw_review"],
                 ["00_intro", "gw_review", "02_fdr", "04_clean_sheets"],
@@ -102,9 +116,10 @@ class IntroSpeechContractTests(unittest.TestCase):
                         review_status="LIVE/PARTIAL",
                         review_segments=_review_beats() if review else None,
                     )
-                    original = self._actual_intro(next_gw, cards)
+                    original = self._actual_intro(next_gw, cards, headline)
                     spoken = self.full_word(original, context="shared narration 00_intro")
                     self.assertEqual(spoken, original)
+                    self.assertEqual(spoken.splitlines()[0], expected_headline)
                     self.assertIn(f"Gameweek {next_gw}", spoken)
                     self.assertIn("Fantasy Premier League Vortex", spoken)
                     self.assertNotRegex(spoken, r"\b(?:FPL|VORTEX)\b")
