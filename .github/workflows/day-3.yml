@@ -1,4 +1,4 @@
-name: Day 3 - Topic 3 verification only
+name: Day 3 - Topic 1 30fps intro verification only
 on:
   push:
     branches: [main]
@@ -10,7 +10,7 @@ on:
         type: boolean
         default: false
       render_intro:
-        description: Render one personalized Topic 3 verification PNG only
+        description: Render one personalized Topic 1 30fps verification PNG and cue sheet only
         type: boolean
         default: true
       manager_id:
@@ -153,7 +153,7 @@ jobs:
           path: topic2-previews/
           if-no-files-found: error
           retention-days: 7
-      - name: Verify and render Topic 3 intro only
+      - name: Verify and render Topic 1 30fps intro only
         if: inputs.render_intro || github.event_name == 'push'
         shell: bash
         env:
@@ -166,13 +166,13 @@ jobs:
           source_commit="$(python -c 'import json; print(json.load(open("gw_payload.json"))["source_repo"]["contract_commit"])')"
           mkdir -p "$RUNNER_TEMP/day3-intro-design"
           git -C "$RUNNER_TEMP/my-fpl-data" archive "$source_commit" design_system/premium_4k | tar -x -C "$RUNNER_TEMP/day3-intro-design"
-          python src/scenes/IntroScene4K.py --payload gw_payload.json --config src/scenes/intro_config.json --root . --design-root "$RUNNER_TEMP/day3-intro-design/design_system/premium_4k" --output topic3-intro
+          python src/scenes/IntroScene4K.py --payload gw_payload.json --config src/scenes/intro_config.json --root . --design-root "$RUNNER_TEMP/day3-intro-design/design_system/premium_4k" --output topic1-intro
       - uses: actions/upload-artifact@v4
         if: inputs.render_intro || github.event_name == 'push'
         with:
-          name: day-3-topic3-intro
+          name: day-3-topic1-intro
           path: |
-            topic3-intro/
+            topic1-intro/
             .cache/topic3/vortex.png
             .cache/topic3/4.png
             .cache/topic3/67614.png
