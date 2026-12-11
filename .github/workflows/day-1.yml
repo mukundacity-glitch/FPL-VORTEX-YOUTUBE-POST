@@ -1096,6 +1096,10 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_day1_publish_contract.py' -v
       - name: Verify the Value Board budget, selection rules and hero cards
         run: python -m unittest discover -s tests -p 'test_day1_value_*.py' -v
+      - name: Install FFmpeg for the comparison audio regression
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
       - name: Verify Market Outlook transfer counts and narration
         run: python -m unittest discover -s tests -p 'test_day1_transfer_outlook.py' -v
       - name: Verify Day 1 player hero points and missing-data rules
