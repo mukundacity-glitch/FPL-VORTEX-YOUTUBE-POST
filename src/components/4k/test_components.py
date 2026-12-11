@@ -57,12 +57,12 @@ class GraphicsTests(unittest.TestCase):
         self.assertEqual(number(-97.9,1,'%',True),'-97.9%')
         with self.assertRaises(ValueError): number(float('nan'))
 
-    def test_upscale_opt_in(self):
+    def test_upscale_rejected_even_in_preview(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp); alias=root/self.config['template_aliases'][1]; alias.parent.mkdir(parents=True)
             Image.new('RGB',(1600,900)).save(alias)
             with self.assertRaises(ValueError): BroadcastFrame4K(self.payload,self.config,root,self.design)
-            self.assertFalse(BroadcastFrame4K(self.payload,self.config,root,self.design,True).native_template)
+            with self.assertRaises(ValueError): BroadcastFrame4K(self.payload,self.config,root,self.design,True)
 
     def test_missing_template(self):
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(FileNotFoundError):

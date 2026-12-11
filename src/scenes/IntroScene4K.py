@@ -238,14 +238,14 @@ class IntroScene4K:
             w=(right-x-(columns-1)*gap)//columns
             for i,p in enumerate(squad):
                 xx=x+(i%columns)*(w+gap)
-                yy=680+(i//columns)*340
-                d.rounded_rectangle((xx,yy,xx+w,yy+310),radius=24,fill=c['navy_end'],outline=c['grey'],width=3)
-                for key,offset,size in [('crest',22,92),('cutout',w-180,158)]:
+                yy=660+(i//columns)*390
+                d.rounded_rectangle((xx,yy,xx+w,yy+360),radius=24,fill=c['navy_end'],outline=c['grey'],width=3)
+                for key,offset,size in [('crest',22,110),('cutout',w-225,200)]:
                     with Image.open(self._asset(p,key)) as im:
                         im=im.convert('RGBA'); im.thumbnail((size,size)); image.paste(im,(xx+offset,yy+20),im)
-                txt(xx+22,yy+182,p['player'],w-44,68,'white','name')
+                txt(xx+22,yy+230,p['player'],w-44,68,'white','name')
                 role='C' if p['C'] else 'VC' if p['VC'] else ('BENCH' if p['squad_position']>11 else 'XI')
-                txt(xx+22,yy+255,f"{role}  |  {fmt(p.get('xPts'))} xPts",w-44,50,'gold','name')
+                txt(xx+22,yy+304,f"{role}  |  {fmt(p.get('xPts'))} xPts",w-44,50,'gold','name')
             return image
         else:
             for i,(label,desc) in enumerate([('TRANSFERS','Compare options and net points'),('CAPTAINCY','Expected points and upside'),('BENCH','Minutes, fixtures and priority'),('FINAL XI','Review verified selection')]):
