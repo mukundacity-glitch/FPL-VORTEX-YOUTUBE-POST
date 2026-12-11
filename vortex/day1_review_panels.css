@@ -102,3 +102,14 @@
   white-space:nowrap;
   text-overflow:ellipsis;
 }
+
+/* Override incumbent gold/light theme at the LAST review stylesheet. */
+.left > .panel{background:#171225!important;border:3px solid #584773!important;box-shadow:0 12px 36px #08061190!important;color:#f4efff!important}
+.left > .panel::after{display:none!important}
+.left .panelTitle{background:#2c2143!important;color:#f4efff!important;border-color:#6c5790!important;text-shadow:none!important;font-size:48px!important;font-style:normal!important}
+.left .panelTitle .smallTitle{background:#392d55!important;color:#d8c7f7!important}
+.left .reviewGrid{background:#554568!important}.left .metric{background:#1c162e!important;color:#fff!important}
+.left .metric .metricLabel{font-size:31px!important;color:#d4c4ef!important}.left .metric .metricSub{font-size:28px!important;color:#d4c4ef!important}.left .metric .metricValue{font-size:65px!important;color:#f8f5ff!important}
+.left .metric .metricValue.good{color:#8ceac0!important}.left .metric .metricValue.bad{color:#ffa9b7!important}
+.left .chip{background:#211931!important;border-color:#514069!important}.left .chipCode{background:#463361!important;color:#f4efff!important;box-shadow:none!important}.left .chipName,.left .fxOpp{color:#f3efff!important}.left .chipStatus{color:#8ceac0!important}.left .chipStatus.used{color:#ffa9b7!important}
+.left .mini{background:#211931!important;border-color:#55456d!important}.left .miniName,.left .miniMeta{background:#2e2345!important;color:#f4efff!important}.left .miniPos{color:#dbd0ee!important}

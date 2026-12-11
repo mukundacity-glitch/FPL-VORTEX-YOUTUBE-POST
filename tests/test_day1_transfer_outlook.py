@@ -86,3 +86,16 @@ class EarlyThoughtsTitleTests(unittest.TestCase):
         hook=dict(gameweek=15,action="sell",name="X"*100,transfers_in=0,transfers_out=10)
         self.assertLessEqual(len(early_thoughts_title(15,hook)),70)
         self.assertNotIn("sell",early_thoughts_title(15,dict(hook,name="Jackson",transfers_in=11)))
+
+
+class DynamicComparisonTests(unittest.TestCase):
+    def test_no_fixed_player_names_and_actual_price_delta(self):
+        board=example()
+        html=render(board, [], dict.fromkeys(range(1,13),("","")), [], "")
+        self.assertIn('data-row="out-12"',html)
+        self.assertIn('Same-position alternatives',html)
+        self.assertIn('List-price difference',html)
+        self.assertIn('Rank unavailable',html)
+        self.assertIn('Verify selling price',html)
+        self.assertNotIn('Jackson',html)
+        self.assertIn('Player 12',html)

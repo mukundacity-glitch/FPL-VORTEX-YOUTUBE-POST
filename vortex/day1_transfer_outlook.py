@@ -30,6 +30,7 @@ def build_outlook(bootstrap, fixtures, gameweek, captured_at):
     upcoming = sorted((fixture for fixture in fixtures if fixture.get("event") == gameweek),
                       key=lambda match: (match.get("kickoff_time") or "", match["id"]))
     players = []
+    ranked_points = sorted((v for row in bootstrap["elements"] if (v := number(row.get("total_points"))) is not None), reverse=True)
     for element in bootstrap["elements"]:
         incoming = _count(element.get("transfers_in_event"))
         outgoing = _count(element.get("transfers_out_event"))
@@ -49,12 +50,29 @@ def build_outlook(bootstrap, fixtures, gameweek, captured_at):
             "form": number(element.get("form")), "status": element.get("status"),
             "chance": number(element.get("chance_of_playing_next_round")),
             "opponents": opponents, "element": element,
+            "season_points": number(element.get("total_points")),
+            "season_rank": (1 + sum(v > number(element.get("total_points")) for v in ranked_points)
+                            if number(element.get("total_points")) is not None else None),
+            "season_minutes": _count(element.get("minutes")),
+            "season_starts": _count(element.get("starts")),
+            "xgi90": number(element.get("expected_goal_involvements_per_90")),
+            "goals": _count(element.get("goals_scored")),
+            "assists": _count(element.get("assists")),
+            "yellow_cards": _count(element.get("yellow_cards")),
+            "fixture_run": [
+                {"gw": match["event"], "opponent": teams[match["team_a"] if match["team_h"] == team_id else match["team_h"]].get("short_name") or full_club_name(teams[match["team_a"] if match["team_h"] == team_id else match["team_h"]], speech=True),
+                 "venue": "H" if match["team_h"] == team_id else "A"}
+                for match in sorted(fixtures, key=lambda m: (m.get("event") or 99, m.get("kickoff_time") or "", m["id"]))
+                if type(match.get("event")) is int and gameweek <= match["event"] <= gameweek + 4
+                and team_id in (match["team_h"], match["team_a"])
+            ],
         })
     if not players:
         raise ValueError("Official FPL snapshot has no usable player transfer counts")
+    hook = select_title_hook(players, gameweek)
     return {
         "gameweek": gameweek, "captured": captured_at.astimezone(timezone.utc).isoformat(),
-        "title_hook": select_title_hook(players, gameweek),
+        "title_hook": hook,
         "in": sorted((p for p in players if p["in"] > 0),
                      key=lambda p: (-p["in"], -p["net"], p["id"]))[:ROWS],
         "out": sorted((p for p in players if p["net"] < 0),
@@ -100,10 +118,22 @@ def narration(board, name_for, *, compact=False):
             if difference:
                 parts.append(f"{name} is {abs(difference):.1f} million "
                              f"{'cheaper' if difference < 0 else 'more expensive'} than {name_for(comparison)}.")
+        if not compact and player["opponents"] and player["form"] is not None:
+            parts.append(f"{name} next faces {player['opponents'][0]}.")
         if comparison and not compact and player["form"] is not None and comparison["form"] is not None:
             gap = round(player["form"] - comparison["form"], 1)
             if abs(gap) >= 1:
                 parts.append(f"{name} has {abs(gap):g} {'more' if gap > 0 else 'fewer'} form points per match than {name_for(comparison)}.")
+        if comparison:
+            a,b = player.get("xgi90"),comparison.get("xgi90")
+            if not compact and a is not None and b is not None and min(a,b)>=0 and min(player.get("season_minutes") or 0,comparison.get("season_minutes") or 0)>=450:
+                parts.append(f"Expected goal involvements per ninety: {a:.2f} against {b:.2f}.")
+            if player["status"] in AVAILABILITY or (player["chance"] is not None and 0 <= player["chance"] < 100):
+                parts.append(f"I would wait for the availability update on {name}.")
+            elif player["price"] is not None and comparison["price"] is not None and player["price"] < comparison["price"]:
+                parts.append(f"Does the saving on {name} actually fund an upgrade?")
+            else:
+                parts.append(f"Is {name} enough of an upgrade to spend a transfer now?")
         return {"anchor": anchor, "row": f"{side}-{player['id']}", "text": " ".join(filter(None, parts))}
 
     for index, sell in enumerate(sells):
@@ -113,7 +143,7 @@ def narration(board, name_for, *, compact=False):
         if paired is not None:
             beats.append(beat("in", paired, remaining.pop(paired), sell))
     beats.extend(beat("in", i, buy) for i, buy in remaining.items())
-    intro = f"The Gameweek {board['gameweek']} transfer market. The tables show separate totals by player."
+    intro = f"The Gameweek {board['gameweek']} transfer market. The tables show separate totals by player. A popular move still needs a football reason."
     if not beats:
         intro += (" There is no official transfer activity to rank in this snapshot. "
                   "Check the tables again once the current gameweek window has recorded incoming and outgoing transfers.")
@@ -145,6 +175,8 @@ def render(board, cues, assets, captions, logo):
           <thead><tr><th>Player</th><th>In</th><th>Out</th><th>Net</th></tr></thead>
           <tbody>{"".join(entries)}</tbody></table></section>'''
 
+    from .day1_early_thoughts import comparison_cards
+    comparisons = comparison_cards(board, assets)
     stamp = datetime.fromisoformat(board["captured"]).strftime("%d %b %Y · %H:%M UTC")
     css = Path(__file__).with_suffix(".css").read_text(encoding="utf-8")
     payload = json.dumps({"cues": cues, "captions": captions}).replace("<", "\\u003c")
@@ -152,7 +184,7 @@ def render(board, cues, assets, captions, logo):
     <body><header>{logo}<div><span>FPL VORTEX</span><h1>Market Outlook</h1></div>
     <strong>GAMEWEEK {board['gameweek']}</strong></header>
     <main>{table("in", "Transfers In", "Ranked by transfers in")}
-    {table("out", "Transfers Out", "Ranked by net losses")}</main>
+    {table("out", "Transfers Out", "Ranked by net losses")}{comparisons}</main>
     <footer><span>OFFICIAL FPL · {stamp}</span><span id="caption"></span></footer>
     <script>
     const {{cues,captions}}={payload};
@@ -166,6 +198,12 @@ def render(board, cues, assets, captions, logo):
         row.classList.toggle("active",!!active);
         row.style.setProperty("--highlight",active?1-(1-progress)**3:0);
       }}
+      for(const panel of document.querySelectorAll(".decision-screen")){{
+        const active=cue?.row===panel.dataset.row;
+        panel.hidden=!active;
+        if(active)panel.style.setProperty("--fill", Math.max(0,Math.min(1,(t-cue.start-.6)/.8)));
+      }}
+      document.querySelector("main").classList.toggle("decision-active",!!cue);
       caption.textContent=captions.find(c=>t>=c.start&&t<c.end)?.text||"";
     }};
     window.__seek(0);
