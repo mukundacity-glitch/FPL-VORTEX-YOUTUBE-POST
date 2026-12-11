@@ -1,0 +1,22 @@
+{
+  "width": 3840,
+  "height": 2160,
+  "fps": 60,
+  "template_aliases": [
+    "assets/day3/4.png",
+    "assets/day3/67614.png"
+  ],
+  "safe_box": [
+    500,
+    360,
+    3340,
+    1690
+  ],
+  "tint_alpha": 76,
+  "glow_alpha": 0,
+  "font_files": {
+    "title": "bebasneue/BebasNeue-Regular.ttf",
+    "name": "barlowcondensed/BarlowCondensed-Bold.ttf",
+    "label": "inter/Inter[opsz,wght].ttf"
+  }
+}

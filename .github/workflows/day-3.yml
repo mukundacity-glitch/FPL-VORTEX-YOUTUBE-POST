@@ -1,6 +1,11 @@
-name: Day 3 - Topic 1 data payload
+name: Day 3 - Topic 1 data and Topic 2 previews
 on:
   workflow_dispatch:
+    inputs:
+      render_previews:
+        description: Render Topic 2 private PNG previews (requires native template)
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -30,5 +35,25 @@ jobs:
         with:
           name: day-3-gw-payload
           path: gw_payload.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Install Topic 2 preview dependency
+        if: inputs.render_previews
+        run: python -m pip install Pillow==12.3.0
+      - name: Verify and render Topic 2 previews
+        if: inputs.render_previews
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s src/components/4k -p test_components.py -v
+          source_commit="$(python -c 'import json; print(json.load(open("gw_payload.json"))["source_repo"]["contract_commit"])')"
+          mkdir -p "$RUNNER_TEMP/day3-design"
+          git -C "$RUNNER_TEMP/my-fpl-data" archive "$source_commit" design_system/premium_4k | tar -x -C "$RUNNER_TEMP/day3-design"
+          python src/components/4k/preview.py --payload gw_payload.json --design-root "$RUNNER_TEMP/day3-design/design_system/premium_4k" --output topic2-previews
+      - uses: actions/upload-artifact@v4
+        if: inputs.render_previews
+        with:
+          name: day-3-topic2-previews
+          path: topic2-previews/
           if-no-files-found: error
           retention-days: 7
