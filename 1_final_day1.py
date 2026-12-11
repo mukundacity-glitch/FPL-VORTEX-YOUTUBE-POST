@@ -19660,11 +19660,10 @@ required_columns={
 missing_columns=required_columns-set(fdr_table.columns)
 if missing_columns: raise ValueError("fdr_table is missing required model-FDR columns: "+str(sorted(missing_columns)))
 if not fdr_table["fdr_source"].astype(str).eq(_vx_fdr_source).all():
-    raise RuntimeError("FDR slide refuses any non-Phase4 FDR source")
+    raise RuntimeError(f"FDR slide expected a single {_vx_fdr_source} edition")
 df=(fdr_table.copy().sort_values(["average_attack_fdr","team_short"],ascending=[True,True],na_position="last").reset_index(drop=True))
 GW_HEADERS=[f"GW{int(NEXT_GW)+offset}" for offset in range(6)]
-print("✅ FDR source: Cell 9 / Phase 4B model-only attack + defence FDR")
-print("✅ No official FPL difficulty and no new blend used")
+print(f"✅ Attack and defence FDR source: {_vx_fdr_source}")
 print("✅ Next GW:",NEXT_GW); print("✅ Horizon: 6 GWs"); print("✅ Teams:",len(df)); print("✅ Sorted by ATTACK FDR: EASY → HARD")
 
 
