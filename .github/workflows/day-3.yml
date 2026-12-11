@@ -112,12 +112,27 @@ jobs:
                   if attempt == 29: raise
                   time.sleep(10)
           PY
+          python - <<'PY'
+          import os, sys, tempfile, subprocess
+          from pathlib import Path
+          sys.path.insert(0,'src/data')
+          from export_gw_payload import git
+          root=Path(os.environ['FPL_DATA_PATH'])
+          commit=git(root,'rev-parse','FETCH_HEAD').decode().strip()
+          with tempfile.TemporaryDirectory() as directory:
+              base=Path(directory)
+              package=base/'consumer'; package.mkdir()
+              for filename in ('topic3_inputs.py','test_topic3_inputs.py'):
+                  (package/filename).write_bytes(git(root,'show',commit+':consumer/'+filename))
+              subprocess.run([sys.executable,'-m','unittest','consumer.test_topic3_inputs','-v'],cwd=base,check=True)
+          PY
           python src/data/export_gw_payload.py --output gw_payload.json
       - uses: actions/upload-artifact@v4
         with:
           name: day-3-gw-payload
           path: |
             gw_payload.json
+            topic3-active-media-audit.json
             topic3-media/
           if-no-files-found: error
           retention-days: 7
