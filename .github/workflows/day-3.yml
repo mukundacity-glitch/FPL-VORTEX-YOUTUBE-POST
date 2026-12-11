@@ -144,3 +144,52 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
+
+  media_coverage:
+    if: github.event_name == 'push' || inputs.render_intro
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install official media resolver dependencies
+        run: python -m pip install Pillow requests cairosvg
+      - name: Check current official player and club assets independently
+        env:
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
+          FPL_DATA_PATH: ${{ runner.temp }}/my-fpl-data
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          sys.path.insert(0, 'src/data')
+          from export_gw_payload import sync, git
+          root=sync(Path(os.environ['FPL_DATA_PATH']))
+          git(root,'fetch','--no-tags','--depth=1','origin','main')
+          commit=git(root,'rev-parse','FETCH_HEAD').decode().strip()
+          reader=Path(os.environ['RUNNER_TEMP'])/'media-reader'
+          reader.mkdir()
+          (reader/'topic3_inputs.py').write_bytes(git(root,'show',commit+':consumer/topic3_inputs.py'))
+          sys.path.insert(0,str(reader))
+          from topic3_inputs import audit_live_media
+          report=Path('topic3-media-audit.json')
+          audit=audit_live_media(Path(os.environ['RUNNER_TEMP'])/'current-media',report)
+          audit['source_commit']=commit
+          report.write_text(json.dumps(audit,indent=2))
+          print(json.dumps(audit))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: day-3-live-media-audit
+          path: topic3-media-audit.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce complete live asset coverage
+        run: |
+          python -c "import json; r=json.load(open('topic3-media-audit.json')); assert r['complete'], 'Unresolved current-season media; no placeholders allowed'"
