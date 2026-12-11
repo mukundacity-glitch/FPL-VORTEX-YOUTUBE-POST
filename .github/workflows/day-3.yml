@@ -39,6 +39,53 @@ jobs:
           python -m unittest discover -s src/data -p test_market.py -v
       - name: Install Topic 3 dependencies
         run: python -m pip install Pillow requests cairosvg
+      - name: Verify native template independently of private manager export
+        env:
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
+          FPL_SESSION_COOKIE: ${{ secrets.FPL_SESSION_COOKIE }}
+          FPL_DATA_PATH: ${{ runner.temp }}/my-fpl-data
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile src/scenes/IntroScene4K.py src/scenes/native_template.py
+          python -m unittest discover -s src/components/4k -p test_components.py -v
+          python -m unittest discover -s src/scenes -p test_intro.py -v
+          python - <<'PY'
+          import json, os, sys, subprocess
+          from pathlib import Path
+          from PIL import Image
+          sys.path.insert(0, 'src/data')
+          from export_gw_payload import sync, git
+          sys.path.insert(0, 'src/scenes')
+          from native_template import build_native
+          root=sync(Path(os.environ['FPL_DATA_PATH']))
+          git(root,'fetch','--no-tags','--depth=1','origin','main')
+          commit=git(root,'rev-parse','FETCH_HEAD').decode().strip()
+          design=Path(os.environ['RUNNER_TEMP'])/'topic3-template-design'
+          design.mkdir()
+          archive=git(root,'archive',commit,'design_system/premium_4k')
+          subprocess.run(['tar','-x','-C',str(design)],input=archive,check=True)
+          bc=json.loads(Path('src/components/4k/template.json').read_text())
+          config=json.loads(Path('src/scenes/intro_config.json').read_text())
+          target=build_native(Path('.'),design/'design_system/premium_4k',config,bc)
+          dimensions={}
+          for alias in bc['template_aliases'][:3]:
+              with Image.open(alias) as im:
+                  im.verify()
+              with Image.open(alias) as im:
+                  assert im.size==(3840,2160)
+                  dimensions[alias]=list(im.size)
+          receipt=dict(dimensions=dimensions,source_design_commit=commit,manager_auth_configured=bool(os.environ.get('FPL_SESSION_COOKIE')))
+          (target.parent/'template_receipt.json').write_text(json.dumps(receipt,indent=2))
+          print(json.dumps(receipt))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: day-3-native-template-only
+          path: .cache/topic3/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
       - name: Sync source and export verified private draft
         env:
           FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
