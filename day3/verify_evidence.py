@@ -39,7 +39,14 @@ def finalize_evidence_bundle(namespace: dict[str, Any], *, build_short: Callable
         raise RuntimeError("Exactly one assembled video is required to seal current evidence")
     if not snapshot.get("frozen_endpoint_hash"):
         raise RuntimeError("Official FPL inputs were never sealed before rendering")
-    snapshot["video_scope"] = video_scope(namespace, scripts)
+    if final_thoughts := snapshot.get("final_thoughts"):
+        snapshot["video_scope"] = {
+            "player_ids": final_thoughts["player_ids"], "decision_player_ids": [],
+            "fixture_horizons": {}, "review_team_ids": [], "review_gw": None,
+            "next_gameweek_all_fixtures": True,
+        }
+    else:
+        snapshot["video_scope"] = video_scope(namespace, scripts)
     snapshot["video_source_state"] = scoped_source_state(
         snapshot["_bootstrap"], snapshot["fixtures"], snapshot["video_scope"], snapshot["next_gw"],
     )

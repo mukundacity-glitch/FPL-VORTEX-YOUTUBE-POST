@@ -601,10 +601,21 @@ def assert_snapshot_current(snapshot: dict[str, Any], loader: Callable[[str], An
     official_deadline = datetime.fromisoformat(target["deadline_time"].replace("Z", "+00:00"))
     if int(target["id"]) != snapshot["next_gw"] or official_deadline != deadline:
         raise RuntimeError("Day 3 planning Gameweek or deadline changed; start a new run with current inputs")
+    if episode := snapshot.get("final_thoughts"):
+        from day3.final_thoughts import official_inputs
+
+        current = official_inputs(bootstrap, fixtures, snapshot["next_gw"], set(episode["player_ids"]))
+        if current != episode["input_state"]:
+            raise SourceChanged("Official FPL claims used by Final Thoughts changed",
+                                (snapshot["next_gw"], snapshot["deadline"]))
     if claims := snapshot.get("short_claims"):
         from day3.short_video import build_beats
 
         beats, change = build_beats(bootstrap, fixtures, snapshot["next_gw"], claims["plan"], claims["chip"])
+        if episode:
+            headline, speech = episode["short_opening"]
+            beats[0] = ("My final thoughts", headline, speech)
+            del beats[4]
         if [list(beat) for beat in beats] != claims["beats"] or change != claims["change"]:
             raise SourceChanged("Official FPL claims used by the Short changed",
                                 (snapshot["next_gw"], snapshot["deadline"]))

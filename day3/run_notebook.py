@@ -1599,10 +1599,15 @@ def run_notebook(notebook_path: Path, *, status: RuntimeStatus | None = None) ->
     ):
         raise RuntimeError("Day 3 recovery target moved before rendering; start a new run")
     shell.user_ns["DAY3_EVIDENCE"] = snapshot
+    final_thoughts = os.environ.get("DAY3_FORMAT", "final-thoughts") == "final-thoughts"
     frozen = FrozenFPL(snapshot)
     with frozen.installed():
         for cell_index, source in cells:
             status.checkpoint("notebook_cell", cell_index)
+            if final_thoughts and cell_index == 19:
+                current_squad = Path("/content/drive/MyDrive/FPL_VORTEX/MODEL_INPUTS/current_squad_state.json")
+                if current_squad.is_file():
+                    shell.user_ns["MY_PLAN_TEAM_SOURCE"] = "MODEL_INPUT_FILE"
             if cell_index == PITCH_SOURCE_CELL_INDEX:
                 namespace = shell.user_ns
                 namespace["DAY3_REVIEW_TRANSFERS"] = []
@@ -1641,8 +1646,42 @@ def run_notebook(notebook_path: Path, *, status: RuntimeStatus | None = None) ->
                         validate_plan(shell.user_ns[name]["summary"], snapshot["players"], roll=roll)
             if cell_index == NOTEBOOK_CONTROL_CELL_INDEX:
                 purge_shortlist_artifacts(shell.user_ns["OUTPUT_ROOT"], shell.user_ns["WORK_ROOT"])
+            if final_thoughts and cell_index == 20:
+                entry = shell.user_ns.get("TEAM_ID") or shell.user_ns.get("ENTRY_ID")
+                rank = None
+                if entry:
+                    try:
+                        from day3.live_evidence import get_json
+
+                        rank = get_json(f"/entry/{int(entry)}/").get("summary_overall_rank")
+                    except (OSError, ValueError, AttributeError):
+                        print("[day3] Current rank unavailable", flush=True)
+                snapshot["frozen_endpoint_hash"] = frozen.seal()
+                break
         status.checkpoint("verify_frozen")
         frozen.verify()
+
+    if final_thoughts:
+        from day3.final_thoughts import build_episode, notebook_model, official_inputs
+        from day3.final_thoughts_render import render_episode
+
+        namespace = shell.user_ns
+        plan, mode = _requested_plan()
+        manual = list(zip(*_manual_pairs_from_env())) if plan == "TRANSFER" and mode == "MANUAL" else None
+        model, moves = notebook_model(namespace, plan, manual)
+        chip = namespace.get("PLANNED_CHIP") if plan == "NEITHER" else None
+        chapters, watched = build_episode(snapshot, model, plan=plan, chip=chip, moves=moves,
+                                          rank=rank if type(rank) is int else None)
+        snapshot["final_thoughts"] = {
+            "player_ids": sorted(watched),
+            "input_state": official_inputs(snapshot["_bootstrap"], snapshot["_short_fixtures"],
+                                           snapshot["next_gw"], watched),
+            "short_opening": [chapters[0].rows[1], chapters[0].concise],
+        }
+        status.checkpoint("final_thoughts")
+        exports, qa = render_episode(Path(namespace["OUTPUT_ROOT"]), snapshot["next_gw"], chapters)
+        namespace["vx_export_narration_scripts"] = lambda **_: exports
+        namespace["QA_FILE"] = qa
 
     def build_short():
         from day3.short_video import render_short
@@ -1662,7 +1701,7 @@ def _delivery_identity(notebook_path: Path) -> str:
     from day3.live_evidence import digest
     from day3.verify_evidence import file_hash
 
-    names = ("DAY3_PLAN_SELECTION", "DAY3_PLAN", "DAY3_TRANSFER_MODE", "DAY3_PLANNED_CHIP", "DAY3_BUILD_SHORT",
+    names = ("DAY3_PLAN_SELECTION", "DAY3_PLAN", "DAY3_TRANSFER_MODE", "DAY3_PLANNED_CHIP", "DAY3_BUILD_SHORT", "DAY3_FORMAT",
              "DAY3_PREFLIGHT_GW", "DAY3_PREFLIGHT_DEADLINE", "FPL_ENTRY_ID",
              *(f"DAY3_{side}_{i}" for side in ("OUT", "IN") for i in range(1, 6)))
     brief = os.environ.get("VORTEX_EDITORIAL_BRIEF")

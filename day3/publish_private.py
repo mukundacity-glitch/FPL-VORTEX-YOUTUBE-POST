@@ -101,7 +101,7 @@ def _probe_video(video_path: Path) -> dict[str, Any]:
     }
 
 
-def validate_master(video_path: Path, *, short: bool = False) -> dict[str, Any]:
+def validate_master(video_path: Path, *, short: bool = False, max_duration: float | None = None) -> dict[str, Any]:
     probe = _probe_video(video_path)
     expected = {
         "width": 3840, "height": 2160, "codec": "h264", "fps": "60/1",
@@ -111,7 +111,8 @@ def validate_master(video_path: Path, *, short: bool = False) -> dict[str, Any]:
     if short:
         expected.update(width=2160, height=3840)
     failures = [key for key, value in expected.items() if probe[key] != value]
-    if not math.isfinite(probe["duration"]) or probe["duration"] <= 0 or (short and probe["duration"] > 60):
+    if (not math.isfinite(probe["duration"]) or probe["duration"] <= 0 or (short and probe["duration"] > 60)
+            or (max_duration is not None and probe["duration"] > max_duration)):
         failures.append("duration")
     if probe["audio_bit_rate"] < 192_000:
         failures.append("AAC bitrate below 192 kb/s")
@@ -144,6 +145,9 @@ def _infer_gameweeks(output_root: Path, final_video: Path) -> tuple[int, int | N
 
 def _thumbnail_source(output_root: Path, plan: str) -> Path:
     slide_dir = output_root / "SLIDE"
+    final_thoughts = slide_dir / "final_thoughts_00.png"
+    if final_thoughts.is_file():
+        return final_thoughts
     preferred_names = {
         "ROLL": (
             "my_plan_5a_roll_scene_4k.png",
@@ -410,19 +414,27 @@ def _verify_private(youtube, video_id: str) -> None:
 
 def prepare_delivery(output_root: Path, plan: str, transfer_mode: str):
     final_video = _one_final_video(output_root)
-    probe = validate_master(final_video)
+    final_thoughts = "FINAL_THOUGHTS" in final_video.name
+    probe = validate_master(final_video, max_duration=720 if final_thoughts else None)
     preview_gw, review_gw = _infer_gameweeks(output_root, final_video)
     thumbnail_path = _build_thumbnail(output_root, plan)
     data = output_root / "DATA"
     snapshot = json.loads((data / "day3_live_evidence.json").read_text(encoding="utf-8"))
     metadata = _metadata(preview_gw, review_gw, plan, transfer_mode, snapshot=snapshot)
     evidence = json.loads((data / "day3_script_evidence.json").read_text(encoding="utf-8"))
+    if final_thoughts:
+        metadata["title"] = f"FPL GW{preview_gw} Final Thoughts"
+        metadata["description"] = (
+            f"My FPL Gameweek {preview_gw} final decisions. Team news, transfers, captaincy, "
+            "bench order and my final team. Projected points are estimates."
+            + source_credits(preview_gw)
+        )
     elapsed = 0.0
     chapters = []
     for entry in evidence["delivery_timeline"]:
         if entry["kind"] != "transition":
             seconds = int(elapsed)
-            chapters.append(f"{seconds // 60}:{seconds % 60:02d} {entry['label']}")
+            chapters.append(f"{seconds // 60:02d}:{seconds % 60:02d} {entry['label']}")
         elapsed += float(entry["duration"])
     metadata["description"] += "\n\nTimeline\n" + "\n".join(chapters)
     metadata["description"] += "\n\nOfficial FPL data https://fantasy.premierleague.com/\nOdds benchmark https://the-odds-api.com/"

@@ -139,6 +139,11 @@ def render_short(namespace, plan, chip):
     snapshot = namespace["DAY3_EVIDENCE"]
     gw = snapshot["next_gw"]
     beats, change = build_beats(snapshot["_bootstrap"], snapshot["_short_fixtures"], gw, plan, chip)
+    if episode := snapshot.get("final_thoughts"):
+        headline, speech = episode["short_opening"]
+        beats[0] = ("My final thoughts", headline, speech)
+        # The opening already contains the same action as the landscape episode.
+        del beats[4]
     output = Path(namespace["OUTPUT_ROOT"])
     final = output / "MP4" / f"Day3_GW{gw}_SHORT.mp4"
     thumbnail = output / "DATA" / "day3_short_thumbnail.jpg"

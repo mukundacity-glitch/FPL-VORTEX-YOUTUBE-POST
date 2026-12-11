@@ -1,0 +1,89 @@
+from dataclasses import replace
+
+import pytest
+
+from day3.final_thoughts import CHAPTERS, build_episode, official_inputs
+from day3.final_thoughts_render import draw_card, fit_narration
+
+
+def episode(gw, prefix):
+    positions = ["GK"] * 2 + ["DEF"] * 5 + ["MID"] * 5 + ["FWD"] * 3
+    elements = [{"id": i, "team": (i - 1) // 3 + 1, "web_name": f"{prefix}{i}", "status": "a",
+                 "yellow_cards": 4 if i == 4 else 0} for i in range(1, 16)]
+    elements[3].update(status="d", news="Training assessed on Friday", chance_of_playing_next_round=50)
+    teams = [{"id": i, "name": f"Club {i}"} for i in range(1, 6)]
+    fixtures = [{"id": 1, "event": gw, "team_h": 1, "team_a": 2, "kickoff_time": "scheduled"},
+                {"id": 2, "event": gw, "team_h": 2, "team_a": 3, "kickoff_time": "scheduled"}]
+    snapshot = {"next_gw": gw, "_bootstrap": {"elements": elements, "teams": teams}, "_short_fixtures": fixtures}
+    rows = [{"player_id": i, "position": pos, "final_gameweek_xpts": i / 2}
+            for i, pos in enumerate(positions, 1)]
+    bench = {2: 4, 6: 1, 7: 2, 12: 3}
+    starters = [row for row in rows if row["player_id"] not in bench]
+    model = {"bank": 1.3, "free_transfers": 1, "squad_state_fresh": True, "actionable": True,
+             "recommended_lineup": starters,
+             "bench_order": [dict(row, bench_order=bench[row["player_id"]])
+                             for row in rows if row["player_id"] in bench],
+             "captain_rankings": list(reversed(starters)),
+             "sell_candidates": [{"player_id": i, "verdict": "HOLD"} for i in range(1, 16)]}
+    return snapshot, model
+
+
+@pytest.mark.parametrize(("gw", "prefix"), [(4, "Alpha"), (17, "Beta")])
+def test_complete_chapters_use_current_squad(gw, prefix, tmp_path):
+    snapshot, model = episode(gw, prefix)
+    chapters, ids = build_episode(snapshot, model, plan="ROLL", rank=12001)
+    assert tuple(chapter.title for chapter in chapters) == CHAPTERS
+    assert len(chapters[2].rows) == 15
+    assert len(chapters[4].rows) == 5
+    assert len(chapters[5].rows) == 15
+    assert f"GW{gw + 1} · 2 projected free transfers" in chapters[-1].rows
+    assert f"{prefix}9" in chapters[0].narration
+    assert ids == set(range(1, 16))
+    for index, chapter in enumerate(chapters):
+        draw_card(tmp_path / f"{index}.png", gw, chapter, chapter.narration)
+
+
+def test_chip_transfer_and_late_news():
+    snapshot, model = episode(17, "Club")
+    chapters, ids = build_episode(snapshot, model, plan="NEITHER", chip="Wildcard")
+    assert "Wildcard planned" in chapters[0].rows
+    assert all("projected free transfers" not in row for row in chapters[-1].rows)
+    transfer, _ = build_episode(snapshot, model, plan="TRANSFER", moves=[(1, 2), (3, 4)])
+    assert "4 point hit" in transfer[-1].rows
+    old = official_inputs(snapshot["_bootstrap"], snapshot["_short_fixtures"], 17, ids)
+    snapshot["_bootstrap"]["elements"][3]["status"] = "i"
+    assert old != official_inputs(snapshot["_bootstrap"], snapshot["_short_fixtures"], 17, ids)
+
+
+def test_compresses_narration_without_dropping_rows():
+    snapshot, model = episode(17, "Beta")
+    chapters, _ = build_episode(snapshot, model, plan="ROLL")
+    chapters = [replace(chapter, narration="long", concise="short") for chapter in chapters]
+    result = fit_narration(chapters, lambda _, text: text, lambda text: 150 if text == "long" else 20)
+    assert len(result) == 7
+    assert all(text == "short" for text, _, _ in result)
+    with pytest.raises(ValueError, match="cannot fit"):
+        fit_narration(chapters, lambda _, text: text, lambda _: 150)
+
+
+def test_blank_and_double_gameweek_captain_rows():
+    snapshot, model = episode(12, "Double")
+    chapters, _ = build_episode(snapshot, model, plan="ROLL")
+    captain_rows = chapters[4].rows
+    assert any("Club 1 / Club 3" in row for row in captain_rows)
+    assert all("Double15" not in row for row in captain_rows)
+
+
+def test_rejects_overlength_finished_media(monkeypatch):
+    from day3 import publish_private
+
+    probe = {
+        "width": 3840, "height": 2160, "codec": "h264", "fps": "60/1",
+        "pixel_format": "yuv420p", "color": ["bt709"] * 3, "audio_codec": "aac",
+        "audio_sample_rate": 48000, "audio_bit_rate": 224_000, "duration": 720.01,
+    }
+    monkeypatch.setattr(publish_private, "_probe_video", lambda _: probe)
+    with pytest.raises(RuntimeError, match="duration"):
+        publish_private.validate_master(None, max_duration=720)
+    probe["duration"] = 720
+    assert publish_private.validate_master(None, max_duration=720) == probe
