@@ -72,7 +72,7 @@ def patch_fdr_colours(source):
     if first < 0:
         raise RuntimeError("Cannot find the Day 3 FDR table stylesheet")
     end = source.index("</style>", first)
-    css = []
+    css = [".scale-row .scale4{display:none}"]
     for band, (background, ink) in FDR_COLORS.items():
         css.append(f":is(.metric-card,.avg-cell,.fdr-pill,.scale-box).fdr-{band},.scale{band}"
                    f"{{background:{background}!important;color:{ink}!important}}")
@@ -80,4 +80,5 @@ def patch_fdr_colours(source):
                    f":is(.fixture-name,.metric-number,span)"
                    f"{{color:{ink}!important;text-shadow:none!important}}")
     # The notebook stores this stylesheet inside a Python string literal.
-    return source[:end] + " " + " ".join(css) + " " + source[end:]
+    source = source[:end] + " " + " ".join(css) + " " + source[end:]
+    return source.replace("LOW → HIGH", "HARDER → EASIER", 1)

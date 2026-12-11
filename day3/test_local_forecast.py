@@ -73,6 +73,7 @@ class Day3LocalForecastTests(unittest.TestCase):
         self.assertIn("read_staged_history(url, DRIVE_ROOT)", production[6])
         self.assertIn("#47df81", production[24])
         self.assertIn("#da265c", production[24])
+        self.assertIn("HARDER → EASIER", production[24])
 
     def test_history_loader_requires_local_season_and_never_fetches(self):
         with TemporaryDirectory() as temp:
