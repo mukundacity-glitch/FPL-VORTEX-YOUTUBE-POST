@@ -1,8 +1,12 @@
 from datetime import datetime, timezone
+from pathlib import Path
 import re
+import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 
-from vortex.day1_transfer_outlook import build_outlook, narration, render, comparison_plan
+from vortex.day1_media import _duration, _probe, preserve_player_card_holds
+from vortex.day1_transfer_outlook import CARD_SETTLE_SECONDS, build_outlook, narration, render, comparison_plan
 from vortex.day1_title import early_thoughts_title, select_title_hook
 
 
@@ -89,6 +93,30 @@ class EarlyThoughtsTitleTests(unittest.TestCase):
 
 
 class DynamicComparisonTests(unittest.TestCase):
+    def test_short_comparisons_hold_after_bars_and_keep_measured_words(self):
+        def phrase_span(words, phrase, **_options):
+            word = next(word for word in words if word["text"] == phrase)
+            return word["start"], word["duration"]
+
+        with TemporaryDirectory() as work:
+            audio = Path(work) / "comparisons.mp3"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                            "sine=frequency=440:duration=4", str(audio)], check=True)
+            words = [dict(text=text, start=start, duration=.3) for text, start in
+                     [("First", .5), ("Sale", 1.0), ("Second", 2.0), ("Buy", 3.0)]]
+            original = dict(audio=str(audio), duration=_duration(_probe(audio)), words=words)
+            adjusted = preserve_player_card_holds(original, ("First", "Second"),
+                phrase_span=phrase_span, settle_seconds=CARD_SETTLE_SECONDS, fps=10)
+
+            first, sale, second, buy = adjusted["words"]
+            self.assertEqual(first, words[0])
+            self.assertEqual(sale, words[1])
+            self.assertAlmostEqual(buy["start"] - second["start"], 1.0)
+            self.assertGreaterEqual(second["start"] - first["start"] - CARD_SETTLE_SECONDS, 4.1)
+            self.assertGreaterEqual(adjusted["duration"] - second["start"] - CARD_SETTLE_SECONDS, 4.1)
+            self.assertIs(preserve_player_card_holds(adjusted, ("First", "Second"),
+                phrase_span=phrase_span, settle_seconds=CARD_SETTLE_SECONDS, fps=10), adjusted)
+
     def test_no_fixed_player_names_and_actual_price_delta(self):
         board=example()
         html=render(board, [], dict.fromkeys(range(1,13),("","")), [], "")
@@ -102,6 +130,15 @@ class DynamicComparisonTests(unittest.TestCase):
 
 
 class ComparisonPlanTests(unittest.TestCase):
+    def test_net_seller_with_gross_inflows_is_not_a_buy_alternative(self):
+        board = example()
+        seller = board["out"][0]
+        board["in"].insert(0, seller)
+
+        plan = comparison_plan(board)
+        self.assertEqual([p["id"] for side, _, p, _ in plan if side == "in"], [2, 1, 3])
+        self.assertFalse(any(other is seller for side, _, _, other in plan if side == "out"))
+
     def test_gross_sales_headline_is_covered_even_outside_first_three_net(self):
         board=example()
         board["title_hook"]=dict(board["title_hook"], player_id=7,name="Player 7")

@@ -55,6 +55,7 @@ DIFFERENTIAL_OWNERSHIP = 10
 # Leave room for encoder padding when the final scene is extracted.
 NARRATION_LIMIT = 119
 PLAYER_CUES = ("The overall hero", "The second profile", "The third profile")
+CARD_SETTLE_SECONDS = .38
 
 
 
@@ -441,7 +442,7 @@ def render(analysis, cue_times, assets, logo):
       cards.forEach((card,index)=>{{
         card.hidden=index!==active;
         if(card.hidden)return;
-        const phase=Math.max(0,Math.min(1,(t-(cues[active]??0))/.38));
+        const phase=Math.max(0,Math.min(1,(t-(cues[active]??0))/{CARD_SETTLE_SECONDS}));
         const progress=1-(1-phase)**3;
         card.style.opacity=.75+.25*progress;
         card.style.transform=`translateY(${{(1-progress)*22}}px)`;

@@ -25126,7 +25126,7 @@ for key, text in scripts.items():
 
 
 
-async def make_audio(key,text,rate_override=None):
+async def make_audio(key,text,rate_override=None, *, card_anchors=(), settle_seconds=0):
 
     out=AUDIO/f"{key}.mp3"
     words=[]
@@ -25164,7 +25164,7 @@ async def make_audio(key,text,rate_override=None):
             "-t", str(cut), "-c:a", "libmp3lame", str(trimmed)], check=True)
         trimmed.replace(out)
 
-    return {
+    narration = {
         "audio":str(out),
         "duration":vx_media_duration(out),
         "words":words,
@@ -25173,26 +25173,40 @@ async def make_audio(key,text,rate_override=None):
         "tts_mood":mood,
         "tts_profile":profile,
     }
+    if card_anchors:
+        from vortex.day1_media import preserve_player_card_holds
+        return preserve_player_card_holds(narration, card_anchors,
+            phrase_span=vx_phrase_span, settle_seconds=settle_seconds, fps=VIDEO_FPS)
+    return narration
 
 manifest={}
 
 for key,text in scripts.items():
-    manifest[key]=await make_audio(key,text)
     if key == "02_fdr":
-        from vortex.day1_transfer_outlook import NARRATION_LIMIT as TRANSFER_NARRATION_LIMIT
+        from vortex import day1_transfer_outlook
+        manifest[key] = await make_audio(key, text,
+            card_anchors=[beat["anchor"] for beat in VX_TRANSFER_BEATS],
+            settle_seconds=day1_transfer_outlook.CARD_SETTLE_SECONDS)
+        TRANSFER_NARRATION_LIMIT = day1_transfer_outlook.NARRATION_LIMIT
         if manifest[key]["duration"] >= TRANSFER_NARRATION_LIMIT:
             text, VX_TRANSFER_BEATS = transfer_narration(VX_TRANSFER_OUTLOOK, _vx_transfer_spoken_name, compact=True)
-            manifest[key] = await make_audio(key, text)
+            manifest[key] = await make_audio(key, text,
+                card_anchors=[beat["anchor"] for beat in VX_TRANSFER_BEATS],
+                settle_seconds=day1_transfer_outlook.CARD_SETTLE_SECONDS)
         if manifest[key]["duration"] >= TRANSFER_NARRATION_LIMIT:
             raise RuntimeError("Market Outlook narration exceeds the under-two-minute export budget")
         manifest[key]["transfer_beats"] = VX_TRANSFER_BEATS
-    if key == "03_projected_goals":
-        from vortex.day1_player_hero import NARRATION_LIMIT
-        if manifest[key]["duration"] >= NARRATION_LIMIT:
+    elif key == "03_projected_goals":
+        manifest[key] = await make_audio(key, text, card_anchors=day1_player_hero.PLAYER_CUES,
+            settle_seconds=day1_player_hero.CARD_SETTLE_SECONDS)
+        if manifest[key]["duration"] >= day1_player_hero.NARRATION_LIMIT:
             text = day1_player_hero.narration(VX_PLAYER_HERO, VX_PLAYER_HERO_NAMES, compact=True)
-            manifest[key] = await make_audio(key, text)
-        if manifest[key]["duration"] >= NARRATION_LIMIT:
+            manifest[key] = await make_audio(key, text, card_anchors=day1_player_hero.PLAYER_CUES,
+                settle_seconds=day1_player_hero.CARD_SETTLE_SECONDS)
+        if manifest[key]["duration"] >= day1_player_hero.NARRATION_LIMIT:
             raise RuntimeError("Player Hero narration exceeds the under-two-minute export budget")
+    else:
+        manifest[key] = await make_audio(key, text)
     if key == "00_intro":
         from vortex.day1_editorial import word_timed_vtt
         _intro_info = manifest[key]
@@ -25992,6 +26006,7 @@ for key,(src_name,out_name) in SCENES.items():
 
     if key == "02_fdr":
         from vortex.day1_brief import caption_cues
+        from vortex.day1_transfer_outlook import CARD_SETTLE_SECONDS
 
         beats = info["transfer_beats"]
         starts = [vx_phrase_span(words, beat["anchor"], required=True, context="Market Outlook")[0]
@@ -26005,12 +26020,13 @@ for key,(src_name,out_name) in SCENES.items():
             VX_TRANSFER_OUTLOOK, cues, VX_TRANSFER_ASSETS, captions, vortex_logo_html), encoding="utf-8")
         manifest[key] = {"html": str(out), "audio": info["audio"], "duration": duration,
                          "canvas": [3840, 2160],
-                         "events": [{"sel": f"#{cue['row']}", "at": cue["start"], "dur": .3} for cue in cues],
+                         "events": [{"sel": f"#{cue['row']}", "at": cue["start"],
+                                     "dur": CARD_SETTLE_SECONDS} for cue in cues],
                          "caption_cues": captions}
         continue
 
     if key == "03_projected_goals":
-        from vortex.day1_player_hero import PLAYER_CUES
+        from vortex.day1_player_hero import CARD_SETTLE_SECONDS, PLAYER_CUES
         from vortex.day1_brief import caption_cues
 
         if duration >= 120:
@@ -26023,7 +26039,7 @@ for key,(src_name,out_name) in SCENES.items():
                        encoding="utf-8")
         manifest[key] = {"html": str(out), "audio": info["audio"], "duration": duration,
                          "canvas": [3840, 2160],
-                         "events": [{"sel": ".profile", "at": at, "dur": .38} for at in cues],
+                         "events": [{"sel": ".profile", "at": at, "dur": CARD_SETTLE_SECONDS} for at in cues],
                          "caption_cues": caption_cues(words)}
         continue
 

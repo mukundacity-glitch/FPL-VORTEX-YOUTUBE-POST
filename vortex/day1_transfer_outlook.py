@@ -11,6 +11,9 @@ from .day1_title import select_title_hook
 ROWS = 6
 SPOKEN_ROWS = 3
 NARRATION_LIMIT = 119
+BAR_DELAY_SECONDS = .6
+BAR_FILL_SECONDS = .8
+CARD_SETTLE_SECONDS = BAR_DELAY_SECONDS + BAR_FILL_SECONDS
 ORDINALS = ("first", "second", "third")
 AVAILABILITY = {"i": "injured", "s": "suspended", "u": "unavailable", "n": "unavailable"}
 
@@ -110,7 +113,9 @@ def comparison_plan(board):
     hook = board.get("title_hook") or {}
     sides = {}
     for side,action in (("out","sell"),("in","buy")):
-        rows = list(board[side])
+        # Gross inflows still belong in the ranked table, but a net seller
+        # should never appear as a buy alternative in the same comparison.
+        rows = [player for player in board[side] if side == "out" or player["net"] > 0]
         if hook.get("action")==action:
             rows.sort(key=lambda p: p["id"] != hook.get("player_id"))
         sides[side] = rows[:SPOKEN_ROWS]
@@ -165,8 +170,11 @@ def narration(board, name_for, *, compact=False):
         beats.append(beat(side,index,player,comparison))
     intro = f"The Gameweek {board['gameweek']} transfer market. The tables show separate totals by player. A popular move still needs a football reason."
     if not beats:
-        intro += (" There is no official transfer activity to rank in this snapshot. "
-                  "Check the tables again once the current gameweek window has recorded incoming and outgoing transfers.")
+        if board["in"] or board["out"]:
+            intro += " Players have moved both ways, but there are no net moves to compare here."
+        else:
+            intro += (" There is no official transfer activity to rank in this snapshot. "
+                      "Check the tables again once the current gameweek window records transfers.")
     return " ".join([intro, *(beat["text"] for beat in beats)]), beats
 
 
@@ -221,7 +229,7 @@ def render(board, cues, assets, captions, logo):
       for(const panel of document.querySelectorAll(".decision-screen")){{
         const active=cue?.row===panel.dataset.row;
         panel.hidden=!active;
-        if(active)panel.style.setProperty("--fill", Math.max(0,Math.min(1,(t-cue.start-.6)/.8)));
+        if(active)panel.style.setProperty("--fill", Math.max(0,Math.min(1,(t-cue.start-{BAR_DELAY_SECONDS})/{BAR_FILL_SECONDS})));
       }}
       document.querySelector("main").classList.toggle("decision-active",!!cue);
       caption.textContent=captions.find(c=>t>=c.start&&t<c.end)?.text||"";
