@@ -169,7 +169,26 @@ def _build_thumbnail(output_root: Path, plan: str) -> Path:
     return destination
 
 
-def _metadata(preview_gw: int, review_gw: int | None, plan: str, transfer_mode: str) -> dict[str, Any]:
+def _availability_hook(snapshot: dict[str, Any], preview_gw: int) -> str | None:
+    if snapshot.get("next_gw") != preview_gw:
+        return None
+    scope = snapshot.get("video_scope", {})
+    players = snapshot.get("players", {})
+    for player_id in sorted(set(scope.get("decision_player_ids", ())) &
+                            set(scope.get("quoted_news_player_ids", ()))):
+        player = players.get(str(player_id), {})
+        if player.get("availability") != 0 or player.get("availability_reason") not in {
+            "INJURED", "SUSPENDED", "UNAVAILABLE",
+        }:
+            continue
+        name = " ".join(str(player.get("name") or "").split())
+        if name and name.isprintable() and not set(name) & {"<", ">"}:
+            return f"{name} Ruled Out"
+    return None
+
+
+def _metadata(preview_gw: int, review_gw: int | None, plan: str, transfer_mode: str,
+              *, snapshot: dict[str, Any] | None = None) -> dict[str, Any]:
     plan_text = {
         "NEITHER": "Final Analysis",
         "ROLL": "Roll Transfer Plan",
@@ -185,6 +204,11 @@ def _metadata(preview_gw: int, review_gw: int | None, plan: str, transfer_mode: 
         "NEITHER": "Who Starts and Who Sits?",
     }.get(plan, "Who's Worth Starting?")
     title = f"{hook} FPL GW{preview_gw} Final Thoughts"
+    news_hook = _availability_hook(snapshot or {}, preview_gw)
+    if news_hook:
+        candidate = f"{news_hook} | FPL GW{preview_gw} Final Thoughts"
+        if len(candidate) <= 100:
+            title = candidate
     if len(title) > 100:
         raise RuntimeError("Generated YouTube title exceeds 100 characters.")
 
@@ -357,7 +381,9 @@ def publish(output_root: Path, plan: str, transfer_mode: str) -> dict[str, Any]:
 
     preview_gw, review_gw = _infer_gameweeks(output_root, final_video)
     thumbnail_path = _build_thumbnail(output_root, plan)
-    metadata = _metadata(preview_gw, review_gw, plan, transfer_mode)
+    evidence_path = output_root / "DATA" / "day3_live_evidence.json"
+    snapshot = json.loads(evidence_path.read_text(encoding="utf-8")) if evidence_path.is_file() else None
+    metadata = _metadata(preview_gw, review_gw, plan, transfer_mode, snapshot=snapshot)
 
     report_path = output_root / "DATA" / "youtube_private_upload.json"
     report: dict[str, Any] = {
