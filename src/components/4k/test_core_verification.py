@@ -31,7 +31,7 @@ class VerificationTests(unittest.TestCase):
             verified_rows({'meta':{'season':'test','gameweek':1}},'risk',1)
 
     def test_missing_personalized_block_rejected(self):
-        payload={'meta':{'season':'test','gameweek':1},'manager_state':{'verified':True,'manager_id':1,'season':'test','gameweek':1}}
+        payload={'meta':{'season':'test','gameweek':1},'manager_state':{'verified':True,'manager_id':1,'season':'test','gameweek':1,'squad_player_ids':list(range(15))}}
         with self.assertRaisesRegex(ValueError,'MASTER_ANALYTICAL_BLOCK_MISSING'):
             verified_rows(payload,'risk',1)
 
@@ -39,7 +39,7 @@ class VerificationTests(unittest.TestCase):
         import shutil
         with tempfile.TemporaryDirectory() as td:
             root=Path(td)
-            colors={'navy':'#070D1F','navy_end':'#0B1B3A','white':'#FFFFFF','gold':'#F5C542','cyan':'#22D3EE','grey':'#94A3B8','grey_text':'#CBD5E1'}
+            colors={'navy':'#070D1F','navy_end':'#0B1B3A','white':'#FFFFFF','gold':'#F5C542','cyan':'#22D3EE','grey':'#94A3B8','grey_text':'#CBD5E1','red':'#EF4444'}
             (root/'tokens.json').write_text(json.dumps({'slide':{'width':3840,'height':2160},'colors':colors,'handles':{'youtube':'test','x':'test'}}))
             font=Path(ImageFont.truetype('DejaVuSans.ttf',48).path)
             for rel in ('bebasneue/BebasNeue-Regular.ttf','barlowcondensed/BarlowCondensed-Bold.ttf','inter/Inter[opsz,wght].ttf'):
