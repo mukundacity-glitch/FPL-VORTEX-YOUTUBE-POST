@@ -75,7 +75,7 @@ def text_cues(payload, config, requested, state):
         f'Under {limit:g} percent ownership is our differential threshold. Look for upside, not popularity.',
         'Expected minutes, availability and fixture difficulty reveal who can actually deliver.',
         'Watch price pressure, net transfers and yellow cards. Pressure is not a probability.',
-        ('Our verified squad, bank and transfer situation guide the plan.' if state else
+        (('Our last publicly locked squad and deadline allowance guide the plan.' if state.get('state_scope')=='public_last_locked' else 'Our verified squad, bank and transfer situation guide the plan.') if state else
          'Personal squad data is unverified; this is a generic planning preview.'),
         'Transfers: compare options. Captaincy: target upside. Bench: rank options. Finish: choose our eleven.'
     ]
@@ -148,7 +148,7 @@ class IntroScene4K:
         cue,reveal=frame_state(index,self.config)
         f=self.frame; c=f.colors; x=f.x0+35; right=f.x1-35; split=x+1740
         titles=['FINAL THOUGHTS','MODEL LEADERS','DIFFERENTIAL EDGE','MINUTES & FIXTURES','MARKET & CARD WATCH','GAMEWEEK PLAN','TODAY’S ROADMAP']
-        mode='PRIVATE PREVIEW — GENERIC MODEL' if self.state is None else 'VERIFIED MANAGER PLAN'
+        mode='PRIVATE PREVIEW — GENERIC MODEL' if self.state is None else ('PUBLIC DEADLINE SNAPSHOT' if self.state.get('state_scope')=='public_last_locked' else 'VERIFIED MANAGER PLAN')
         image,d=f.base(titles[cue],mode)
         def txt(px,py,s,w,size=60,color='white',role='label',anchor='lt'):
             f.text(d,px,py,s,w,size,role,color,anchor)
@@ -231,7 +231,8 @@ class IntroScene4K:
             squad=sorted(self.payload['final_squad']['starting_xi']+self.payload['final_squad']['bench'],
                          key=lambda p:p['squad_position'])
             chips=', '.join(state['available_chips']) or 'None available'
-            summary=f"Manager {state['manager_id']}  |  FT {state['free_transfers']}  |  ITB £{state['bank_gbp_m']:.1f}m  |  Chips: {chips}"
+            scope_label = f"GW{state['source_gameweek']} locked | pending unverified" if state.get('state_scope')=='public_last_locked' else 'Current'
+            summary=f"{scope_label} | FT {state['free_transfers']} | ITB £{state['bank_gbp_m']:.1f}m | Chips: {chips}"
             txt(x,575,summary,right-x,66,'cyan','name')
             columns=5
             gap=20
@@ -289,6 +290,6 @@ def main():
     from PIL import Image
     with Image.open(target) as check:
         if check.size!=(3840,2160): raise ValueError('Verification PNG dimensions mismatch')
-    (a.output/'preview_receipt.json').write_text(json.dumps(dict(width=3840,height=2160,template_native=scene.frame.native_template,manager_id=scene.state['manager_id'],asset_coverage=scene.payload['asset_coverage'],FT=scene.state['free_transfers'],ITB=scene.state['bank_gbp_m'],chips=scene.state['available_chips']),indent=2)+'\n')
+    (a.output/'preview_receipt.json').write_text(json.dumps(dict(width=3840,height=2160,template_native=scene.frame.native_template,manager_id=scene.state['manager_id'],asset_coverage=scene.payload['asset_coverage'],FT=scene.state['free_transfers'],ITB=scene.state['bank_gbp_m'],chips=scene.state['available_chips'],state_scope=scene.state.get('state_scope'),source_gameweek=scene.state.get('source_gameweek'),pending_changes_verified=scene.state.get('pending_changes_verified')),indent=2)+'\n')
 
 if __name__=='__main__':main()
