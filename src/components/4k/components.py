@@ -26,8 +26,8 @@ class BroadcastFrame4K:
         self.tokens = json.loads((self.design_root / 'tokens.json').read_text())
         self.colors = self.tokens['colors']
         self.width, self.height, self.fps = (config[k] for k in ('width', 'height', 'fps'))
-        if (self.width, self.height, self.fps) != (3840, 2160, 60):
-            raise ValueError('Expected 3840×2160 / 60fps')
+        if (self.width, self.height) != (3840, 2160) or self.fps not in (30,60):
+            raise ValueError('Expected 3840×2160 / 30 or 60fps')
         self.x0, self.y0, self.x1, self.y1 = config['safe_box']
         if not (0 < self.x0 < self.x1 < self.width and 0 < self.y0 < self.y1 < self.height):
             raise ValueError('Invalid content safe box')
