@@ -62,7 +62,7 @@ class GraphicsTests(unittest.TestCase):
             root=Path(tmp); alias=root/self.config['template_aliases'][1]; alias.parent.mkdir(parents=True)
             Image.new('RGB',(1600,900)).save(alias)
             with self.assertRaises(ValueError): BroadcastFrame4K(self.payload,self.config,root,self.design)
-            self.assertFalse(BroadcastFrame4K(self.payload,self.config,root,self.design,True).native_template)
+            with self.assertRaises(ValueError): BroadcastFrame4K(self.payload,self.config,root,self.design,True)
 
     def test_missing_template(self):
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(FileNotFoundError):
