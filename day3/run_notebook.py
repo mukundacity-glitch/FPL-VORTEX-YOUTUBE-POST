@@ -29,6 +29,7 @@ from day3.popup_audio import patch_popup_audio_source
 from day3.evidence_pipeline import patch_evidence_pipeline, replace_function
 from day3.frozen_fpl import FrozenFPL
 from day3.live_evidence import capture_evidence
+from day3.local_forecast import patch_fdr_colours, patch_local_forecast
 from day3.runtime_status import RuntimeStatus
 
 
@@ -348,6 +349,21 @@ def _patch_benching_narration(source: str) -> str:
     return source
 
 
+def _patch_intro_narration(source: str) -> str:
+    replacements = (
+        ("This is where your Gameweek gets decided.",
+         "Start, bench or sell? Let's lock in the calls that matter before the Gameweek {NEXT_GW} deadline."),
+        ("We have already covered the foundations. Now it is decision time: {_d3_intro_agenda_sentence()}.",
+         "Here is the plan. Now it is decision time: {_d3_intro_agenda_sentence()}."),
+        ("Projections, fixtures, minutes, and roles—clear moves on who to target, hold, or bench.", ""),
+        ("No noise. Just your Gameweek plan.", ""),
+        ('"We have already covered",', '"Here is the plan",'),
+    )
+    for before, after in replacements:
+        source = _replace_once(source, re.escape(before), after, "Day 3 intro narration")
+    return source
+
+
 def _patch_outro_narration(source: str) -> str:
     """Trim the outro while preserving every spoken animation cue."""
     replacements = (
@@ -361,8 +377,7 @@ def _patch_outro_narration(source: str) -> str:
          "updated projections, transfer moves, captaincy calls, and changes after the latest team news. "
          "Subscribe to Fantasy Premier League Vortex so you do not miss it. Drop your transfer and "
          "captaincy call in the comments, and follow Fantasy Premier League Vortex M on X for updates.",
-         "Before you go, subscribe for the team-news update. Share your transfer and captain in the "
-         "comments, and follow Fantasy Premier League Vortex M on X for updates."),
+         "Before you go, tell me which player you are still torn about starting."),
         ("Thank you for watching. Good luck in Gameweek {NEXT_GW}. I will see you before the next deadline.",
          "Thank you for watching. Recheck your captain's minutes after the team news."),
     )
@@ -416,6 +431,7 @@ def _patch_shared_speech_errors(source: str) -> str:
 def _patch_intro_motion(source: str) -> str:
     """Keep the agenda panels and tighten their cue-driven entrances."""
     replacements = (
+        ('_sync("We have already covered",0.45)', '_sync("Here is the plan",0.45)'),
         ('"at":round(float(left_header_at) + 0.12 * _i, 3),\n                    "dur":0.48,',
          '"at":round(float(left_header_at) + 0.10 * _i, 3),\n                    "dur":0.40,'),
         ('"sel":".mainHeading,.headingRule","at":0.0,"dur":0.42,"stagger":0.04,"fx":"zoom"',
@@ -1420,6 +1436,7 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = _patch_player_club_delivery(source)
         if cell_index == SHARED_NARRATION_CELL_INDEX:
             source = _patch_player_club_cues(source, word_boundaries=False)
+            source = _patch_intro_narration(source)
             source = _patch_outro_narration(source)
             source = _patch_benching_narration(source)
             source = _patch_shared_speech_errors(source)
@@ -1445,6 +1462,9 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = patch_popup_audio_source(source)
         source = remove_shortlist_cell(cell_index, source)
         source = patch_evidence_pipeline(cell_index, source)
+        source = patch_local_forecast(cell_index, source)
+        if cell_index == SCENE_DESIGN_CELL_INDEX:
+            source = patch_fdr_colours(source)
         # Add dated independent-author comparison only to the existing
         # final-verdict speech. Never touch player-card art or motion.
         if cell_index == SHARED_NARRATION_CELL_INDEX and os.environ.get("VORTEX_EDITORIAL_BRIEF"):
