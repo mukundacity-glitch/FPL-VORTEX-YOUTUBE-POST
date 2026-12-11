@@ -12,6 +12,11 @@ import subprocess
 import sys
 import tempfile
 
+if __package__:
+    from .market import market_fields, market_coverage
+else:
+    from market import market_fields, market_coverage
+
 REPO = 'https://github.com/mukundacity-glitch/MY-FPL-DATA'
 
 def stamp(value):
@@ -36,6 +41,14 @@ def build_payload(doc, receipt, observations, provenance, now):
             history[row['player_code']] += row['yellow_cards']
     observed = {r['player_id']:r for r in observations}
     require(len(observed)==len(observations), 'Duplicate observation identity')
+    require(set(roster) <= set(observed), 'Market snapshot missing forecast-roster players')
+    market_rows = {}
+    for pid, player in roster.items():
+        obs = observed[pid]
+        require(obs['player_code']==player['player_code'], 'Observation player identity mismatch')
+        require(obs['team_id']==player['team_id'], 'Observation team identity mismatch')
+        market_rows[pid] = market_fields(obs)
+    coverage_market = market_coverage(list(market_rows.values()))
     fixtures = defaultdict(list)
     for row in doc['tables']['player_fixture']:
         if row['gameweek'] == gw:
@@ -66,7 +79,7 @@ def build_payload(doc, receipt, observations, provenance, now):
             minutes_share_pct=100*mins/(90*len(parts)) if complete and parts else None,
             availability_flag=p['status'], chance_of_playing_pct=p['chance_of_playing_next_round'],
             yellow_cards=yellows, yellow_card_display=f'{yellows}/5' if yellows is not None and gw<=19 else None,
-            price_change_momentum=dict(price_pressure_pct=obs.get('price_pressure_pct'), net_transfers_event=obs.get('net_transfers_event'), event_price_delta_gbp_m=obs.get('event_price_delta_gbp_m')),
+            price_change_momentum=market_rows[pid],
             model_verdict=None, fixtures=match_data, cutout=None, crest=None, player_code=p['player_code'], team_code=teams[p['team_id']]['code'], coverage=row['coverage'])
     require(set(candidates)==set(roster), 'Incomplete active gameweek roster')
     ranked = sorted((p for p in candidates.values() if p['xPts'] is not None), key=lambda p:(-p['xPts'], -(p['minutes_share_pct'] or 0),p['player_id']))
@@ -83,15 +96,15 @@ def build_payload(doc, receipt, observations, provenance, now):
         'transfer_matrix':'No personalized transfer or roll scenarios', 'model_edge_score':'No published model edge score',
         'model_verdict':'No published PLAY/HOLD/AVOID verdict', 'assets':'No published player cutout or crest mapping',
         'price_risk':'Price pressure is not a calibrated rise/drop probability'}
-    if not observations:
-        unavailable['price_change_momentum']='Observation snapshot not available to this run'
+    if coverage_market['non_null']['price_pressure_pct'] < coverage_market['players']:
+        unavailable['price_pressure_pct']='Upstream price pressure unavailable for some players; consult market coverage'
     return dict(schema_version=1, status='incomplete_private_draft', source_repo=provenance,
         meta=dict(gameweek=gw, season=receipt['season'], deadline=receipt['target_deadline'], FT=None, ITB=None, available_chips=None, active_chip=None),
         model_candidates=ranked, availability_flags=[p for p in candidates.values() if p['availability_flag']!='a' or (p['chance_of_playing_pct'] is not None and p['chance_of_playing_pct']<100)],
         transfer_matrix=dict(status='unavailable', scenarios=[]), bench_order=dict(scope=scope, starting_xi=xi, bench=bench),
         captaincy=dict(ranking=ranked[:10], differentials=[p for p in ranked if p['differential']][:10]),
         final_squad=dict(scope=scope, personalized=False, starting_xi=xi, bench=bench, captain_adjusted_xpts=plan['captain_adjusted_xpts'], next_gw_chip_notes=None),
-        unavailable=unavailable, definitions=dict(npxGI_per90='90 × (forecast non-penalty goals + forecast assists) / forecast minutes', minutes_share_pct='expected minutes / scheduled fixture minutes × 100', yellow_cards='settled season total; /5 only shown before GW20, not a suspension prediction', price_change_momentum='official observed market pressure, not probability', clean_sheet_probability='team model probability, not bookmaker odds'))
+        market_coverage=coverage_market, unavailable=unavailable, definitions=dict(npxGI_per90='90 × (forecast non-penalty goals + forecast assists) / forecast minutes', minutes_share_pct='expected minutes / scheduled fixture minutes × 100', yellow_cards='settled season total; /5 only shown before GW20, not a suspension prediction', price_change_momentum='official observed market pressure, not probability', clean_sheet_probability='team model probability, not bookmaker odds'))
 
 def git_env():
     env=os.environ.copy()
@@ -130,7 +143,11 @@ def export(root, output):
     raw=git(root,'show',obs_commit+':'+product['file']); decoded=gzip.decompress(raw)
     require(hashlib.sha256(raw).hexdigest()==obs_receipt['gzip_sha256'] and hashlib.sha256(decoded).hexdigest()==obs_receipt['bundle_sha256'],'Observation checksum mismatch')
     require(0 <= (now-stamp(obs_receipt['generated_at'])).total_seconds() <= contract['snapshots']['maximum_age_hours']*3600,'Stale observations')
-    observations=json.loads(decoded)[product['root']]
+    snapshot=json.loads(decoded)
+    metadata=snapshot['metadata']
+    require(metadata['market_as_of']==obs_receipt['market_as_of'], 'Market timestamp mismatch')
+    require(0 <= (now-stamp(obs_receipt['market_as_of'])).total_seconds() <= contract['snapshots']['maximum_age_hours']*3600,'Stale market observations')
+    observations=snapshot[product['root']]
     require(len(observations)==obs_receipt['player_count'],'Observation count mismatch')
     target=(obs_receipt['season'],obs_receipt['next_gameweek'],stamp(obs_receipt['next_deadline_utc']))
     require(now<target[2],'Observation deadline passed')
@@ -146,7 +163,7 @@ def export(root, output):
         # not a direct FPL API call from this consumer.
         receipt=fetch_current(edition,token=token,now=now,target=lambda _:target)
         doc=json.loads((edition/'current-predictions.json').read_bytes())
-        provenance=dict(url=REPO,sync_timestamp=now.isoformat(),branch=contract['live_forecast']['ref'],commit=receipt['engine_commit'],run_id=receipt['run_id'],forecast_sha256=receipt['forecast_sha256'],contract_commit=contract_commit,observation_commit=obs_commit,observations_as_of=obs_receipt['market_as_of'],source_files_read=['consumer/consumer.json','consumer/current.py','consumer/verify_forecast.py',product['receipt'],product['file'],'current-predictions.json','receipt.json','metrics/manifest.json'])
+        provenance=dict(url=REPO,sync_timestamp=now.isoformat(),branch=contract['live_forecast']['ref'],commit=receipt['engine_commit'],run_id=receipt['run_id'],forecast_sha256=receipt['forecast_sha256'],contract_commit=contract_commit,observation_commit=obs_commit,observations_as_of=obs_receipt['market_as_of'],observation_snapshot_sha256=obs_receipt['bundle_sha256'],source_files_read=['consumer/consumer.json','consumer/current.py','consumer/verify_forecast.py',product['receipt'],product['file'],'current-predictions.json','receipt.json','metrics/manifest.json'])
         payload=build_payload(doc,receipt,observations,provenance,now)
     output.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.NamedTemporaryFile(mode='w',dir=output.parent,delete=False,encoding='utf-8') as f:

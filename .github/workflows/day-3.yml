@@ -18,7 +18,9 @@ jobs:
         with:
           python-version: '3.12'
       - name: Compile exporter
-        run: python -m py_compile src/data/export_gw_payload.py
+        run: |
+          python -m py_compile src/data/export_gw_payload.py src/data/market.py
+          python -m unittest discover -s src/data -p test_market.py -v
       - name: Sync source and export verified private draft
         env:
           FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
