@@ -16,7 +16,7 @@ class Day2PrivacyTests(unittest.TestCase):
         for status in (0, 17):
             with self.subTest(status=status), tempfile.TemporaryDirectory() as tmp:
                 result = subprocess.run(
-                    ["bash", str(ROOT / "day2/run_private_step.sh"), "notebook",
+                    ["bash", str(ROOT / "day2/run_private_step.sh"), "master-inputs",
                      "bash", "-c", 'echo "::group::private-data"; echo private-error >&2; exit "$1"',
                      "_", str(status)],
                     cwd=tmp,
@@ -55,9 +55,15 @@ class Day2PrivacyTests(unittest.TestCase):
 
     def test_public_run_has_status_summary_but_no_private_artifacts_or_raw_logs(self):
         source = WORKFLOW.read_text(encoding="utf-8")
-        self.assertNotIn("actions/upload-artifact", source)
+        self.assertEqual(source.count("uses: actions/upload-artifact"), 1)
+        self.assertRegex(
+            source,
+            r"(?m)^        if: inputs\.quality == 'draft' && github\.event\.repository\.private == true\n"
+            r"        uses: actions/upload-artifact@",
+        )
         self.assertNotIn("| tee", source)
         for stage, command in (
+            ("master-inputs", "day2.shared"),
             ("notebook", "day2.run_notebook"),
             ("media", "day2.media"),
             ("metadata", "day2.youtube build"),
