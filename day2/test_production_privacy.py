@@ -55,10 +55,13 @@ class Day2PrivacyTests(unittest.TestCase):
 
     def test_public_run_has_status_summary_but_no_private_artifacts_or_raw_logs(self):
         source = WORKFLOW.read_text(encoding="utf-8")
+        dispatch = source.split("  workflow_dispatch:\n", 1)[1].split("  pull_request:", 1)[0]
+        self.assertFalse(dispatch.strip())
+        self.assertIn("DAY2_QUALITY: final", source)
         self.assertEqual(source.count("uses: actions/upload-artifact"), 1)
         self.assertRegex(
             source,
-            r"(?m)^        if: inputs\.quality == 'draft' && github\.event\.repository\.private == true\n"
+            r"(?m)^        if: github\.event\.repository\.private == true\n"
             r"        uses: actions/upload-artifact@",
         )
         self.assertNotIn("| tee", source)
