@@ -1,0 +1,161 @@
+"""Day 3 Topic 1: normalize a verified MY-FPL-DATA edition; no video code."""
+import argparse
+import base64
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+REPO = 'https://github.com/mukundacity-glitch/MY-FPL-DATA'
+
+def stamp(value):
+    result = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    if result.utcoffset() is None:
+        raise ValueError('Timezone missing')
+    return result
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+def build_payload(doc, receipt, observations, provenance, now):
+    gw = receipt['start_gameweek']
+    require(stamp(receipt['calculated_at']) <= now < stamp(receipt['target_deadline']), 'Forecast not pre-deadline')
+    require((now-stamp(receipt['calculated_at'])).total_seconds() <= 12*3600, 'Stale forecast')
+    roster = {r['player_id']: r for r in doc['roster']}
+    require(len(roster) == len(doc['roster']), 'Duplicate player identity')
+    history = Counter()
+    for row in doc['player_history']:
+        if row['season_label'] == receipt['season'] and row['gameweek'] < gw:
+            history[row['player_code']] += row['yellow_cards']
+    observed = {r['player_id']:r for r in observations}
+    require(len(observed)==len(observations), 'Duplicate observation identity')
+    fixtures = defaultdict(list)
+    for row in doc['tables']['player_fixture']:
+        if row['gameweek'] == gw:
+            fixtures[row['player_id']].append(row)
+    team_fixtures = {r['fixture_id']:r for r in doc['tables']['team_fixture'] if r['gameweek']==gw}
+    teams = {r['id']:r for r in doc['teams']}
+    candidates = {}
+    for row in doc['tables']['player_gameweek']:
+        if row['gameweek'] != gw:
+            continue
+        pid = row['player_id']; p = roster[pid]; obs = observed.get(pid, {})
+        if obs:
+            require(obs['player_code']==p['player_code'], 'Observation player identity mismatch')
+        parts = fixtures[pid]; mins = row['expected_minutes']; xp = row['analytical_xpts']
+        complete = row['coverage']=='complete'
+        rate = (90*sum(f['expected_nonpenalty_goals']+f['expected_assists'] for f in parts)/mins
+                if complete and mins and parts else None)
+        match_data = []
+        for f in parts:
+            t = team_fixtures[f['fixture_id']]; side = 'home' if t['home_team_id']==p['team_id'] else 'away'
+            other = 'away' if side=='home' else 'home'
+            match_data.append(dict(fixture_id=f['fixture_id'], opponent=teams[t[other+'_team_id']]['short_name'],
+                venue=side, clean_sheet_probability=t[side+'_clean_sheet_probability'], fixture_rating=t['overall_fdr_'+side]))
+        yellows = history[p['player_code']] if p['player_code'] in history else None
+        candidates[pid] = dict(player_id=pid, player=p['player_name'], team_id=p['team_id'], team=p['team_name'],
+            position=p['position'], xPts=xp if complete else None, npxGI_per90=rate,
+            ownership_pct=p['ownership_percent'], differential=p['ownership_percent']<10, model_edge_score=None,
+            minutes_share_pct=100*mins/(90*len(parts)) if complete and parts else None,
+            availability_flag=p['status'], chance_of_playing_pct=p['chance_of_playing_next_round'],
+            yellow_cards=yellows, yellow_card_display=f'{yellows}/5' if yellows is not None and gw<=19 else None,
+            price_change_momentum=dict(price_pressure_pct=obs.get('price_pressure_pct'), net_transfers_event=obs.get('net_transfers_event'), event_price_delta_gbp_m=obs.get('event_price_delta_gbp_m')),
+            model_verdict=None, fixtures=match_data, cutout=None, crest=None, player_code=p['player_code'], team_code=teams[p['team_id']]['code'], coverage=row['coverage'])
+    require(set(candidates)==set(roster), 'Incomplete active gameweek roster')
+    ranked = sorted((p for p in candidates.values() if p['xPts'] is not None), key=lambda p:(-p['xPts'], -(p['minutes_share_pct'] or 0),p['player_id']))
+    scope = 'generic_free_hit_one_week'
+    plans = [p for p in doc['decisions']['plans'] if p['gameweek']==gw and p['decision']==scope]
+    require(len(plans)==1, 'Missing or ambiguous generic lineup')
+    plan=plans[0]; picks=[p for p in doc['decisions']['picks'] if p['gameweek']==gw and p['decision']==scope]
+    require(len(picks)==15 and len({p['player_id'] for p in picks})==15, 'Invalid squad')
+    xi=[dict(candidates[p['player_id']], C=p['player_id']==plan['captain_id'], VC=p['player_id']==plan['vice_id']) for p in picks if p['starts']]
+    bench=[dict(candidates[p['player_id']], bench_order=p['bench_order']) for p in sorted((p for p in picks if not p['starts']),key=lambda p:p['bench_order'])]
+    require(len(xi)==11 and len(bench)==4 and sum(p['C'] for p in xi)==sum(p['VC'] for p in xi)==1 and plan['captain_id']!=plan['vice_id'], 'Invalid XI or captaincy')
+    require([p['bench_order'] for p in bench]==[1,2,3,4], 'Invalid bench order')
+    unavailable={'manager_state':'No verified personalized FT, bank, chips or squad in this edition',
+        'transfer_matrix':'No personalized transfer or roll scenarios', 'model_edge_score':'No published model edge score',
+        'model_verdict':'No published PLAY/HOLD/AVOID verdict', 'assets':'No published player cutout or crest mapping',
+        'price_risk':'Price pressure is not a calibrated rise/drop probability'}
+    if not observations:
+        unavailable['price_change_momentum']='Observation snapshot not available to this run'
+    return dict(schema_version=1, status='incomplete_private_draft', source_repo=provenance,
+        meta=dict(gameweek=gw, season=receipt['season'], deadline=receipt['target_deadline'], FT=None, ITB=None, available_chips=None, active_chip=None),
+        model_candidates=ranked, availability_flags=[p for p in candidates.values() if p['availability_flag']!='a' or (p['chance_of_playing_pct'] is not None and p['chance_of_playing_pct']<100)],
+        transfer_matrix=dict(status='unavailable', scenarios=[]), bench_order=dict(scope=scope, starting_xi=xi, bench=bench),
+        captaincy=dict(ranking=ranked[:10], differentials=[p for p in ranked if p['differential']][:10]),
+        final_squad=dict(scope=scope, personalized=False, starting_xi=xi, bench=bench, captain_adjusted_xpts=plan['captain_adjusted_xpts'], next_gw_chip_notes=None),
+        unavailable=unavailable, definitions=dict(npxGI_per90='90 × (forecast non-penalty goals + forecast assists) / forecast minutes', minutes_share_pct='expected minutes / scheduled fixture minutes × 100', yellow_cards='settled season total; /5 only shown before GW20, not a suspension prediction', price_change_momentum='official observed market pressure, not probability', clean_sheet_probability='team model probability, not bookmaker odds'))
+
+def git_env():
+    env=os.environ.copy()
+    token=env['FPL_DATA_READ_TOKEN']
+    # Repository credential scoped to github.com, passed in environment only.
+    header=base64.b64encode(('x-access-token:'+token).encode()).decode()
+    index=int(env.get('GIT_CONFIG_COUNT','0'))
+    env.update({'GIT_CONFIG_COUNT':str(index+1), 'GIT_CONFIG_KEY_'+str(index):'http.https://github.com/.extraheader',
+                'GIT_CONFIG_VALUE_'+str(index):'AUTHORIZATION: basic '+header, 'GIT_TERMINAL_PROMPT':'0'})
+    return env
+
+def git(root, *args):
+    try:
+        return subprocess.check_output(['git','-C',str(root),*args], stderr=subprocess.PIPE,env=git_env(),timeout=180)
+    except subprocess.CalledProcessError:
+        raise ValueError('Read-only source Git operation failed; verify repository token access') from None
+
+def sync(root):
+    if not root.exists():
+        root.parent.mkdir(parents=True,exist_ok=True)
+        git(root.parent,'clone','--no-tags','--depth=1',REPO,str(root.resolve()))
+    require(git(root,'remote','get-url','origin').decode().strip().removesuffix('.git')==REPO,'Unexpected source remote')
+    require(not git(root,'status','--porcelain','--untracked-files=no').strip(),'Source checkout is dirty')
+    return root
+
+def export(root, output):
+    now=datetime.now(timezone.utc); root=sync(root)
+    git(root,'fetch','--no-tags','--depth=1','origin','main')
+    contract_commit=git(root,'rev-parse','FETCH_HEAD').decode().strip()
+    contract=json.loads(git(root,'show',contract_commit+':consumer/consumer.json'))
+    require(contract['repository']==REPO.split('github.com/')[1],'Wrong contract repository')
+    source_ref=contract['snapshots']['ref']; product=contract['snapshots']['products']['players']
+    git(root,'fetch','--no-tags','--depth=1','origin',source_ref)
+    obs_commit=git(root,'rev-parse','FETCH_HEAD').decode().strip()
+    obs_receipt=json.loads(git(root,'show',obs_commit+':'+product['receipt']))
+    raw=git(root,'show',obs_commit+':'+product['file']); decoded=gzip.decompress(raw)
+    require(hashlib.sha256(raw).hexdigest()==obs_receipt['gzip_sha256'] and hashlib.sha256(decoded).hexdigest()==obs_receipt['bundle_sha256'],'Observation checksum mismatch')
+    require(0 <= (now-stamp(obs_receipt['generated_at'])).total_seconds() <= contract['snapshots']['maximum_age_hours']*3600,'Stale observations')
+    observations=json.loads(decoded)[product['root']]
+    require(len(observations)==obs_receipt['player_count'],'Observation count mismatch')
+    target=(obs_receipt['season'],obs_receipt['next_gameweek'],stamp(obs_receipt['next_deadline_utc']))
+    require(now<target[2],'Observation deadline passed')
+    token=os.environ['FPL_DATA_READ_TOKEN']
+    with tempfile.TemporaryDirectory() as temp:
+        base=Path(temp); reader=base/'reader'; reader.mkdir()
+        for name in ('current.py','verify_forecast.py'):
+            (reader/name).write_bytes(git(root,'show',contract_commit+':consumer/'+name))
+        sys.path.insert(0,str(reader))
+        from current import fetch_current
+        edition=base/'edition'
+        # The independent target is the verified upstream observations receipt,
+        # not a direct FPL API call from this consumer.
+        receipt=fetch_current(edition,token=token,now=now,target=lambda _:target)
+        doc=json.loads((edition/'current-predictions.json').read_bytes())
+        provenance=dict(url=REPO,sync_timestamp=now.isoformat(),branch=contract['live_forecast']['ref'],commit=receipt['engine_commit'],run_id=receipt['run_id'],forecast_sha256=receipt['forecast_sha256'],contract_commit=contract_commit,observation_commit=obs_commit,observations_as_of=obs_receipt['market_as_of'],source_files_read=['consumer/consumer.json','consumer/current.py','consumer/verify_forecast.py',product['receipt'],product['file'],'current-predictions.json','receipt.json','metrics/manifest.json'])
+        payload=build_payload(doc,receipt,observations,provenance,now)
+    output.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode='w',dir=output.parent,delete=False,encoding='utf-8') as f:
+        tmp=Path(f.name); json.dump(payload,f,indent=2,allow_nan=False); f.write('\n')
+    tmp.replace(output)
+    print(f'GW{payload["meta"]["gameweek"]}: {len(payload["model_candidates"])} candidates; {payload["status"]}')
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--source',type=Path,default=Path(os.environ.get('FPL_DATA_PATH','.cache/my-fpl-data')))
+    p.add_argument('--output',type=Path,default=Path('gw_payload.json'))
+    a=p.parse_args(); export(a.source,a.output)
