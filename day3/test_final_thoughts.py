@@ -121,3 +121,40 @@ def test_sealed_episode_rejects_late_news_before_delivery(tmp_path):
     bootstrap["elements"][3]["news"] = "A later update changes the availability outlook"
     with pytest.raises(SourceChanged, match="Final Thoughts changed"):
         verify_bundle(tmp_path, sources.__getitem__)
+
+
+def test_raw_fixture_feed_stays_outside_notebook_globals(monkeypatch, tmp_path):
+    from contextlib import nullcontext
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace
+
+    from day3 import run_notebook, verify_evidence
+
+    raw = [{"id": 1, "team_h_difficulty": 3}]
+    snapshot = {
+        "next_gw": 17, "deadline": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+        "_short_fixtures": raw,
+    }
+    shell = SimpleNamespace(user_ns={})
+
+    def notebook_cell(*args, **kwargs):
+        assert "_short_fixtures" not in shell.user_ns["DAY3_EVIDENCE"]
+        return SimpleNamespace(error_before_exec=None, error_in_exec=None)
+
+    def finalize(namespace, **kwargs):
+        assert namespace["DAY3_EVIDENCE"]["_short_fixtures"] == raw
+
+    shell.run_cell = notebook_cell
+    monkeypatch.setenv("DAY3_FORMAT", "legacy")
+    monkeypatch.delenv("DAY3_PREFLIGHT_GW", raising=False)
+    monkeypatch.delenv("DAY3_PREFLIGHT_DEADLINE", raising=False)
+    monkeypatch.delenv("DAY3_RECOVERY_GW", raising=False)
+    monkeypatch.setattr(run_notebook, "capture_evidence", lambda **_: snapshot)
+    monkeypatch.setattr(run_notebook, "_prepare_code_cells", lambda _: [(3, "pass")])
+    monkeypatch.setattr(run_notebook, "_install_colab_compatibility", lambda: None)
+    monkeypatch.setattr(run_notebook.InteractiveShell, "instance", lambda: shell)
+    monkeypatch.setattr(run_notebook, "FrozenFPL", lambda _: SimpleNamespace(
+        installed=nullcontext, verify=lambda: None,
+    ))
+    monkeypatch.setattr(verify_evidence, "finalize_evidence_bundle", finalize)
+    run_notebook.run_notebook(tmp_path / "fixture.ipynb")
