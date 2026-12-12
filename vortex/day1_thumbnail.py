@@ -10,7 +10,6 @@ import io
 import json
 from pathlib import Path
 import re
-import tempfile
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
@@ -139,14 +138,14 @@ def compose(gw, question, players, artwork, logo_path):
         brand = ImageOps.contain(logo.convert("RGBA"), (260, 150))
     canvas.alpha_composite(brand, (70, 45))
     draw.rounded_rectangle((70, 245, 500, 367), radius=22, fill="#e7b657")
-    draw.text((98, 259), f"FPL GW{gw}", font=ImageFont.truetype(FONT, 82), fill="#150b25")
+    draw.text((98, 259), f"FPL GW{gw}", font=fit_text(draw, f"FPL GW{gw}", 370, 82), fill="#150b25")
     draw.text((70, 397), "EARLY", font=ImageFont.truetype(FONT, 147), fill="white")
     draw.text((70, 550), "THOUGHTS", font=fit_text(draw, "THOUGHTS", 850, 145), fill="white")
     draw.text((70, 745), question, font=fit_text(draw, question, 850, 94), fill="#e7b657")
     draw.text((75, 964), "FPL VORTEX", font=ImageFont.truetype(FONT, 40), fill="#eeeeff")
     for i, (player, art) in enumerate(zip(players, artwork)):
-        x = 1080 if len(players)==1 else 1040 + i*414
-        size = (790, 790) if len(players)==1 else (485, 740)
+        x = 1080 if len(players)==1 else 1020 + i*420
+        size = (790, 790) if len(players)==1 else (460, 740)
         portrait = ImageOps.contain(art, size)
         px = x + (size[0]-portrait.width)//2
         py = 140 + (size[1]-portrait.height)//2
