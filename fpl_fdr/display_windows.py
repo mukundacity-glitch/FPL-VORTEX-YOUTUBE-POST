@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from .schedule import instant
 
-STEMS = ("01-full-season", "02-rolling-8", "03-all-competitions")
+STEMS = ("01-full-season", "02-rotation-fdr", "03-all-competitions")
 ET = ZoneInfo("America/New_York")
 NON_MATCH = {"BREAK", "INTERNATIONAL"}
 
@@ -95,3 +95,16 @@ def competition_view(payload, count=6):
     return {**payload, "rows": rows,
             "supplemental_schedule": {**schedule, "events": list(cups.values())},
             "display_from": cutoff.isoformat(), "display_next_matches": count}, weeks
+
+
+def rotation_view(payload):
+    """Next official deadline (not the currently underway GW), with all its fixtures."""
+    observed = instant(payload.get("generated_at_utc") or payload["as_of_utc"])
+    events = [e for e in payload.get("events", []) if not e.get("finished")]
+    future = [e["id"] for e in events if e.get("deadline_time") and instant(e["deadline_time"]) > observed]
+    # Synthetic/offline legacy inputs without deadlines may use the first pending GW.
+    if not future and events and all(not e.get("deadline_time") for e in events):
+        future = [e["id"] for e in events]
+    gw = min(future, default=None)
+    rows = [r for r in payload["rows"] if r["gameweek"] == gw and not r.get("finished") and not r.get("started")]
+    return {**payload, "rows": rows, "rotation_view": True, "preview_gw": gw}, [gw] if gw is not None else []
