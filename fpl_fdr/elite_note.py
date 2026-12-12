@@ -22,8 +22,13 @@ def note_lines(payload, kind):
     else:
         first += " · AVG ranks remaining fixtures"
     if n and metrics.get("wdl_accuracy") is not None:
-        gw = max(report.get("gameweeks") or [0])
-        result = f"Replay GW1–{gw} · {n} FX · W/D/L {metrics['wdl_accuracy']:.0%} ({metrics['wdl_hits']}/{n}) · RMSE {metrics['goals_rmse']:.2f} · CS Brier {metrics['cs_brier']:.3f}"
+        gws = report.get("gameweeks") or []
+        scope = f"GW{min(gws)}–{max(gws)}" if gws else "completed fixtures"
+        result = f"Replay {scope} · {n} FX · W/D/L {metrics['wdl_accuracy']:.0%} ({metrics['wdl_hits']}/{n}) · RMSE {metrics['goals_rmse']:.2f} · CS Brier {metrics['cs_brier']:.3f}"
     else:
         result = "Replay: no completed comparable fixtures"
+    archived = report.get("archived_forecast_evaluation", {})
+    actual = archived.get("metrics") or {}
+    if archived.get("scored_fixtures") and actual.get("wdl_accuracy") is not None:
+        result = f"Verified live W/D/L {actual['wdl_hits']}/{archived['scored_fixtures']} ({actual['wdl_accuracy']:.0%}) · " + result
     return first, f"{result} | Updated {stamp:%d %b} UTC | {market}"
