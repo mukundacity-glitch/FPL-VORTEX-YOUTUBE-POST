@@ -150,7 +150,9 @@
     {
       "source_path": "fpl_vortex_core/src/fpl_vortex_core/ingestion/original_day3_feature_evidence.py",
       "local_path": "day1_math/ingestion/original_day3_feature_evidence.py",
-      "source_blob": "56d546fac9fe89a108e97f6d434b388455181e00"
+      "source_blob": "56d546fac9fe89a108e97f6d434b388455181e00",
+      "local_blob": "cc5e368b4ca5a44d5a9ebbc9d36c25528e6f226d",
+      "local_change": "Day 1 partial review cutoff and settled roster totals"
     },
     {
       "source_path": "fpl_vortex_core/src/fpl_vortex_core/ingestion/gameweek_clock.py",
