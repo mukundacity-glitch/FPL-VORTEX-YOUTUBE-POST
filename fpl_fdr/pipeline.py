@@ -247,6 +247,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         verified_single[fid].update(production_model='baseline',model_version=config['model_version'],prediction=pair['base'],verified_storage_time='verified original paired receipt')
     report['archived_forecast_evaluation'] = archived_report({'forecast_ledger':verified_single}, fixture_rows, boot, config)
     forward_report = forward.evaluate(verified_index, fixture_rows, boot, config)
+    forward_report['production_promotion_enabled'] = False
     forward_report['history'] = history_report
     forward_report['unverified_state_index_entries'] = history.unverified_state_entries(previous.get('paired_forecast_index',{}), verified_index)
     (output/'history_report.json').write_text(json.dumps(history_report,indent=2))
