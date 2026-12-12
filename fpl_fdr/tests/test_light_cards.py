@@ -259,7 +259,7 @@ class LightCards(unittest.TestCase):
         self.assertEqual(board.count('>TBD</td>'),1)
         self.assertIn('Kickoff date pending: GW15 vs T4',board)
         self.assertIn('DATE<br>PENDING',board)
-        self.assertIn('12.12<br>GW15',board)
+        self.assertIn('class="fixture-date">12.12</span><br>GW15',board)
         self.assertIn('T2[A]',board)
         self.assertIn('No known fixture awaiting a date',board)
         no_fixture = {**payload, 'rows':[]}
@@ -289,7 +289,7 @@ class LightCards(unittest.TestCase):
             dict(e,type='INTERNATIONAL',start_utc='2026-12-10T20:00:00Z')
         ]}}
         markup = table(p,[15],a,load()['presentation'],'calendar')
-        self.assertIn('09.12<br>CUP',markup)
+        self.assertIn('class="fixture-date">09.12</span><br>CUP',markup)
         self.assertNotIn('CUP/EUR',markup)
         for unused in ('10.12<br>','11.12<br>','03.12<br>'):
             self.assertNotIn(unused,markup)

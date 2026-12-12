@@ -59,7 +59,7 @@ def espn_events(client, teams, now, *, days=63):
     rows, status = [], {}
     for slug, (kind, code) in LEAGUES.items():
         good, failed, count = 0, 0, 0
-        # Two-week windows avoid API result limits and cover the six-match horizon.
+        # Three-week windows avoid API result limits and cover the six-match horizon.
         for offset in range(0,days,21):
             first = now.date()+timedelta(days=offset)
             last = now.date()+timedelta(days=min(days-1,offset+20))
