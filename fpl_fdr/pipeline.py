@@ -6,7 +6,8 @@ import json
 import math
 import time
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from pathlib import Path
 
 import numpy as np
@@ -24,7 +25,7 @@ from .probabilities import band, calibrated, score_matrix, summary
 from .render import export as render_export
 from .display_windows import STEMS
 from .source import collect, module
-from .strength import fit
+from .temporal import training_rows
 
 
 def write_source_package(output: Path, source_root: Path) -> None:
@@ -58,23 +59,36 @@ def season_of(boot: dict) -> str:
 
 
 def archived_report(previous: dict, fixtures: list[dict], boot: dict, config: dict) -> dict:
-    """Score actual frozen forecast records separately from retrospective replays."""
-    rows = []
+    """Score pre-deadline selected-model ledger entries with stable fixture identity."""
+    rows, excluded = [], 0
     events = {e['id']: e for e in boot['events']}
     for f in fixtures:
         entry = previous.get('forecast_ledger', {}).get(str(f['id']))
         if not f.get('finished') or not entry:
             continue
-        cutoff = datetime.fromisoformat(events[f['event']]['deadline_time'].replace('Z', '+00:00'))
-        stamp = datetime.fromisoformat(entry['as_of_utc'])
-        if stamp >= cutoff or stamp >= datetime.fromisoformat(f['kickoff_time'].replace('Z', '+00:00')):
-            raise ValueError('Forecast ledger contains a post-deadline prediction')
-        r = {'fixture_id': f['id'], 'gameweek': f['event'], 'home_goals': f['team_h_score'], 'away_goals': f['team_a_score']}
-        r.update({'arch_' + k: v for k, v in entry['prediction'].items()})
-        rows.append(r)
+        try:
+            cutoff = schedule_data.instant(events[f['event']]['deadline_time'])
+            kickoff = schedule_data.instant(f['kickoff_time'])
+            stamp = schedule_data.instant(entry['as_of_utc'])
+            valid = (stamp < min(cutoff,kickoff) and entry.get('production_model') == 'baseline'
+                     and entry.get('model_version') == config['model_version']
+                     and entry.get('gameweek') == f['event']
+                     and entry.get('home_team_id') == f['team_h'] and entry.get('away_team_id') == f['team_a']
+                     and schedule_data.instant(entry['kickoff_utc']) == kickoff
+                     and schedule_data.instant(entry['deadline_utc']) == cutoff)
+            if not valid:
+                excluded += 1
+                continue
+            r = {'fixture_id': f['id'], 'gameweek': f['event'], 'home_goals': f['team_h_score'], 'away_goals': f['team_a_score']}
+            r.update({'arch_' + k: v for k, v in entry['prediction'].items()})
+            rows.append(r)
+        except (KeyError, ValueError, TypeError):
+            excluded += 1
     completed = sum(bool(f.get('finished')) for f in fixtures)
-    return {'status': 'actual archived pre-deadline forecasts', 'scored_fixtures': len(rows), 'completed_fixtures_missing_forecasts': completed - len(rows),
-            'metrics': metrics(rows, 'arch_', config) if rows else None}
+    return {'status':'selected-model pre-deadline state ledger; independent storage timing not certified',
+            'scored_fixtures':len(rows), 'excluded_identity_or_legacy':excluded,
+            'completed_fixtures_missing_forecasts':completed-len(rows),
+            'metrics':metrics(rows,'arch_',config) if rows else None}
 
 
 def forecasts(boot, fixtures, base, state, calibration, report, evaluated, market, available, config, now, source_stamp):
@@ -231,7 +245,21 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     (output/'forward_validation.json').write_text(json.dumps(forward_report,indent=2))
     with (output/'BACKTEST.md').open('a') as handle:
         handle.write('\n## Production decision\n\n'+report['selected']+' — '+report['production_selection_reason']+'\n')
-    state = fit(training, now, sorted(teams), config['strength'], f'{int(season[:4])}-{int(season[:4])+1}')
+    # Preserve the incumbent market-weight effective sample counts exactly,
+    # without fitting an unused challenger team-strength model.
+    counts = {}
+    strength_cfg = config['strength']
+    full_season = f'{int(season[:4])}-{int(season[:4])+1}'
+    for match in training_rows(training, now):
+        kickoff = schedule_data.instant(match['kickoff'])
+        if match['season'] != full_season or kickoff + timedelta(hours=strength_cfg['completion_buffer_hours']) >= now:
+            continue
+        weight = .5 ** ((now-kickoff).total_seconds()/86400/strength_cfg['half_life_days'])
+        if match['red_card']:
+            weight *= strength_cfg['red_card_weight']
+        for side in ('home','away'):
+            counts[match[side]] = counts.get(match[side],0.) + weight
+    state = SimpleNamespace(counts=counts)
     summaries = {}
     stage('Read availability and fresh market data')
     if not snapshot:
@@ -358,7 +386,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         stage('Upload and verify dedicated Google Drive outputs')
         next_events = [e['id'] for e in boot['events'] if deadlines[e['id']] > now]
         gw = min(next_events) if next_events else max(events)
-        drive.publish_planning(output, season, output/'state.json', summary_report=summary_report, stems=STEMS)
+        drive.publish_planning(output, season, output/'state.json', summary_report=summary_report, stems=STEMS, combined_caption=True)
     if not snapshot:
         state_path.write_text(json.dumps(new_state,indent=2))
     return summary_report
