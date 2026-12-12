@@ -14476,10 +14476,10 @@ _vx_team_short = {
 _vx_display_gws = list(range(int(NEXT_GW), int(NEXT_GW) + 6))
 
 # ------------------------------------------------------------
-# FPL-FDR ratings for production graphics and speech. The separate Day 1
-# projections still consume their own model probabilities and player estimates.
+# FPL-FDR fixture ratings, projected goals and clean sheets for graphics and speech.
+# The independently validated Day 1 player model remains explicitly separate.
 # Local notebook sessions can retain their legacy FDR when no edition is staged.
-from vortex.day1_fdr import load_fixture_ratings
+from vortex.day1_fdr import load_fixture_ratings, canonical_team_projection
 
 _vx_display_ratings = load_fixture_ratings(
     f"{EPL_SEASON}-{(EPL_SEASON + 1) % 100:02d}",
@@ -14495,6 +14495,7 @@ for _, _vx_fdr in fixture_fdr_model_only.iterrows():
     _vx_gw = int(_vx_fdr["gameweek"])
     if _vx_display_ratings is not None and _vx_gw not in _vx_display_gws:
         continue
+    _vx_brief_fixture = canonical_team_projection(_vx_brief_fixture, _vx_display_ratings)
     for _vx_side, _vx_opp_side, _vx_venue in (("home", "away", "H"), ("away", "home", "A")):
         _vx_team_id = int(_vx_fdr[f"{_vx_side}_team_id"])
         _vx_opponent_id = int(_vx_fdr[f"{_vx_opp_side}_team_id"])
@@ -14596,8 +14597,8 @@ fdr_table = pd.DataFrame(_vx_fdr_rows).sort_values(
     ["average_fdr", "team_short"], ascending=[True, True], na_position="last", kind="stable"
 ).reset_index(drop=True)
 
-# Projected Goals presentation uses the exact same Phase-4 fixture snapshot as FDR.
-# Phase 4 carries the Phase-3 model lambdas unchanged; this audit blocks any drift.
+# Verify the separate research model's Phase-3/4 integrity before selecting the
+# authoritative FPL-FDR edition for presentation.
 _vx_phase3_goal_audit = fixture_goal_expectations_model[
     ["fixture_id", "model_lambda_home", "model_lambda_away"]
 ].copy()
@@ -14624,10 +14625,9 @@ for _vx_side in ("home", "away"):
             f"Projected Goals / FDR lambda drift detected for {_vx_side} fixtures"
         )
 
-_vx_goal_frame = fixture_fdr_model_only.copy()
-# Fix 11: Clean Sheet presentation reads the SAME Phase-4B fixture snapshot as FDR.
-# No separate clean-sheet presentation table or second probability calculation.
-_vx_probability_frame = fixture_fdr_model_only.copy()
+_vx_goal_frame = pd.DataFrame(_vx_brief_fixture_rows)
+# Goals, CS and FDR now share the same verified fixture edition in the presentation.
+_vx_probability_frame = _vx_goal_frame.copy()
 _vx_probability_by_fixture = {
     int(row["fixture_id"]): row for _, row in _vx_probability_frame.iterrows()
 }
