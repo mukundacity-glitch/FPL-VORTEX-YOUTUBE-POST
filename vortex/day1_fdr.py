@@ -77,6 +77,21 @@ def canonical_team_projection(fixture_row, ratings):
         result[f"{side}_clean_sheet_probability"] = cs
         result[f"attack_fdr_{side}"] = row["attack_fdr"]
         result[f"defence_fdr_{side}"] = row["defence_fdr"]
+    # Copy the FDR outcome distribution rather than mixing in Phase 4 values.
+    for row in (home, away):
+        probabilities = tuple(row[k] for k in ("win_probability", "draw_probability", "loss_probability"))
+        if (not all(type(v) in (int, float) and math.isfinite(v) and 0 <= v <= 1
+                    for v in probabilities)
+                or not math.isclose(sum(probabilities), 1.0, abs_tol=1e-8, rel_tol=0)):
+            raise ValueError(f"Incoherent FPL-FDR outcome probabilities for fixture {fid}")
+    for left, right in (("win_probability", "loss_probability"),
+                        ("draw_probability", "draw_probability"),
+                        ("loss_probability", "win_probability")):
+        if not math.isclose(home[left], away[right], abs_tol=1e-10, rel_tol=0):
+            raise ValueError(f"Incoherent FPL-FDR opposing outcome probabilities for fixture {fid}")
+    result.update(home_win_probability=home["win_probability"],
+                  draw_probability=home["draw_probability"],
+                  away_win_probability=away["win_probability"])
     if home["model_version"] != away["model_version"] or home["generated_at_utc"] != away["generated_at_utc"]:
         raise ValueError(f"Mixed FPL-FDR editions for fixture {fid}")
     result.update(model_version=home["model_version"], source_name="FPL-FDR",

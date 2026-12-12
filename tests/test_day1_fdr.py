@@ -44,19 +44,30 @@ class Day1FdrTests(unittest.TestCase):
 
     def test_shared_team_goals_and_cs_are_exact_not_recomputed_poisson(self):
         fixture = dict(fixture_id=7, home_team_id=1, away_team_id=2,
-                       model_lambda_home=1.1, model_lambda_away=1.2)
+                       model_lambda_home=1.1, model_lambda_away=1.2,
+                       home_win_probability=0.3, draw_probability=0.3, away_win_probability=0.4)
         h = dict(projected_goals=2.37, projected_goals_against=0.83,
                  cs_probability=0.49, attack_fdr=1, defence_fdr=2,
+                 win_probability=0.65, draw_probability=0.21, loss_probability=0.14,
                  model_version="incumbent", generated_at_utc="2026-12-12T13:00:00Z")
         a = dict(h, projected_goals=0.83, projected_goals_against=2.37,
-                 cs_probability=0.13, attack_fdr=4, defence_fdr=5)
+                 cs_probability=0.13, attack_fdr=4, defence_fdr=5,
+                 win_probability=0.14, loss_probability=0.65)
         ratings = {(7, 1): h, (7, 2): a}
         result = canonical_team_projection(fixture, ratings)
         self.assertEqual(result["model_lambda_home"], 2.37)
         self.assertEqual(result["model_lambda_away"], 0.83)
         self.assertEqual(result["home_clean_sheet_probability"], 0.49)
         self.assertEqual(result["away_clean_sheet_probability"], 0.13)
+        self.assertEqual(result["home_win_probability"], 0.65)
+        self.assertEqual(result["draw_probability"], 0.21)
+        self.assertEqual(result["away_win_probability"], 0.14)
+        self.assertEqual(fixture["home_win_probability"], 0.3)
         self.assertEqual(result["source_name"], "FPL-FDR")
+        with self.assertRaisesRegex(ValueError, "outcome probabilities"):
+            canonical_team_projection(fixture, {(7, 1): h, (7, 2): dict(a, win_probability=0.2)})
+        with self.assertRaisesRegex(ValueError, "opposing outcome"):
+            canonical_team_projection(fixture, {(7, 1): h, (7, 2): dict(a, win_probability=0.2, loss_probability=0.59)})
         self.assertEqual(fixture["model_lambda_home"], 1.1)
         self.assertEqual(canonical_team_projection(fixture, None), fixture)
         with self.assertRaisesRegex(ValueError, "Incoherent"):
