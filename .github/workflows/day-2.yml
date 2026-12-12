@@ -367,7 +367,7 @@ jobs:
         if: github.event.pull_request.head.repo.full_name == github.repository && github.actor == github.repository_owner
         env:
           FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
-        run: bash day2/run_private_step.sh notebook python -m day2.verify_notebook
+        run: python -m day2.verify_notebook
       - name: Verify no static GW10 recommendations in Day 2 runtime
         run: |
           python - <<'PY'
