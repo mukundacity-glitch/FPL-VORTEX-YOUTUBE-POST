@@ -5,6 +5,7 @@ Only authentic FPL portraits are used as source; AI stylization is illustrative.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import io
 import json
@@ -15,7 +16,6 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 MODEL_URL = "https://huggingface.co/onnxmodelzoo/mosaic-9/resolve/9a267ba8540fba8fb12bc78f3770e0fd9c923c56/mosaic-9.onnx"
 MODEL_SHA = "fa646dedade881243f8d5a2ceb7de2b93675b21fc24f7482894ac4851a9a0a47"
-BOOTSTRAP = "https://fantasy.premierleague.com/api/bootstrap-static/"
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 SIZE = (1920, 1080)
 MAX_BYTES = 2_000_000
@@ -63,29 +63,23 @@ def fetch_bytes(url, limit, *, session=None):
         return bytes(buf)
 
 
-def official_portrait(player, bootstrap):
-    rows = [p for p in bootstrap["elements"] if p["id"] == player["id"]]
-    if len(rows) != 1 or rows[0]["web_name"] != player["name"]:
-        raise ValueError("Thumbnail player does not match official identity")
-    code = int(rows[0]["code"])
-    if code <= 0:
-        raise ValueError("Missing official photo code")
-    current = "https://resources.premierleague.com/premierleague25/photos/players"
-    legacy = "https://resources.premierleague.com/premierleague/photos/players"
-    urls = [f"{current}/500x500/{code}.png", f"{current}/250x250/{code}.png",
-            f"{legacy}/250x250/p{code}.png", f"{legacy}/110x140/p{code}.png"]
-    import requests
-    for url in urls:
-        try:
-            payload = fetch_bytes(url, 5_000_000)
-            with Image.open(io.BytesIO(payload)) as source:
-                source.load()
-                if min(source.size) < 100:
-                    continue
-                return source.convert("RGBA"), url
-        except (requests.RequestException, OSError, ValueError):
-            continue
-    raise RuntimeError(f"No authentic source portrait for verified player {player['id']}")
+def episode_portrait(player, records):
+    # Reuse exact resolver output from this episode. No new download or name guessing.
+    row = records.get(str(player["id"]), {})
+    if row.get("id") != player["id"] or row.get("name") != player["name"]:
+        raise ValueError("Thumbnail player does not match rendered episode identity")
+    if row.get("photo_kind") != "player":
+        raise ValueError("No authentic source portrait for verified player")
+    uri = row.get("portrait", "")
+    prefix = "data:image/png;base64,"
+    if not uri.startswith(prefix) or len(uri) > 10_000_000:
+        raise ValueError("Missing or oversized verified episode portrait")
+    payload = base64.b64decode(uri[len(prefix):], validate=True)
+    with Image.open(io.BytesIO(payload)) as source:
+        source.load()
+        if min(source.size) < 100:
+            raise ValueError("Episode portrait too small")
+        return source.convert("RGBA"), row.get("source_url")
 
 
 def model_session():
@@ -106,12 +100,20 @@ def neural_art(image, session):
     padded.alpha_composite(original, ((512-original.width)//2, (512-original.height)//2))
     rgb = Image.new("RGB", padded.size, (25, 13, 43))
     rgb.paste(padded, mask=padded.getchannel("A"))
-    x = np.asarray(rgb, dtype=np.float32).transpose(2, 0, 1)[None, ...]
-    y = session.run(None, {session.get_inputs()[0].name: x})[0]
+    input_spec = session.get_inputs()[0]
+    shape = getattr(input_spec, "shape", None) or (1, 3, 224, 224)
+    height, width = shape[-2:]
+    if not isinstance(height, int) or not isinstance(width, int):
+        height = width = 224
+    if not (64 <= height <= 1024 and 64 <= width <= 1024):
+        raise ValueError("Unsupported neural model input shape")
+    small = rgb.resize((width, height), Image.Resampling.LANCZOS)
+    x = np.asarray(small, dtype=np.float32).transpose(2, 0, 1)[None, ...]
+    y = session.run(None, {input_spec.name: x})[0]
     if y.shape != x.shape or not np.isfinite(y).all():
         raise ValueError("Invalid neural artwork output")
     styled = Image.fromarray(np.clip(y[0].transpose(1, 2, 0), 0, 255).astype("uint8"))
-    result = Image.blend(rgb, styled, .48).convert("RGBA")
+    result = Image.blend(rgb, styled.resize(rgb.size, Image.Resampling.LANCZOS), .48).convert("RGBA")
     result.putalpha(padded.getchannel("A"))
     return result
 
@@ -178,11 +180,13 @@ def generate_and_upload(root, *, generate_only=False):
     hook = read_json(data / "day1_title_hook.json")
     board = read_json(data / "scene05_value_board.json")
     gw, question, players = select_content(package, hook, board)
-    bootstrap = json.loads(fetch_bytes(BOOTSTRAP, 15_000_000))
+    records = read_json(data / "day1_thumbnail_portraits.json")
+    if records.get("gameweek") != gw:
+        raise ValueError("Thumbnail portrait snapshot is from a different gameweek")
     session = model_session()
     images, sources = [], []
     for player in players:
-        original, url = official_portrait(player, bootstrap)
+        original, url = episode_portrait(player, records["players"])
         images.append(neural_art(original, session))
         sources.append({**player, "source_url": url})
     logo = Path(__file__).resolve().parents[1] / "1.png"
