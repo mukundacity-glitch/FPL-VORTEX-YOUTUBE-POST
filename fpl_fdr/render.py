@@ -105,8 +105,6 @@ def fixture_cell(row: dict, mode: str, config: dict, schedule: bool = False, kin
     if kind == 'rolling':
         content += f'<span class="stack-metric {metric_band("cs", row["cs_probability"])}">{metric_text("cs", row["cs_probability"])}</span>'
         content += f'<span class="stack-metric {metric_band("goals", row["projected_goals"])}">{metric_text("goals", row["projected_goals"])}</span>'
-    if kind == 'season':
-        content += '<span class="season-metrics">' + f'<span class="{metric_band("goals", row["projected_goals"])}">{metric_text("goals", row["projected_goals"])}</span><span class="{metric_band("cs", row["cs_probability"])}">{metric_text("cs", row["cs_probability"])}</span></span>'
     if row.get('finished') and kind not in ('rolling', 'season', 'rolling-fdr'):
         content += f'<small>FT {row.get("actual_goals_for","?")}–{row.get("actual_goals_against","?")}</small>'
     if schedule:
@@ -201,6 +199,9 @@ def rotation_table(payload, weeks, assets, config, mode):
 def table(payload: dict, weeks: list[int], assets: dict, config: dict, kind: str = 'rolling', mode: str = 'overall') -> str:
     """Three coordinated views, honest summaries and stable identities after sorting."""
     from .views import eligible, next_gameweek
+    if kind == 'calendar' and payload.get('display_next_matches'):
+        from .competition_slots import competition_slots
+        return competition_slots(payload, assets, config, mode)
     if kind in ('calendar','timeline') and weeks:
         return calendar_table(payload, weeks, assets, config, kind, mode)
     if not weeks:
@@ -216,7 +217,7 @@ def table(payload: dict, weeks: list[int], assets: dict, config: dict, kind: str
         header += f'<th colspan="{span}" class="{"current" if week==current else ""}">GW{week}' + (' · NOW' if week==current and kind!='season' else '') + '</th>'
     summary_label = 'AVG<br>CS %' if kind=='cs' else 'AVG<br>GOALS' if kind=='goals' else 'AVG<br>FDR'
     summary_headers = f'<th class="avg summary-start" rowspan="2">{summary_label}</th>' + ('<th class="avg" rowspan="2">AVG<br>CS %</th><th class="avg" rowspan="2">AVG<br>GOALS</th>' if kind=='rolling' else '')
-    header += summary_headers + '</tr><tr>' + ''.join('<th>OPP / FDR<br>CS % / GOALS</th>' if kind=='rolling' else '<th>Fixture / rest</th>' if kind=='schedule' else '<th>CS ODDS %</th>' if kind=='cs' else '<th>PROJ GOALS</th>' if kind=='goals' else '<th>OPP / FDR<br>G / CS</th>' for _ in weeks) + '</tr></thead><tbody>'
+    header += summary_headers + '</tr><tr>' + ''.join('<th>OPP / FDR<br>CS % / GOALS</th>' if kind=='rolling' else '<th>Fixture / rest</th>' if kind=='schedule' else '<th>CS ODDS %</th>' if kind=='cs' else '<th>PROJ GOALS</th>' if kind=='goals' else '<th>OPP / FDR</th>' for _ in weeks) + '</tr></thead><tbody>'
     body=[]
     for team in ordered_teams(payload,weeks,kind,mode):
         rows=[r for r in payload['rows'] if r['team_id']==team['id'] and r['gameweek'] in weeks]
@@ -239,7 +240,7 @@ def table(payload: dict, weeks: list[int], assets: dict, config: dict, kind: str
         line+=f'<td class="avg summary-start {metric_band(summary_metric, summary_value)}">'+(f'{metric_text(summary_metric, summary_value)}<small>{len(counted)} FX</small>' if summary_value is not None else '—')+'</td>'
         if kind=='rolling':line+=f'<td class="avg {metric_band("cs", cs)}">{metric_text("cs", cs)}</td><td class="avg {metric_band("goals", goals)}">{metric_text("goals", goals)}</td>'
         body.append(line+'</tr>')
-    return '<table>'+header+''.join(body)+'</tbody></table>'
+    return ('<table class="season-fdr-grid">' if kind=='season' else '<table>')+header+''.join(body)+'</tbody></table>'
 
 
 # Original, monochrome trophy glyph. The adjacent feed code identifies the competition.
@@ -465,7 +466,7 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     odds=payload.get('odds_updated_utc');odds='Odds updated '+odds[:19].replace('T',' ')+' UTC' if odds else 'ODDS UNAVAILABLE · MODEL ONLY'
     context=('RANKED BY REMAINING FIXTURES · HISTORICAL FORECASTS RECONSTRUCTED · FT AVAILABLE IN TOOLTIP' if kind=='season' else '20 CLUBS / RANKED BY AVERAGE FDR / GOALS SUMMED · FDR & CS PER FIXTURE' if kind=='rolling' else html.escape(payload.get('schedule_status','PL-only: supplemental fixtures unavailable')) if kind in ('schedule','calendar','timeline') else '8-GW HORIZON · PER-FIXTURE MODEL ESTIMATES · ALL CLUBS')
     keys = [('green','FDR 1.0–2.6 / GOALS &gt;1.50 / CS &gt;40%'), ('cyan','FDR 2.7–3.5 / GOALS 1.10–1.50 / CS 29–40%'), ('grey','FDR 3.6–4.0 / GOALS 0.61–1.00 / CS 16–28%'), ('red','FDR 4.1–5.0 / GOALS 0–0.60 / CS 0–15%'), ('empty-fixture','— NO FIXTURE LISTED'), ('unknown','UNKNOWN METRIC')]
-    if kind not in ('rolling','season','calendar','rotation'):
+    if kind == 'season' or kind not in ('rolling','season','calendar','rotation'):
         keys = [(colour,label.split(' / GOALS')[0]) for colour,label in keys]
     legend = ''.join(f'<span class="key {colour}">{label}</span>' for colour,label in keys)
     if kind == 'favourable':
@@ -491,13 +492,13 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     background = assets.get('background')
     if background:
         css += ':root{--approved-template:url("' + background + '")}'
-    canvas_class = (' full-season' if kind=='season' and (len(weeks)>15 or payload.get('display_next_matches')) else '') + (' wide' if (width or config['width'])>1920 else '')
+    canvas_class = (' competition-six' if kind=='calendar' and payload.get('display_next_matches') else '') + (' full-season' if kind=='season' and (len(weeks)>15 or payload.get('display_next_matches')) else '') + (' wide' if (width or config['width'])>1920 else '')
     if background:
         canvas_class += ' approved-template'
     state='STALE INPUTS · ' if payload.get('stale') else ''
-    definitions_text = ('MODEL ESTIMATES · H/A = HOME/AWAY · TOTAL GOALS COLOUR BASED ON PER-FIXTURE AVERAGE · GOALS 1.01–1.09 GREY' if kind=='rolling' else 'G = PROJECTED GOALS · CS = CLEAN SHEET PROBABILITY · H/A = HOME/AWAY · SEASON AVG EXCLUDES PLAYED FIXTURES' if kind=='season' else 'AVG FDR = DATED PL FIXTURES ONLY · h/d = HOURS/DAYS SINCE PREVIOUS LISTED CLUB KICKOFF; COVERAGE MAY BE INCOMPLETE · UTC DATES' if kind=='calendar' else 'H HOME / A AWAY / N NEUTRAL · PL: OPPONENT / FDR / GOALS / CS% · NON-PL: VERIFIED COMPETITION ONLY · UTC DATES')
+    definitions_text = ('MODEL ESTIMATES · H/A = HOME/AWAY · TOTAL GOALS COLOUR BASED ON PER-FIXTURE AVERAGE · GOALS 1.01–1.09 GREY' if kind=='rolling' else 'FDR ONLY · H/A = HOME/AWAY · SEASON AVG EXCLUDES PLAYED FIXTURES' if kind=='season' else 'AVG FDR = DATED PL FIXTURES ONLY · h/d = HOURS/DAYS SINCE PREVIOUS LISTED CLUB KICKOFF; COVERAGE MAY BE INCOMPLETE · UTC DATES' if kind=='calendar' else 'H HOME / A AWAY / N NEUTRAL · PL: OPPONENT / FDR / GOALS / CS% · NON-PL: VERIFIED COMPETITION ONLY · UTC DATES')
     if kind == 'calendar' and payload.get('display_from'):
-        definitions_text = definitions_text.replace('UTC DATES', 'ET DATE / KICKOFF')
+        definitions_text = 'GOALS | CS% · ET DATE / KICKOFF · REST h/d (* INCOMPLETE COVERAGE) · NON-PL FORECASTS UNAVAILABLE'
     if payload.get('rotation_view'):
         context = f'{period} · NEXT EIGHT DATED PL MATCHES PER CLUB · SORTED BY AVERAGE FDR'
     elif kind == 'season' and payload.get('display_next_matches'):
@@ -567,7 +568,7 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
                 from .display_windows import club_fixture_view, rotation_view, competition_view
                 if kind == 'season':
                     title = 'FULL FDR'
-                    display, weeks = club_fixture_view(payload, 6)
+                    display, weeks = payload, sorted(payload['gameweeks'])
                 elif kind == 'rolling':
                     slug, title = '02-rotation-fdr', 'ROTATION FDR'
                     display, weeks = rotation_view(payload)
@@ -586,7 +587,7 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
             tab.set_viewport_size({'width':width,'height':height})
             tab.set_content(page(display,weeks,assets,config,kind=kind,title=title,capture=True,width=width,height=height),wait_until='load')
             tab.evaluate('document.fonts.ready')
-            if tomorrow_only:
+            if tomorrow_only or kind == 'season':
                 # Use measured table geometry; a two-line note must not crowd the rows.
                 tab.evaluate("""() => {
                   const sheet=document.querySelector('.sheet'), scroll=sheet.querySelector('.scroll');
@@ -609,6 +610,7 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
                     if(width<=0||available<=0)continue;
                     const ratio=Math.min(1.12,available/width,(el.clientHeight-4)/(size*1.1));
                     if(ratio>1.025)el.style.fontSize=Math.floor(size*ratio)+'px';
+                    if(sheet.classList.contains('season') && ratio<.99 && ratio>0)el.style.fontSize=Math.max(15,Math.floor(size*ratio))+'px';
                   }
                   // Cup icons previously used a fixed maximum height, which could
                   // exceed half the measured row once the elite note was added.

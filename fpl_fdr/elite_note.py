@@ -16,7 +16,7 @@ def note_lines(payload, kind):
     report = payload.get("backtest", {})
     metrics = report.get("metrics", {}).get("baseline") or {}
     n = report.get("fixtures", 0)
-    first = "FDR = (ATT + DEF) ÷ 2 · Goals / CS: Poisson + fresh market blend"
+    first = "FDR = (ATT + DEF) ÷ 2" + ("" if kind=="season" else " · Goals / CS: Poisson + fresh market blend")
     if kind in ("rotation","calendar"):
         first += " · <72h listed rest = rotation risk; * coverage incomplete"
     else:

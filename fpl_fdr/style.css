@@ -465,3 +465,71 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 .capture .approved-template.rolling .rolling-grid [data-count="2"]>:is(.fixture,.number){height:calc((var(--fit-row,154px) - 4px)/2)}
 .capture .approved-template.rolling .rolling-grid [data-count="3"]>:is(.fixture,.number){height:calc((var(--fit-row,154px) - 6px)/3)}
 .calendar .fixture-date{display:inline-block;white-space:nowrap;color:#ffe28a;font-weight:900}
+
+/* Full season: all 38 GWs; two lines, no projected metrics. */
+.season .season-fdr-grid .fixture{display:flex;flex-direction:column;justify-content:center;gap:3px;padding:4px 2px;overflow:visible;min-width:0}
+.season .season-fdr-grid .fixture b,.season .season-fdr-grid .fdr-value{line-height:1.08;white-space:nowrap;letter-spacing:0}
+body:not(.capture) .season-fdr-grid{min-width:2846px;table-layout:fixed}
+body:not(.capture) .season-fdr-grid th.team{width:220px}
+body:not(.capture) .season-fdr-grid .fixture{min-height:50px}
+.capture .approved-template.full-season .season-fdr-grid{border-spacing:3px}
+.capture .approved-template.full-season .season-fdr-grid th.team{width:535px;min-width:535px}
+.capture .approved-template.full-season .season-fdr-grid th.avg{width:142px;min-width:142px}
+.capture .approved-template.full-season .season-fdr-grid .fixture{display:flex;flex-direction:column;gap:4px;padding:2px;min-height:0}
+.capture .approved-template.full-season .season-fdr-grid .fixture b{font-size:38px}
+.capture .approved-template.full-season .season-fdr-grid .fdr-value{font-size:46px}
+.capture .approved-template.full-season .season-fdr-grid .metric:has(>.fixture:nth-child(2))>.fixture :is(b,.fdr-value){font-size:27px}
+.capture .approved-template.full-season .season-fdr-grid .metric:has(>.fixture:nth-child(3))>.fixture :is(b,.fdr-value){font-size:20px}
+/* Explicit contrast and minimum widths, HTML only. Rotation PNG unchanged. */
+body:not(.capture) .sheet nav{background:#0c2037;padding:8px;border-radius:6px;gap:10px;color:#f3f8ff}
+body:not(.capture) .sheet nav :is(button,input,select){background:#19354f;color:#f4faff;border:1px solid #52748d;font-weight:700}
+body:not(.capture) .sheet nav button[aria-pressed=true]{background:#64e5f5;color:#092436;border-color:#64e5f5}
+body:not(.capture) .sheet nav input::placeholder{color:#bfd1e2;opacity:1}
+body:not(.capture) .sheet nav select option{background:#19354f;color:#f4faff}
+body:not(.capture) .sheet nav :is(button,input,select):focus-visible{outline:3px solid #60eaff;outline-offset:2px}
+body:not(.capture) .sheet nav label{display:flex;align-items:center;gap:6px}
+body:not(.capture) .sheet .context{flex-wrap:wrap}
+body:not(.capture) .sheet .context span{white-space:normal}
+body:not(.capture) .rolling .rolling-grid{min-width:calc(240px + var(--rolling-weeks)*190px + 246px);table-layout:fixed}
+body:not(.capture) .rolling .rolling-grid .club-track{width:240px}
+body:not(.capture) .rolling .rolling-grid .fixture-track{width:80px}
+body:not(.capture) .rolling .rolling-grid .summary-track{width:82px}
+body:not(.capture) .rolling .rolling-grid .fixture b{font-size:13px;line-height:1.13}
+body:not(.capture) .rolling .rolling-grid :is(.fixture,.number){min-height:48px;padding:3px;line-height:1.1}
+body:not(.capture) .rolling .rolling-grid .fdr-value{font-size:18px}
+body:not(.capture) .rolling .rolling-grid .number{font-size:17px}
+/* Six matches, paired goals | CS and the established Rotation palette. */
+.competition-six .competition-slots{min-width:1800px;table-layout:fixed;border-spacing:4px}
+.competition-six .club-track{width:240px}
+.competition-six .summary-track{width:90px}
+.competition-six .comp-fixture-col{width:calc((100% - 330px)/var(--slot-count)*.55)}
+.competition-six .comp-metric-col{width:calc((100% - 330px)/var(--slot-count)*.45)}
+.competition-six .comp-fixture{display:flex;flex-direction:column;justify-content:center;gap:3px;min-height:68px;padding:4px;line-height:1.1}
+.competition-six .comp-fixture b{font-size:var(--label);white-space:nowrap}
+.competition-six .comp-date{font-size:var(--small);font-weight:800;white-space:nowrap}
+.competition-six .comp-fdr-line{display:flex;align-items:center;justify-content:center;gap:6px}
+.competition-six .comp-rest{font-size:var(--small);padding:2px 4px;border-radius:3px;background:#162b4230;color:inherit;white-space:nowrap}
+.competition-six .comp-rest.short{background:#7b2740;color:#fff}
+.competition-six .comp-cup{background:#fff4b5;color:#261b08}
+.competition-six .comp-pair{display:grid;grid-template-columns:1fr auto 1fr;align-items:stretch;background:#233b52;border-radius:4px;overflow:hidden;min-height:68px;line-height:1.1}
+.competition-six .comp-pair>span{display:flex;align-items:center;justify-content:center;white-space:nowrap;font-size:var(--num);font-weight:900}
+.competition-six .comp-divider{color:#fff;padding:0 3px}
+.competition-six .comp-unavailable{display:flex;align-items:center;justify-content:center;color:#dbe8f1;font-size:var(--num);font-weight:800}
+.capture .approved-template.competition-six{--team:625px;--summary:164px;--label:45px;--num:53px;--small:30px}
+.capture .approved-template.competition-six .competition-slots{min-width:0;width:100%;height:100%;border-spacing:4px}
+.capture .approved-template.competition-six .club-track{width:var(--team)}
+.capture .approved-template.competition-six .summary-track{width:var(--summary)}
+.capture .approved-template.competition-six .comp-fixture-col{width:calc((var(--canvas-w) - var(--team) - var(--summary) - 130px)/var(--slot-count)*.52)}
+.capture .approved-template.competition-six .comp-metric-col{width:calc((var(--canvas-w) - var(--team) - var(--summary) - 130px)/var(--slot-count)*.48)}
+.capture .approved-template.competition-six .competition-slots thead th{font-size:34px;padding:4px}
+.capture .approved-template.competition-six .competition-slots thead tr:first-child th{font-size:43px}
+.capture .approved-template.competition-six .competition-slots tbody tr{height:auto}
+.capture .approved-template.competition-six .comp-fixture,.capture .approved-template.competition-six .comp-pair{height:var(--fit-row,150px);min-height:0}
+.capture .approved-template.competition-six .comp-fixture b{font-size:42px}
+.capture .approved-template.competition-six .comp-date{font-size:28px}
+.capture .approved-template.competition-six .comp-fdr-line .fdr-value{font-size:48px}
+.capture .approved-template.competition-six .comp-rest{font-size:30px}
+.capture .approved-template.competition-six .comp-pair>span{font-size:49px}
+.capture .approved-template.competition-six .comp-divider{padding:0 4px}
+.capture .approved-template.competition-six .comp-unavailable{font-size:43px}
+.capture .approved-template.competition-six .competition-slots .avg{font-size:52px}
