@@ -586,6 +586,38 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
                     const ratio=Math.min(1.12,available/width,(el.clientHeight-4)/(size*1.1));
                     if(ratio>1.025)el.style.fontSize=Math.floor(size*ratio)+'px';
                   }
+                  // Cup icons previously used a fixed maximum height, which could
+                  // exceed half the measured row once the elite note was added.
+                  // Fit both tracks and their contents to the actual card geometry.
+                  for(const card of table.querySelectorAll('.day-card.event:not(.break-label)')){
+                    const matchup=card.querySelector('.cup-matchup'), badge=card.querySelector('.cup-badge');
+                    const label=badge?.querySelector('.cup-label'), icon=badge?.querySelector('.cup-icon');
+                    if(!matchup || !label)continue;
+                    card.style.gridTemplate='repeat(2,minmax(0,1fr)) / minmax(0,1fr)';
+                    matchup.style.padding='0';
+                    matchup.style.minWidth='0';
+                    badge.style.minWidth='0';
+                    badge.style.minHeight='0';
+                    badge.style.gap='4px';
+                    const w=card.clientWidth, h=card.clientHeight/2;
+                    const iconSize=icon ? Math.floor(Math.min(h-4,w*.25,76)) : 0;
+                    if(icon){
+                      icon.style.width=iconSize+'px';
+                      icon.style.height=iconSize+'px';
+                    }
+                    const fit=(el,width,height)=>{
+                      const cs=getComputedStyle(el), size=parseFloat(cs.fontSize);
+                      ctx.font=cs.fontWeight+' '+size+'px '+cs.fontFamily;
+                      const measured=ctx.measureText(el.textContent.trim()).width;
+                      if(!measured || !size)return;
+                      const fitted=Math.floor(Math.min(size,size*(width-6)/measured,(height-4)/1.12));
+                      if(fitted<12)throw new Error('Calendar event label cannot fit at readable size');
+                      el.style.fontSize=fitted+'px';
+                      el.style.lineHeight='1';
+                    };
+                    fit(matchup,w,h);
+                    fit(label,w-iconSize-(icon?4:0),h);
+                  }
                 }""")
             overflow = tab.evaluate("""() => [...document.querySelectorAll(
                 '.sheet,.scroll,.team,.fixture,.number,.day-card,.rotation-rest,header>div,.legend,.context,.elite-note,.elite-note>div'
