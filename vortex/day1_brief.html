@@ -15,6 +15,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:24px;po
 body.video .broadcast{width:100vw;height:100vh;min-height:0}body.video .review,body.video .controls{display:none}body.video .hook{display:block;align-content:center}body.video .captions{display:block}body.video .brand{opacity:0}body.video .title-row{opacity:0}body.video .agendaWrap{opacity:0}
 @media(max-width:650px){.broadcast{padding:26px 20px}.title-row{display:block;margin-top:50px}.promise{max-width:100%;margin:24px 0}.agendaWrap{grid-template-columns:1fr;gap:12px}.agenda-card:first-child{grid-column:auto}.agenda-card{padding:20px;gap:18px;min-height:100px}.source{flex-direction:column}.review{padding:40px 20px}.review .score-grid{grid-template-columns:1fr 1fr}.metric{padding:16px}.edition{max-width:145px}.hook p{max-width:100%}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+.cinematic{display:none;position:fixed;inset:0;z-index:9;pointer-events:none;overflow:hidden;background:#090711}.cinematic .sweep{position:absolute;inset:0;background:linear-gradient(115deg,#25153e 0%,#4f296e 42%,#e7b657 49%,#fff1bb 50%,#a56a2a 52%,#160e24 66%);transform:translateX(-110%)}.cinematic .lion{position:absolute;inset:0;display:grid;place-items:center;opacity:0;background:radial-gradient(ellipse at center,#30203b,#090711 65%)}.cinematic .lion img{width:min(65vw,2172px);height:auto;max-height:60vh;object-fit:contain;filter:drop-shadow(0 0 2vw #d9a94c66)}
 </style></head><body>
 <main>
 <section class="broadcast" aria-label="The Gameweek Brief agenda">
@@ -34,7 +35,7 @@ body.video .broadcast{width:100vw;height:100vh;min-height:0}body.video .review,b
 <p class="limitations">Model projections are estimates, not guarantees. Actual points are not expected points. Availability reflects the retrieval timestamp. Final team news may change the recommendation.</p>
 </section>
 </main>
-<div class="handoff" aria-hidden="true"></div><div class="captions" aria-live="off"><span></span></div>
+<div class="handoff" aria-hidden="true"></div><div class="cinematic" aria-hidden="true"><div class="sweep"></div><div class="lion">__LOGO__</div></div><div class="captions" aria-live="off"><span></span></div>
 <script>
 const BRIEF = __PAYLOAD__;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -42,7 +43,7 @@ let runtime=BRIEF.timeline, raf=null, frame=null;
 const $=s=>document.querySelector(s), cards=[...document.querySelectorAll('.agenda-card')];
 $('#limitations').textContent=BRIEF.brief.nextTeamStatus+'. '+Object.values(BRIEF.brief.projections).filter(x=>x.freshnessStatus!=='fresh').map(x=>x.missingLabel).filter((v,i,a)=>a.indexOf(v)===i).join(' · ');
 if(BRIEF.reviewUri){frame=document.createElement('iframe');frame.title='Verified Gameweek Review';frame.srcdoc=new TextDecoder().decode(Uint8Array.from(atob(BRIEF.reviewUri.split(',')[1]),c=>c.charCodeAt(0)));$('.handoff').append(frame)}
-function toReview(){cancelAnimationFrame(raf);document.body.classList.remove('video');$('.handoff').style.display='none';['.brand','.title-row','.agendaWrap'].forEach(s=>$(s).style.opacity=1);cards.forEach(c=>{c.style.opacity=1;c.style.transform='none'});$('#gameweek-review').scrollIntoView({behavior:'instant'});$('#gameweek-review').focus()}
+function toReview(){cancelAnimationFrame(raf);document.body.classList.remove('video');$('.handoff').style.display='none';$('.cinematic').style.display='none';['.brand','.title-row','.agendaWrap'].forEach(s=>$(s).style.opacity=1);cards.forEach(c=>{c.style.opacity=1;c.style.transform='none'});$('#gameweek-review').scrollIntoView({behavior:'instant'});$('#gameweek-review').focus()}
 cards.forEach((card,i)=>card.addEventListener('click',()=>{cards.forEach(c=>c.classList.remove('active'));card.classList.add('active');toReview()}));
 $('#skip').addEventListener('click',toReview);
 $('#play').addEventListener('click',()=>{if(!runtime||reduced){toReview();return}document.body.classList.add('video');scrollTo(0,0);const start=performance.now();function tick(now){let t=(now-start)/1000;window.__seek(t);if(t<runtime.end)raf=requestAnimationFrame(tick);else toReview()}raf=requestAnimationFrame(tick)});
@@ -58,6 +59,12 @@ window.__seek=function(t){
  cards.forEach((card,i)=>{const p=ease(runtime.cards[0] + i*.055,.32);card.style.opacity=p;card.classList.toggle('active',i===current);card.style.transform=reduced?'none':`translateY(${(1-p)*18}px)`});
  const transition=ease(runtime.handoff ?? runtime.transition,.5);
  $('.handoff').style.display=transition>0?'block':'none';$('.handoff').style.opacity=transition;
+ const cut=$('.cinematic');
+ const phase=Math.max(0,Math.min(1,(t-runtime.transition)/Math.max(.1,runtime.end-runtime.transition)));
+ cut.style.display=!reduced&&phase>0&&phase<1?'block':'none';
+ cut.style.opacity=String(Math.min(1,phase*7,(1-phase)*7));
+ $('.cinematic .sweep').style.transform=`translateX(${phase*240-120}%)`;
+ $('.cinematic .lion').style.opacity=String(Math.max(0,Math.min(1,(phase-.18)*5,(.88-phase)*5)));
  if(frame&&frame.contentWindow&&frame.contentWindow.__seek){frame.style.width='3840px';frame.style.height='2160px';frame.style.transformOrigin='0 0';frame.style.transform=`scale(${innerWidth/3840},${innerHeight/2160})`;frame.contentWindow.__seek(0)}
  const words=(BRIEF.words||[]).filter(w=>t>=Number(w.start)&&t<Number(w.end));
  $('.captions span').textContent=words.map(w=>w.text).join(' ');$('.captions').style.display=words.length?'block':'none';

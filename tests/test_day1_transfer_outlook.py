@@ -72,7 +72,7 @@ class EarlyThoughtsTitleTests(unittest.TestCase):
     def test_dynamic_sell_hook_from_snapshot(self):
         hook = example()["title_hook"]
         self.assertEqual(hook["player_id"],12)
-        self.assertEqual(early_thoughts_title(11,hook),"Time to sell Player 12? 🤔 FPL GW11 Early Thoughts 🔥")
+        self.assertEqual(early_thoughts_title(11,hook),"Time to Sell Player 12? | FPL GW11 Early Thoughts")
         with self.assertRaises(ValueError):
             early_thoughts_title(12,hook)
 
@@ -80,16 +80,16 @@ class EarlyThoughtsTitleTests(unittest.TestCase):
         players = [dict(id=1,name="Jackson",net=-100,out=500,incoming=400,**{"in":400}),
                    dict(id=2,name="Other",net=-200,out=300,**{"in":100})]
         self.assertEqual(early_thoughts_title(15,select_title_hook(players,15)),
-                         "Time to sell Jackson? 🤔 FPL GW15 Early Thoughts 🔥")
+                         "Time to Sell Jackson? | FPL GW15 Early Thoughts")
         buyers=[dict(id=3,name="Palmer",net=200,out=10,**{"in":210})]
         self.assertEqual(early_thoughts_title(16,select_title_hook(buyers,16)),
-                         "Time to buy Palmer? 🤔 FPL GW16 Early Thoughts 🔥")
+                         "Time to Buy Palmer? | FPL GW16 Early Thoughts")
 
     def test_missing_evidence_and_long_names(self):
-        self.assertTrue(early_thoughts_title(38).endswith("FPL GW38 Early Thoughts 🔥"))
+        self.assertTrue(early_thoughts_title(38).endswith("FPL GW38 Early Thoughts"))
         hook=dict(gameweek=15,action="sell",name="X"*100,transfers_in=0,transfers_out=10)
         self.assertLessEqual(len(early_thoughts_title(15,hook)),70)
-        self.assertNotIn("sell",early_thoughts_title(15,dict(hook,name="Jackson",transfers_in=11)))
+        self.assertNotIn("Sell",early_thoughts_title(15,dict(hook,name="Jackson",transfers_in=11)))
 
 
 class DynamicComparisonTests(unittest.TestCase):
@@ -150,3 +150,32 @@ class ComparisonPlanTests(unittest.TestCase):
                 self.assertNotEqual(p["id"],other["id"])
         _,beats=narration(board,lambda p:p["name"])
         self.assertEqual([b["row"] for b in beats],[f"{side}-{p['id']}" for side,_,p,_ in plan])
+
+
+class ApprovedEarlyThoughtsTests(unittest.TestCase):
+    def test_independent_price_and_transfer_categories_and_fall_only_hook(self):
+        from vortex.day1_title import market_categories, price_change, opening_question
+        players = [dict(id=1,name="A",net=20,out=1,price_change=2,**{"in":21}),
+                   dict(id=2,name="B",net=0,out=5,price_change=-1,**{"in":5}),
+                   dict(id=3,name="C",net=2,out=100,price_change=None,**{"in":102})]
+        groups = market_categories(players)
+        self.assertEqual([groups[key][0]["id"] for key in ("rise","fall","in","out")], [1,2,3,3])
+        hook = select_title_hook(players,15)
+        self.assertEqual(early_thoughts_title(15,hook), "Time to Sell B? | FPL GW15 Early Thoughts")
+        self.assertEqual(opening_question(15,hook), "Time to sell B?")
+        self.assertIsNone(price_change(True))
+        self.assertIsNone(price_change("nan"))
+
+    def test_position_metrics_missing_not_zero_and_replacement_screen(self):
+        from vortex.day1_early_thoughts import focus_metrics, focus_screen
+        board = example()
+        p = board["out"][0]
+        p["element"]["clean_sheets"] = 3
+        p["element"]["defensive_contribution"] = 12
+        self.assertIn(("Clean sheets",3.0,0), focus_metrics(p))
+        self.assertIn(("Expected goals conceded",None,2), focus_metrics(p))
+        candidate = next(row for row in board["in"] if row["position"] == p["position"])
+        page = focus_screen(p,[candidate],{},"out")
+        self.assertIn("Same-position alternatives",page)
+        self.assertIn(candidate["name"],page)
+        self.assertIn("—",page)

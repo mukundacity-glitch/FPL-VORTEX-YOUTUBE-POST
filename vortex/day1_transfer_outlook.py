@@ -7,7 +7,7 @@ from pathlib import Path
 from .day1_player_hero import number
 from .day1_scene3 import tile_rating
 from .football_identity import full_club_name
-from .day1_title import select_title_hook
+from .day1_title import select_title_hook, market_categories, price_change
 
 ROWS = 6
 SPOKEN_ROWS = 3
@@ -55,6 +55,7 @@ def build_outlook(bootstrap, fixtures, gameweek, captured_at, *, fdr=(), eo_by_p
             "price": cost / 10 if cost is not None else None,
             "eo": number(eo_by_player.get(element["id"])),
             "in": incoming, "out": outgoing, "net": incoming - outgoing,
+            "price_change": price_change(element.get("cost_change_event")),
             "form": number(element.get("form")), "status": element.get("status"),
             "chance": number(element.get("chance_of_playing_next_round")),
             "opponents": opponents, "element": element,
@@ -87,9 +88,17 @@ def build_outlook(bootstrap, fixtures, gameweek, captured_at, *, fdr=(), eo_by_p
         headline_rows = outgoing_rows if hook["action"] == "sell" else incoming_rows
         if headline["id"] not in {p["id"] for p in headline_rows}:
             headline_rows[-1:] = [headline]
+    replacements = []
+    if headline is not None and hook["action"] == "sell":
+        replacements = sorted((p for p in players if p["id"] != headline["id"]
+            and p["position"] == headline["position"] and p["status"] == "a"
+            and (p["chance"] is None or p["chance"] == 100) and (p["season_minutes"] or 0) > 0
+            and p["price"] is not None and p["net"] > 0),
+            key=lambda p: (-p["in"], -p["net"], p["id"]))[:2]
     return {
         "gameweek": gameweek, "captured": captured_at.astimezone(timezone.utc).isoformat(),
-        "title_hook": hook,
+        "title_hook": hook, "focus": headline, "replacements": replacements,
+        "categories": {key: rows[:3] for key, rows in market_categories(players).items()},
         "in": incoming_rows, "out": outgoing_rows,
     }
 
@@ -149,6 +158,9 @@ def narration(board, name_for, *, compact=False):
         if evidence := _evidence(player, compact=compact):
             line += f"; {evidence}"
         parts = [line + "."]
+        if side == "out" and player["id"] == (board.get("title_hook") or {}).get("player_id"):
+            from .day1_early_thoughts import focus_speech
+            parts.extend(focus_speech(player, board.get("replacements", []), name_for, compact=compact))
         if side == "in" and comparison and player["price"] is not None and comparison["price"] is not None:
             difference = round(player["price"] - comparison["price"], 1)
             if difference:
@@ -211,13 +223,24 @@ def render(board, cues, assets, captions, logo):
 
     from .day1_early_thoughts import comparison_cards
     comparisons = comparison_cards(board, assets)
+    leaders = []
+    for key, label in (("rise", "PRICE RISE"), ("fall", "PRICE FALL"), ("in", "MOST TRANSFERRED IN"), ("out", "MOST TRANSFERRED OUT")):
+        rows = board.get("categories", {}).get(key, [])
+        if rows:
+            leader = rows[0]
+            value = f"£{leader['price_change']/10:+.1f}m" if key in ("rise", "fall") else f"{leader[key]:,}"
+            detail = f"{escape(leader['name'])} · {value}"
+        else:
+            detail = "No qualifying data"
+        leaders.append(f'<div><small>{label}</small><strong>{detail}</strong></div>')
+    market_strip = '<section class="market-strip">' + "".join(leaders) + "</section>"
     stamp = datetime.fromisoformat(board["captured"]).strftime("%d %b %Y · %H:%M UTC")
     css = Path(__file__).with_suffix(".css").read_text(encoding="utf-8")
     payload = json.dumps({"cues": cues, "captions": captions}).replace("<", "\\u003c")
     return f'''<!doctype html><html lang="en"><meta charset="utf-8"><style>{css}</style>
     <body><header>{logo}<div><span>FPL VORTEX</span><h1>Market Outlook</h1></div>
     <strong>GAMEWEEK {board['gameweek']}</strong></header>
-    <main>{table("in", "Transfers In", "Ranked by transfers in")}
+    <main>{market_strip}{table("in", "Transfers In", "Ranked by transfers in")}
     {table("out", "Transfers Out", "Net-loss leaders + headline")}{comparisons}</main>
     <footer><span>OFFICIAL FPL · {stamp}</span><span id="caption"></span></footer>
     <script>

@@ -6,6 +6,52 @@ differences rather than asserted personal selling proceeds.
 """
 from html import escape
 from .day1_club_palette import club_colour
+from .day1_player_hero import number
+
+POSITION_METRICS = {
+    "GK": (("Saves", "saves"), ("Clean sheets", "clean_sheets"), ("Expected goals conceded", "expected_goals_conceded"), ("Goals conceded", "goals_conceded"), ("Bonus", "bonus")),
+    "DEF": (("Defensive contributions", "defensive_contribution"), ("Clean sheets", "clean_sheets"), ("Expected goals conceded", "expected_goals_conceded"), ("Expected goal involvements", "expected_goal_involvements"), ("Bonus", "bonus")),
+    "MID": (("Goals", "goals_scored"), ("Assists", "assists"), ("Expected goals", "expected_goals"), ("Expected assists", "expected_assists"), ("Defensive contributions", "defensive_contribution")),
+    "FWD": (("Goals", "goals_scored"), ("Assists", "assists"), ("Expected goals", "expected_goals"), ("Expected goal involvements", "expected_goal_involvements"), ("Minutes", "minutes")),
+}
+
+def focus_metrics(player):
+    raw = player.get("element", {})
+    return [(label, number(raw.get(key)), 2 if key.startswith("expected_") else 0)
+            for label, key in POSITION_METRICS.get(player.get("short_position"), ())]
+
+def focus_speech(player, replacements, name_for, *, compact=False):
+    name = name_for(player)
+    lines = []
+    change = player.get("price_change")
+    if change is not None and change < 0:
+        lines.append(f"{name} has fallen {abs(change)/10:.1f} million pounds in price this gameweek.")
+    metrics = [(label.lower(), val, dec) for label,val,dec in focus_metrics(player) if val is not None]
+    if not compact and metrics:
+        lines.append(f"{name} has recorded " + ", ".join(f"{val:.{dec}f} {label}" for label,val,dec in metrics[:3]) + " this season.")
+    for candidate in replacements:
+        detail = f" at {candidate['price']:.1f} million pounds"
+        if candidate.get("season_points") is not None:
+            detail += f", with {candidate['season_points']:g} season points"
+        lines.append(f"Consider {name_for(candidate)}{detail}.")
+    if replacements:
+        lines.append("Compare the upcoming fixtures and check your selling price before deciding.")
+    return lines
+
+def focus_screen(player, replacements, assets, side):
+    portrait, crest = assets.get(player["id"], ("", ""))
+    image = f'<img src="{escape(portrait, quote=True)}" alt="">' if portrait else ""
+    badge = f'<img class="focus-crest" src="{escape(crest, quote=True)}" alt="">' if crest else ""
+    price = "—" if player.get("price") is None else f"£{player['price']:.1f}m"
+    def stat(label, value, decimals):
+        return f'<div class="focus-stat"><span>{escape(label)}</span><b>{_fmt(value, decimals)}</b></div>'
+    perf = "".join(stat(label, player.get(key), decimals) for label,key,decimals in (("Season points","season_points",0),("Recent form","form",1),("Season minutes","season_minutes",0)))
+    stats = "".join(stat(label, value, decimals) for label,value,decimals in focus_metrics(player))
+    def fixtures(row):
+        return "".join(f'<span><small>GW {f["gw"]}</small><b>{escape(str(f["opponent"]))} ({escape(str(f["venue"]))})</b><strong class="decision-fdr" data-band="{escape(str(f["band"]))}">{escape(str(f["rating"]))}</strong></span>' for f in row.get("fixture_run", [])[:5]) or "<span>Fixtures unavailable</span>"
+    cards = "".join(f'<article class="focus-alt"><h3>{escape(r["name"])}</h3><p>£{r["price"]:.1f}m · {_fmt(r.get("season_points"))} season points</p><div class="decision-fixtures">{fixtures(r)}</div></article>' for r in replacements) or '<p>No eligible same-position replacements in this snapshot.</p>'
+    return f'''<section hidden class="decision-screen focus-screen" data-row="{side}-{player["id"]}"><div class="decision-heading">The transfer dilemma · {escape(player["name"])}</div><div class="focus-layout"><article class="focus-player" style="--club:{club_colour(player.get("club"))}">{badge}<div class="focus-image">{image}</div><h2>{escape(player["name"])}</h2><p>{escape(player["short_position"])} · {price}</p><p>{player["out"]:,} transfers out</p><div class="focus-perf">{perf}</div></article><div class="focus-analysis"><h3>Season evidence · {escape(player["short_position"])}</h3><div class="focus-stats">{stats}</div><h3>Next five gameweeks</h3><div class="decision-fixtures">{fixtures(player)}</div><h3>Same-position alternatives</h3>{cards}</div></div><p class="decision-note">Official FPL season totals and event movement · Not personal selling price · Forecast ratings may be unavailable.</p></section>'''
+
 
 def _fmt(value, decimals=0):
     return "—" if value is None else f"{value:,.{decimals}f}"
@@ -56,6 +102,9 @@ def comparison_cards(board, assets):
     # The same pairing and order used by the spoken editorial.
     from .day1_transfer_outlook import comparison_plan
     for side, _, player, opponent in comparison_plan(board):
+        if side == "out" and player["id"] == (board.get("title_hook") or {}).get("player_id") and board.get("replacements"):
+            screens.append(focus_screen(player, board["replacements"], assets, side))
+            continue
         selected = [player] + ([opponent] if opponent else [])
         limits = [max([1]+[max(0,p.get(key) or 0) for p in selected]) for key in ("season_points","xgi90")]
         limits.append(max([1]+[max(0,_value(p) or 0) for p in selected]))
