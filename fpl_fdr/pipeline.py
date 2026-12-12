@@ -21,7 +21,8 @@ from .excel import export as excel_export
 from .feeds import Client, bootstrap as validate_bootstrap, fixtures as validate_fixtures
 from .normalise import matches
 from .probabilities import band, calibrated, score_matrix, summary
-from .planning import export as render_export
+from .render import export as render_export
+from .display_windows import STEMS
 from .source import collect, module
 from .strength import fit
 
@@ -323,7 +324,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     stage('Generate Excel, HTML, images and captions')
     assets = load_assets(client, cache/'assets', boot['teams'], config['presentation'])
     excel_export(payload, output, config['presentation'], assets)
-    images = render_export(payload, assets, output, config['presentation'])
+    images = render_export(payload, assets, output, config['presentation'], tomorrow_only=True)
     # Preserve the latest pre-deadline forecast; completed/post-deadline forecasts cannot rewrite it.
     ledger = dict(previous.get('forecast_ledger',{}))
     deadlines = {e['id']:datetime.fromisoformat(e['deadline_time'].replace('Z','+00:00')) for e in boot['events']}
@@ -351,7 +352,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         stage('Upload and verify dedicated Google Drive outputs')
         next_events = [e['id'] for e in boot['events'] if deadlines[e['id']] > now]
         gw = min(next_events) if next_events else max(events)
-        drive.publish_planning(output, season, output/'state.json', summary_report=summary_report)
+        drive.publish_planning(output, season, output/'state.json', summary_report=summary_report, stems=STEMS)
     if not snapshot:
         state_path.write_text(json.dumps(new_state,indent=2))
     return summary_report
