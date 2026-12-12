@@ -99,7 +99,7 @@ def competition_view(payload, count=6):
 
 def rotation_view(payload):
     """Next official deadline (not the currently underway GW), with all its fixtures."""
-    observed = instant(payload.get("generated_at_utc") or payload["as_of_utc"])
+    observed = instant(payload.get("prediction_as_of_utc") or payload.get("generated_at_utc") or payload["as_of_utc"])
     events = [e for e in payload.get("events", []) if not e.get("finished")]
     future = [e["id"] for e in events if e.get("deadline_time") and instant(e["deadline_time"]) > observed]
     # Synthetic/offline legacy inputs without deadlines may use the first pending GW.
