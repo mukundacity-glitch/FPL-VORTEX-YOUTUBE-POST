@@ -71,6 +71,7 @@ def archived_report(previous: dict, fixtures: list[dict], boot: dict, config: di
             kickoff = schedule_data.instant(f['kickoff_time'])
             stamp = schedule_data.instant(entry['as_of_utc'])
             valid = (stamp < min(cutoff,kickoff) and entry.get('production_model') == 'baseline'
+                     and bool(entry.get('verified_storage_time'))
                      and entry.get('model_version') == config['model_version']
                      and entry.get('gameweek') == f['event']
                      and entry.get('home_team_id') == f['team_h'] and entry.get('away_team_id') == f['team_a']
@@ -85,7 +86,7 @@ def archived_report(previous: dict, fixtures: list[dict], boot: dict, config: di
         except (KeyError, ValueError, TypeError):
             excluded += 1
     completed = sum(bool(f.get('finished')) for f in fixtures)
-    return {'status':'selected-model pre-deadline state ledger; independent storage timing not certified',
+    return {'status':'verified original pre-deadline incumbent forecasts',
             'scored_fixtures':len(rows), 'excluded_identity_or_legacy':excluded,
             'completed_fixtures_missing_forecasts':completed-len(rows),
             'metrics':metrics(rows,'arch_',config) if rows else None}
@@ -189,8 +190,8 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         warnings.append('Saved source snapshot; no current odds or player-news requests made')
     else:
         base_url = config['source']['fpl_base']
-        boot_feed = client.feed('bootstrap', base_url+'bootstrap-static/', 'bootstrap', validate_bootstrap)
-        fixtures_feed = client.feed('fixtures', base_url+'fixtures/', 'fixtures', validate_fixtures)
+        boot_feed = client.feed('bootstrap', base_url+'bootstrap-static/', 'bootstrap', validate_bootstrap, force_refresh=True)
+        fixtures_feed = client.feed('fixtures', base_url+'fixtures/', 'fixtures', validate_fixtures, force_refresh=True)
         try:
             news_feed = client.feed('player_news', base_url+'bootstrap-static/', 'news', validate_bootstrap)
         except RuntimeError:
@@ -224,14 +225,27 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     baseline = baseline_audit.run(boot, fixture_rows, model, raw, replay_dir, completion_hours=config['strength']['completion_buffer_hours'])
     report, calibration = backtest(baseline, config, output)
     evaluated = json.loads((output/'backtest_predictions.json').read_text())
-    report['archived_forecast_evaluation'] = archived_report(previous, fixture_rows, boot, config)
+    # Archive scoring is performed below, after verifying original storage receipts.
     report['replay_selected'] = report['selected']
     # State is a compact convenience index, not independently persisted evidence.
     # Production scoring recovers actual original snapshots from the existing
     # Drive archive; local dry runs retain diagnostics without granting promotion.
-    verified_index, history_report = history.reconcile(drive,cache,season) if drive else ({}, {
+    verified_index, history_report, verified_single = history.reconcile(
+        drive,cache,season,single_fingerprint=forward.fingerprint(config)) if drive else ({}, {
         'status':'original remote evidence not verified in non-publishing dry run',
-        'new_external_data_imports':0})
+        'new_external_data_imports':0}, {})
+    # Pre-migration paired forecasts are admissible only if the exact baseline
+    # fingerprint and original timing have been verified.
+    for pair in verified_index.values():
+        if pair['fingerprint'] != forward.fingerprint(config):
+            continue
+        fid = str(pair['fixture_id'])
+        old = verified_single.get(fid)
+        if old and schedule_data.instant(old['as_of_utc']) >= schedule_data.instant(pair['as_of_utc']):
+            continue
+        verified_single[fid] = {k:pair[k] for k in ('gameweek','home_team_id','away_team_id','as_of_utc','deadline_utc','kickoff_utc')}
+        verified_single[fid].update(production_model='baseline',model_version=config['model_version'],prediction=pair['base'],verified_storage_time='verified original paired receipt')
+    report['archived_forecast_evaluation'] = archived_report({'forecast_ledger':verified_single}, fixture_rows, boot, config)
     forward_report = forward.evaluate(verified_index, fixture_rows, boot, config)
     forward_report['history'] = history_report
     forward_report['unverified_state_index_entries'] = history.unverified_state_entries(previous.get('paired_forecast_index',{}), verified_index)
@@ -349,6 +363,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     payload = {'season':season, 'model_version':config['model_version'], 'as_of_utc':source_stamp, 'generated_at_utc':generated_at,
                'prediction_as_of_utc':recorded_at.isoformat() if not snapshot else now.isoformat(),
                'execution_mode':'saved-snapshot replay' if snapshot else 'live',
+               'preview_gw':min((e['id'] for e in boot['events'] if not e.get('finished') and schedule_data.instant(e['deadline_time']) > (recorded_at if not snapshot else now)), default=None),
                'teams':boot['teams'], 'events':boot['events'], 'gameweeks':gameweeks, 'rows':rows, 'calendar':schedule, 'backtest':report,
                'selected_model':'VORTEX '+report['selected']+ (f" + market ({len(market)} fixtures)" if market else ' / no market odds'),
                'swings':calendar.swings(rows, boot['teams'], gameweeks, config['presentation']['swing_window'], config['presentation']['swing_threshold']),
@@ -363,6 +378,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     images = render_export(payload, assets, output, config['presentation'], tomorrow_only=True)
     # Preserve the latest pre-deadline forecast; completed/post-deadline forecasts cannot rewrite it.
     ledger = dict(previous.get('forecast_ledger',{}))
+    ledger.update(verified_single)
     deadlines = {e['id']:datetime.fromisoformat(e['deadline_time'].replace('Z','+00:00')) for e in boot['events']}
     if not snapshot:
         ledger.update(single_forecasts)
