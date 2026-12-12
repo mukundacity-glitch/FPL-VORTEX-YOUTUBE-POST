@@ -183,16 +183,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Download the latest successful FPL-FDR forecast
+      - name: Download the latest completed FPL-FDR edition
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow fpl-fdr.yml --branch main \
-            --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+            --limit 1 --json databaseId,status,conclusion --jq '.[] | select(.status == "completed" and .conclusion == "success") | .databaseId')"
           if [[ ! "$run_id" =~ ^[0-9]+$ ]]; then
-            echo "::error::No successful FPL-FDR run on main"
+            echo "::error::Latest FPL-FDR run on main is not successful; do not fall back to an older edition"
             exit 1
           fi
           attempt="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq '.run_attempt')"
@@ -201,6 +201,20 @@ jobs:
             --name "FPL-FDR-${run_id}-${attempt}" --dir "$fdr_dir"
           test -s "$fdr_dir/forecasts.json"
           test -s "$fdr_dir/manifest.json"
+          python3 - "$fdr_dir" <<'PY'
+          from datetime import datetime, timezone, timedelta
+          from pathlib import Path
+          import json, sys
+          forecast = json.loads((Path(sys.argv[1]) / "forecasts.json").read_text())
+          now = datetime.now(timezone.utc)
+          for name in ("as_of_utc", "prediction_as_of_utc"):
+              stamp = datetime.fromisoformat(forecast[name].replace("Z", "+00:00"))
+              if not timedelta(0) <= now - stamp <= timedelta(hours=12):
+                  raise SystemExit(f"FPL-FDR {name} is not current")
+          if forecast.get("execution_mode") != "live":
+              raise SystemExit("FPL-FDR is not a live edition")
+          print("Latest live FDR edition verified.")
+          PY
           echo "VORTEX_DAY1_FDR_DIR=$fdr_dir" >> "$GITHUB_ENV"
           echo "Day 1 fixture ratings use FPL-FDR run ${run_id}, attempt ${attempt}."
 
@@ -949,6 +963,8 @@ jobs:
           "${RUNNER_TEMP}/day1-venv/bin/python" -m pip install -c requirements-day1.constraints.txt -r requirements-day1.txt
           "${RUNNER_TEMP}/day1-venv/bin/python" -m pip check
           echo "${RUNNER_TEMP}/day1-venv/bin" >> "${GITHUB_PATH}"
+      - name: Verify pinned advanced mathematics and source integrity
+        run: python -m unittest discover -s day1_math/tests -v
       - uses: actions/setup-node@v7
         with:
           node-version: "22.23.5"
