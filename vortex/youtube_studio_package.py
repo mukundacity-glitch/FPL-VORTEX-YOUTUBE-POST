@@ -139,6 +139,7 @@ def _vx23_metadata(preview_gw, review_gw, review_status, timeline, board=None, t
         "The Value Board highlights the captain with the strongest projected return in its starting eleven."
     )
     description = "\n".join([
+        f"FPL Early Thoughts — Gameweek {preview_gw}",
         f"FPL VORTEX reviews the latest results and looks ahead to Gameweek {preview_gw}.",
         "",
         f"The {status} Gameweek {review_gw} review looks at the points, rank movement and the decision "
