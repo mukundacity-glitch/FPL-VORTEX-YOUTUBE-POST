@@ -25,6 +25,9 @@ on:
       - "vortex/day1_media.py"
       - "vortex/day1_render_profile.py"
       - "vortex/day1_fdr.py"
+      - "vortex/day1_master_xpts.py"
+      - "tests/test_day1_master_xpts.py"
+      - "day1_math/**"
       - "day3/wcfh_delivery.py"
       - "tests/test_day1_render_profile.py"
       - "tests/test_day1_brief*.py"
@@ -350,6 +353,20 @@ jobs:
           python -m unittest discover -s tests -p 'test_day1_value_live.py' -v
           # Broadcast imports Pillow; validate it only after Python dependencies exist.
           python -m unittest discover -s tests -p 'test_day1_broadcast.py' -v
+
+      - name: Recompute master V3 player xPts from current observations
+        shell: bash
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: |
+          set -euo pipefail
+          edition="${RUNNER_TEMP}/day1-master-player.json"
+          python -m vortex.day1_master_xpts --history-cache "${RUNNER_TEMP}/day1-master-history" \
+            --target-gw "${VORTEX_DAY1_PREVIEW_GW}" --output "$edition"
+          echo "VORTEX_DAY1_PLAYER_EDITION=$edition" >> "$GITHUB_ENV"
+          echo "VORTEX_DAY1_MASTER_REQUIRED=1" >> "$GITHUB_ENV"
 
       - name: Verify YouTube OAuth grant and private channel before rendering
         run: python -m vortex.youtube_private_upload --check-credentials
@@ -964,7 +981,10 @@ jobs:
           "${RUNNER_TEMP}/day1-venv/bin/python" -m pip check
           echo "${RUNNER_TEMP}/day1-venv/bin" >> "${GITHUB_PATH}"
       - name: Verify pinned advanced mathematics and source integrity
-        run: python -m unittest discover -s day1_math/tests -v
+        run: |
+          python -m unittest discover -s day1_math/tests -v
+          python -m unittest discover -s tests -p 'test_day1_master_xpts.py' -v
+          python -m compileall -q day1_math vortex/day1_master_xpts.py
       - uses: actions/setup-node@v7
         with:
           node-version: "22.23.5"
