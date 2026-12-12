@@ -15,7 +15,7 @@ from .temporal import archive_feeds, validate_timing, instant as observation_tim
 from . import MODEL_VERSION
 from . import availability, baseline_audit, calendar, odds, schedule as schedule_data, forward, history
 from .assets import load as load_assets
-from .backtest import metrics, run as backtest
+from .backtest import metrics, run_incumbent as backtest
 from .config import load
 from .excel import export as excel_export
 from .feeds import Client, bootstrap as validate_bootstrap, fixtures as validate_fixtures
@@ -206,9 +206,9 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     base, raw = collect(model, client, boot, fixture_rows, inputs, now, offline_core)
     training = matches(model.PHASE1_FPL_CORE_ROOT, model, boot)
     replay_dir = inputs/'replay'
-    stage('Replay baseline and evaluate challenger without future matches')
+    stage('Replay the single selected incumbent without future matches')
     baseline = baseline_audit.run(boot, fixture_rows, model, raw, replay_dir, completion_hours=config['strength']['completion_buffer_hours'])
-    report, calibration = backtest(baseline, training, boot, config, output)
+    report, calibration = backtest(baseline, config, output)
     evaluated = json.loads((output/'backtest_predictions.json').read_text())
     report['archived_forecast_evaluation'] = archived_report(previous, fixture_rows, boot, config)
     report['replay_selected'] = report['selected']
@@ -222,10 +222,11 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     forward_report['history'] = history_report
     forward_report['unverified_state_index_entries'] = history.unverified_state_entries(previous.get('paired_forecast_index',{}), verified_index)
     (output/'history_report.json').write_text(json.dumps(history_report,indent=2))
-    (output/'historical_validation.json').write_text(json.dumps(history.reproduce(evaluated,config),indent=2))
+    (output/'historical_validation.json').write_text(json.dumps({'fixtures':len(evaluated), 'baseline':report.get('metrics',{}).get('baseline'), 'scope':'single incumbent reconstructed replay'},indent=2))
     report['forward_validation'] = forward_report
-    report['selected'] = 'challenger' if report['replay_selected']=='challenger' and forward_report['promotion_passed'] else 'baseline'
-    report['production_selection_reason'] = 'Both replay and actual paired forward gates passed' if report['selected']=='challenger' else 'Incumbent protected: replay and paired forward gates both required'
+    report['selected'] = 'baseline'
+    report['production_selection_reason'] = 'Single incumbent retained after GW1–14 comparison; no automatic promotion'
+    report['automatic_model_promotion'] = False
     (output/'backtest_report.json').write_text(json.dumps(report,indent=2))
     (output/'forward_validation.json').write_text(json.dumps(forward_report,indent=2))
     with (output/'BACKTEST.md').open('a') as handle:
@@ -273,15 +274,21 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     paired_index = previous.get('paired_forecast_index',{})
     archive_receipt = None
     if not snapshot:
-        # Identical information set for both forecasts; selection remains protected.
-        other = 'challenger' if report['selected']=='baseline' else 'baseline'
-        _, other_ledger = forecasts(boot, fixture_rows, base, state, calibration,
-                                    {**report,'selected':other}, evaluated, market, available, config, now, source_stamp)
-        incumbent, challenger = (ledger_updates,other_ledger) if report['selected']=='baseline' else (other_ledger,ledger_updates)
+        # No second live forecast. Keep historical paired archives readable; new
+        # snapshots retain the single production prediction and original inputs.
         recorded_at = datetime.now(timezone.utc)
-        pairs = forward.paired_records(fixture_rows,boot,incumbent,challenger,recorded_at,config)
         fresh = not any(f.stale for f in client.feeds.values())
-        paired_index = forward.advance(previous,pairs) if fresh else paired_index
+        single_forecasts = {}
+        for fixture in fixture_rows:
+            fid = str(fixture['id'])
+            if fid not in ledger_updates or fixture.get('started') or fixture.get('finished') or not fixture.get('kickoff_time') or fixture.get('event') not in events:
+                continue
+            deadline = schedule_data.instant(events[fixture['event']]['deadline_time'])
+            kickoff = schedule_data.instant(fixture['kickoff_time'])
+            if fresh and recorded_at < min(deadline, kickoff):
+                single_forecasts[fid] = {**ledger_updates[fid], 'as_of_utc':recorded_at.isoformat(),
+                    'gameweek':fixture['event'], 'home_team_id':fixture['team_h'], 'away_team_id':fixture['team_a'],
+                    'deadline_utc':deadline.isoformat(), 'kickoff_utc':kickoff.isoformat(), 'production_model':'baseline'}
         receipts = {k:{'as_of_utc':client.feeds[k].as_of_utc,**r} for k,r in archive_feeds(client,recorded_at).items()}
         core_receipt = json.loads((inputs/'core_observation.json').read_text())
         if validate_timing(core_receipt) > observation_time(recorded_at):
@@ -289,14 +296,14 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         receipts['core_inputs'] = core_receipt
         evidence = {'schema':forward.REVISION,'season':season,'as_of_utc':recorded_at.isoformat(),
                     'source_as_of_utc':source_stamp,'fingerprint':forward.fingerprint(config),
-                    'selected':report['selected'],'eligible_for_scoring':fresh,'pairs':pairs,
+                    'selected':report['selected'],'eligible_for_scoring':fresh,'pairs':pairs,'single_forecasts':single_forecasts,
                     'official_bootstrap':boot,'official_fixtures':fixture_rows,'availability':available,
                     'market':market,'schedule':supplement,'calibration':calibration,
                     'raw_match_sha256':hashlib.sha256((inputs/'matched_team_history.csv').read_bytes()).hexdigest(),
                     'raw_match_csv':(inputs/'matched_team_history.csv').read_text(), 'training_matches':training,'source_receipts':receipts,
                     'historical_backtest_predictions':evaluated, 'historical_backtest_report':report}
         path,digest=forward.archive_file(cache,season,recorded_at,evidence)
-        archive_receipt={'file':path.name,'sha256_uncompressed':digest,'pairs':len(pairs),'eligible_for_scoring':fresh}
+        archive_receipt={'file':path.name,'sha256_uncompressed':digest,'pairs':len(pairs),'single_forecasts':len(single_forecasts),'eligible_for_scoring':fresh}
         if drive:
             archive_parent=drive.folder(drive.folder(drive.root,'FORECAST-EVIDENCE'),season)
             if drive.find(archive_parent,path.name):
@@ -318,7 +325,8 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
                'selected_model':'VORTEX '+report['selected']+ (f" + market ({len(market)} fixtures)" if market else ' / no market odds'),
                'swings':calendar.swings(rows, boot['teams'], gameweeks, config['presentation']['swing_window'], config['presentation']['swing_threshold']),
                'schedule_status':schedule_status, 'supplemental_schedule':supplement,
-               'odds_updated_utc':min((r['as_of_utc'] for r in market.values()), default=None),
+               'odds_updated_utc':min((r['market_as_of_utc'] for r in rows if r.get('market_as_of_utc')), default=None),
+               'market_fixtures_applied':len({r['fixture_id'] for r in rows if r.get('market_weight',0)>0}),
                'stale':any(f.stale for f in client.feeds.values()), 'warnings':warnings+client.errors, 'market_status':market_status}
     (output/'forecasts.json').write_text(json.dumps(payload,indent=2))
     stage('Generate Excel, HTML, images and captions')
@@ -328,10 +336,8 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     # Preserve the latest pre-deadline forecast; completed/post-deadline forecasts cannot rewrite it.
     ledger = dict(previous.get('forecast_ledger',{}))
     deadlines = {e['id']:datetime.fromisoformat(e['deadline_time'].replace('Z','+00:00')) for e in boot['events']}
-    for fixture in fixture_rows:
-        entry = ledger_updates.get(str(fixture['id']))
-        if not snapshot and entry and fixture.get('event') is not None and fixture.get('kickoff_time') and recorded_at < min(deadlines[fixture['event']], schedule_data.instant(fixture['kickoff_time'])):
-            ledger[str(fixture['id'])] = {**entry,'as_of_utc':recorded_at.isoformat()}
+    if not snapshot:
+        ledger.update(single_forecasts)
     new_state = {'season':season, 'model_version':config['model_version'], 'forecast_ledger':ledger, 'paired_forecast_index':paired_index,
                  'recent_competition_listings':schedule_data.remember_listings(supplement, now),
                  'calendar':{r['key']:r for r in schedule}, 'fixtures':{str(f['id']):{k:f.get(k) for k in ('event','kickoff_time','finished')} for f in fixture_rows}}
@@ -346,7 +352,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     (output/'manifest.json').write_text(json.dumps({'model_version':config['model_version'],'season':season,'as_of_utc':source_stamp,'sha256':checksums},indent=2))
     summary_report = {'status':'generated', 'season':season, 'rows_written':len(rows), 'images':len(images), 'html_views':len(list(output.glob('0[1-3]-*.html'))),
                       'feeds_stale':[name for name,f in client.feeds.items() if f.stale], 'errors':client.errors, 'warnings':warnings,
-                      'selected_model':report['selected'], 'forward_promotion_passed':forward_report['promotion_passed'], 'archive':archive_receipt, 'backtest_fixtures':len(baseline), 'market_fixtures':len(market), 'supplemental_events':len(supplement.get('events',[])), 'schedule_status':schedule_status, 'competition_sources':supplement.get('source_status',{}), 'wall_seconds':round(time.monotonic()-started,2)}
+                      'selected_model':report['selected'], 'forward_promotion_passed':False, 'archive':archive_receipt, 'backtest_fixtures':len(baseline), 'market_fixtures':len(market), 'supplemental_events':len(supplement.get('events',[])), 'schedule_status':schedule_status, 'competition_sources':supplement.get('source_status',{}), 'wall_seconds':round(time.monotonic()-started,2)}
     (output/'run_summary.json').write_text(json.dumps(summary_report,indent=2))
     if drive:
         stage('Upload and verify dedicated Google Drive outputs')
