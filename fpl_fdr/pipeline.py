@@ -223,8 +223,11 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     (output/'history_report.json').write_text(json.dumps(history_report,indent=2))
     (output/'historical_validation.json').write_text(json.dumps(history.reproduce(evaluated,config),indent=2))
     report['forward_validation'] = forward_report
-    report['selected'] = 'challenger' if report['replay_selected']=='challenger' and forward_report['promotion_passed'] else 'baseline'
-    report['production_selection_reason'] = 'Both replay and actual paired forward gates passed' if report['selected']=='challenger' else 'Incumbent protected: replay and paired forward gates both required'
+    # GW1–14 matched model audit retained the incumbent. Research scores are
+    # evidence only; no automatic switch or second production engine.
+    report['selected'] = 'baseline'
+    report['production_selection_reason'] = 'Single production incumbent retained after GW1–14 historical comparison; replacement requires an explicitly reviewed model revision'
+    report['automatic_model_promotion'] = False
     (output/'backtest_report.json').write_text(json.dumps(report,indent=2))
     (output/'forward_validation.json').write_text(json.dumps(forward_report,indent=2))
     with (output/'BACKTEST.md').open('a') as handle:
