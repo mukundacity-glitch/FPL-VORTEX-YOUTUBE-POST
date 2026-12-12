@@ -3,7 +3,7 @@ import html
 from statistics import mean
 from zoneinfo import ZoneInfo
 from .schedule import instant
-from .render import rating, metric_band, metric_text, competition_label, empty_fixture_cell
+from .render import CUP_ICON, rating, metric_band, metric_text, competition_label, empty_fixture_cell
 
 def competition_slots(payload, assets, config, mode):
     count = int(payload["display_next_matches"])
@@ -48,6 +48,7 @@ def competition_slots(payload, assets, config, mode):
                 line += f'<td class="comp-metric-track"><span class="comp-pair"><span class="{metric_band("goals",g)}">{metric_text("goals",g)}</span><span class="comp-divider">|</span><span class="{metric_band("cs",cs)}">{metric_text("cs",cs)}</span></span></td>'
             else:
                 label = competition_label(kind,row)
+                mark = "—" if kind == "CHAMPIONSHIP" else CUP_ICON
                 opponent = str(row.get("opponent") or "").strip()
                 code = str(row.get("opponent_code") or "").strip().upper()
                 if len(code)!=3 or not code.isalnum():
@@ -55,7 +56,7 @@ def competition_slots(payload, assets, config, mode):
                 venue = row.get("venue")
                 match = html.escape(code+(f"[{venue}]" if venue in ("H","A","N") else ""))
                 tip = html.escape(f'{kind} · {opponent or "TBC"} · {date} ET · {row.get("source","verified schedule")} · No validated non-PL forecasts',quote=True)
-                line += f'<td class="comp-fixture-track"><button class="fixture comp-fixture comp-cup" data-tip="{tip}"><small class="comp-date">{label} · {date}</small><b>{match}</b><span class="fdr-value">—</span></button></td><td class="comp-metric-track"><span class="comp-pair comp-unavailable">— | —</span></td>'
+                line += f'<td class="comp-fixture-track"><button class="fixture comp-fixture comp-cup" data-tip="{tip}"><small class="comp-date">{label} · {date}</small><b>{match}</b><span class="fdr-value">{mark}</span></button></td><td class="comp-metric-track"><span class="comp-pair comp-unavailable">— | —</span></td>'
         for _ in range(count-min(count,len(games)+len(pending))):
             line += empty_fixture_cell("No further verified club match listed",span=2)
         line += f'<td class="avg summary-start {metric_band("fdr",avg)}">{metric_text("fdr",avg)}</td></tr>'
