@@ -1,34 +1,35 @@
 /* Small progressive enhancement: all data remains readable if JavaScript is off. */
-const input=document.querySelector('#team-filter'), select=document.querySelector('#sort');
 function renumber(body){[...body.rows].filter(row=>!row.hidden).forEach((row,i)=>{const rank=row.querySelector('.rank');if(rank&&!row.closest('.rotation-grid,.rolling-grid'))rank.textContent=String(i+1).padStart(2,'0')})}
+function setupBoard(root){
+const input=root.querySelector('input[id$="team-filter"]'),select=root.querySelector('select[id$="sort"]');
 function update(){
   const search=(input?.value||'').toLowerCase(), key=select?.value||'fdr';
-  document.querySelectorAll('[data-panel] tbody').forEach(body=>{
+  root.querySelectorAll('[data-panel] tbody').forEach(body=>{
     const rows=[...body.rows];
     rows.sort((a,b)=>key==='name'?a.dataset.name.localeCompare(b.dataset.name):
       (key==='fdr'?1:-1)*(Number(a.dataset[key])-Number(b.dataset[key]))||a.dataset.name.localeCompare(b.dataset.name));
     rows.forEach(row=>{row.hidden=!row.dataset.name.toLowerCase().includes(search);body.append(row)});
     renumber(body);
   });
-  const active=document.querySelector('[data-panel]:not([hidden]) tbody');
-  document.querySelector('#empty-filter').hidden=!active||[...active.rows].some(row=>!row.hidden);
+  const active=root.querySelector('[data-panel]:not([hidden]) tbody');
+  root.querySelector('[id$="empty-filter"]').hidden=!active||[...active.rows].some(row=>!row.hidden);
 }
-document.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener('click',()=>{
-  document.querySelectorAll('[data-panel]').forEach(panel=>panel.hidden=panel.dataset.panel!==button.dataset.mode);
-  document.querySelectorAll('[data-mode]').forEach(other=>other.setAttribute('aria-pressed',String(other===button)));update();
+root.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener('click',()=>{
+  root.querySelectorAll('[data-panel]').forEach(panel=>panel.hidden=panel.dataset.panel!==button.dataset.mode);
+  root.querySelectorAll('[data-mode]').forEach(other=>other.setAttribute('aria-pressed',String(other===button)));update();
 }));
 input?.addEventListener('input',update);select?.addEventListener('change',update);
 const dialog=document.querySelector('#tooltip');
-document.querySelectorAll('[data-tip]').forEach(cell=>{
+root.querySelectorAll('[data-tip]').forEach(cell=>{
   cell.title=cell.dataset.tip;
   const open=()=>{dialog.querySelector('p').textContent=cell.dataset.tip;dialog.showModal()};
   cell.addEventListener('click',open);
   if(cell.tagName!=='BUTTON'){cell.tabIndex=0;cell.setAttribute('role','button');cell.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open()}})}
 });
-document.querySelector('#close-tip')?.addEventListener('click',()=>dialog.close());
+
 
 /* Clickable headers: numeric fixture metrics; missing values always last. */
-document.querySelectorAll('[data-panel] table').forEach(table=>{
+root.querySelectorAll('[data-panel] table').forEach(table=>{
   const occupied=[];
   [...table.tHead.rows].forEach((row,ri)=>{
     occupied[ri] ||= [];
@@ -73,3 +74,7 @@ document.querySelectorAll('[data-panel] table').forEach(table=>{
     });
   });
 });
+
+}
+document.querySelectorAll('main.sheet').forEach(setupBoard);
+document.querySelector('#close-tip')?.addEventListener('click',()=>document.querySelector('#tooltip').close());

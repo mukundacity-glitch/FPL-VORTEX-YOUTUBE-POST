@@ -50,15 +50,16 @@ class DisplayWindowTests(unittest.TestCase):
         with TemporaryDirectory() as temp:
             out=Path(temp)
             for slug in STEMS:
-                for suffix in (".png",".html","-caption.txt"):
+                for suffix in (".png","-caption.txt"):
                     (out/(slug+suffix)).write_text("test")
+            (out/"FPL-FDR.html").write_text("test")
             state=out/"state.json";state.write_text("{}")
             (out/"forecasts.json").write_text("{}")
             result=d.publish_planning(out,"2026-27",state,summary_report={},stems=STEMS,combined_caption=True)
             annual=[c.args[1].name for c in d.upload.call_args_list if c.args[0]=="2026"]
-            self.assertEqual(len(annual),9)
-            self.assertEqual(set(annual),{s+x for s in STEMS for x in (".png",".html","-caption.txt")})
-            self.assertEqual(result["delivery_contract"],"elite-boards-v3")
+            self.assertEqual(len(annual),7)
+            self.assertEqual(set(annual),{s+x for s in STEMS for x in (".png","-caption.txt")} | {"FPL-FDR.html"})
+            self.assertEqual(result["delivery_contract"],"elite-dashboard-v4")
 
 
 if __name__=="__main__":
