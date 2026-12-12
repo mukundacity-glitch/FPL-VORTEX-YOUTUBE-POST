@@ -15,7 +15,7 @@ import edge_tts
 from edge_tts import constants as edge_constants
 from IPython.core.interactiveshell import InteractiveShell
 
-from day3.wcfh_delivery import INTRO_PROFILE, PROFILE, VOICE
+from .voice import INTRO_PROFILE, PROFILE, VOICE
 
 from . import shared
 from .visuals import install_visual_polish
