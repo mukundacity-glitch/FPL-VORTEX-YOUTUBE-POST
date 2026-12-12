@@ -6,7 +6,6 @@ on:
     paths:
       - ".github/workflows/day-2.yml"
       - "day2/**"
-      - "day3/wcfh_delivery.py"
       - "scripts/restore_day1_logo.sh"
       - "scripts/restore_day1_assets.sh"
       - "vortex/day1_prepare_assets.py"
@@ -15,7 +14,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   day2:
@@ -35,22 +33,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-
-      - name: Download the same verified FPL-FDR forecast used by Day 1
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow fpl-fdr.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
-          [[ "$run_id" =~ ^[0-9]+$ ]]
-          attempt="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq '.run_attempt')"
-          fdr_dir="$RUNNER_TEMP/day2-fpl-fdr"
-          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name "FPL-FDR-${run_id}-${attempt}" --dir "$fdr_dir"
-          test -s "$fdr_dir/forecasts.json"
-          test -s "$fdr_dir/manifest.json"
-          echo "VORTEX_DAY1_FDR_DIR=$fdr_dir" >> "$GITHUB_ENV"
-          echo "[DAY 2] Verified forecast source run ${run_id}, attempt ${attempt}."
 
       - name: Isolate Day 2 runner paths
         shell: bash
@@ -106,10 +88,11 @@ jobs:
         shell: bash
         run: python -m unittest discover -s day2 -p 'test_asset_recovery.py' -v
 
-      - name: Lock approved MY-FPL-DATA inputs and one official FPL edition
+      - run: python -m pip install cryptography==46.0.5
+      - name: Restore local Day 2 inputs and freeze official FPL observations
         shell: bash
         env:
-          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
+          DAY2_PROFILE_KEY: ${{ secrets.DAY2_PROFILE_KEY }}
         run: bash day2/run_private_step.sh master-inputs python -m day2.shared "${DAY2_SHARED_ROOT}"
 
       - name: Install fresh Day 2 render dependencies
@@ -117,11 +100,28 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install \
-            "requests>=2.32,<3" "pandas>=2.2,<3" "numpy>=2.0,<3" \
-            "Pillow>=10.4,<12" "scipy>=1.14,<2" "matplotlib>=3.9,<4" \
+            "requests>=2.32,<3" "pandas==2.3.3" "numpy==2.4.6" \
+            "Pillow>=10.4,<12" "scipy==1.17.1" "matplotlib>=3.9,<4" \
             "ipython>=8.27,<10" "nest-asyncio>=1.6,<2" "playwright>=1.46,<2" \
             "edge-tts==7.3.1"
           python -m playwright install --with-deps chromium
+
+      - name: Compute local Day 2 FDR and Master V3 player forecasts
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+        run: |
+          set -euo pipefail
+          gw="$(python -c 'from day2.shared import frozen; print(next(e["id"] for e in frozen("bootstrap")["events"] if e["is_next"]))')"
+          export VORTEX_DAY2_FDR_DIR="$RUNNER_TEMP/day2-fdr"
+          export VORTEX_DAY2_PLAYER_EDITION="$RUNNER_TEMP/day2-player.json"
+          python -m day2.model.fdr.live --target-gw "$gw" --output "$VORTEX_DAY2_FDR_DIR" --cache "$RUNNER_TEMP/day2-fdr-cache"
+          python -m day2.master --target-gw "$gw" --output "$VORTEX_DAY2_PLAYER_EDITION" --history-cache "$RUNNER_TEMP/day2-history"
+          python -c 'from day2.math_alignment import live; from day2.shared import frozen; print("Validated Day 2 projections", len(live(frozen("bootstrap"), frozen("fixtures")).players))'
+          echo "VORTEX_DAY2_FDR_DIR=$VORTEX_DAY2_FDR_DIR" >> "$GITHUB_ENV"
+          echo "VORTEX_DAY2_PLAYER_EDITION=$VORTEX_DAY2_PLAYER_EDITION" >> "$GITHUB_ENV"
 
       - name: Generate shared 16:9 media from FPL-SHORTS-1 and Creative Claw
         shell: bash
@@ -359,14 +359,14 @@ jobs:
           python -m py_compile day2/run_notebook.py day2/editorial.py day2/release_contract.py day2/youtube.py day2/visuals.py
       - name: Verify automatic live opinions, model identity, private metadata and broadcast design
         run: python -m unittest discover -s tests -p 'test_day2_editorial_release.py' -v
-      - name: Install Day 1 shared math dependencies for parity tests
-        run: python -m pip install "numpy>=2.0,<3" "scipy>=1.14,<2" "requests>=2.32,<3" "edge-tts==7.3.1" "Pillow>=10.4,<12" "ipython>=8.27,<10"
+      - name: Install Day 2 parity test dependencies
+        run: python -m pip install cryptography==46.0.5 pandas==2.3.3 "numpy==2.4.6" "scipy==1.17.1" "requests>=2.32,<3" "edge-tts==7.3.1" "Pillow>=10.4,<12" "ipython>=8.27,<10"
       - name: Verify private output, render modes, and input isolation
         run: python -m unittest discover -s day2 -p 'test_*.py' -v
       - name: Compile the exact pinned private notebook in both render modes
         if: github.event.pull_request.head.repo.full_name == github.repository && github.actor == github.repository_owner
         env:
-          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
+          DAY2_PROFILE_KEY: ${{ secrets.DAY2_PROFILE_KEY }}
         run: python -m day2.verify_notebook
       - name: Verify no static GW10 recommendations in Day 2 runtime
         run: |

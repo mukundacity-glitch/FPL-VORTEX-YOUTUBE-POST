@@ -1,25 +1,19 @@
-# Day 2: MY-FPL-DATA migration proposal
+# Day 2 local forecast and delivery
 
-**Verify existing branding, all seven scene types, and timing before merging.**
-Main/rollback at audit start: `bb37e38d3a3f09e0051638fce3e43a8f79a4bfb7`.
-The last verified baseline is Actions run 47795719515 (legacy pipeline, private
-YouTube verification and a Drive output copy). No production dispatch or upload
-is authorized as part of this change.
+The player and FDR sources in `day2/model` and Ryan settings in `day2/voice.py`
+were copied from Day 1 at 6868583989a46a2013ad5b7869ce5a69d41bbfe0.
+Only tests read the Day 1 reference. The workflow computes fresh editions
+from official FPL, historical FPL Core observations and optional odds.
+It validates the schedule and player identities against the locked episode
+snapshot. Unknown fixture coverage excludes the player from comparisons.
+Double gameweeks use weekly minutes and points.
 
-## Inputs and execution
+The private 21-cell source, fonts and design tokens are in `profile.enc`.
+The existing GitHub Actions secret DAY2_PROFILE_KEY authenticates and decrypts
+the AES-GCM bundle. Keep that key private. Each file is checked against
+its original digest before use. Run `python -m day2.verify_notebook` with
+the key in the environment to compile Draft and Final without publishing.
 
-- Fetch the approved design/font set and WC/FH Ryan profile from immutable
-  MY-FPL-DATA revisions. The notebook sources of the archived 21-cell GitHub copy
-  match the original notebook's 21 cells exactly. Only the private checkout is
-  used at runtime; the notebook and its data are not committed here.
-- Lock one official FPL bootstrap and fixture schedule for all seven chapters.
-  Use the approved master observations only if the complete roster, identities,
-  season, GW, deadline, freshness and values reconcile; otherwise use the locked
-  official inputs for the entire episode. Retain the local Day 2 model with
-  official inputs rather than treating research V3 forecasts as released.
-  Optional legacy Day 1 forecast caches, elite ownership and personalized data
-  are not read from Drive. Their existing absence paths must be verified against
-  the current seven scenes before release. Source decisions go into the summary.
 - The approved original Vortex crest and footer stay in their existing
   locations. The Colab notebook defined a Premier League badge but none of
   the seven existing slide sources consume its HTML, styling or image. The
@@ -82,4 +76,6 @@ the approval criteria, the sixth card retains its own recommendation.
 
 ## Day 1 mathematics alignment
 
-Day 2 reads the same successful live FPL-FDR artifact and invokes the unchanged Day 1 Value Board forecast functions for availability, recent minutes, per-fixture xPts, and the same one/three/five-GW horizons (including double/blank handling). Day 2 expected-minutes cards are per fixture because their usage/risk model is per match; the actual next-GW minutes total is stored separately. Start/bench probability, projected player xG/xA, VDS, METS and field-exposure scores remain distinct Day 2 analytical layers, not falsely represented as Day 1 outputs. No Phase 10/11 or V3 forecast is substituted. The pinned notebook is patched only in runner storage. Failure diagnostics expose only stage, cell index and exception class; no raw logs or personal data. No changes to Day 1 or other workflows.
+The local edition supplies weekly xPts, minutes, start probability, expected goals
+and assists. One-, three- and five-week totals use the Day 1 horizons and full
+precision. Field exposure and editorial risk scores remain specific to Day 2.

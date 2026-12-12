@@ -44,7 +44,11 @@ class Day2PrivacyTests(unittest.TestCase):
         for prohibited in ("rclone", "GOOGLE_OAUTH_REFRESH_TOKEN", "day2.drive_io", "/content/drive"):
             self.assertNotIn(prohibited, source)
         self.assertIn("DAY2_QUALITY:", source)
-        self.assertIn("FPL_DATA_READ_TOKEN", source)
+        self.assertIn("DAY2_PROFILE_KEY", source)
+        self.assertNotIn("FPL_DATA_READ_TOKEN", source)
+        self.assertNotIn("gh run download", source)
+        self.assertIn("python -m day2.master", source)
+        self.assertIn("python -m day2.model.fdr.live", source)
         # Keep the existing OAuth application's possible shared client identity,
         # but expose it only in the YouTube step and never use a Drive scope/token.
         upload = source.split("id: youtube\n", 1)[1].split("- name:", 1)[0]

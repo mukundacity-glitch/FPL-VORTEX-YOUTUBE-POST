@@ -10,13 +10,9 @@ from . import shared
 from .run_notebook import prepare_notebook, _cell_source
 
 def main():
-    token = os.environ["FPL_DATA_READ_TOKEN"]
-    if not token:
-        raise RuntimeError("Private notebook verification requires read-only token")
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        shared.stage_profile(root, lambda path: shared.get_json(
-            "https://api.github.com/repos/" + shared.REPO + path, token))
+        shared.stage_profile(root)
         # Compile-only fixture, never used by the production renderer. The
         # separate asset-recovery job verifies the real approved crest.
         from PIL import Image
