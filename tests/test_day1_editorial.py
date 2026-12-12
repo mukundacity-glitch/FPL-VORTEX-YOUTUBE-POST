@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from vortex.day1_editorial import (
     build_editorial_review, validate_narration, review_voice_profile,
-    word_timed_vtt, measured_audio_report,
+    word_timed_vtt, measured_audio_report, tighten_review_narration,
 )
 
 
@@ -72,6 +72,35 @@ class EditorialTests(unittest.TestCase):
         self.assertIn('Gameweek 11 review. Right,', joined)
         self.assertIn('An Example Team', joined)
         self.assertEqual(len(segments), 23)
+
+    def test_unfinished_gameweek_with_many_pending_players_keeps_narration_valid(self):
+        for compact in ('0', '1'):
+            with self.subTest(compact=compact), patch.dict(os.environ, {
+                'VORTEX_DAY1_COMPACT': compact,
+            }):
+                segments, roster, ctx = evidence(partial=True)
+                pending_ids = {row['id'] for row in roster[4:]}
+                for row in roster[4:]:
+                    row['review_state'] = 'PENDING'
+                    # No verified score for a fixture that hasn't started.
+                    ctx[row['id']]['stats'] = {'minutes': 0}
+                scripts, _ = build_editorial_review(
+                    segments, roster[:11], roster[11:], ctx,
+                    review_gw=11, next_gw=12, review_status='LIVE/PARTIAL',
+                )
+                validate_narration(scripts, player_ids=list(range(1, 16)))
+                for beat in scripts:
+                    if beat.get('player_id') in pending_ids:
+                        self.assertTrue(beat['text'].startswith(
+                            f"{beat['spoken_name']}'s final return is not verified yet."
+                        ))
+                        self.assertNotIn('0 points', beat['text'])
+                if compact == '1':
+                    tighten_review_narration(
+                        scripts, roster[:11], ctx, review_gw=11, points=None,
+                        rank_change=None, partial=True, automatic_subs=[], bench=roster[11:],
+                    )
+                    validate_narration(scripts, player_ids=list(range(1, 16)))
 
     def test_builds_dynamic_review_and_preserves_player_order(self):
         segments,roster,ctx=evidence()
