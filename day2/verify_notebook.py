@@ -17,6 +17,13 @@ def main():
         root = Path(directory)
         shared.stage_profile(root, lambda path: shared.get_json(
             "https://api.github.com/repos/" + shared.REPO + path, token))
+        # Compile-only fixture, never used by the production renderer. The
+        # separate asset-recovery job verifies the real approved crest.
+        from PIL import Image
+        asset_dir = root / "compile-fixture-assets"
+        asset_dir.mkdir()
+        Image.new("RGB", (32, 32), "white").save(asset_dir / "logo1.png")
+        os.environ["DAY2_ASSET_DIR"] = str(asset_dir)
         for mode in ("DRAFT", "FINAL"):
             payload = prepare_notebook(root / shared.NOTEBOOK_PATH, mode, root, root / "output")
             source = _cell_source(payload["cells"][4])
