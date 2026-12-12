@@ -64,12 +64,13 @@ def competition_view(payload, count=6):
         for code in set(e["team_codes"]):
             if code in by_code:
                 queue[by_code[code]].append((at, e["type"], str(e["id"]), e))
-    rows, cups, horizons = [], {}, {}
+    rows, cups, horizons, match_counts = [], {}, {}, {}
     for tid, matches in queue.items():
         unique = {}
         for item in sorted(matches, key=lambda x: x[:3]):
             unique.setdefault((item[1], item[2]), item)
         selected = list(unique.values())[:count]
+        match_counts[tid] = len(selected)
         if selected:
             horizons[tid] = selected[-1][0]
         for _, kind, eid, item in selected:
@@ -88,7 +89,11 @@ def competition_view(payload, count=6):
     # Keep unresolved dates only inside the upcoming six-GW context; they are
     # explicitly separate from the six dated matches.
     _, pending_weeks = rolling_view(payload, count)
-    rows += [r for r in pending if r["gameweek"] in pending_weeks]
+    for r in sorted(pending, key=lambda row: (row["gameweek"], str(row["fixture_id"]))):
+        tid = r["team_id"]
+        if r["gameweek"] in pending_weeks and match_counts.get(tid, 0) < count:
+            rows.append(r)
+            match_counts[tid] = match_counts.get(tid, 0) + 1
     weeks = sorted({r["gameweek"] for r in rows})
     if not weeks and cups:
         weeks = pending_weeks or [min(payload["gameweeks"])]
