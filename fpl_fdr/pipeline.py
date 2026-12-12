@@ -165,6 +165,22 @@ def forecasts(boot, fixtures, base, state, calibration, report, evaluated, marke
     return rows, ledger
 
 
+def single_forecast_archive(fixture_rows, events, ledger_updates, recorded_at, fresh):
+    """Record only original, fresh, pre-deadline and pre-kickoff predictions."""
+    single_forecasts = {}
+    for fixture in fixture_rows:
+        fid = str(fixture['id'])
+        if fid not in ledger_updates or fixture.get('started') or fixture.get('finished') or not fixture.get('kickoff_time') or fixture.get('event') not in events:
+            continue
+        deadline = schedule_data.instant(events[fixture['event']]['deadline_time'])
+        kickoff = schedule_data.instant(fixture['kickoff_time'])
+        if fresh and recorded_at < min(deadline, kickoff):
+            single_forecasts[fid] = {**ledger_updates[fid], 'as_of_utc':recorded_at.isoformat(),
+                'gameweek':fixture['event'], 'home_team_id':fixture['team_h'], 'away_team_id':fixture['team_a'],
+                'deadline_utc':deadline.isoformat(), 'kickoff_utc':kickoff.isoformat(), 'production_model':'baseline'}
+    return single_forecasts
+
+
 def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: bool = False, config_path: Path | None = None) -> dict:
     """Preserve old Drive exports on failure; only publish after complete local verification."""
     started = time.monotonic()
@@ -204,7 +220,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         offline_core = None
     validate_bootstrap(boot)
     validate_fixtures(fixture_rows)
-    teams, events = {t['id'] for t in boot['teams']}, {e['id'] for e in boot['events']}
+    teams, events = {t['id'] for t in boot['teams']}, {e['id']: e for e in boot['events']}
     if any(f['team_h'] not in teams or f['team_a'] not in teams or (f.get('event') is not None and f['event'] not in events) for f in fixture_rows):
         raise ValueError('Fixtures and bootstrap disagree on club or event identities')
     season = season_of(boot)
@@ -321,17 +337,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         # snapshots retain the single production prediction and original inputs.
         recorded_at = datetime.now(timezone.utc)
         fresh = not any(f.stale for f in client.feeds.values())
-        single_forecasts = {}
-        for fixture in fixture_rows:
-            fid = str(fixture['id'])
-            if fid not in ledger_updates or fixture.get('started') or fixture.get('finished') or not fixture.get('kickoff_time') or fixture.get('event') not in events:
-                continue
-            deadline = schedule_data.instant(events[fixture['event']]['deadline_time'])
-            kickoff = schedule_data.instant(fixture['kickoff_time'])
-            if fresh and recorded_at < min(deadline, kickoff):
-                single_forecasts[fid] = {**ledger_updates[fid], 'as_of_utc':recorded_at.isoformat(),
-                    'gameweek':fixture['event'], 'home_team_id':fixture['team_h'], 'away_team_id':fixture['team_a'],
-                    'deadline_utc':deadline.isoformat(), 'kickoff_utc':kickoff.isoformat(), 'production_model':'baseline'}
+        single_forecasts = single_forecast_archive(fixture_rows, events, ledger_updates, recorded_at, fresh)
         receipts = {k:{'as_of_utc':client.feeds[k].as_of_utc,**r} for k,r in archive_feeds(client,recorded_at).items()}
         core_receipt = json.loads((inputs/'core_observation.json').read_text())
         if validate_timing(core_receipt) > observation_time(recorded_at):
