@@ -521,7 +521,8 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
 def caption(payload: dict, weeks: list[int], title: str, config: dict) -> str:
     """Include hashtags within the configured X character budget."""
     period=(f'GW{weeks[0]}' if len(weeks)==1 else f'GW{weeks[0]}–{weeks[-1]}') if weeks else 'season complete'
-    text=f"FPL VORTEX {payload['season']} {period}: {title.lower()}. Compare fixtures and plan transfers, Wildcard or Free Hit. Model estimates; check schedule coverage. {config['hashtags']}"
+    preview = f" · Next GW{payload['preview_gw']}" if payload.get('preview_gw') is not None and len(weeks)!=1 else ''
+    text=f"FPL VORTEX {payload['season']} {period}{preview}: {title.lower()}. Compare fixtures and plan transfers, Wildcard or Free Hit. Model estimates; check schedule coverage. {config['hashtags']}"
     if len(text)>config['caption_limit']:raise ValueError('Caption exceeds X limit')
     return text
 
