@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 
 import numpy as np
 from scipy.optimize import brentq, minimize
@@ -31,7 +31,10 @@ def collect(client, boot: dict, fixtures: list[dict], now: datetime, config: dic
         for row in payload:
             if not all(k in row for k in ("home_team", "away_team", "commence_time", "bookmakers")):
                 raise ValueError("Incomplete odds event")
-    feed = client.feed("market_odds", config["url"], "odds", validate, params={"apiKey": key, "regions": config["regions"], "markets": config["markets"], "oddsFormat": "decimal"}, allow_stale=False)
+    feed = client.feed("market_odds", config["url"], "odds", validate, params={"apiKey": key, "regions": config["regions"], "markets": config["markets"], "oddsFormat": "decimal"}, allow_stale=False, force_refresh=True)
+    # Quotes can be updated after the pipeline starts. Validate against the
+    # provider response observation time, not the earlier model-run timestamp.
+    observed = max(now, datetime.fromisoformat(feed.as_of_utc.replace("Z", "+00:00")))
     names = {normalise(t["name"]): int(t["id"]) for t in boot["teams"]}
     games = {}
     for event in feed.data:
@@ -40,7 +43,7 @@ def collect(client, boot: dict, fixtures: list[dict], now: datetime, config: dic
             continue
         kickoff = datetime.fromisoformat(event["commence_time"].replace("Z", "+00:00"))
         hits = [f for f in fixtures if f["team_h"] == home and f["team_a"] == away and f.get("kickoff_time") and not f.get("started") and abs((datetime.fromisoformat(f["kickoff_time"].replace("Z", "+00:00")) - kickoff).total_seconds()) <= config["kickoff_tolerance_seconds"]]
-        if len(hits) != 1 or kickoff <= now:
+        if len(hits) != 1 or kickoff <= observed:
             continue
         books = []
         for book in event["bookmakers"]:
@@ -49,7 +52,7 @@ def collect(client, boot: dict, fixtures: list[dict], now: datetime, config: dic
                 continue
             try:
                 timestamps = [datetime.fromisoformat((markets[k].get("last_update") or book["last_update"]).replace("Z", "+00:00")) for k in ("h2h", "totals")]
-                if any(not 0 <= (now - stamp).total_seconds() <= config["max_age_seconds"] for stamp in timestamps):
+                if any(not 0 <= (observed - stamp).total_seconds() <= config["max_age_seconds"] for stamp in timestamps):
                     continue
                 outcomes = {normalise(r["name"]): r["price"] for r in markets["h2h"]["outcomes"]}
                 fair = devig([outcomes[normalise(event["home_team"])], outcomes[normalise("Draw")], outcomes[normalise(event["away_team"])]])

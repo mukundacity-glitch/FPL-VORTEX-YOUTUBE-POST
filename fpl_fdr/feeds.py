@@ -87,7 +87,7 @@ class Client:
                 time.sleep(self.config["backoff_seconds"] * 2 ** attempt)
         raise RuntimeError(f"Feed unavailable: {safe}")
 
-    def feed(self, name: str, url: str, kind: str, validate: Callable, *, params: dict | None = None, allow_stale: bool = True) -> Feed:
+    def feed(self, name: str, url: str, kind: str, validate: Callable, *, params: dict | None = None, allow_stale: bool = True, force_refresh: bool = False) -> Feed:
         """Keep the last good cache on HTTP errors, malformed JSON or invalid schemas."""
         path = self.root / (hashlib.sha256(name.encode()).hexdigest() + ".json")
         cached = None
@@ -97,7 +97,7 @@ class Client:
             age = (self.now - datetime.fromisoformat(cached["as_of_utc"])).total_seconds()
             if not 0 <= age:
                 cached = None
-            elif age <= self.config["ttl_seconds"][kind]:
+            elif not force_refresh and age <= self.config["ttl_seconds"][kind]:
                 result = self._from_cache(cached,False,url)
                 return self._observe(name,result,path)
         except (OSError, ValueError, KeyError, TypeError):

@@ -400,3 +400,47 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 .capture .approved-template.calendar .date-grid :is(th,td).calendar-average{font-size:36px}
 .capture .approved-template.calendar .date-grid tbody td.calendar-average:not(.empty-fixture){font-size:51px}
 .capture .approved-template.calendar :is([data-games="2"],[data-games="3"]) .calendar-fdr-line{gap:0;flex-wrap:wrap}
+
+
+/* Keep approved artwork; expand type using available cells, not a new template. */
+.elite-note{flex-shrink:0;background:#0b5265;color:#f4fdff;border:1px solid #5ce6ed;border-radius:5px;padding:.45em .65em;text-align:center;font-weight:800;line-height:1.18;font-size:clamp(12px,1.05vw,22px)}
+.elite-note>div+div{color:#fff1b1}
+.capture .approved-template .elite-note{font-size:31px;padding:5px 12px;line-height:1.12}
+.capture .elite-note>div{white-space:nowrap}
+.rotation-grid{counter-reset:club-rank;table-layout:fixed;width:100%}
+.rotation-grid tbody tr{counter-increment:club-rank}
+.rotation-grid .rank::before{content:counter(club-rank,decimal-leading-zero)}
+.rotation-grid .rank{display:inline-block;margin-right:.35em;color:#b9dbe9;font-weight:900}
+.rotation-grid td{text-align:center}
+.rotation-grid td>span.number,.rotation-grid .rotation-rest{display:flex;align-items:center;justify-content:center;text-align:center;min-height:42px;font-weight:900;line-height:1.1}
+.rotation-grid .rotation-rest{background:#23455b;color:#f3fbff}
+.rotation-grid .rotation-rest.risk{background:#9d2850;color:white}
+.rotation-grid .fixture{flex-direction:row;justify-content:space-evenly;gap:.2em;min-height:42px}
+.rotation-grid .avg{font-size:1.25em;font-weight:900}
+.capture .approved-template.rotation{--team:0;--label:56px;--num:65px;--small:45px}
+.capture .approved-template.rotation .rotation-grid{height:100%;width:100%;table-layout:fixed}
+.capture .approved-template.rotation .rotation-grid :is(th.team,td){min-width:0;width:auto}
+.capture .approved-template.rotation .rotation-grid thead th{font-size:52px;white-space:normal;padding:8px}
+.capture .approved-template.rotation .rotation-grid tbody th.team{font-size:55px;white-space:normal}
+.capture .approved-template.rotation .rotation-grid tbody th.team img{width:72px;height:72px;margin-right:12px}
+.capture .approved-template.rotation .rotation-grid tbody th.team>span:last-child{max-width:calc(100% - 175px)}
+.capture .approved-template.rotation .rotation-grid .fixture{min-height:0;height:100%;font-size:66px;padding:4px}
+.capture .approved-template.rotation .rotation-grid :is(.fixture b,.fdr-value,.number,.avg){font-size:66px}
+.capture .approved-template.rotation .rotation-grid .rotation-rest{font-size:48px;min-height:0;height:100%}
+.capture .approved-template.rotation .rotation-grid td:has(> :nth-child(2))>:is(.fixture,.number,.rotation-rest){height:50%;font-size:44px;min-height:0}
+.capture .approved-template.rotation .rotation-grid td:has(> :nth-child(2)) .fixture :is(b,.fdr-value){font-size:44px}
+.capture .approved-template.rotation .rotation-grid td:has(> :nth-child(3))>:is(.fixture,.number,.rotation-rest){height:33.33%;font-size:32px}
+.capture .approved-template.rotation .rotation-grid td:has(> :nth-child(3)) .fixture :is(b,.fdr-value){font-size:32px}
+.capture .approved-template.rotation :is(.context,.legend){font-size:32px}
+@media(max-width:750px){.elite-note{text-align:left}.rotation-grid{min-width:850px}}
+
+/* Apply measured row capacity only to the new production captures. */
+.capture .approved-template.full-season .metric>.fixture:only-child{height:var(--fit-row,156px)}
+.capture .approved-template.full-season .metric:has(>.fixture:nth-child(2))>.fixture{height:calc((var(--fit-row,156px) - 4px)/2)}
+.capture .approved-template.full-season .metric:has(>.fixture:nth-child(3))>.fixture{height:calc((var(--fit-row,156px) - 6px)/3)}
+.capture .approved-template.calendar .day-card{height:var(--fit-row,152px)}
+.capture .approved-template.calendar [data-games="2"] .day-card{height:calc((var(--fit-row,152px) - 4px)/2)}
+.capture .approved-template.calendar [data-games="3"] .day-card{height:calc((var(--fit-row,152px) - 6px)/3)}
+.capture .approved-template.rotation .rotation-grid :is(.fixture,.number,.rotation-rest){height:var(--fit-row,150px);min-height:0}
+.capture .approved-template.rotation .rotation-grid td:has(> :nth-child(2))>:is(.fixture,.number,.rotation-rest){height:calc((var(--fit-row,150px) - 4px)/2)}
+.capture .approved-template.rotation .rotation-grid td:has(> :nth-child(3))>:is(.fixture,.number,.rotation-rest){height:calc((var(--fit-row,150px) - 6px)/3)}

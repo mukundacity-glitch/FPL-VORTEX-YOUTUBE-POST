@@ -114,7 +114,7 @@ jobs:
         with:
           script: |
             const title = '[FPL-FDR] Refresh failed';
-            const body = `The FPL-FDR build or Drive delivery failed. Review the sanitized run summary and job logs. Inspect manifest.json and publication.json in the annual Drive folder; partial uploads can leave mixed generations.\n\nRun: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = `The FPL-FDR build or Drive delivery failed. Review the sanitized run summary and job logs. Inspect the run artifact manifest and the internal FORECAST-EVIDENCE publication receipt; partial uploads can leave mixed generations.\n\nRun: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const issues = await github.rest.issues.listForRepo({...context.repo, state:'open', creator:'github-actions[bot]', per_page:100});
             const old = issues.data.find(x => x.title === title && !x.pull_request);
             if (old) await github.rest.issues.update({...context.repo, issue_number:old.number, body});

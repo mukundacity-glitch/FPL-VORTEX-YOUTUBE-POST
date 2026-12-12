@@ -181,6 +181,51 @@ class History:
         return index, {'original_pair_observations':pairs_seen, 'verified_index_entries':len(index),
                        'quarantined_pair_observations':dict(sorted(reasons.items()))}
 
+    def verified_single_index(self, season, confirmed_names, expected_fingerprint):
+        """Recover actual single-model snapshots from verified immutable storage."""
+        index = {}
+        for digest, name, raw, receipt in self.db.execute('SELECT digest,name,payload,metadata FROM archives WHERE season=? ORDER BY name',(season,)):
+            if name not in confirmed_names:
+                continue
+            if hashlib.sha256(raw).hexdigest()!=digest:
+                raise ValueError('Historical database archive content hash mismatch')
+            payload, meta = json.loads(raw), json.loads(receipt)
+            if (payload.get('selected') != 'baseline' or not payload.get('eligible_for_scoring')
+                    or payload.get('fingerprint') != expected_fingerprint):
+                continue
+            try:
+                created, modified = instant(meta['createdTime']), instant(meta['modifiedTime'])
+                asof = instant(payload['as_of_utc'])
+                if modified != created or created < asof:
+                    continue
+                games = {str(f['id']):f for f in payload['official_fixtures']}
+                events = {e['id']:e for e in payload['official_bootstrap']['events']}
+            except (KeyError, ValueError, TypeError):
+                continue
+            for fid, entry in payload.get('single_forecasts',{}).items():
+                try:
+                    f = games[fid]
+                    cutoff, kickoff = instant(entry['deadline_utc']), instant(entry['kickoff_utc'])
+                    p = entry['prediction']
+                    required = ('home_xg','away_xg','home_cs','away_cs','home_win','away_win','draw','home_expected_points','away_expected_points')
+                    valid = (entry['production_model']=='baseline' and instant(entry['as_of_utc'])==asof
+                        and asof <= created < min(cutoff,kickoff) and not f.get('started') and not f.get('finished')
+                        and entry['gameweek']==f['event'] and entry['home_team_id']==f['team_h']
+                        and entry['away_team_id']==f['team_a'] and instant(f['kickoff_time'])==kickoff
+                        and instant(events[f['event']]['deadline_time'])==cutoff
+                        and all(type(p[k]) in (float,int) and math.isfinite(p[k]) and p[k]>=0 for k in required)
+                        and all(p[k]<=1 for k in ('home_cs','away_cs','home_win','away_win','draw'))
+                        and abs(p['home_win']+p['away_win']+p['draw']-1)<1e-8
+                        and all(abs(p[side+'_expected_points']-(3*p[side+'_win']+p['draw']))<1e-8 for side in ('home','away')))
+                    if not valid:
+                        continue
+                    previous=index.get(fid)
+                    if not previous or asof>instant(previous['as_of_utc']):
+                        index[fid]={**entry,'verified_storage_time':created.isoformat()}
+                except (KeyError, ValueError, TypeError, OverflowError):
+                    continue
+        return index
+
     def report(self, season, confirmed_names=None):
         _, verification = self.verified_index(season, confirmed_names)
         labels = []
@@ -224,7 +269,7 @@ def write_immutable(path, data):
             tmp.unlink(missing_ok=True)
 
 
-def reconcile(drive, cache, season):
+def reconcile(drive, cache, season, *, single_fingerprint=None):
     """Recover missing cache from the existing evidence folder; never alter originals."""
     from .drive import Drive
     history = History(cache/'history'/'history.sqlite3')
@@ -257,6 +302,10 @@ def reconcile(drive, cache, season):
         report = history.report(season, confirmed_names)
         report['unmarked_remote_archives'] = unmarked
         report['producer_scope'] = 'existing private Drive application marker; not cryptographic model attestation'
+        if single_fingerprint is not None:
+            single = history.verified_single_index(season, confirmed_names, single_fingerprint)
+            report['verified_single_forecasts'] = len(single)
+            return index, report, single
         return index, report
     finally:
         history.close()

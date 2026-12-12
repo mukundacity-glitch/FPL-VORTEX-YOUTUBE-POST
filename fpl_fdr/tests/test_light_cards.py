@@ -97,6 +97,24 @@ class LightCards(unittest.TestCase):
             output=Path(os.environ.get('FPL_FDR_TEST_PREVIEW_DIR', directory))
             assets = load_assets(None, Path(directory)/'assets', [], config)
             assets['badges'] = {str(t['id']):uri for t in teams}
+            # Assign stable fixture/event identities for the production tomorrow window.
+            for i, row in enumerate(rows):
+                row.setdefault('fixture_id', i+1)
+            for i, event in enumerate(payload['supplemental_schedule']['events']):
+                event.setdefault('id', 'test-'+str(i))
+            tomorrow_output=Path(directory)/'tomorrow'
+            future=export(payload,assets,tomorrow_output,config,tomorrow_only=True)
+            self.assertEqual({x['file'] for x in future},{'01-full-season.png','02-rotation-fdr.png','03-all-competitions.png'})
+            self.assertEqual(future[0]['weeks'],weeks)
+            self.assertEqual(future[1]['weeks'],[14])
+            self.assertIn('ROTATION FDR',(tomorrow_output/'02-rotation-fdr.html').read_text())
+            self.assertEqual(len(list(tomorrow_output.glob('*-caption.txt'))),3)
+            self.assertFalse(list(tomorrow_output.glob('*-hashtags.txt')))
+            for caption_path in tomorrow_output.glob('*-caption.txt'):
+                self.assertEqual(caption_path.read_text().count('#'),3)
+                self.assertLessEqual(len(caption_path.read_text()),280)
+            self.assertIn('NEXT SIX KNOWN DATED CLUB MATCHES PER TEAM',(tomorrow_output/'03-all-competitions.html').read_text())
+            self.assertIn('data-tip=',(tomorrow_output/'03-all-competitions.html').read_text())
             manifest=export(payload,assets,output,config)
             self.assertEqual(len(list(output.glob('*.html'))),3)
             self.assertEqual(len(manifest),3)
