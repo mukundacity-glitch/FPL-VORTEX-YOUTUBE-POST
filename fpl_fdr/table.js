@@ -1,5 +1,6 @@
 /* Small progressive enhancement: all data remains readable if JavaScript is off. */
 const input=document.querySelector('#team-filter'), select=document.querySelector('#sort');
+function renumber(body){[...body.rows].filter(row=>!row.hidden).forEach((row,i)=>{const rank=row.querySelector('.rank');if(rank&&!row.closest('.rotation-grid,.rolling-grid'))rank.textContent=String(i+1).padStart(2,'0')})}
 function update(){
   const search=(input?.value||'').toLowerCase(), key=select?.value||'fdr';
   document.querySelectorAll('[data-panel] tbody').forEach(body=>{
@@ -7,6 +8,7 @@ function update(){
     rows.sort((a,b)=>key==='name'?a.dataset.name.localeCompare(b.dataset.name):
       (key==='fdr'?1:-1)*(Number(a.dataset[key])-Number(b.dataset[key]))||a.dataset.name.localeCompare(b.dataset.name));
     rows.forEach(row=>{row.hidden=!row.dataset.name.toLowerCase().includes(search);body.append(row)});
+    renumber(body);
   });
   const active=document.querySelector('[data-panel]:not([hidden]) tbody');
   document.querySelector('#empty-filter').hidden=!active||[...active.rows].some(row=>!row.hidden);
@@ -40,7 +42,7 @@ document.querySelectorAll('[data-panel] table').forEach(table=>{
       }
       col+=span;
       if(document.body.classList.contains('capture'))return;
-      header.tabIndex=0;header.setAttribute('aria-sort','none');
+      header.tabIndex=0;header.setAttribute('aria-sort',/AVG\s*FDR/.test(header.textContent.trim())?'ascending':'none');
       const sort=()=>{
         const key=header.textContent.trim();
         const isClub=start===0, isGoals=/GOALS/.test(key)&&!/FDR/.test(key), isCS=/CS/.test(key)&&!/FDR/.test(key)&&!isGoals;
@@ -49,6 +51,7 @@ document.querySelectorAll('[data-panel] table').forEach(table=>{
         table.querySelectorAll('thead th').forEach(h=>h.setAttribute('aria-sort',h===header?(asc?'ascending':'descending'):'none'));
         const value=row=>{
           if(isClub)return row.dataset.name;
+          if(/AVG\s*FDR/.test(key)){const n=Number(row.dataset.fdr);return Number.isFinite(n)&&n!==99?n:null;}
           let offset=0;
           const cell=[...row.cells].find(c=>{const hit=offset<=start&&start<offset+c.colSpan;offset+=c.colSpan;return hit});
           if(!cell||cell.classList.contains('blank'))return null;
@@ -63,6 +66,7 @@ document.querySelectorAll('[data-panel] table').forEach(table=>{
           if(y===null)return -1;
           return (asc?1:-1)*(isClub?String(x).localeCompare(String(y)):x-y)||a.dataset.name.localeCompare(b.dataset.name);
         }).forEach(r=>body.append(r));
+        renumber(body);
       };
       header.addEventListener('click',sort);
       header.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();sort()}});
