@@ -290,6 +290,11 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
     if not display_from:
         def date_of(stamp):
             return instant(stamp).date()
+    def kickoff_chip(stamp):
+        if not display_from:
+            return ''
+        time = instant(stamp).astimezone(ET).strftime('%H:%M')
+        return f'<span class="kickoff-time" title="Kickoff Eastern time">{time}</span>'
     by_day = {}
     for r in rows:
         day = date_of(r['kickoff'])
@@ -318,7 +323,7 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
         else:
             label = 'CUP/EUR'
         phase = ' class="lead-in"' if is_calendar and d < first else ''
-        header += f'<th scope="col"{phase}>{d:%d.%m}<br>{label}</th>'
+        header += f'<th scope="col"{phase}><span class="fixture-date">{d:%d.%m}</span><br>{label}</th>'
     if undated:
         header += '<th scope="col" class="pending-heading">DATE<br>PENDING</th>'
     elif not dates:
@@ -361,7 +366,7 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                                 f'<span class="day-metrics"><span class="{metric_band("goals",r["projected_goals"])}">'
                                 f'{metric_text("goals",r["projected_goals"])}</span>'
                                 f'<span class="{metric_band("cs",r["cs_probability"])}">'
-                                f'{metric_text("cs",r["cs_probability"])}</span></span></span>'
+                                f'{metric_text("cs",r["cs_probability"])}</span></span>{kickoff_chip(r["kickoff"])}</span>'
                             )
                         else:
                             content.append(f'<span class="day-card {metric_band("fdr",value)}">{html.escape(r["opponent"])} [{html.escape(r["venue"])}]<br>{metric_text("fdr",value)}</span>')
@@ -386,7 +391,7 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                             content.append(
                                 f'<span class="day-card event" data-type="{html.escape(k,quote=True)}" '
                                 f'data-competition="{label}" title="{tip}" data-tip="{tip}"><b class="cup-matchup">{matchup}</b>'
-                                f'<span class="cup-badge">{mark}<span class="cup-label">{label}</span></span></span>'
+                                f'<span class="cup-badge">{mark}<span class="cup-label">{label}</span></span>{kickoff_chip(r["start_utc"])}</span>'
                             )
                         else:
                             content.append(f'<span class="day-card event" data-type="{html.escape(k,quote=True)}" data-competition="{label}" title="{tip}">{matchup}<br><span class="cup-label">{label}</span></span>')
@@ -485,7 +490,7 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     state='STALE INPUTS · ' if payload.get('stale') else ''
     definitions_text = ('MODEL ESTIMATES · H/A = HOME/AWAY · TOTAL GOALS COLOUR BASED ON PER-FIXTURE AVERAGE · GOALS 1.01–1.09 GREY' if kind=='rolling' else 'G = PROJECTED GOALS · CS = CLEAN SHEET PROBABILITY · H/A = HOME/AWAY · SEASON AVG EXCLUDES PLAYED FIXTURES' if kind=='season' else 'AVG FDR = DATED PL FIXTURES ONLY · h/d = HOURS/DAYS SINCE PREVIOUS LISTED CLUB KICKOFF; COVERAGE MAY BE INCOMPLETE · UTC DATES' if kind=='calendar' else 'H HOME / A AWAY / N NEUTRAL · PL: OPPONENT / FDR / GOALS / CS% · NON-PL: VERIFIED COMPETITION ONLY · UTC DATES')
     if kind == 'calendar' and payload.get('display_from'):
-        definitions_text = definitions_text.replace('UTC DATES', 'ET DATES')
+        definitions_text = definitions_text.replace('UTC DATES', 'ET DATE / KICKOFF')
     if kind == 'rotation':
         definitions_text = 'REST = KICKOFF INTERVAL · * INCOMPLETE COMPETITION COVERAGE · SHORT REST <72H IS A RISK FLAG, NOT A LINEUP FORECAST'
         context = f'{period} · SORTED BY AVERAGE FDR · NEXT OFFICIAL DEADLINE'
@@ -512,7 +517,8 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     else:
         elite = f'<div class="definitions">{definitions_text}</div>'
     context = (f'<div class="context"><span>{context}</span><span>{html.escape(odds)} · '
-               f'{state}Updated {html.escape(stamp)} UTC</span></div>')
+               f'{state}Updated <time class="edition-date">{html.escape(stamp[:10])}</time> '
+               f'<time class="edition-time">{html.escape(stamp[11:])} UTC</time></span></div>')
     grid_block = f'<div class="scroll" tabindex="0" aria-label="{title_text} fixture table">{grid}</div>'
     board_content = grid_block + context if capture else context + grid_block
     return f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FPL VORTEX {title_text} {period}</title><style>{css}</style><body class="{'capture' if capture else ''}"><main class="sheet {kind}{canvas_class}">{header}{controls}{board_content}<p id="empty-filter" hidden>No clubs match this filter.</p><div class="legend">{legend}</div>{elite}<footer>{footer}<small>{payload['model_version']} · {config['export_version']}</small></footer></main><dialog id="tooltip"><p></p><button id="close-tip">Close</button></dialog><script>{Path(__file__).with_name('table.js').read_text()}</script></body></html>'''
@@ -593,13 +599,15 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
                     const matchup=card.querySelector('.cup-matchup'), badge=card.querySelector('.cup-badge');
                     const label=badge?.querySelector('.cup-label'), icon=badge?.querySelector('.cup-icon');
                     if(!matchup || !label)continue;
-                    card.style.gridTemplate='repeat(2,minmax(0,1fr)) / minmax(0,1fr)';
+                    const clock=card.querySelector('.kickoff-time');
+                    const tracks=clock?3:2;
+                    card.style.gridTemplate='repeat('+tracks+',minmax(0,1fr)) / minmax(0,1fr)';
                     matchup.style.padding='0';
                     matchup.style.minWidth='0';
                     badge.style.minWidth='0';
                     badge.style.minHeight='0';
                     badge.style.gap='4px';
-                    const w=card.clientWidth, h=card.clientHeight/2;
+                    const w=card.clientWidth, h=card.clientHeight/tracks;
                     const iconSize=icon ? Math.floor(Math.min(h-4,w*.25,76)) : 0;
                     if(icon){
                       icon.style.width=iconSize+'px';
@@ -617,6 +625,13 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
                     };
                     fit(matchup,w,h);
                     fit(label,w-iconSize-(icon?4:0),h);
+                    if(clock)fit(clock,w,h);
+                  }
+                  for(const el of table.querySelectorAll('.pl-card .kickoff-time')){
+                    const cs=getComputedStyle(el),size=parseFloat(cs.fontSize);
+                    ctx.font=cs.fontWeight+' '+size+'px '+cs.fontFamily;
+                    const width=ctx.measureText(el.textContent.trim()).width;
+                    if(width>0)el.style.fontSize=Math.max(12,Math.floor(Math.min(size,size*(el.clientWidth-4)/width,(el.clientHeight-2)/1.08)))+'px';
                   }
                 }""")
             overflow = tab.evaluate("""() => [...document.querySelectorAll(
