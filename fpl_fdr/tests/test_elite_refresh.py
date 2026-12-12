@@ -12,6 +12,7 @@ from fpl_fdr.backtest import run_incumbent
 from fpl_fdr.config import load
 from fpl_fdr.display_windows import rotation_view
 from fpl_fdr.elite_note import note_lines
+from fpl_fdr.pipeline import single_forecast_archive
 
 
 class EliteRefreshTests(unittest.TestCase):
@@ -71,6 +72,20 @@ class EliteRefreshTests(unittest.TestCase):
         self.assertIn("50% (1/2)",note[1])
         p["rows"][0].update(market_weight=.2,market_as_of_utc="2026-12-12T11:08:00Z")
         self.assertIn("1/2 FX",note_lines(p,"rotation")[1])
+
+
+    def test_live_single_archive_event_deadlines(self):
+        events = {e["id"]: e for e in [{"id":15,"deadline_time":"2026-12-12T13:30:00Z"},
+                                      {"id":16,"deadline_time":"2026-12-19T13:30:00Z"}]}
+        fixtures = [{"id":i,"event":gw,"team_h":1,"team_a":2,
+                     "kickoff_time":"2026-12-19T15:00:00Z"} for i,gw in [(1,15),(2,16),(3,None)]]
+        ledger = {str(i):{"prediction":{"home_xg":1.3}} for i in (1,2,3)}
+        now=datetime(2026,12,12,14,tzinfo=timezone.utc)
+        result=single_forecast_archive(fixtures,events,ledger,now,True)
+        self.assertEqual(set(result),{"2"})
+        self.assertEqual(result["2"]["deadline_utc"],"2026-12-19T13:30:00+00:00")
+        self.assertEqual(result["2"]["production_model"],"baseline")
+        self.assertEqual(single_forecast_archive(fixtures,events,ledger,now,False),{})
 
 
 if __name__=="__main__":
