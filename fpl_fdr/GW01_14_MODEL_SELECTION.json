@@ -1,0 +1,93 @@
+{
+  "season": "2026-27",
+  "scope": "GW1–14 retrospective comparison; 140 completed fixtures, 139 paired",
+  "decision": "retain existing VORTEX FPL-FDR baseline as the only production model",
+  "promotion_allowed": false,
+  "source_blobs": {
+    "incumbent_reference": "2b70df22ad6f026cb2d30522f525d12d038437a3",
+    "team_outcomes_and_xg": "775a95f5147721de46ee67d99371366d8d122d62",
+    "gw14_archive": "historical_evidence/fdr_gw14_paired_score.json in MY-FPL-DATA"
+  },
+  "method": {
+    "cutoffs": "GW1–13 incumbent deadline; GW14 archived 2026-12-05T10:46:02.986504Z; only earlier gameweeks and kickoff plus three hours before cutoff train candidates",
+    "dynamic": "Independent numerical implementation of MY-FPL-DATA DynamicTeamStrength defaults (mu=.25, home=.25, q=.002, p0=.25), score-only current-season updates and numerical marginal integration for clean sheets; no preseason history",
+    "shrunk": "Adaptation of MY-FPL-DATA openfootball walkforward eight-match venue prior and 90/10 local/league probability mixture; season-only inputs, initial league priors 1.55/1.25; xG variant uses archived expected goals instead of actual goals",
+    "blend": "Fixed 50/50 distribution mixture, evaluated by marginal means and clean-sheet probabilities",
+    "limits": [
+      "Reconstructed GW1–13 incumbent forecasts rather than original timestamped production forecasts.",
+      "GW14 archived baseline is separate evidence, not established as identical to the GW1–13 incumbent version.",
+      "One GW14 changed kickoff excluded from paired comparison.",
+      "Historical xG archive availability not independently verified at each historical deadline; xG candidate diagnostic only.",
+      "Candidate models use current-season-only warm-up; incumbent has previous-season data.",
+      "No WDL, market/injury-adjusted forecasts or longer horizon comparisons performed."
+    ]
+  },
+  "gw1_13": {
+    "n": 130,
+    "baseline": {
+      "rmse": 1.1605379702043808,
+      "mae": 0.9262050972907955,
+      "brier": 0.1949800534687664,
+      "logloss": 0.5779802016231356
+    },
+    "dynamic": {
+      "rmse": 1.27387480491097,
+      "mae": 1.004902966155234,
+      "brier": 0.20085310771942888,
+      "logloss": 0.5998401878181674
+    },
+    "shrunk": {
+      "rmse": 1.2263577660733112,
+      "mae": 0.9826982323307051,
+      "brier": 0.2056567401376307,
+      "logloss": 0.607624718519142
+    },
+    "xg_shrunk": {
+      "rmse": 1.2115064777742703,
+      "mae": 0.9835850241834722,
+      "brier": 0.20442452249303178,
+      "logloss": 0.6038798025849372
+    },
+    "fixed_dynamic_blend": {
+      "rmse": 1.1802982838061615,
+      "mae": 0.9451942065140763,
+      "brier": 0.19569885653131477,
+      "logloss": 0.5812792114472096
+    }
+  },
+  "gw14_paired": {
+    "n": 9,
+    "excluded_fixture": 137,
+    "baseline": {
+      "rmse": 1.191038222372712,
+      "mae": 0.996073378039926,
+      "brier": 0.24746355228274153,
+      "logloss": 0.7161333440046644
+    },
+    "dynamic": {
+      "rmse": 1.1181210652697917,
+      "mae": 0.9039947289787705,
+      "brier": 0.23652514740210798,
+      "logloss": 0.6742123660393659
+    },
+    "shrunk": {
+      "rmse": 1.1170009603261633,
+      "mae": 0.9163718782832719,
+      "brier": 0.22872428203008965,
+      "logloss": 0.6610296959636849
+    },
+    "xg_shrunk": {
+      "rmse": 1.0873168172956698,
+      "mae": 0.9241224320143265,
+      "brier": 0.21632244748951082,
+      "logloss": 0.633002530482361
+    },
+    "fixed_dynamic_blend": {
+      "rmse": 1.1385577478801718,
+      "mae": 0.9482469924267259,
+      "brier": 0.2406815875363704,
+      "logloss": 0.6912445824057261
+    }
+  },
+  "recommendation": "Do not install the additional candidate models; retain archived research and existing diagnostic comparisons, disable automatic production promotion."
+}
