@@ -134,7 +134,10 @@ th[data-sort]:focus-visible{outline:3px solid #59eaff;outline-offset:-3px}
 .capture header{flex:none;min-height:0;height:10.8vh;padding-top:1.1vw}
 .capture .scroll{min-height:0;overflow:hidden}
 .capture table{height:100%;min-width:0}
-.capture tbody tr{height:calc(100% / 21)}
+.capture .game{min-height:0;padding:.05vw .15vw;gap:.08vw .35vw}
+.capture .game strong,.capture .summary{font-size:clamp(14px,.82vw,63px)}
+.capture .game b{font-size:clamp(12px,.63vw,48px)}
+.capture .game small{font-size:clamp(10px,.42vw,32px)}
 .capture td:has(.game:nth-child(2)) .game{min-height:0;gap:0 .35vw;padding:0 .15vw}
 .capture td:has(.game:nth-child(2)) .game b,.capture td:has(.game:nth-child(2)) .game strong{font-size:clamp(10px,.57vw,44px)}
 .capture td:has(.game:nth-child(2)) .game small{width:auto;font-size:clamp(9px,.40vw,30px)}
@@ -189,7 +192,7 @@ def export(payload, assets, output, config):
             (output / f"{slug}.html").write_text(page(payload, assets, config, title, metric, field), encoding="utf-8")
             tab.set_content(page(payload, assets, config, title, metric, field, capture=True), wait_until="load")
             tab.evaluate("document.fonts.ready")
-            overflow = tab.evaluate("""() => [...document.querySelectorAll('header,.scroll,table,.game,tbody th')].filter(e=>e.scrollWidth>e.clientWidth+3||e.scrollHeight>e.clientHeight+3).map(e=>e.tagName+'.'+e.className).slice(0,5)""")
+            overflow = tab.evaluate("""() => [...document.querySelectorAll('header,.scroll,table,.game,tbody th')].filter(e=>e.scrollWidth>e.clientWidth+3||e.scrollHeight>e.clientHeight+3).map(e=>e.tagName+'.'+e.className+' '+e.scrollWidth+'x'+e.scrollHeight+' vs '+e.clientWidth+'x'+e.clientHeight).slice(0,5)""")
             if overflow or tab.locator("tbody tr").count() != len(payload["teams"]):
                 raise ValueError(f"Planning layout or coverage failure: {slug}: {overflow}")
             tab.screenshot(path=str(output / f"{slug}.png"), animations="disabled")
