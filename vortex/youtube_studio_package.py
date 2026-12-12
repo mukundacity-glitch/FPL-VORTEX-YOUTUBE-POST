@@ -303,7 +303,7 @@ def build_youtube_studio_package(output_root):
         "studio_checklist": [
             f"GitHub uploads the packaged {selected.name} MP4 to the verified channel as Private.",
             "GitHub applies this generated title, description, and tags.",
-            "Add your thumbnail manually in YouTube Studio after reviewing the Private upload.",
+            "The Day 1 workflow generates a content-matched AI-stylised thumbnail and attaches it to the verified Private draft.",
             "Open the video in YouTube Studio and review every field.",
             "Only change Visibility to Public manually when the video is ready.",
         ],
@@ -326,7 +326,7 @@ def main():
     parser = argparse.ArgumentParser(
         description=(
             "Create the dynamic SEO metadata package for automatic Private "
-            "YouTube upload without generating an image"
+            "YouTube upload; thumbnail generation runs after verified private upload"
         )
     )
     parser.add_argument(
