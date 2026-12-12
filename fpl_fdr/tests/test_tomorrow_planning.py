@@ -91,3 +91,5 @@ class TomorrowPlanningTests(unittest.TestCase):
             self.assertEqual({c.args[1].name for c in d.upload.call_args_list if c.args[0]=="INTERNAL"},
                              {"state-2026-27.json","publication-2026.json"})
             self.assertEqual(len(result["files"]),12)
+            self.assertEqual(result['delivery_contract'],'planning-v1')
+            self.assertEqual(result['internal_state']['name'],'state-2026-27.json')

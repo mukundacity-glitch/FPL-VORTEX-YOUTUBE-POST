@@ -200,8 +200,9 @@ class Drive:
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / f'state-{season}.json'
             path.write_bytes(state_path.read_bytes())
-            self.upload(internal, path)
-            result = {'folder_id':target, 'year':self.year, 'season':season, 'files':receipts}
+            state_receipt = self.upload(internal, path)
+            result = {'folder_id':target, 'year':self.year, 'season':season, 'files':receipts,
+                      'delivery_contract':'planning-v1', 'internal_state':state_receipt}
             path = Path(temp) / f'publication-{self.year}.json'
             path.write_text(json.dumps(result, indent=2))
             self.upload(internal, path)
