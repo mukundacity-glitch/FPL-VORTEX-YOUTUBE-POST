@@ -1,6 +1,10 @@
+import hashlib
 import json
+import os
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from vortex.day1_value_live import (_hero_stats, _optimise, _resolve_picks, _selection_scores,
                                     fetch_json, make_live_value_board, select_next_gw)
@@ -47,6 +51,48 @@ def snapshot():
 
 
 class LiveValueTests(unittest.TestCase):
+    def setUp(self):
+        # Production exports are deliberately not compatible with these synthetic
+        # fixtures. Restore the caller's environment even if a test fails.
+        environment = patch.dict(os.environ)
+        environment.start()
+        self.addCleanup(environment.stop)
+        os.environ.pop("VORTEX_DAY1_FDR_DIR", None)
+
+    def test_value_board_loads_verified_fdr_for_matching_edition(self):
+        snap = snapshot()
+        snap["bootstrap"]["events"][0]["deadline_time"] = "2026-11-07T13:30:00Z"
+        rows = []
+        for fixture in snap["fixtures"]:
+            for team, opponent, venue in (
+                (fixture["team_h"], fixture["team_a"], "H"),
+                (fixture["team_a"], fixture["team_h"], "A"),
+            ):
+                rows.append(dict(
+                    fixture_id=fixture["id"], gameweek=fixture["event"],
+                    kickoff=fixture["kickoff_time"], team_id=team,
+                    opponent_id=opponent, venue=venue, attack_fdr=1,
+                    defence_fdr=2, overall_fdr=1.5,
+                ))
+        raw = json.dumps(dict(season="2026-27", model_version="test",
+                              execution_mode="live", rows=rows)).encode()
+        manifest = dict(season="2026-27", model_version="test",
+                        sha256={"forecasts.json": hashlib.sha256(raw).hexdigest()})
+        baseline = make_live_value_board(snapshot=snap)
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, {"VORTEX_DAY1_FDR_DIR": directory}
+        ):
+            root = Path(directory)
+            (root / "forecasts.json").write_bytes(raw)
+            (root / "manifest.json").write_text(json.dumps(manifest))
+            board = make_live_value_board(snapshot=snap)
+            self.assertIn("FPL-FDR", board["method"])
+            self.assertGreater(board["projections"][0]["xpts"],
+                               baseline["projections"][0]["xpts"])
+            (root / "forecasts.json").write_bytes(raw + b" ")
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                make_live_value_board(snapshot=snap)
+
     def test_selection_objective_normalises_horizon_and_prioritises_next_week(self):
         scores = _selection_scores([25.0, 20.0], [4.0, 7.0], horizon_weeks=5)
         np.testing.assert_allclose(scores, [4.4, 5.8])
