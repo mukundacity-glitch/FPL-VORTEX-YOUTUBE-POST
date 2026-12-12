@@ -539,7 +539,7 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
     from playwright.sync_api import sync_playwright
     output.mkdir(parents=True,exist_ok=True)
     old_manifest = json.loads((output/'image_manifest.json').read_text()) if (output/'image_manifest.json').exists() else []
-    manifest=[];captions=[]
+    manifest=[];captions=[];documents={}
     with sync_playwright() as playwright:
         options={'headless':True,'args':['--no-sandbox']}
         if os.getenv('FPL_FDR_CHROMIUM'):options['executable_path']=os.environ['FPL_FDR_CHROMIUM']
@@ -561,7 +561,11 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
                     display, weeks = competition_view(payload)
             if tomorrow_only:
                 display = {**display, 'elite_note':True}
-            (output/f'{slug}.html').write_text(page(display,weeks,assets,config,kind=kind,title=title), encoding='utf-8')
+            document = page(display,weeks,assets,config,kind=kind,title=title)
+            if tomorrow_only:
+                documents[slug] = document
+            else:
+                (output/f'{slug}.html').write_text(document, encoding='utf-8')
             width, height = config['full_season_width'], config['full_season_height']
             if (width, height) != (7680, 4320):
                 raise ValueError('FPL-FDR image exports require a 7680 × 4320 UHD canvas')
@@ -651,6 +655,13 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
             captions.append({'image':slug+'.png','caption':text,'hashtags':config['hashtags']})
             manifest.append({'file':slug+'.png','view':kind,'width':width,'height':height,'weeks':weeks,'team_ids':[t['id'] for t in payload['teams']]})
         browser.close()
+    if tomorrow_only:
+        from .dashboard import DASHBOARD_NAME, build as build_dashboard
+        from .display_windows import STEMS
+        (output/DASHBOARD_NAME).write_text(build_dashboard(documents,output,
+            {Path(c['image']).stem:c['caption'] for c in captions}),encoding='utf-8')
+        for stem in STEMS:
+            (output/(stem+'.html')).unlink(missing_ok=True)
     with (output/'captions.csv').open('w',newline='') as handle:
         writer=csv.DictWriter(handle,fieldnames=['image','caption','hashtags']);writer.writeheader();writer.writerows(captions)
     keep={r['file'] for r in manifest}

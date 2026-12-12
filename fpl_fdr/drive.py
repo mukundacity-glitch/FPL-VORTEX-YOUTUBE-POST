@@ -199,8 +199,11 @@ class Drive:
                 if published.get('folder_id') != target:
                     raise ValueError('Prior FPL-FDR presentation folder identity mismatch')
                 prior = {'files': prior.get('files', []) + published.get('files', []) + published.get('cleanup_pending', [])}
-        suffixes = ('.png', '.html', '-caption.txt') if combined_caption else ('.png', '.html', '-caption.txt', '-hashtags.txt')
+        suffixes = ('.png', '-caption.txt') if combined_caption else ('.png', '.html', '-caption.txt', '-hashtags.txt')
         allowed = {f'{slug}{suffix}' for slug in selected_stems for suffix in suffixes}
+        if combined_caption:
+            from .dashboard import DASHBOARD_NAME
+            allowed.add(DASHBOARD_NAME)
         if not all((output / name).is_file() and (output / name).stat().st_size for name in allowed):
             raise ValueError('Incomplete FPL-FDR presentation set')
         obsolete = list({(item['id'],item['name']):item for item in prior.get('files', [])}.values())
@@ -214,7 +217,7 @@ class Drive:
             path.write_bytes(state_path.read_bytes())
             state_receipt = self.upload(internal, path)
             result = {'folder_id':target, 'year':self.year, 'season':season, 'files':receipts,
-                      'delivery_contract':'elite-boards-v3' if combined_caption else 'original-boards-v2' if stems is not None else 'planning-v1', 'internal_state':state_receipt}
+                      'delivery_contract':'elite-dashboard-v4' if combined_caption else 'original-boards-v2' if stems is not None else 'planning-v1', 'internal_state':state_receipt}
             if combined_caption:
                 result['cleanup_pending'] = obsolete
             path = Path(temp) / f'publication-{self.year}.json'
