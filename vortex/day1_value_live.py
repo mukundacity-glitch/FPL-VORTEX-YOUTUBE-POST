@@ -21,6 +21,7 @@ import numpy as np
 import requests
 
 from .day1_fdr import load_fixture_ratings
+from .day1_master_xpts import load_edition, fixture_index
 from .day1_value_board import SQUAD_BUDGET, build_value_board, gameweek_horizon
 from .day1_preflight import (
     FPL_REQUEST_HEADERS, fetch_json as fetch_official_json, verify_run_gameweeks,
@@ -336,7 +337,15 @@ def make_live_value_board(*, session=None, snapshot=None, phase10_dir=None):
     else:
         gw = select_next_gw(bootstrap["events"])
     target = next(event for event in bootstrap["events"] if event["id"] == gw)
-    phase10 = approved_phase10(phase10_dir, target)
+    master = load_edition(bootstrap, fixtures, gw)
+    master_pending = set()
+    if master is not None:
+        weeks = set(gameweek_horizon(gw))
+        master_pending = {r["player_id"] for r in master["tables"]["player_gameweek"]
+                          if r["gameweek"] in weeks and r["coverage"] == "pending"}
+        phase10 = fixture_index(master, weeks)
+    else:
+        phase10 = approved_phase10(phase10_dir, target)
     next_minutes = {}
     all_players = bootstrap["elements"]
     raw_teams = bootstrap["teams"]
@@ -369,6 +378,8 @@ def make_live_value_board(*, session=None, snapshot=None, phase10_dir=None):
         fpl_fdr = load_fixture_ratings(f"{year}-{(year + 1) % 100:02d}", fixtures, forecast_weeks)
     rating_source = "FPL-FDR" if fpl_fdr is not None else "official FPL fixture difficulty"
     for player in all_players:
+        if player["id"] in master_pending:
+            continue
         if player.get("element_type") not in (1, 2, 3, 4):
             continue
         if player.get("team") not in team_map or _status_factor(player) <= 0:
@@ -542,6 +553,17 @@ def make_live_value_board(*, session=None, snapshot=None, phase10_dir=None):
         board["method"] = ("Phase 10 fixture estimates summed per Gameweek, including doubles. "
                            "Selection weights the next Gameweek at 60% and the horizon average at 40%.")
         board["modelDiagnostics"]["limitations"][0] = "Estimates depend on future minutes and player roles."
+    if master is not None:
+        board["modelLabel"] = "VORTEX Master V3 · research xPts"
+        board["method"] = ("Fresh Master V3 analytical fixture estimates, summed per Gameweek; "
+                           "existing Day 1 squad selection weights and constraints.")
+        board["modelDiagnostics"]["forecast_source"] = "master_v3_recomputed"
+        board["modelDiagnostics"]["model_version"] = master["selected_player_model"]
+        board["modelDiagnostics"]["forecast_cutoff"] = master["cutoff"]
+        board["modelDiagnostics"]["master_source_commit"] = master["master_source_commit"]
+        board["modelDiagnostics"]["limitations"][0] = (
+            "Research estimates use the master V3 player/team inputs; the displayed FPL-FDR team "
+            "board has a separate live market-blended model.")
     return board
 
 

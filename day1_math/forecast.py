@@ -10,7 +10,8 @@ def calculate_predictions(*, team_match_rows, team_context_rows, player_rows,
                           role_rows, player_match_rows, gameweek_rows, defcon_rows,
                           fixtures, team_codes, previous_season, current_season,
                           settled_gameweeks, target_gameweek, as_of, injuries,
-                          suspensions, news=None, include_return_distributions=True):
+                          suspensions, news=None, include_return_distributions=True,
+                          notebook=NOTEBOOK):
     """Use the original selected forecast chain with the locally pinned notebook.
 
     Inputs must be fresh normalized observations supplied by the caller.
@@ -25,7 +26,7 @@ def calculate_predictions(*, team_match_rows, team_context_rows, player_rows,
         as_of=as_of, injuries=injuries, suspensions=suspensions, fixtures=fixtures,
         target_gameweek=target_gameweek, news=news)
     player_fixtures, player_gameweeks = forecast_from_history(
-        team_forecast=teams, team_codes=team_codes, notebook=NOTEBOOK,
+        team_forecast=teams, team_codes=team_codes, notebook=notebook,
         include_return_distributions=include_return_distributions,
         players=player_rows, role_rows=role_rows, match_rows=player_match_rows,
         gameweek_rows=gameweek_rows, defcon_rows=defcon_rows,

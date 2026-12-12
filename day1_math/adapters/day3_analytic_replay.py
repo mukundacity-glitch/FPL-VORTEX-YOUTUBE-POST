@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..selected_math_source import source_text
 from .original_shared_return_replay import NOTEBOOK_SHA, GW15_HASHES, _kernel, load_gw15_roles
 
 TEAM_SHA = {"team_projected_goals":"15ebe8eb33b530dab70a5030f78ce13ffeabbfd3c28e7d4696dd0aba4d79fa6e",
@@ -34,9 +35,12 @@ def _dc(rate,position,pmf,probability_override=None):
 
 
 def _sources(notebook):
-    raw=Path(notebook).read_bytes()
-    if sha256(raw).hexdigest()!=NOTEBOOK_SHA: raise ValueError("unpinned source")
-    lines="".join(json.loads(raw)["cells"][18]["source"]).splitlines(keepends=True)
+    if notebook is None:
+        lines=source_text("player").splitlines(keepends=True)
+    else:
+        raw=Path(notebook).read_bytes()
+        if sha256(raw).hexdigest()!=NOTEBOOK_SHA: raise ValueError("unpinned source")
+        lines="".join(json.loads(raw)["cells"][18]["source"]).splitlines(keepends=True)
     # Exact single fixture loop plus only numerical helpers, in the hashed notebook.
     nodes=ast.parse("".join(lines)).body
     names={"_vx_phase10_expected_floor_poisson","_vx_phase10_prob_ge_poisson","_vx_phase10_apply_fixture_minutes",

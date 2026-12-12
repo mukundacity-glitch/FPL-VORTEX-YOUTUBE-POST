@@ -14707,56 +14707,64 @@ goalkeeper_fixture_fdr_df = model_fixture_fdr_df[
     ["fixture_id", "gw", "team_id", "team", "defence_fdr_model"]
 ].rename(columns={"defence_fdr_model": "goalkeeper_fdr_model"})
 
-_vx_player_fixture = globals().get("phase10_player_fixture_expected_points", pd.DataFrame())
-player_fixture_xpts_df = _vx_player_fixture.copy() if isinstance(_vx_player_fixture, pd.DataFrame) else pd.DataFrame()
-if not player_fixture_xpts_df.empty:
-    player_fixture_xpts_df = player_fixture_xpts_df.rename(
-        columns={"gameweek": "gw", "fixture_expected_points": "xpts"}
-    )
+from vortex.day1_master_xpts import load_edition, presentation_frames
+_vx_master_edition = load_edition(data["bootstrap"], fixtures_raw.to_dict(orient="records"), int(NEXT_GW))
+if _vx_master_edition is not None:
+    _vx_player_fixture, player_horizon_xpts_df = presentation_frames(_vx_master_edition)
+    player_fixture_xpts_df = _vx_player_fixture.rename(
+        columns={"gameweek": "gw", "fixture_expected_points": "xpts"})
+    print("✅ Master V3 player analytical xPts and xMins selected for Day 1 research presentation")
+else:
+    _vx_player_fixture = globals().get("phase10_player_fixture_expected_points", pd.DataFrame())
+    player_fixture_xpts_df = _vx_player_fixture.copy() if isinstance(_vx_player_fixture, pd.DataFrame) else pd.DataFrame()
+    if not player_fixture_xpts_df.empty:
+        player_fixture_xpts_df = player_fixture_xpts_df.rename(
+            columns={"gameweek": "gw", "fixture_expected_points": "xpts"}
+        )
 
-_vx_player_horizon = globals().get("phase10_player_horizon_expected_points", pd.DataFrame())
-player_horizon_xpts_df = _vx_player_horizon.copy() if isinstance(_vx_player_horizon, pd.DataFrame) else pd.DataFrame()
-if not player_horizon_xpts_df.empty:
-    player_horizon_xpts_df["next_gw_xpts"] = player_horizon_xpts_df["final_gameweek_xpts"]
-    player_horizon_xpts_df["xpts_3gw"] = player_horizon_xpts_df["next_3_xpts"]
-    player_horizon_xpts_df["xpts_5gw"] = player_horizon_xpts_df["next_5_xpts"]
+    _vx_player_horizon = globals().get("phase10_player_horizon_expected_points", pd.DataFrame())
+    player_horizon_xpts_df = _vx_player_horizon.copy() if isinstance(_vx_player_horizon, pd.DataFrame) else pd.DataFrame()
+    if not player_horizon_xpts_df.empty:
+        player_horizon_xpts_df["next_gw_xpts"] = player_horizon_xpts_df["final_gameweek_xpts"]
+        player_horizon_xpts_df["xpts_3gw"] = player_horizon_xpts_df["next_3_xpts"]
+        player_horizon_xpts_df["xpts_5gw"] = player_horizon_xpts_df["next_5_xpts"]
 
-    _vx_player_gameweek = globals().get("phase10_player_gameweek_expected_points", pd.DataFrame())
-    if isinstance(_vx_player_gameweek, pd.DataFrame) and not _vx_player_gameweek.empty:
-        _vx_next_eight = _vx_player_gameweek.loc[
-            pd.to_numeric(_vx_player_gameweek["gameweek"], errors="coerce").between(
-                int(NEXT_GW), int(NEXT_GW) + 7
+        _vx_player_gameweek = globals().get("phase10_player_gameweek_expected_points", pd.DataFrame())
+        if isinstance(_vx_player_gameweek, pd.DataFrame) and not _vx_player_gameweek.empty:
+            _vx_next_eight = _vx_player_gameweek.loc[
+                pd.to_numeric(_vx_player_gameweek["gameweek"], errors="coerce").between(
+                    int(NEXT_GW), int(NEXT_GW) + 7
+                )
+            ].groupby("player_id", as_index=False)["gameweek_expected_points"].sum(min_count=1)
+            _vx_next_eight = _vx_next_eight.rename(columns={"gameweek_expected_points": "xpts_8gw"})
+            player_horizon_xpts_df = player_horizon_xpts_df.merge(
+                _vx_next_eight, on="player_id", how="left", validate="one_to_one"
             )
-        ].groupby("player_id", as_index=False)["gameweek_expected_points"].sum(min_count=1)
-        _vx_next_eight = _vx_next_eight.rename(columns={"gameweek_expected_points": "xpts_8gw"})
-        player_horizon_xpts_df = player_horizon_xpts_df.merge(
-            _vx_next_eight, on="player_id", how="left", validate="one_to_one"
-        )
-    else:
-        player_horizon_xpts_df["xpts_8gw"] = np.nan
+        else:
+            player_horizon_xpts_df["xpts_8gw"] = np.nan
 
-    if isinstance(_vx_player_fixture, pd.DataFrame) and not _vx_player_fixture.empty:
-        _vx_next = _vx_player_fixture.loc[
-            pd.to_numeric(_vx_player_fixture["gameweek"], errors="coerce").eq(int(NEXT_GW))
-        ].copy()
-        _vx_minutes_rows = []
-        for _vx_player_id, _vx_group in _vx_next.groupby("player_id", sort=False):
-            def _vx_at_least_one(column):
-                probabilities = pd.to_numeric(_vx_group[column], errors="coerce").dropna().clip(0, 1)
-                return float(1.0 - np.prod(1.0 - probabilities)) if len(probabilities) else np.nan
+        if isinstance(_vx_player_fixture, pd.DataFrame) and not _vx_player_fixture.empty:
+            _vx_next = _vx_player_fixture.loc[
+                pd.to_numeric(_vx_player_fixture["gameweek"], errors="coerce").eq(int(NEXT_GW))
+            ].copy()
+            _vx_minutes_rows = []
+            for _vx_player_id, _vx_group in _vx_next.groupby("player_id", sort=False):
+                def _vx_at_least_one(column):
+                    probabilities = pd.to_numeric(_vx_group[column], errors="coerce").dropna().clip(0, 1)
+                    return float(1.0 - np.prod(1.0 - probabilities)) if len(probabilities) else np.nan
 
-            _vx_minutes_rows.append({
-                "player_id": int(_vx_player_id),
-                "p_start_next_gw": _vx_at_least_one("start_probability"),
-                "p_appear_next_gw": _vx_at_least_one("appearance_probability"),
-                "p_60_next_gw": _vx_at_least_one("sixty_minute_probability"),
-                "expected_minutes_next_gw": float(
-                    pd.to_numeric(_vx_group["expected_minutes"], errors="coerce").sum(min_count=1)
-                ),
-            })
-        player_horizon_xpts_df = player_horizon_xpts_df.merge(
-            pd.DataFrame(_vx_minutes_rows), on="player_id", how="left", validate="one_to_one"
-        )
+                _vx_minutes_rows.append({
+                    "player_id": int(_vx_player_id),
+                    "p_start_next_gw": _vx_at_least_one("start_probability"),
+                    "p_appear_next_gw": _vx_at_least_one("appearance_probability"),
+                    "p_60_next_gw": _vx_at_least_one("sixty_minute_probability"),
+                    "expected_minutes_next_gw": float(
+                        pd.to_numeric(_vx_group["expected_minutes"], errors="coerce").sum(min_count=1)
+                    ),
+                })
+            player_horizon_xpts_df = player_horizon_xpts_df.merge(
+                pd.DataFrame(_vx_minutes_rows), on="player_id", how="left", validate="one_to_one"
+            )
 
 
 def _vx_phase11_rows(name):
@@ -14777,6 +14785,11 @@ CURRENT_SQUAD_DECISIONS = {
     "captain_rankings": _vx_phase11_rows("phase11_captain_rankings"),
     "transfer_shortlist": _vx_transfer_rows,
 }
+
+# The master forecast remains research-only; do not mix legacy actionable
+# decisions with the V3 analytical estimates or silently promote a release.
+if _vx_master_edition is not None:
+    CURRENT_SQUAD_DECISIONS = {key: [] for key in CURRENT_SQUAD_DECISIONS}
 
 market_probabilities = {}
 
@@ -19197,7 +19210,7 @@ SOCIAL = r'''
 from vortex.day1_agenda import spoken_intro_agenda, render_intro_agenda
 from vortex.day1_brief import build_intro_agenda, build_brief, render_brief, build_timeline
 VX_BRIEF = build_brief(GW_REVIEW, next_gw=int(NEXT_GW),
-    player_model_rows=phase10_player_fixture_expected_points.to_dict(orient="records"),
+    player_model_rows=_vx_player_fixture.to_dict(orient="records"),
     fixture_model_rows=_vx_brief_fixture_rows)
 from vortex.day1_title import title_hook_from_bootstrap, opening_question
 VX_EARLY_THOUGHTS_HOOK = title_hook_from_bootstrap(data["bootstrap"], int(NEXT_GW))
