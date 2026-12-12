@@ -30,7 +30,7 @@ class ThumbnailTests(unittest.TestCase):
 
     def test_official_identity_mismatch_blocks_portrait(self):
         with self.assertRaises(ValueError):
-            thumb.official_portrait({"id": 100, "name": "Rogers"}, {"elements": [{"id": 100, "web_name": "Other"}]})
+            thumb.episode_portrait({"id": 100, "name": "Rogers"}, {"100": {"id": 100, "name": "Other"}})
 
     def test_neural_art_preserves_alpha_and_validates_shape(self):
         class Session:
