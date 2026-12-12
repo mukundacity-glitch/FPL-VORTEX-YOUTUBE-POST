@@ -6,6 +6,7 @@ import importlib.util
 import json
 import math
 import os
+from day3.wcfh_delivery import VOICE, INTRO_PROFILE
 from pathlib import Path
 
 
@@ -130,7 +131,7 @@ def text_cues(payload,config,requested,state):
     return dict(schema_version=2,gameweek=gw,manager_id=requested,personalized=True,source=payload['source_repo'],
         state_scope=state.get('state_scope'),fps=30,duration_seconds=40,frame_count=1200,audio_sample_rate=48000,
         candidates=[p['player_id'] for p in rows],model_edge_cutoff=dict(value=cutoff,metric='xPts',policy='editorial top-three ranked xPts boundary; not upstream model-edge score'),
-        cues=cues,speech_events=events,end_marker=dict(seconds=40,frame=1200,sample_48k=1920000),audio_verified=False)
+        cues=cues,speech_events=events,delivery=dict(voice=VOICE, **INTRO_PROFILE),end_marker=dict(seconds=40,frame=1200,sample_48k=1920000),audio_verified=False)
 
 class EdgeComparisonChart4K:
     def __init__(self,scene):
