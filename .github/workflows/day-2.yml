@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   day2:
@@ -34,6 +35,22 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      - name: Download the same verified FPL-FDR forecast used by Day 1
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow fpl-fdr.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          [[ "$run_id" =~ ^[0-9]+$ ]]
+          attempt="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq '.run_attempt')"
+          fdr_dir="$RUNNER_TEMP/day2-fpl-fdr"
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name "FPL-FDR-${run_id}-${attempt}" --dir "$fdr_dir"
+          test -s "$fdr_dir/forecasts.json"
+          test -s "$fdr_dir/manifest.json"
+          echo "VORTEX_DAY1_FDR_DIR=$fdr_dir" >> "$GITHUB_ENV"
+          echo "[DAY 2] Verified forecast source run ${run_id}, attempt ${attempt}."
 
       - name: Isolate Day 2 runner paths
         shell: bash
@@ -129,6 +146,10 @@ jobs:
           bash day2/run_private_step.sh notebook python -m day2.run_notebook \
             --notebook "$DAY2_SHARED_ROOT/legacy_benchmarks/v1/notebooks/DAY2_source.ipynb" \
             --quality "${DAY2_QUALITY^^}"
+
+      - name: Report sanitized notebook failure location
+        if: failure() && steps.notebook.outcome == 'failure'
+        run: python -m day2.diagnostic
 
       - name: Mix shared opening background and outro into Day 2
         id: media
@@ -338,6 +359,8 @@ jobs:
           python -m py_compile day2/run_notebook.py day2/editorial.py day2/release_contract.py day2/youtube.py day2/visuals.py
       - name: Verify automatic live opinions, model identity, private metadata and broadcast design
         run: python -m unittest discover -s tests -p 'test_day2_editorial_release.py' -v
+      - name: Install Day 1 shared math dependencies for parity tests
+        run: python -m pip install "numpy>=2.0,<3" "scipy>=1.14,<2" "requests>=2.32,<3"
       - name: Verify private output, render modes, and input isolation
         run: python -m unittest discover -s day2 -p 'test_*.py' -v
       - name: Verify no static GW10 recommendations in Day 2 runtime

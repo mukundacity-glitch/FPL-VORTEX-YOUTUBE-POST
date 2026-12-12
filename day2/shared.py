@@ -247,7 +247,7 @@ def stage_run(root, token):
         receipt = {"season": season, "gameweek": gw, "deadline": deadline.isoformat(),
                    "captured_at": now.isoformat(), "design": DESIGN, "voice": VOICE,
                    "observations": "Official FPL (frozen runner snapshot)",
-                   "forecast": "Day 2 existing models; selected MY-FPL-DATA V3 not released",
+                   "forecast": "Day 1 Value Board live research xPts/minutes and verified FPL-FDR; no unapproved V3",
                    "fixtures": "Official FPL (frozen runner snapshot)"}
         # Do not execute or admit research forecasts. A rejected observed
         # dataset cannot change any values used by the episode.
