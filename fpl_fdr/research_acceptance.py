@@ -103,7 +103,15 @@ def audit_artifact(path):
             receipt_names.add(name)
             if name not in names or hashlib.md5(z.read(name)).hexdigest()!=row.get('md5Checksum'):
                 receipt_mismatch.append(name)
-        required={'01-full-season','02-rolling-8','03-all-competitions'}
+        planning = publication.get('delivery_contract') == 'planning-v1'
+        if planning:
+            from .planning import VIEWS
+            required = {slug for slug, *_ in VIEWS}
+            state = publication.get('internal_state', {})
+            if state.get('name') != f"state-{manifest['season']}.json" or hashlib.md5(z.read('state.json')).hexdigest() != state.get('md5Checksum'):
+                receipt_mismatch.append('internal state')
+        else:
+            required={'01-full-season','02-rolling-8','03-all-competitions'}
         boards={n[:-4] for n in names if n.startswith(('01-','02-','03-')) and n.endswith('.png')}
         html={n[:-5] for n in names if n.startswith(('01-','02-','03-')) and n.endswith('.html')}
         sizes={}
@@ -112,7 +120,12 @@ def audit_artifact(path):
                 im.load(); sizes[stem]=list(im.size)
         critical=({'manifest.json','run_summary.json','state.json','FPL-FDR.xlsx','forecasts.json'}
                   | {s+ext for s in required for ext in ('.png','.html')})
-        missing_receipts=sorted(critical-receipt_names)
+        expected_receipts = ({s+ext for s in required for ext in ('.png','.html','-caption.txt','-hashtags.txt')}
+                             if planning else critical)
+        if planning:
+            receipt_mismatch.extend(sorted(receipt_names-expected_receipts))
+            critical |= expected_receipts
+        missing_receipts=sorted(expected_receipts-receipt_names)
         missing_manifest=sorted((critical-{'manifest.json','run_summary.json'})-set(manifest['sha256']))
         if manifest['season']!=publication['season'] or summary['season']!=manifest['season']:
             raise ValueError('Season mismatch')
