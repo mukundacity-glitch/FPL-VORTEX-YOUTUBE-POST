@@ -121,11 +121,15 @@ def rolling_table(payload, weeks, assets, config, mode):
     """Eight-GW broadcast board: separate FDR, goals and CS columns per week."""
     from .views import next_gameweek
     current = next_gameweek(payload)
+    rotation=payload.get('rotation_view',False)
+    slots=list(range(1,payload.get('display_next_matches',8)+1)) if rotation else weeks
     head = f'<thead><tr><th rowspan="2" class="team">RANK / CLUB / {len(payload["teams"])}</th>'
-    for week in weeks:
-        head += f'<th colspan="3" class="gw-head {"current" if week==current else ""}">GW{week}</th>'
-    head += '<th class="avg summary-start" rowspan="2">AVG<br>FDR</th><th class="avg" rowspan="2">Σ<br>GOALS</th><th class="avg" rowspan="2">AVG<br>CS %</th></tr><tr>'
-    head += ''.join('<th class="gw-start">FDR</th><th>PROJ<br>GOALS</th><th>CS<br>ODDS %</th>' for _ in weeks) + '</tr></thead><tbody>'
+    for week in slots:
+        label=f'MATCH {week}' if rotation else f'GW{week}'
+        head += f'<th colspan="3" class="gw-head {"current" if not rotation and week==current else ""}">{label}</th>'
+    summaries=('<th class="avg" rowspan="2">Σ<br>GOALS</th><th class="avg" rowspan="2">AVG<br>CS %</th><th class="avg" rowspan="2">AVG<br>FDR</th>' if rotation else '<th class="avg summary-start" rowspan="2">AVG<br>FDR</th><th class="avg" rowspan="2">Σ<br>GOALS</th><th class="avg" rowspan="2">AVG<br>CS %</th>')
+    head += summaries+'</tr><tr>'
+    head += ''.join('<th class="gw-start">FDR</th><th>PROJ<br>GOALS</th><th>CS<br>ODDS %</th>' for _ in slots) + '</tr></thead><tbody>'
     body = []
     for team in ordered_teams(payload,weeks,'rolling',mode):
         rows = [r for r in payload['rows'] if r['team_id']==team['id'] and r['gameweek'] in weeks]
@@ -137,23 +141,33 @@ def rolling_table(payload, weeks, assets, config, mode):
         badge = assets['badges'].get(str(team['id']))
         logo = f'<img src="{badge}" alt="">' if badge else ''
         line = f'<tr data-team="{team["id"]}" data-name="{html.escape(team["name"],quote=True)}" data-fdr="{avg if avg is not None else 99}" data-goals="{goals if goals is not None else -1}" data-cs="{cs if cs is not None else -1}"><th class="team" scope="row"><span class="rank" aria-hidden="true"></span>{logo}<span>{html.escape(team["name"])}</span></th>'
-        for week in weeks:
-            games = sorted((r for r in rows if r['gameweek']==week),key=lambda r:r.get('kickoff') or '')
+        ordered=sorted(rows,key=lambda r:r.get('kickoff') or '')
+        for week in slots:
+            games = ordered[week-1:week] if rotation else sorted((r for r in rows if r['gameweek']==week),key=lambda r:r.get('kickoff') or '')
             if not games:
                 line += empty_fixture_cell('No Premier League fixture assigned to this gameweek',
                                            track='gw-start', span=3)
                 continue
             n = len(games)
-            line += f'<td class="rolling-metric gw-start" data-count="{n}">' + ''.join(fixture_cell(r,mode,config,kind='rolling-fdr') for r in games) + '</td>'
+            cards=[]
+            for r in games:
+                card=fixture_cell(r,mode,config,kind='rolling-fdr')
+                if rotation:
+                    rest=r.get('rest_days')
+                    chip=f'<small class="slot-rest">REST {round(rest*24)}h</small>' if rest is not None and r.get('short_rest') else ''
+                    card=card.replace('</button>',f'<small class="slot-gw">GW{r["gameweek"]}</small>'+chip+'</button>')
+                cards.append(card)
+            line += f'<td class="rolling-metric gw-start" data-count="{n}">' + ''.join(cards) + '</td>'
             for metric, key in (('goals','projected_goals'),('cs','cs_probability')):
                 line += f'<td class="rolling-metric" data-count="{n}">' + ''.join(f'<span class="number {metric_band(metric,r[key])}">{metric_text(metric,r[key])}</span>' for r in games) + '</td>'
-        for metric,value,band_value in (('fdr',avg,avg),('goals',goals,avg_goals),('cs',cs,cs)):
+        summary_values=(('goals',goals,avg_goals),('cs',cs,cs),('fdr',avg,avg)) if rotation else (('fdr',avg,avg),('goals',goals,avg_goals),('cs',cs,cs))
+        for metric,value,band_value in summary_values:
             line += f'<td class="avg {"summary-start" if metric=="fdr" else ""} {metric_band(metric,band_value)}">{metric_text(metric,value)}</td>'
         body.append(line+'</tr>')
     cols = ('<colgroup><col class="club-track">'
-            + '<col class="fixture-track"><col><col>' * len(weeks)
+            + '<col class="fixture-track"><col><col>' * len(slots)
             + '<col class="summary-track">' * 3 + '</colgroup>')
-    return f'<table class="rolling-grid" style="--rolling-weeks:{len(weeks)}">{cols}{head}'+''.join(body)+'</tbody></table>'
+    return f'<table class="rolling-grid {"eight-match-grid" if rotation else ""}" style="--rolling-weeks:{len(slots)}">{cols}{head}'+''.join(body)+'</tbody></table>'
 
 
 def rotation_table(payload, weeks, assets, config, mode):
@@ -194,6 +208,8 @@ def rotation_table(payload, weeks, assets, config, mode):
 def table(payload: dict, weeks: list[int], assets: dict, config: dict, kind: str = 'rolling', mode: str = 'overall') -> str:
     """Three coordinated views, honest summaries and stable identities after sorting."""
     from .views import eligible, next_gameweek
+    if kind=='calendar' and payload.get('display_next_matches'):
+        return six_match_table(payload,weeks,assets,config,mode)
     if kind in ('calendar','timeline') and weeks:
         return calendar_table(payload, weeks, assets, config, kind, mode)
     if not weeks:
@@ -253,6 +269,61 @@ def competition_label(kind, event):
     return {'FA_CUP':'FAC','LEAGUE_CUP':'EFL','CHAMPIONSHIP':'CHP',
             'INTERNATIONAL':'INT','CLUB_WORLD_CUP':'CWC','COMMUNITY_SHIELD':'FCS',
             'BREAK':'BRK'}.get(kind,'TBD')
+
+
+def match_date(stamp):
+    from .display_windows import ET
+    d=instant(stamp).astimezone(ET)
+    return f'<span class="fixture-date">{d:%a %d %b}</span><span class="kickoff-time">{d:%H:%M} ET</span>'
+
+
+def six_match_table(payload, weeks, assets, config, mode):
+    """One row per club, six actual chronological match slots; no fake cup FDR."""
+    count=payload.get('display_next_matches',6)
+    by_team={t['id']:[] for t in payload['teams']}
+    codes={t['short_name']:t['id'] for t in payload['teams']}
+    for r in payload['rows']:
+        if r.get('kickoff'):
+            by_team[r['team_id']].append((instant(r['kickoff']),'PL',r))
+    for e in payload.get('supplemental_schedule',{}).get('events',[]):
+        if e['type'] in ('BREAK','INTERNATIONAL'):continue
+        for code in e['team_codes']:
+            if code in codes:by_team[codes[code]].append((instant(e['start_utc']),e['type'],e))
+    def score(t):
+        values=[rating(r,mode) for _,k,r in by_team[t['id']] if k=='PL' and rating(r,mode) is not None]
+        return mean(values) if values else None
+    header='<thead><tr><th class="team"># / CLUB</th>'+''.join(f'<th>MATCH {i}<small>DATE · TIME ET</small></th>' for i in range(1,count+1))+'<th class="avg">AVG<br>FDR</th></tr></thead><tbody>'
+    body=[]
+    for rank,t in enumerate(sorted(payload['teams'],key=lambda t:(score(t) is None,score(t) or 0,t['name'])),1):
+        games=sorted(by_team[t['id']],key=lambda x:(x[0],x[1],str(x[2].get('fixture_id',x[2].get('id')))))
+        if len(games)>count:raise ValueError(f"Match count exceeded: {t['short_name']}")
+        avg=score(t)
+        badge=assets['badges'].get(str(t['id']))
+        logo=f'<img src="{badge}" alt="">' if badge else ''
+        line=f'<tr data-team="{t["id"]}" data-name="{html.escape(t["name"],quote=True)}" data-fdr="{99 if avg is None else avg}" data-goals="0" data-cs="0"><th class="team" scope="row"><span class="rank">{rank:02d}</span>{logo}<span>{html.escape(t["name"])}</span></th>'
+        for _,k,r in games:
+            if k=='PL':
+                value=rating(r,mode)
+                rest=r.get('rest_days')
+                risk=f'<span class="slot-rest {"short" if r.get("short_rest") else ""}">{round(rest*24)}h</span>' if rest is not None else ''
+                tip=html.escape(f'GW{r["gameweek"]} · {r["kickoff"]} · {r.get("rest_basis","unknown")}',quote=True)
+                card=(f'<div class="match-slot pl-slot {metric_band("fdr",value)}" data-tip="{tip}"><div class="slot-datetime">{match_date(r["kickoff"])}</div>'
+                      f'<div class="slot-opponent"><b>{html.escape(r["opponent"])}[{html.escape(r["venue"])}]</b><span class="slot-gw">GW{r["gameweek"]}</span><strong class="fdr-value">{metric_text("fdr",value)}</strong>{risk}</div>'
+                      f'<div class="slot-metrics"><span class="{metric_band("goals",r["projected_goals"])}">G {metric_text("goals",r["projected_goals"])}</span><span class="{metric_band("cs",r["cs_probability"])}">CS {metric_text("cs",r["cs_probability"])}</span></div></div>')
+            else:
+                label=competition_label(k,r)
+                opponent=str(r.get('opponent') or 'TBC')
+                code=str(r.get('opponent_code') or '').strip().upper()
+                if len(code)!=3 or not code.isalnum():code=''.join(c for c in opponent.upper() if c.isalnum())[:3] or 'TBC'
+                tip=html.escape(f'{label} · {opponent} · {r["start_utc"]} · {r["source"]}',quote=True)
+                card=(f'<div class="match-slot cup-slot event" data-competition="{label}" data-tip="{tip}"><div class="slot-datetime">{match_date(r["start_utc"])}</div>'
+                      f'<div class="slot-opponent"><b>{html.escape(code)}[{html.escape(r.get("venue","?"))}]</b><span class="cup-badge">{CUP_ICON}<span class="cup-label">{label}</span></span></div><div class="cup-opponent">{html.escape(opponent)}</div></div>')
+            line+='<td>'+card+'</td>'
+        for _ in range(count-len(games)):line+=empty_fixture_cell('No additional dated match listed')
+        line+=f'<td class="avg {metric_band("fdr",avg)}">{metric_text("fdr",avg)}</td></tr>'
+        body.append(line)
+    cols='<colgroup><col class="six-club-track">'+'<col>'*count+'<col class="six-avg-track"></colgroup>'
+    return '<table class="six-match-grid">'+cols+header+''.join(body)+'</tbody></table>'
 
 
 def pending_kickoffs(rows: list[dict], weeks: set[int]) -> dict[int, list[dict]]:
@@ -512,16 +583,25 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
         header = f'<header><img class="vortex-logo" src="{assets.get("vortex", "")}" alt="FPL VORTEX"><div><h1>{title_text}</h1><p class="season-sub">{season}</p></div><img class="epl-logo" src="{assets.get("epl", "")}" alt="Premier League"></header>'
     if payload.get('elite_note'):
         from .elite_note import note_lines
-        first_note, second_note = note_lines(payload, kind)
+        first_note, second_note = note_lines(payload, 'rotation' if payload.get('rotation_view') else kind)
         elite = '<div class="elite-note" title="'+html.escape(definitions_text,quote=True)+'"><div>'+html.escape(first_note)+'</div><div>'+html.escape(second_note)+'</div></div>'
     else:
         elite = f'<div class="definitions">{definitions_text}</div>'
     context = (f'<div class="context"><span>{context}</span><span>{html.escape(odds)} · '
                f'{state}Updated <time class="edition-date">{html.escape(stamp[:10])}</time> '
                f'<time class="edition-time">{html.escape(stamp[11:])} UTC</time></span></div>')
+    if payload.get('rotation_view'):
+        context=f'<div class="context"><span>NEXT EIGHT DATED PL MATCHES PER CLUB · FROM {html.escape(payload["display_from"][:10])} ET · AVG FDR LAST · SHORT REST &lt;72H</span><span>{html.escape(odds)} · Updated {html.escape(stamp)} UTC</span></div>'
+    later=''
+    if not capture and kind=='calendar' and payload.get('later_cup_listings'):
+        entries=[]
+        for e in sorted(payload['later_cup_listings'],key=lambda e:instant(e['start_utc'])):
+            for code in e['team_codes']:
+                entries.append(f'<li>{html.escape(code)} · {competition_label(e["type"],e)} · {html.escape(e.get("opponent","TBC"))} · {match_date(e["start_utc"])}</li>')
+        later='<details class="later-cups"><summary>Confirmed cup listings after the six-match window ('+str(len(entries))+')</summary><ul>'+''.join(entries)+'</ul></details>'
     grid_block = f'<div class="scroll" tabindex="0" aria-label="{title_text} fixture table">{grid}</div>'
     board_content = grid_block + context if capture else context + grid_block
-    return f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FPL VORTEX {title_text} {period}</title><style>{css}</style><body class="{'capture' if capture else ''}"><main class="sheet {kind}{canvas_class}">{header}{controls}{board_content}<p id="empty-filter" hidden>No clubs match this filter.</p><div class="legend">{legend}</div>{elite}<footer>{footer}<small>{payload['model_version']} · {config['export_version']}</small></footer></main><dialog id="tooltip"><p></p><button id="close-tip">Close</button></dialog><script>{Path(__file__).with_name('table.js').read_text()}</script></body></html>'''
+    return f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FPL VORTEX {title_text} {period}</title><style>{css}</style><body class="{'capture' if capture else ''}"><main class="sheet {kind}{canvas_class}">{header}{controls}{board_content}{later}<p id="empty-filter" hidden>No clubs match this filter.</p><div class="legend">{legend}</div>{elite}<footer>{footer}<small>{payload['model_version']} · {config['export_version']}</small></footer></main><dialog id="tooltip"><p></p><button id="close-tip">Close</button></dialog><script>{Path(__file__).with_name('table.js').read_text()}</script></body></html>'''
 
 
 def caption(payload: dict, weeks: list[int], title: str, config: dict) -> str:
@@ -555,7 +635,7 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
             if tomorrow_only:
                 from .display_windows import rotation_view, competition_view
                 if kind == 'rolling':
-                    slug, kind, title = '02-rotation-fdr', 'rotation', 'ROTATION FDR'
+                    slug, kind, title = '02-rotation-fdr', 'rolling', 'ROTATION FDR · NEXT 8 MATCHES'
                     display, weeks = rotation_view(payload)
                 elif kind == 'calendar':
                     display, weeks = competition_view(payload)
@@ -639,7 +719,7 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
                   }
                 }""")
             overflow = tab.evaluate("""() => [...document.querySelectorAll(
-                '.sheet,.scroll,.team,.fixture,.number,.day-card,.rotation-rest,header>div,.legend,.context,.elite-note,.elite-note>div'
+                '.sheet,.scroll,.team,.fixture,.number,.day-card,.rotation-rest,.match-slot,.slot-datetime,.slot-opponent,.cup-opponent,header>div,.legend,.context,.elite-note,.elite-note>div'
             )].filter(e => e.scrollHeight > e.clientHeight + 2 || e.scrollWidth > e.clientWidth + 2)
               .map(e => e.tagName + '.' + e.className).slice(0, 5)""")
             if overflow:
@@ -653,7 +733,19 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
             if not tomorrow_only:
                 (output/f'{slug}-hashtags.txt').write_text(config['hashtags'])
             captions.append({'image':slug+'.png','caption':text,'hashtags':config['hashtags']})
-            manifest.append({'file':slug+'.png','view':kind,'width':width,'height':height,'weeks':weeks,'team_ids':[t['id'] for t in payload['teams']]})
+            item={'file':slug+'.png','view':'rotation' if display.get('rotation_view') else kind,'width':width,'height':height,'weeks':weeks,'team_ids':[t['id'] for t in payload['teams']]}
+            if tomorrow_only and kind in ('rolling','calendar'):
+                counts={str(t['id']):sum(r['team_id']==t['id'] and bool(r.get('kickoff')) for r in display['rows']) for t in payload['teams']}
+                if kind=='calendar':
+                    from collections import Counter
+                    events=[e for e in display['supplemental_schedule']['events'] if e['type'] not in ('BREAK','INTERNATIONAL')]
+                    for t in payload['teams']:counts[str(t['id'])]+=sum(t['short_name'] in e['team_codes'] for e in events)
+                    item['visible_cup_entries']=dict(Counter(competition_label(e['type'],e) for e in events for _ in e['team_codes']))
+                    item['later_cup_entries']=dict(Counter(competition_label(e['type'],e) for e in display.get('later_cup_listings',[]) for _ in e['team_codes']))
+                limit=display['display_next_matches']
+                if max(counts.values(),default=0)>limit:raise ValueError('Match window count exceeded')
+                item.update(match_counts=counts,match_limit=limit)
+            manifest.append(item)
         browser.close()
     if tomorrow_only:
         from .dashboard import DASHBOARD_NAME, build as build_dashboard

@@ -42,7 +42,15 @@ def validate_scoreboard(data, slug):
     if not isinstance(data, dict) or not isinstance(data.get("events"), list):
         raise ValueError("Invalid scoreboard")
     leagues = data.get("leagues") or []
-    if leagues and not any(l.get("slug") == slug for l in leagues):
+    names={"eng.fa":{"english fa cup","fa cup"},
+           "eng.league_cup":{"english carabao cup","english league cup","carabao cup"},
+           "uefa.champions":{"uefa champions league"},
+           "uefa.europa":{"uefa europa league"},
+           "uefa.europa.conf":{"uefa conference league","uefa europa conference league"},
+           "eng.charity":{"english community shield","fa community shield"},
+           "fifa.cwc":{"fifa club world cup"}}
+    accepted={slug}|names.get(slug,set())
+    if leagues and not any(str(l.get(k,"")).casefold().replace("-"," ") in accepted for l in leagues for k in ("slug","name","abbreviation")):
         raise ValueError("Wrong scoreboard competition")
     if len(data["events"]) >= 100:
         raise ValueError("Scoreboard response may be truncated")
@@ -93,9 +101,8 @@ def espn_events(client, teams, now, *, days=63):
                 rows.extend(chunk); count+=len(chunk);good+=1
             except (RuntimeError, ValueError, KeyError, TypeError, AttributeError):
                 failed+=1
-                # Unsupported/unavailable competition: don't repeat an identical failure.
-                if not good:
-                    break
+                # A failed first window must not hide future rounds.
+                continue
         status[code]=f"{count} club entries; {good} windows read, {failed} failed"
     return rows,status
 

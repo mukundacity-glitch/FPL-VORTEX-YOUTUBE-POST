@@ -459,3 +459,50 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 .capture .approved-template.calendar .pl-card:has(.kickoff-time){grid-template-rows:repeat(4,minmax(0,1fr));gap:0}
 .capture .approved-template.calendar :is([data-games="2"],[data-games="3"]) .pl-card:has(.kickoff-time){grid-template:repeat(3,minmax(0,1fr))/1.25fr 1fr}
 .capture .approved-template.calendar :is([data-games="2"],[data-games="3"]) .kickoff-time{grid-column:1/-1;font-size:.58em}
+
+/* Restored rotation triplets and six readable chronological club match cards. */
+.eight-match-grid .slot-gw{font-size:.7em}
+.slot-rest{background:#7b2740;color:#fff3e0;border-radius:3px;padding:1px 3px;font-weight:900;white-space:nowrap;font-size:.7em}
+.six-match-grid{table-layout:fixed;min-width:1200px;width:100%}
+.six-match-grid .six-club-track{width:200px}
+.six-match-grid .six-avg-track{width:75px}
+.six-match-grid thead th small{display:block;font-size:.72em;color:#c9eaf3}
+.six-match-grid .match-slot{display:grid;grid-template-rows:1fr 1fr 1fr;gap:2px;border-radius:4px;padding:2px;font-size:var(--label);line-height:1.05;cursor:pointer}
+.six-match-grid .slot-datetime{display:flex;align-items:center;justify-content:center;gap:8px;background:#15334b;border-radius:3px;white-space:nowrap;overflow:hidden}
+.six-match-grid .slot-datetime .fixture-date{color:#ffe28a!important;font-size:1em;font-weight:900}
+.six-match-grid .slot-datetime .kickoff-time{color:#84eeff!important;background:none!important;font-size:1em}
+.six-match-grid .slot-opponent{display:flex;align-items:center;justify-content:center;gap:.35em;white-space:nowrap;min-width:0}
+.six-match-grid .slot-opponent .slot-gw{font-size:.8em}
+.six-match-grid .slot-metrics{display:grid;grid-template-columns:1fr 1fr;gap:3px;text-align:center}
+.six-match-grid .slot-metrics span{display:flex;align-items:center;justify-content:center;border-radius:3px;font-weight:900}
+.six-match-grid .cup-slot{background:#fff4b5!important;color:#3b2800!important}
+.six-match-grid .cup-slot .cup-badge{width:auto;display:inline-flex;align-items:center;padding:3px 6px}
+.six-match-grid .cup-slot .cup-icon{width:1.05em;height:1.05em}
+.six-match-grid .cup-opponent{text-align:center;align-self:center;font-size:.82em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.later-cups{padding:10px;background:#18334c;border:1px solid #36546d;border-radius:6px;color:#f3f8ff}
+.later-cups summary{cursor:pointer;font-weight:900}.later-cups ul{columns:2;font-size:.85em;line-height:1.6}
+.later-cups .fixture-date{color:#ffe28a}.later-cups .kickoff-time{display:inline;color:#84eeff;margin-left:.3em;background:none}
+.capture .approved-template.rolling .eight-match-grid .fixture{height:var(--fit-row,150px);min-height:0;gap:0;padding:0}
+.capture .approved-template.rolling .eight-match-grid .number{height:var(--fit-row,150px);min-height:0}
+.capture .approved-template.rolling .eight-match-grid .fixture .slot-gw,.capture .approved-template.rolling .eight-match-grid .fixture .slot-rest{font-size:24px}
+.capture .approved-template.rolling .eight-match-grid .fixture b{font-size:42px}
+.capture .approved-template.rolling .eight-match-grid .fdr-value{font-size:51px}
+.capture .approved-template.calendar .six-match-grid{min-width:0}
+.capture .approved-template.calendar .six-match-grid .six-club-track{width:590px}
+.capture .approved-template.calendar .six-match-grid .six-avg-track{width:190px}
+.capture .approved-template.calendar .six-match-grid thead th{font-size:39px}
+.capture .approved-template.calendar .six-match-grid tbody th.team{font-size:43px}
+.capture .approved-template.calendar .six-match-grid .match-slot{height:var(--fit-row,150px);font-size:43px;padding:0;gap:1px}
+.capture .approved-template.calendar .six-match-grid .slot-datetime{font-size:36px}
+.capture .approved-template.calendar .six-match-grid .slot-opponent{font-size:44px}
+.capture .approved-template.calendar .six-match-grid .slot-metrics{font-size:39px}
+.capture .approved-template.calendar .six-match-grid .cup-opponent{font-size:30px}
+.capture .approved-template.calendar .six-match-grid .cup-badge{padding:0 6px}
+.capture .approved-template.calendar .six-match-grid .cup-icon{width:44px;height:44px}
+.capture .approved-template.calendar .six-match-grid .avg{font-size:54px}
+
+/* Reserve exact rank, badge and wrapped-name capacity in the wider six-slot club track. */
+.capture .approved-template.calendar .six-match-grid th.team{min-width:0;width:590px;padding:0 8px;white-space:normal;overflow-wrap:anywhere}
+.capture .approved-template.calendar .six-match-grid tbody th.team .rank{display:inline-block;width:65px;margin:0;font-size:36px;vertical-align:middle}
+.capture .approved-template.calendar .six-match-grid tbody th.team img{width:48px;height:48px;margin:0 8px 0 0;vertical-align:middle}
+.capture .approved-template.calendar .six-match-grid tbody th.team>span:last-child{display:inline-block;max-width:calc(100% - 140px);white-space:normal;overflow-wrap:anywhere;vertical-align:middle;font-size:39px;line-height:1.08}

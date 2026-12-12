@@ -16,14 +16,15 @@ from fpl_fdr.pipeline import single_forecast_archive
 
 
 class EliteRefreshTests(unittest.TestCase):
-    def test_next_official_deadline_not_active_gameweek(self):
-        payload={"as_of_utc":"2026-12-12T17:00:00Z",
-                 "events":[{"id":15,"deadline_time":"2026-12-12T11:00:00Z"},
-                           {"id":16,"deadline_time":"2026-12-19T11:00:00Z"}],
-                 "rows":[{"gameweek":15},{"gameweek":16},{"gameweek":16,"started":True}]}
-        view,weeks=rotation_view(payload)
-        self.assertEqual(weeks,[16])
-        self.assertEqual(view["rows"],[{"gameweek":16}])
+    def test_next_eight_matches_per_club(self):
+        from datetime import timedelta
+        start=datetime(2026,12,13,15,tzinfo=timezone.utc)
+        rows=[dict(team_id=1,fixture_id=i,gameweek=15+i//2,kickoff=(start+timedelta(days=i)).isoformat()) for i in range(10)]
+        rows.extend([dict(rows[0],fixture_id=90,kickoff="2026-12-12T20:00:00Z"),dict(rows[0],fixture_id=91,started=True)])
+        p={"as_of_utc":"2026-12-12T17:00:00Z","events":[],"rows":rows}
+        view,weeks=rotation_view(p)
+        self.assertEqual([r["fixture_id"] for r in view["rows"]],list(range(8)))
+        self.assertEqual(weeks,[15,16,17,18])
 
     def test_fresh_quote_after_pipeline_start_and_stale_rejection(self):
         config=load()["market"]
