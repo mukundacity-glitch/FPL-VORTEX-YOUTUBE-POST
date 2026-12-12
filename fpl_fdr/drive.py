@@ -198,11 +198,15 @@ class Drive:
                 published = json.loads(self.execute(self.files.get_media(fileId=internal_prior['id'])))
                 if published.get('folder_id') != target:
                     raise ValueError('Prior FPL-FDR presentation folder identity mismatch')
-                prior = {'files': prior.get('files', []) + published.get('files', [])}
+                prior = {'files': prior.get('files', []) + published.get('files', []) + published.get('cleanup_pending', [])}
         suffixes = ('.png', '.html', '-caption.txt') if combined_caption else ('.png', '.html', '-caption.txt', '-hashtags.txt')
         allowed = {f'{slug}{suffix}' for slug in selected_stems for suffix in suffixes}
         if not all((output / name).is_file() and (output / name).stat().st_size for name in allowed):
             raise ValueError('Incomplete FPL-FDR presentation set')
+        obsolete = list({(item['id'],item['name']):item for item in prior.get('files', [])}.values())
+        if legacy:
+            obsolete.append({'id':legacy['id'], 'name':'publication.json'})
+        obsolete = [item for item in obsolete if item['name'] not in allowed]
         # Verify every new display file and the engine handoff before moving any old file.
         receipts = [self.upload(target, output / name) for name in sorted(allowed)]
         with tempfile.TemporaryDirectory() as temp:
@@ -211,13 +215,12 @@ class Drive:
             state_receipt = self.upload(internal, path)
             result = {'folder_id':target, 'year':self.year, 'season':season, 'files':receipts,
                       'delivery_contract':'elite-boards-v3' if combined_caption else 'original-boards-v2' if stems is not None else 'planning-v1', 'internal_state':state_receipt}
+            if combined_caption:
+                result['cleanup_pending'] = obsolete
             path = Path(temp) / f'publication-{self.year}.json'
             path.write_text(json.dumps(result, indent=2))
             self.upload(internal, path)
         # Only move files from the prior verified managed publication. Preserve bytes and IDs.
-        obsolete = list({(item['id'],item['name']):item for item in prior.get('files', [])}.values())
-        if legacy:
-            obsolete.append({'id':legacy['id'], 'name':'publication.json'})
         for item in obsolete:
             name = item['name']
             if name in allowed:
@@ -227,6 +230,12 @@ class Drive:
                 self.execute(self.files.update(fileId=current['id'],
                     addParents=internal, removeParents=target,
                     body={'name':f'legacy-{self.year}-{current["id"]}-{name}'}, fields='id,parents,name'))
+        if combined_caption and obsolete:
+            result['cleanup_pending'] = []
+            with tempfile.TemporaryDirectory() as temp:
+                path = Path(temp) / f'publication-{self.year}.json'
+                path.write_text(json.dumps(result, indent=2))
+                self.upload(internal, path)
         final = {**summary_report, 'status':'delivered', 'drive_folder_id':target}
         (output/'run_summary.json').write_text(json.dumps(final, indent=2))
         (output/'publication.json').write_text(json.dumps(result, indent=2))
