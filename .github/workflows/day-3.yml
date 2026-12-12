@@ -1,5 +1,7 @@
 name: DAY 3
 on:
+  pull_request:
+    paths: ['.github/workflows/day-3.yml', 'day3/**', 'src/data/**', 'src/scenes/**']
   push:
     branches: [main]
     paths: ['.github/workflows/day-3.yml']
@@ -22,8 +24,38 @@ permissions:
 concurrency:
   group: day-3-topic-1
   cancel-in-progress: false
+env:
+  PYTHONPATH: ${{ github.workspace }}
+  OPENBLAS_NUM_THREADS: "1"
+  OMP_NUM_THREADS: "1"
 jobs:
+  forecast-check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r day3/edition-requirements.txt
+      - run: |
+          python -m unittest discover -s src/data -p 'test_*.py'
+          python -m unittest discover -s src/scenes -p test_intro.py
+          python -m unittest discover -s src/components/4k -p test_components.py
+      - name: Compute a live edition without manager credentials or publishing
+        run: |
+          python - <<'PY'
+          from day3.edition import compute
+          from tempfile import TemporaryDirectory
+          with TemporaryDirectory() as root:
+              doc, receipt, boot = compute(root)
+              print(receipt["season"], receipt["start_gameweek"], len(doc["tables"]["player_fixture"]))
+          PY
   export:
+    if: github.event_name != 'pull_request'
+    env:
+      DAY3_DESIGN: ${{ github.workspace }}/.cache/day3-design
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -32,42 +64,29 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.11'
       - name: Compile exporter
         run: |
           python -m py_compile src/data/export_gw_payload.py src/data/market.py
           python -m unittest discover -s src/data -p test_market.py -v
       - name: Install Topic 3 dependencies
-        run: python -m pip install Pillow requests cairosvg
-      - name: Verify native template independently of private manager export
+        run: python -m pip install -r day3/edition-requirements.txt
+      - name: Restore the authenticated local design and manager reader
         env:
-          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
-          FPL_SESSION_COOKIE: ${{ secrets.FPL_SESSION_COOKIE }}
-          FPL_DATA_PATH: ${{ runner.temp }}/my-fpl-data
-        shell: bash
+          DAY3_PROFILE_KEY: ${{ secrets.DAY3_PROFILE_KEY }}
+        run: python -m day3.profile
+      - name: Verify native template independently of manager export
         run: |
-          set -euo pipefail
-          python -m py_compile src/scenes/IntroScene4K.py src/scenes/native_template.py
-          python -m unittest discover -s src/components/4k -p test_components.py -v
-          python -m unittest discover -s src/scenes -p test_intro.py -v
           python - <<'PY'
-          import json, os, sys, subprocess
+          import json, os, sys
           from pathlib import Path
           from PIL import Image
-          sys.path.insert(0, 'src/data')
-          from export_gw_payload import sync, git
-          sys.path.insert(0, 'src/scenes')
+          sys.path.insert(0,'src/scenes')
           from native_template import build_native
-          root=sync(Path(os.environ['FPL_DATA_PATH']))
-          git(root,'fetch','--no-tags','--depth=1','origin','main')
-          commit=git(root,'rev-parse','FETCH_HEAD').decode().strip()
-          design=Path(os.environ['RUNNER_TEMP'])/'topic3-template-design'
-          design.mkdir()
-          archive=git(root,'archive',commit,'design_system/premium_4k')
-          subprocess.run(['tar','-x','-C',str(design)],input=archive,check=True)
+          design=Path(os.environ["DAY3_DESIGN"])
           bc=json.loads(Path('src/components/4k/template.json').read_text())
           config=json.loads(Path('src/scenes/intro_config.json').read_text())
-          target=build_native(Path('.'),design/'design_system/premium_4k',config,bc)
+          target=build_native(Path('.'),design,config,bc)
           dimensions={}
           for alias in bc['template_aliases'][:3]:
               with Image.open(alias) as im:
@@ -75,7 +94,7 @@ jobs:
               with Image.open(alias) as im:
                   assert im.size==(3840,2160)
                   dimensions[alias]=list(im.size)
-          receipt=dict(dimensions=dimensions,source_design_commit=commit,manager_auth_configured=bool(os.environ.get('FPL_SESSION_COOKIE')))
+          receipt=dict(dimensions=dimensions,source_design_commit='6d3d595d82acf27bc6a67ea3f5155efebc3155b7')
           (target.parent/'template_receipt.json').write_text(json.dumps(receipt,indent=2))
           print(json.dumps(receipt))
           PY
@@ -86,47 +105,12 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
-      - name: Sync source and export verified private draft
+      - name: Compute local V3, FDR and verified manager draft
         env:
-          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           FPL_SESSION_COOKIE: ${{ secrets.FPL_SESSION_COOKIE }}
           FPL_MANAGER_ID: ${{ inputs.manager_id }}
-          FPL_DATA_PATH: ${{ runner.temp }}/my-fpl-data
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Wait only for a committed edition (Contents access, no Actions metadata).
-          python - <<'PY'
-          import os, sys, time
-          from pathlib import Path
-          sys.path.insert(0,'src/data')
-          from export_gw_payload import sync, git
-          root=sync(Path(os.environ['FPL_DATA_PATH']))
-          for attempt in range(30):
-              git(root,'fetch','--no-tags','--depth=1','origin','main')
-              commit=git(root,'rev-parse','FETCH_HEAD').decode().strip()
-              try:
-                  git(root,'cat-file','-e',commit+':exports/topic3_current/receipt.json')
-                  break
-              except ValueError:
-                  if attempt == 29: raise
-                  time.sleep(10)
-          PY
-          python - <<'PY'
-          import os, sys, tempfile, subprocess
-          from pathlib import Path
-          sys.path.insert(0,'src/data')
-          from export_gw_payload import git
-          root=Path(os.environ['FPL_DATA_PATH'])
-          commit=git(root,'rev-parse','FETCH_HEAD').decode().strip()
-          with tempfile.TemporaryDirectory() as directory:
-              base=Path(directory)
-              package=base/'consumer'; package.mkdir()
-              for filename in ('topic3_inputs.py','test_topic3_inputs.py'):
-                  (package/filename).write_bytes(git(root,'show',commit+':consumer/'+filename))
-              subprocess.run([sys.executable,'-m','unittest','consumer.test_topic3_inputs','-v'],cwd=base,check=True)
-          PY
-          python src/data/export_gw_payload.py --output gw_payload.json
+        run: python -m src.data.export_gw_payload --output gw_payload.json
       - uses: actions/upload-artifact@v4
         with:
           name: day-3-gw-payload
@@ -142,10 +126,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m unittest discover -s src/components/4k -p test_components.py -v
-          source_commit="$(python -c 'import json; print(json.load(open("gw_payload.json"))["source_repo"]["contract_commit"])')"
-          mkdir -p "$RUNNER_TEMP/day3-design"
-          git -C "$RUNNER_TEMP/my-fpl-data" archive "$source_commit" design_system/premium_4k | tar -x -C "$RUNNER_TEMP/day3-design"
-          python src/components/4k/preview.py --payload gw_payload.json --design-root "$RUNNER_TEMP/day3-design/design_system/premium_4k" --output topic2-previews
+          python src/components/4k/preview.py --payload gw_payload.json --design-root "$DAY3_DESIGN" --output topic2-previews
       - uses: actions/upload-artifact@v4
         if: inputs.render_previews
         with:
@@ -163,10 +144,7 @@ jobs:
           python -m py_compile src/scenes/IntroScene4K.py src/scenes/native_template.py
           python -m unittest discover -s src/components/4k -p test_components.py -v
           python -m unittest discover -s src/scenes -p test_intro.py -v
-          source_commit="$(python -c 'import json; print(json.load(open("gw_payload.json"))["source_repo"]["contract_commit"])')"
-          mkdir -p "$RUNNER_TEMP/day3-intro-design"
-          git -C "$RUNNER_TEMP/my-fpl-data" archive "$source_commit" design_system/premium_4k | tar -x -C "$RUNNER_TEMP/day3-intro-design"
-          python src/scenes/IntroScene4K.py --payload gw_payload.json --config src/scenes/intro_config.json --root . --design-root "$RUNNER_TEMP/day3-intro-design/design_system/premium_4k" --output topic1-intro
+          python src/scenes/IntroScene4K.py --payload gw_payload.json --config src/scenes/intro_config.json --root . --design-root "$DAY3_DESIGN" --output topic1-intro
       - uses: actions/upload-artifact@v4
         if: inputs.render_intro || github.event_name == 'push'
         with:
@@ -190,32 +168,24 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.11'
       - name: Install official media resolver dependencies
-        run: python -m pip install Pillow requests cairosvg
-      - name: Check current official player and club assets independently
+        run: python -m pip install -r day3/edition-requirements.txt
+      - name: Restore local media resolver
         env:
-          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
-          FPL_DATA_PATH: ${{ runner.temp }}/my-fpl-data
-        shell: bash
+          DAY3_PROFILE_KEY: ${{ secrets.DAY3_PROFILE_KEY }}
+          DAY3_DESIGN: ${{ runner.temp }}/reader
+        run: python -m day3.profile
+      - name: Check current official player and club assets independently
         run: |
-          set -euo pipefail
           python - <<'PY'
           import json, os, sys
           from pathlib import Path
-          sys.path.insert(0, 'src/data')
-          from export_gw_payload import sync, git
-          root=sync(Path(os.environ['FPL_DATA_PATH']))
-          git(root,'fetch','--no-tags','--depth=1','origin','main')
-          commit=git(root,'rev-parse','FETCH_HEAD').decode().strip()
-          reader=Path(os.environ['RUNNER_TEMP'])/'media-reader'
-          reader.mkdir()
-          (reader/'topic3_inputs.py').write_bytes(git(root,'show',commit+':consumer/topic3_inputs.py'))
-          sys.path.insert(0,str(reader))
+          sys.path.insert(0,str(Path(os.environ["RUNNER_TEMP"])/"reader"))
           from topic3_inputs import audit_live_media
           report=Path('topic3-media-audit.json')
           audit=audit_live_media(Path(os.environ['RUNNER_TEMP'])/'current-media',report)
-          audit['source_commit']=commit
+          audit['source_commit']=os.environ['GITHUB_SHA']
           report.write_text(json.dumps(audit,indent=2))
           print(json.dumps(audit))
           PY

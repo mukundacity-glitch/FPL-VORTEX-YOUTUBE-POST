@@ -1,14 +1,11 @@
-"""Day 3 Topic 1: normalize a verified MY-FPL-DATA edition; no video code."""
+"""Day 3 Topic 1: normalize the local V3 and FDR edition; no video code."""
 import argparse
-import base64
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
-import gzip
 import hashlib
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 
@@ -17,7 +14,8 @@ if __package__:
 else:
     from market import market_fields, market_coverage
 
-REPO = 'https://github.com/mukundacity-glitch/MY-FPL-DATA'
+from day3.edition import compute
+from day3.profile import RESOLVER_SHA
 
 def stamp(value):
     result = datetime.fromisoformat(value.replace('Z', '+00:00'))
@@ -99,7 +97,7 @@ def build_payload(doc, receipt, observations, provenance, now, manager, media):
                 venue=side, clean_sheet_probability=t[side+'_clean_sheet_probability'], fixture_rating=t['overall_fdr_'+side]))
         yellows = history[p['player_code']] if p['player_code'] in history else None
         candidates[pid] = dict(player_id=pid, player=p['player_name'], team_id=p['team_id'], team=p['team_name'],
-            position=p['position'], xPts=xp if complete else None, npxGI_per90=rate,
+            position=p['position'], xPts=xp if row['coverage'] != 'pending' else None, expected_minutes=mins, npxGI_per90=rate,
             ownership_pct=p['ownership_percent'], differential=p['ownership_percent']<10, model_edge_score=None,
             minutes_share_pct=100*mins/(90*len(parts)) if complete and parts else None,
             availability_flag=p['status'], chance_of_playing_pct=p['chance_of_playing_next_round'],
@@ -135,68 +133,33 @@ def build_payload(doc, receipt, observations, provenance, now, manager, media):
         final_squad=dict(scope=scope, personalized=True, starting_xi=xi, bench=bench, captain_adjusted_xpts=None, next_gw_chip_notes=None),
         market_coverage=coverage_market, unavailable=unavailable, definitions=dict(npxGI_per90='90 × (forecast non-penalty goals + forecast assists) / forecast minutes', minutes_share_pct='expected minutes / scheduled fixture minutes × 100', yellow_cards='settled season total; /5 only shown before GW20, not a suspension prediction', price_change_momentum='official observed market pressure, not probability', clean_sheet_probability='team model probability, not bookmaker odds'))
 
-def git_env():
-    env=os.environ.copy()
-    token=env['FPL_DATA_READ_TOKEN']
-    # Repository credential scoped to github.com, passed in environment only.
-    header=base64.b64encode(('x-access-token:'+token).encode()).decode()
-    index=int(env.get('GIT_CONFIG_COUNT','0'))
-    env.update({'GIT_CONFIG_COUNT':str(index+1), 'GIT_CONFIG_KEY_'+str(index):'http.https://github.com/.extraheader',
-                'GIT_CONFIG_VALUE_'+str(index):'AUTHORIZATION: basic '+header, 'GIT_TERMINAL_PROMPT':'0'})
-    return env
+def market_snapshot(boot):
+    for p in boot["elements"]:
+        incoming, outgoing = p["transfers_in_event"], p["transfers_out_event"]
+        pressure = p.get("price_change_percent")
+        yield dict(player_id=p["id"], player_code=p["code"], team_id=p["team"],
+                   price_gbp_m=p["now_cost"]/10, transfers_in_event=incoming,
+                   transfers_out_event=outgoing, net_transfers_event=incoming-outgoing,
+                   price_pressure_pct=None if pressure is None else float(pressure),
+                   event_price_delta_gbp_m=p["cost_change_event"]/10 if p.get("cost_change_event") is not None else None,
+                   season_price_delta_gbp_m=p["cost_change_start"]/10 if p.get("cost_change_start") is not None else None)
 
-def git(root, *args):
-    try:
-        return subprocess.check_output(['git','-C',str(root),*args], stderr=subprocess.PIPE,env=git_env(),timeout=180)
-    except subprocess.CalledProcessError:
-        raise ValueError('Read-only source Git operation failed; verify repository token access') from None
 
-def sync(root):
-    if not root.exists():
-        root.parent.mkdir(parents=True,exist_ok=True)
-        git(root.parent,'clone','--no-tags','--depth=1',REPO,str(root.resolve()))
-    require(git(root,'remote','get-url','origin').decode().strip().removesuffix('.git')==REPO,'Unexpected source remote')
-    require(not git(root,'status','--porcelain','--untracked-files=no').strip(),'Source checkout is dirty')
-    return root
-
-def export(root, output, manager_id):
-    now=datetime.now(timezone.utc); root=sync(root)
-    git(root,'fetch','--no-tags','--depth=1','origin','main')
-    contract_commit=git(root,'rev-parse','FETCH_HEAD').decode().strip()
-    contract=json.loads(git(root,'show',contract_commit+':consumer/consumer.json'))
-    require(contract['repository']==REPO.split('github.com/')[1],'Wrong contract repository')
-    source_ref=contract['snapshots']['ref']; product=contract['snapshots']['products']['players']
-    git(root,'fetch','--no-tags','--depth=1','origin',source_ref)
-    obs_commit=git(root,'rev-parse','FETCH_HEAD').decode().strip()
-    obs_receipt=json.loads(git(root,'show',obs_commit+':'+product['receipt']))
-    raw=git(root,'show',obs_commit+':'+product['file']); decoded=gzip.decompress(raw)
-    require(hashlib.sha256(raw).hexdigest()==obs_receipt['gzip_sha256'] and hashlib.sha256(decoded).hexdigest()==obs_receipt['bundle_sha256'],'Observation checksum mismatch')
-    require(0 <= (now-stamp(obs_receipt['generated_at'])).total_seconds() <= contract['snapshots']['maximum_age_hours']*3600,'Stale observations')
-    snapshot=json.loads(decoded)
-    metadata=snapshot['metadata']
-    require(metadata['market_as_of']==obs_receipt['market_as_of'], 'Market timestamp mismatch')
-    require(0 <= (now-stamp(obs_receipt['market_as_of'])).total_seconds() <= contract['snapshots']['maximum_age_hours']*3600,'Stale market observations')
-    observations=snapshot[product['root']]
-    require(len(observations)==obs_receipt['player_count'],'Observation count mismatch')
-    target=(obs_receipt['season'],obs_receipt['next_gameweek'],stamp(obs_receipt['next_deadline_utc']))
-    require(now<target[2],'Observation deadline passed')
+def export(output, manager_id):
+    reader = Path(os.environ["DAY3_DESIGN"])
+    if hashlib.sha256((reader/"topic3_inputs.py").read_bytes()).hexdigest() != RESOLVER_SHA:
+        raise ValueError("Unverified media resolver")
+    sys.path.insert(0, str(reader))
+    from topic3_inputs import resolve_inputs
     with tempfile.TemporaryDirectory() as temp:
-        base=Path(temp); reader=base/'reader'; reader.mkdir()
-        for name in ('verify_forecast.py','topic3_inputs.py'):
-            (reader/name).write_bytes(git(root,'show',contract_commit+':consumer/'+name))
-        sys.path.insert(0,str(reader))
-        from verify_forecast import validate
-        edition=base/'edition'; edition.mkdir()
-        path='exports/topic3_current/'
-        (edition/'current-predictions.json').write_bytes(gzip.decompress(git(root,'show',contract_commit+':'+path+'current-predictions.json.gz')))
-        (edition/'receipt.json').write_bytes(git(root,'show',contract_commit+':'+path+'receipt.json'))
-        receipt=validate(edition,now=now,season=target[0],gameweek=target[1],deadline=target[2])
-        doc=json.loads((edition/'current-predictions.json').read_bytes())
-        provenance=dict(url=REPO,sync_timestamp=now.isoformat(),branch=contract['live_forecast']['ref'],commit=receipt['engine_commit'],run_id=receipt['run_id'],forecast_sha256=receipt['forecast_sha256'],contract_commit=contract_commit,observation_commit=obs_commit,observations_as_of=obs_receipt['market_as_of'],observation_snapshot_sha256=obs_receipt['bundle_sha256'],source_files_read=['consumer/consumer.json','exports/topic3_current/current-predictions.json.gz','exports/topic3_current/receipt.json','consumer/verify_forecast.py',product['receipt'],product['file'],'current-predictions.json','receipt.json'])
-        from topic3_inputs import resolve_inputs
+        doc, receipt, boot = compute(temp)
+        observations = list(market_snapshot(boot))
+        provenance = dict(commit=os.environ.get("GITHUB_SHA", "local"),
+                          forecast_sha256=receipt["forecast_sha256"],
+                          observations_as_of=doc["cutoff"], source="Local V3 and FPL-FDR")
         manager, media = resolve_inputs(doc,receipt,manager_id,output.parent/'topic3-media')
         audit = manager.pop('media_audit')
-        payload=build_payload(doc,receipt,observations,provenance,now,manager,media)
+        payload=build_payload(doc,receipt,observations,provenance,datetime.now(timezone.utc),manager,media)
         active = {p['player_code'] for p in payload['players']}
         audit['active_player_count'] = len(active)
         audit['active_cutouts_verified'] = len(active)
@@ -215,7 +178,6 @@ def export(root, output, manager_id):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--source',type=Path,default=Path(os.environ.get('FPL_DATA_PATH','.cache/my-fpl-data')))
     p.add_argument('--output',type=Path,default=Path('gw_payload.json'))
     p.add_argument('--manager-id',type=int,default=int(os.environ.get('FPL_MANAGER_ID') or 145784))
-    a=p.parse_args(); export(a.source,a.output,a.manager_id)
+    a=p.parse_args(); export(a.output,a.manager_id)
