@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock
-from fpl_fdr.display_windows import STEMS, rolling_view, competition_view, rotation_view
+from fpl_fdr.display_windows import STEMS, rolling_view, club_fixture_view, competition_view, rotation_view
 from fpl_fdr.drive import Drive
 
 
@@ -32,6 +32,21 @@ class DisplayWindowTests(unittest.TestCase):
         self.assertEqual(len(view["rows"]),16)
         self.assertEqual(view["display_from"],"2026-12-13T00:00:00-05:00")
         self.assertEqual(p,original)
+
+    def test_exact_club_limits_with_double_and_blank_gameweeks(self):
+        p = self.payload()
+        extra = dict(p["rows"][0], fixture_id=700, kickoff="2026-12-14T15:00:00Z")
+        p["rows"].append(extra)
+        p["rows"] = [r for r in p["rows"] if not (r["team_id"] == 2 and r["gameweek"] == 16)]
+        original = copy.deepcopy(p)
+        for count, selector in ((6, lambda value: club_fixture_view(value, 6)), (8, rotation_view)):
+            view, weeks = selector(p)
+            for team in p["teams"]:
+                games = [r for r in view["rows"] if r["team_id"] == team["id"]]
+                self.assertEqual(len(games), count)
+                self.assertEqual(games, sorted(games, key=lambda r: r["kickoff"]))
+            self.assertIn(700, [r["fixture_id"] for r in view["rows"]])
+            self.assertEqual(p, original)
 
     def test_six_known_matches_across_competitions_per_club(self):
         p=self.payload(); original=copy.deepcopy(p)

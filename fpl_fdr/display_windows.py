@@ -64,12 +64,13 @@ def competition_view(payload, count=6):
         for code in set(e["team_codes"]):
             if code in by_code:
                 queue[by_code[code]].append((at, e["type"], str(e["id"]), e))
-    rows, cups, horizons = [], {}, {}
+    rows, cups, horizons, match_counts = [], {}, {}, {}
     for tid, matches in queue.items():
         unique = {}
         for item in sorted(matches, key=lambda x: x[:3]):
             unique.setdefault((item[1], item[2]), item)
         selected = list(unique.values())[:count]
+        match_counts[tid] = len(selected)
         if selected:
             horizons[tid] = selected[-1][0]
         for _, kind, eid, item in selected:
@@ -88,7 +89,11 @@ def competition_view(payload, count=6):
     # Keep unresolved dates only inside the upcoming six-GW context; they are
     # explicitly separate from the six dated matches.
     _, pending_weeks = rolling_view(payload, count)
-    rows += [r for r in pending if r["gameweek"] in pending_weeks]
+    for r in sorted(pending, key=lambda row: (row["gameweek"], str(row["fixture_id"]))):
+        tid = r["team_id"]
+        if r["gameweek"] in pending_weeks and match_counts.get(tid, 0) < count:
+            rows.append(r)
+            match_counts[tid] = match_counts.get(tid, 0) + 1
     weeks = sorted({r["gameweek"] for r in rows})
     if not weeks and cups:
         weeks = pending_weeks or [min(payload["gameweeks"])]
@@ -97,14 +102,32 @@ def competition_view(payload, count=6):
             "display_from": cutoff.isoformat(), "display_next_matches": count}, weeks
 
 
+def club_fixture_view(payload, count):
+    """Select exactly the next count dated PL fixtures per club from tomorrow ET.
+
+    Blank and double gameweeks do not change the match-count limit. Unknown
+    kickoffs are not assigned a fictional date or counted as dated fixtures.
+    """
+    cutoff = cutoff_for(payload)
+    events = {e["id"]: e for e in payload.get("events", [])}
+    by_team = defaultdict(dict)
+    for r in payload["rows"]:
+        if (r.get("finished") or r.get("started") or
+                events.get(r["gameweek"], {}).get("finished") or not r.get("kickoff")):
+            continue
+        at = instant(r["kickoff"])
+        if at >= cutoff:
+            by_team[r["team_id"]][r["fixture_id"]] = r
+    rows = []
+    for matches in by_team.values():
+        rows.extend(sorted(matches.values(), key=lambda r: (
+            instant(r["kickoff"]), str(r["fixture_id"])))[:count])
+    weeks = sorted({r["gameweek"] for r in rows})
+    return {**payload, "rows": rows, "display_from": cutoff.isoformat(),
+            "display_next_matches": count}, weeks
+
+
 def rotation_view(payload):
-    """Next official deadline (not the currently underway GW), with all its fixtures."""
-    observed = instant(payload.get("prediction_as_of_utc") or payload.get("generated_at_utc") or payload["as_of_utc"])
-    events = [e for e in payload.get("events", []) if not e.get("finished")]
-    future = [e["id"] for e in events if e.get("deadline_time") and instant(e["deadline_time"]) > observed]
-    # Synthetic/offline legacy inputs without deadlines may use the first pending GW.
-    if not future and events and all(not e.get("deadline_time") for e in events):
-        future = [e["id"] for e in events]
-    gw = min(future, default=None)
-    rows = [r for r in payload["rows"] if r["gameweek"] == gw and not r.get("finished") and not r.get("started")]
-    return {**payload, "rows": rows, "rotation_view": True, "preview_gw": gw}, [gw] if gw is not None else []
+    """Original multi-gameweek rotation board; eight future PL matches per club."""
+    view, weeks = club_fixture_view(payload, 8)
+    return {**view, "rotation_view": True}, weeks
