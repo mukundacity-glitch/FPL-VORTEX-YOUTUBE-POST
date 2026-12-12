@@ -183,7 +183,7 @@ class Drive:
             summary_report.update(final_summary)
         return result
 
-    def publish_planning(self, output: Path, season: str, state_path: Path, *, summary_report: dict, stems=None) -> dict:
+    def publish_planning(self, output: Path, season: str, state_path: Path, *, summary_report: dict, stems=None, combined_caption=False) -> dict:
         """Annual folder contains only approved PNG/HTML/TXT; preserve engine state separately."""
         import tempfile
         from .planning import VIEWS
@@ -199,8 +199,8 @@ class Drive:
                 if published.get('folder_id') != target:
                     raise ValueError('Prior FPL-FDR presentation folder identity mismatch')
                 prior = {'files': prior.get('files', []) + published.get('files', [])}
-        allowed = {f'{slug}{suffix}' for slug in selected_stems
-                   for suffix in ('.png', '.html', '-caption.txt', '-hashtags.txt')}
+        suffixes = ('.png', '.html', '-caption.txt') if combined_caption else ('.png', '.html', '-caption.txt', '-hashtags.txt')
+        allowed = {f'{slug}{suffix}' for slug in selected_stems for suffix in suffixes}
         if not all((output / name).is_file() and (output / name).stat().st_size for name in allowed):
             raise ValueError('Incomplete FPL-FDR presentation set')
         # Verify every new display file and the engine handoff before moving any old file.
@@ -210,7 +210,7 @@ class Drive:
             path.write_bytes(state_path.read_bytes())
             state_receipt = self.upload(internal, path)
             result = {'folder_id':target, 'year':self.year, 'season':season, 'files':receipts,
-                      'delivery_contract':'original-boards-v2' if stems is not None else 'planning-v1', 'internal_state':state_receipt}
+                      'delivery_contract':'elite-boards-v3' if combined_caption else 'original-boards-v2' if stems is not None else 'planning-v1', 'internal_state':state_receipt}
             path = Path(temp) / f'publication-{self.year}.json'
             path.write_text(json.dumps(result, indent=2))
             self.upload(internal, path)
