@@ -91,6 +91,10 @@ def fixture_cell(row: dict, mode: str, config: dict, schedule: bool = False, kin
         colour = 'muted-fixture'
     label = f"{row['opponent']} [{row['venue']}]" if kind not in ('season','rolling-fdr') else f"{row['opponent']}[{row['venue']}]"
     tooltip = f"{row['team']} vs {row['opponent']} · venue {row['venue']} · VORTEX A {row['attack_fdr']:g} / D {row['defence_fdr']:g} / overall {row['overall_fdr']:g} · Official {row.get('official_fdr') or 'unknown'} · xG {row['projected_goals']:.2f} for / {row['projected_goals_against']:.2f} against · W/D/L {row['win_probability']:.0%}/{row['draw_probability']:.0%}/{row['loss_probability']:.0%} · CS {row['cs_probability']:.0%} · {row['status']} · {row.get('rest_basis','unknown')}"
+    if row.get('market_weight',0)>0 and row.get('market_as_of_utc'):
+        tooltip += f" · Fresh market quote {row['market_as_of_utc']} · blend weight {row['market_weight']:.0%}"
+    elif not row.get('finished'):
+        tooltip += ' · Model-only: no accepted fresh quote'
     if row.get('finished'):
         tooltip += f" · FT {row.get('actual_goals_for','?')}–{row.get('actual_goals_against','?')}"
     content = f'<b>{html.escape(label)}</b><span class="fdr-value">{metric_text(metric, shown_value)}</span>'
@@ -449,7 +453,7 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     odds=payload.get('odds_updated_utc');odds='Odds updated '+odds[:19].replace('T',' ')+' UTC' if odds else 'ODDS UNAVAILABLE · MODEL ONLY'
     context=('RANKED BY REMAINING FIXTURES · HISTORICAL FORECASTS RECONSTRUCTED · FT AVAILABLE IN TOOLTIP' if kind=='season' else '20 CLUBS / RANKED BY AVERAGE FDR / GOALS SUMMED · FDR & CS PER FIXTURE' if kind=='rolling' else html.escape(payload.get('schedule_status','PL-only: supplemental fixtures unavailable')) if kind in ('schedule','calendar','timeline') else '8-GW HORIZON · PER-FIXTURE MODEL ESTIMATES · ALL CLUBS')
     keys = [('green','FDR 1.0–2.6 / GOALS &gt;1.50 / CS &gt;40%'), ('cyan','FDR 2.7–3.5 / GOALS 1.10–1.50 / CS 29–40%'), ('grey','FDR 3.6–4.0 / GOALS 0.61–1.00 / CS 16–28%'), ('red','FDR 4.1–5.0 / GOALS 0–0.60 / CS 0–15%'), ('empty-fixture','— NO FIXTURE LISTED'), ('unknown','UNKNOWN METRIC')]
-    if kind not in ('rolling','season','calendar'):
+    if kind not in ('rolling','season','calendar','rotation'):
         keys = [(colour,label.split(' / GOALS')[0]) for colour,label in keys]
     legend = ''.join(f'<span class="key {colour}">{label}</span>' for colour,label in keys)
     if kind == 'favourable':
@@ -493,6 +497,8 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     if sep and len(start_year) == 4 and start_year.isascii() and start_year.isdigit() and end_year == str(int(start_year) + 1)[-2:]:
         season_name = f'{start_year}/{int(start_year) + 1}'
     season = html.escape(season_name)
+    if payload.get('elite_note') and payload.get('preview_gw') is not None:
+        season += f' · GW{int(payload["preview_gw"])}'
     if background:
         first, _, accent = title.partition(' ')
         heading = html.escape(first) + (f' <em>{html.escape(accent)}</em>' if accent else '')
@@ -514,7 +520,7 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
 
 def caption(payload: dict, weeks: list[int], title: str, config: dict) -> str:
     """Include hashtags within the configured X character budget."""
-    period=f'GW{weeks[0]}–{weeks[-1]}' if weeks else 'season complete'
+    period=(f'GW{weeks[0]}' if len(weeks)==1 else f'GW{weeks[0]}–{weeks[-1]}') if weeks else 'season complete'
     text=f"FPL VORTEX {payload['season']} {period}: {title.lower()}. Compare fixtures and plan transfers, Wildcard or Free Hit. Model estimates; check schedule coverage. {config['hashtags']}"
     if len(text)>config['caption_limit']:raise ValueError('Caption exceeds X limit')
     return text
@@ -555,8 +561,33 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
             tab.set_viewport_size({'width':width,'height':height})
             tab.set_content(page(display,weeks,assets,config,kind=kind,title=title,capture=True,width=width,height=height),wait_until='load')
             tab.evaluate('document.fonts.ready')
+            if tomorrow_only:
+                # Use measured table geometry; a two-line note must not crowd the rows.
+                tab.evaluate("""() => {
+                  const sheet=document.querySelector('.sheet'), scroll=sheet.querySelector('.scroll');
+                  const table=scroll.querySelector('table');
+                  if(!table || !table.tBodies[0].rows.length)return;
+                  const n=table.tBodies[0].rows.length;
+                  const space=parseFloat(getComputedStyle(table).borderSpacing.split(' ').at(-1))||0;
+                  const row=Math.floor((scroll.clientHeight-table.tHead.getBoundingClientRect().height-(n+3)*space-14)/n);
+                  if(row>40)sheet.style.setProperty('--fit-row',row+'px');
+                  const ctx=document.createElement('canvas').getContext('2d');
+                  const elements=table.querySelectorAll('.fixture b,.fdr-value,.season-metrics span,.day-card b,.day-metrics>span,.number,.rotation-rest,.calendar-average');
+                  for(const el of elements){
+                    const cs=getComputedStyle(el), size=parseFloat(cs.fontSize);
+                    if(!Number.isFinite(size)||!size||el.clientWidth<4||el.clientHeight<4)continue;
+                    const text=el.textContent.trim();
+                    ctx.font=cs.fontWeight+' '+size+'px '+cs.fontFamily;
+                    const width=ctx.measureText(text).width;
+                    const pad=(parseFloat(cs.paddingLeft)||0)+(parseFloat(cs.paddingRight)||0)+8;
+                    const available=el.clientWidth-pad;
+                    if(width<=0||available<=0)continue;
+                    const ratio=Math.min(1.12,available/width,(el.clientHeight-4)/(size*1.1));
+                    if(ratio>1.025)el.style.fontSize=Math.floor(size*ratio)+'px';
+                  }
+                }""")
             overflow = tab.evaluate("""() => [...document.querySelectorAll(
-                '.sheet,.scroll,.team,.fixture,.number,.day-card,header>div,.legend,.context,.elite-note,.elite-note>div'
+                '.sheet,.scroll,.team,.fixture,.number,.day-card,.rotation-rest,header>div,.legend,.context,.elite-note,.elite-note>div'
             )].filter(e => e.scrollHeight > e.clientHeight + 2 || e.scrollWidth > e.clientWidth + 2)
               .map(e => e.tagName + '.' + e.className).slice(0, 5)""")
             if overflow:
