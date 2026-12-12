@@ -196,10 +196,12 @@ def collect(client, teams: list[dict], now: datetime, config: dict) -> tuple[dic
             pass
     supplemental = _odds_events(client, teams, now)
     if client is not None and teams:
-        from .cup_schedule import espn_events, fa_events, merge_listings
+        from .cup_schedule import espn_events, fa_events, uefa_events, merge_listings
         independent, independent_status = espn_events(client, teams, now)
         official, official_status = fa_events(client, teams, now)
-        supplemental['events'] = merge_listings(official, independent, supplemental['events'])
+        european, european_status = uefa_events(client, teams, now)
+        supplemental['events'] = merge_listings(official, european, independent, supplemental['events'])
+        supplemental['source_status'].update({f'UEFA_{k}':v for k,v in european_status.items()})
         supplemental['source_status'].update({f'ESPN_{k}':v for k,v in independent_status.items()})
         supplemental['source_status']['FA_official'] = official_status
     supplemental['as_of_utc'] = now.isoformat()
