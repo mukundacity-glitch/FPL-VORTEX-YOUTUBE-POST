@@ -441,7 +441,7 @@ jobs:
           # Google Drive's previous hard-coded logo file ID was deleted (404).
           # Preserve an existing logo, otherwise crop the original crest from
           # the approved FPL-SHORTS-1 master artwork. Never invent a brand image.
-          bash scripts/restore_day1_logo.sh
+          bash scripts/restore_day1_approved_logo.sh
 
       - name: Reset previous Day 1 outputs locally
         shell: bash
@@ -981,7 +981,7 @@ jobs:
           export DAY1_ASSET_DIR="${RUNNER_TEMP}/day1-approved-assets"
           export DAY1_LOGO_FILE="${RUNNER_TEMP}/day1-approved-logo.png"
           bash scripts/restore_day1_assets.sh
-          bash scripts/restore_day1_logo.sh
+          bash scripts/restore_day1_approved_logo.sh
           python -m unittest discover -s tests -p 'test_day1_asset_restore.py' -v
           python -m unittest discover -s tests -p 'test_day1_logo_restore.py' -v
           python -m unittest discover -s tests -p 'test_day1_foundation.py' -v

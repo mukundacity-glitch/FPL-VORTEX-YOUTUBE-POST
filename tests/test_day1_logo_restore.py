@@ -7,9 +7,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "scripts/restore_day1_logo.sh"
+SCRIPT = ROOT / "scripts/restore_day1_approved_logo.sh"
 
-@unittest.skipUnless(shutil.which("ffprobe"), "requires ffprobe")
+@unittest.skipUnless(shutil.which("ffprobe") and shutil.which("ffmpeg"), "requires ffmpeg and ffprobe")
 class Day1LogoRecoveryTests(unittest.TestCase):
     def test_original_logo_copied_without_modification(self):
         source = ROOT / "1.png"
@@ -39,5 +39,5 @@ class Day1LogoRecoveryTests(unittest.TestCase):
 
     def test_workflow_uses_approved_logo_restore(self):
         workflow = (ROOT / ".github/workflows/day-1.yml").read_text()
-        self.assertIn("bash scripts/restore_day1_logo.sh",workflow)
+        self.assertIn("bash scripts/restore_day1_approved_logo.sh",workflow)
         self.assertIn("test_day1_logo_restore.py",workflow)
