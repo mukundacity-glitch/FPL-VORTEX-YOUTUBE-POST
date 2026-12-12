@@ -305,6 +305,16 @@ def integrate(output_root, *, remotion_root):
                 f"Scene 05 exceeds its {scene_limit:.1f}s remaining export allowance"
             )
         local_assets(board, assets)
+        # Preserve the exact captain portrait used by this rendered board for Day 1 thumbnails.
+        captain = next(p for p in board["starters"] if p.get("captain"))
+        captain_image = assets / f"player-{captain['id']}.png"
+        if captain.get("portrait") and captain_image.is_file():
+            import base64
+            write_json(data / "day1_thumbnail_captain.json", {
+                "gameweek": board["nextGameweek"], "id": captain["id"], "name": captain["name"],
+                "photo_kind": "player", "source_url": "same rendered Value Board portrait",
+                "portrait": "data:image/png;base64," + base64.b64encode(captain_image.read_bytes()).decode("ascii"),
+            })
         shutil.copy2(voice, assets / "scene-5-narration.mp3")
         board["narrationCues"] = [dict(playerId=c["playerId"], start=c["start"], end=c["end"])
                                  for c in cues if c["playerId"] is not None]
