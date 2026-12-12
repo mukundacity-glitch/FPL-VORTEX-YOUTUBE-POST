@@ -19,6 +19,53 @@ input?.addEventListener('input',update);select?.addEventListener('change',update
 const dialog=document.querySelector('#tooltip');
 document.querySelectorAll('[data-tip]').forEach(cell=>{
   cell.title=cell.dataset.tip;
-  cell.addEventListener('click',()=>{dialog.querySelector('p').textContent=cell.dataset.tip;dialog.showModal()});
+  const open=()=>{dialog.querySelector('p').textContent=cell.dataset.tip;dialog.showModal()};
+  cell.addEventListener('click',open);
+  if(cell.tagName!=='BUTTON'){cell.tabIndex=0;cell.setAttribute('role','button');cell.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open()}})}
 });
 document.querySelector('#close-tip')?.addEventListener('click',()=>dialog.close());
+
+/* Clickable headers: numeric fixture metrics; missing values always last. */
+document.querySelectorAll('[data-panel] table').forEach(table=>{
+  const occupied=[];
+  [...table.tHead.rows].forEach((row,ri)=>{
+    occupied[ri] ||= [];
+    let col=0;
+    [...row.cells].forEach(header=>{
+      while(occupied[ri][col])col++;
+      const start=col, span=header.colSpan;
+      for(let y=ri;y<ri+header.rowSpan;y++){
+        occupied[y] ||= [];
+        for(let x=start;x<start+span;x++)occupied[y][x]=true;
+      }
+      col+=span;
+      if(document.body.classList.contains('capture'))return;
+      header.tabIndex=0;header.setAttribute('aria-sort','none');
+      const sort=()=>{
+        const key=header.textContent.trim();
+        const isClub=start===0, isGoals=/GOALS/.test(key)&&!/FDR/.test(key), isCS=/CS/.test(key)&&!/FDR/.test(key)&&!isGoals;
+        const previous=header.getAttribute('aria-sort');
+        const asc=previous==='ascending'?false:previous==='descending'?true:!(isGoals||isCS);
+        table.querySelectorAll('thead th').forEach(h=>h.setAttribute('aria-sort',h===header?(asc?'ascending':'descending'):'none'));
+        const value=row=>{
+          if(isClub)return row.dataset.name;
+          let offset=0;
+          const cell=[...row.cells].find(c=>{const hit=offset<=start&&start<offset+c.colSpan;offset+=c.colSpan;return hit});
+          if(!cell||cell.classList.contains('blank'))return null;
+          const metric=[...cell.querySelectorAll('.fdr-value,.number,.calendar-fdr-line strong')].map(n=>parseFloat(n.textContent)).filter(Number.isFinite);
+          if(metric.length)return isGoals?metric.reduce((a,b)=>a+b,0):metric.reduce((a,b)=>a+b,0)/metric.length;
+          const raw=parseFloat(cell.textContent);return Number.isFinite(raw)?raw:null;
+        };
+        const body=table.tBodies[0];
+        [...body.rows].sort((a,b)=>{
+          const x=value(a),y=value(b);
+          if(x===null)return y===null?a.dataset.name.localeCompare(b.dataset.name):1;
+          if(y===null)return -1;
+          return (asc?1:-1)*(isClub?String(x).localeCompare(String(y)):x-y)||a.dataset.name.localeCompare(b.dataset.name);
+        }).forEach(r=>body.append(r));
+      };
+      header.addEventListener('click',sort);
+      header.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();sort()}});
+    });
+  });
+});
