@@ -21,7 +21,7 @@ def build(documents, output, captions):
         raw=documents[slug]
         markup=raw.split("<main ",1)[1].split("</main>",1)[0]
         for name in ("team-filter","sort","empty-filter"):
-            markup=markup.replace(f'id="{name}"',f'id="{slug}-{name}"')
+            markup=markup.replace(f'id="{name}"',f'id="board-{slug}-{name}"')
         hidden="" if i==0 else " hidden"
         nav.append(f'<button id="tab-{slug}" role="tab" aria-controls="panel-{slug}" '
                    f'aria-selected="{str(i==0).lower()}" tabindex="{0 if i==0 else -1}" '
