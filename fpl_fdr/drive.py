@@ -183,7 +183,7 @@ class Drive:
             summary_report.update(final_summary)
         return result
 
-    def publish_planning(self, output: Path, season: str, state_path: Path, *, summary_report: dict) -> dict:
+    def publish_planning(self, output: Path, season: str, state_path: Path, *, summary_report: dict, stems=None) -> dict:
         """Annual folder contains only approved PNG/HTML/TXT; preserve engine state separately."""
         import tempfile
         from .planning import VIEWS
@@ -191,7 +191,15 @@ class Drive:
         internal = self.folder(self.folder(self.root, 'FORECAST-EVIDENCE'), 'INTERNAL')
         legacy = self.find(target, 'publication.json')
         prior = json.loads(self.execute(self.files.get_media(fileId=legacy['id']))) if legacy else {'files': []}
-        allowed = {f'{slug}{suffix}' for slug, *_ in VIEWS
+        selected_stems = tuple(stems) if stems is not None else tuple(slug for slug, *_ in VIEWS)
+        if stems is not None:
+            internal_prior = self.find(internal, f'publication-{self.year}.json')
+            if internal_prior:
+                published = json.loads(self.execute(self.files.get_media(fileId=internal_prior['id'])))
+                if published.get('folder_id') != target:
+                    raise ValueError('Prior FPL-FDR presentation folder identity mismatch')
+                prior = {'files': prior.get('files', []) + published.get('files', [])}
+        allowed = {f'{slug}{suffix}' for slug in selected_stems
                    for suffix in ('.png', '.html', '-caption.txt', '-hashtags.txt')}
         if not all((output / name).is_file() and (output / name).stat().st_size for name in allowed):
             raise ValueError('Incomplete FPL-FDR presentation set')
@@ -202,12 +210,12 @@ class Drive:
             path.write_bytes(state_path.read_bytes())
             state_receipt = self.upload(internal, path)
             result = {'folder_id':target, 'year':self.year, 'season':season, 'files':receipts,
-                      'delivery_contract':'planning-v1', 'internal_state':state_receipt}
+                      'delivery_contract':'original-boards-v2' if stems is not None else 'planning-v1', 'internal_state':state_receipt}
             path = Path(temp) / f'publication-{self.year}.json'
             path.write_text(json.dumps(result, indent=2))
             self.upload(internal, path)
         # Only move files from the prior verified managed publication. Preserve bytes and IDs.
-        obsolete = list(prior.get('files', []))
+        obsolete = list({(item['id'],item['name']):item for item in prior.get('files', [])}.values())
         if legacy:
             obsolete.append({'id':legacy['id'], 'name':'publication.json'})
         for item in obsolete:
