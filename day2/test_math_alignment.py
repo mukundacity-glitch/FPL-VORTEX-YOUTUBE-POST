@@ -40,6 +40,41 @@ class Day1Parity(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"verified FPL-FDR"):
             build({"events":[{"id":15,"is_next":True}],"elements":[self.p]},self.f,{},ratings=None)
 
+    def test_actual_day1_value_board_matches_selected_players(self):
+        import hashlib
+        import runpy
+        from vortex.day1_value_live import make_live_value_board
+        from vortex.day1_fdr import load_fixture_ratings
+        snap = runpy.run_path(str(Path(__file__).resolve().parents[1] /
+                                  "tests/test_day1_value_live.py"))["snapshot"]()
+        boot, fixtures = snap["bootstrap"], snap["fixtures"]
+        boot["events"][0]["deadline_time"] = "2026-11-07T13:30:00Z"
+        snap["recent"] = {p["id"]: [{"round":gw, "minutes":90 if gw != 8 else 0,
+                                       "starts":int(gw != 8), "total_points":4}
+                                      for gw in range(6,11)] for p in boot["elements"]}
+        rows = []
+        for f in fixtures:
+            for team, opp, venue in ((f["team_h"],f["team_a"],"H"),
+                                      (f["team_a"],f["team_h"],"A")):
+                rows.append(dict(fixture_id=f["id"],gameweek=f["event"],
+                                 kickoff=f["kickoff_time"],team_id=team,opponent_id=opp,
+                                 venue=venue,attack_fdr=1,defence_fdr=2,overall_fdr=1.5))
+        raw = json.dumps(dict(season="2026-27",model_version="test",
+                              execution_mode="live",rows=rows)).encode()
+        with tempfile.TemporaryDirectory() as directory, patch.dict("os.environ",
+                    {"VORTEX_DAY1_FDR_DIR":directory}):
+            root=Path(directory)
+            (root/"forecasts.json").write_bytes(raw)
+            (root/"manifest.json").write_text(json.dumps(dict(season="2026-27",
+                model_version="test",sha256={"forecasts.json":hashlib.sha256(raw).hexdigest()})))
+            edition=build(boot,fixtures,snap["recent"],
+                          ratings=load_fixture_ratings("2026-27",fixtures,range(11,16)))
+            board=make_live_value_board(snapshot=snap)
+            for p in board["starters"] + board["bench"]:
+                common=edition.players[p["id"]]
+                self.assertAlmostEqual(p["nextGwXpts"], common.total(1), delta=.011)
+                self.assertEqual(p["expectedMinutesNextGW"], common.next_minutes)
+
     def test_failure_summary_has_no_exception_message(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict("os.environ",{"DAY2_SHARED_ROOT":directory}):
             diagnostic.stage("notebook-cell",4)
