@@ -1236,6 +1236,18 @@ def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output
     _patch_quality(payload, quality, input_root / "edition.ipynb")
     _patch_hosted_edition(payload, output, input_root, shared.speech(input_root))
     _patch_brand_asset(payload)
+    from .math_alignment import patch_source
+    cell = payload["cells"][4]
+    _set_cell_source(cell, patch_source(_cell_source(cell)))
+    # Retain integer colour classes but display the exact half-step number.
+    minutes = _cell_source(payload["cells"][7])
+    minutes = minutes.replace("FDR {fdr}</b>", 'FDR {float(player["fixture_fdr"]):g}</b>')
+    minutes = minutes.replace('class="smallFdr fdr{fdr}">{fdr}</div>', 'class="smallFdr fdr{fdr}">{float(player["fixture_fdr"]):g}</div>')
+    _set_cell_source(payload["cells"][7], minutes)
+    graphics = _cell_source(payload["cells"][13])
+    graphics = graphics.replace('palette.get(str(fdr), palette[\'3\'])', 'palette.get(str(int(round(float(fdr)))), palette[\'3\'])')
+    graphics = graphics.replace('int(_fx.get("fdr") or 3)', 'float(_fx.get("fdr") or 3):g')
+    _set_cell_source(payload["cells"][13], graphics)
     patch_player_images(payload)
     _audit_notebook(payload)
     return payload
@@ -1251,8 +1263,14 @@ def execute_notebook(notebook_path: Path, quality: str) -> None:
     (output / "Data").mkdir()
     (output / "Data/day2_editorial_sources.json").write_bytes(editorial.read_bytes())
     (output / "Data/day2_edition.json").write_bytes((input_root / "edition.json").read_bytes())
+    from .diagnostic import stage
+    stage("notebook-prepare")
     payload = prepare_notebook(notebook_path, quality, input_root, output)
     notebook_path = input_root / "edition.ipynb"
+    stage("shared-math")
+    from .math_alignment import live
+    common = live(shared.frozen("bootstrap"), shared.frozen("fixtures"))
+    stage("voice-preflight")
     _configure_edge_transport()
     asyncio.run(_verify_edge_ryan({"voice": VOICE, **PROFILE}))
 
@@ -1297,6 +1315,7 @@ def execute_notebook(notebook_path: Path, quality: str) -> None:
     shell = InteractiveShell.instance()
     shell.autoawait = True
     shell.user_ns["__name__"] = "__main__"
+    shell.user_ns["_vx_day2_math"] = common
     shell.user_ns["EPL_SEASON"] = json.loads((input_root / "edition.json").read_bytes())["season"][:4]
 
     print("[DAY 2] Notebook preflight: PASS")
@@ -1318,9 +1337,10 @@ def execute_notebook(notebook_path: Path, quality: str) -> None:
             flush=True,
         )
         try:
+            stage("notebook-cell", cell_index)
             result = shell.run_cell(source, store_history=False, silent=False)
             if not result.success:
-                raise RuntimeError(f"Day 2 execution failed in notebook cell {cell_index}")
+                raise (result.error_in_exec or result.error_before_exec or RuntimeError("Notebook execution failed"))
             install_visual_polish(shell.user_ns)
             install_player_images(shell.user_ns)
         finally:
@@ -1336,7 +1356,12 @@ def main() -> None:
     parser.add_argument("--notebook", type=Path, required=True)
     parser.add_argument("--quality", choices=("DRAFT", "FINAL"), default="FINAL")
     args = parser.parse_args()
-    execute_notebook(args.notebook, args.quality)
+    from .diagnostic import record_failure
+    try:
+        execute_notebook(args.notebook, args.quality)
+    except Exception as error:
+        record_failure(error)
+        raise
 
 
 if __name__ == "__main__":

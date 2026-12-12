@@ -79,3 +79,7 @@ Scene 5 measures each spoken card separately. Scene 6 binds the highlight
 rail to the existing four WordBoundary windows. Model support is scored
 out of 100 and observed exposure remains a percentage. When no player meets
 the approval criteria, the sixth card retains its own recommendation.
+
+## Day 1 mathematics alignment
+
+Day 2 reads the same successful live FPL-FDR artifact and invokes the unchanged Day 1 Value Board forecast functions for availability, recent minutes, per-fixture xPts, and the same one/three/five-GW horizons (including double/blank handling). Day 2 expected-minutes cards are per fixture because their usage/risk model is per match; the actual next-GW minutes total is stored separately. Start/bench probability, projected player xG/xA, VDS, METS and field-exposure scores remain distinct Day 2 analytical layers, not falsely represented as Day 1 outputs. No Phase 10/11 or V3 forecast is substituted. The pinned notebook is patched only in runner storage. Failure diagnostics expose only stage, cell index and exception class; no raw logs or personal data. No changes to Day 1 or other workflows.
