@@ -444,3 +444,8 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 .capture .approved-template.rotation .rotation-grid :is(.fixture,.number,.rotation-rest){height:var(--fit-row,150px);min-height:0}
 .capture .approved-template.rotation .rotation-grid td:has(> :nth-child(2))>:is(.fixture,.number,.rotation-rest){height:calc((var(--fit-row,150px) - 4px)/2)}
 .capture .approved-template.rotation .rotation-grid td:has(> :nth-child(3))>:is(.fixture,.number,.rotation-rest){height:calc((var(--fit-row,150px) - 6px)/3)}
+
+/* High contrast schedule date and trophy marks, independent of FDR bands. */
+.calendar .fixture-date{color:#ffe28a;font-weight:900}
+.calendar .cup-icon{color:#8a4a00;fill:#8a4a00;flex-shrink:0}
+.calendar .cup-badge{background:#ffe38a!important;color:#3b2800!important}

@@ -318,7 +318,7 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
         else:
             label = 'CUP/EUR'
         phase = ' class="lead-in"' if is_calendar and d < first else ''
-        header += f'<th scope="col"{phase}>{d:%d.%m}<br>{label}</th>'
+        header += f'<th scope="col"{phase}><span class="fixture-date">{d:%d.%m}</span><br>{label}</th>'
     if undated:
         header += '<th scope="col" class="pending-heading">DATE<br>PENDING</th>'
     elif not dates:
