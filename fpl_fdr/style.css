@@ -500,3 +500,9 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 .capture .approved-template.calendar .six-match-grid .cup-badge{padding:0 6px}
 .capture .approved-template.calendar .six-match-grid .cup-icon{width:44px;height:44px}
 .capture .approved-template.calendar .six-match-grid .avg{font-size:54px}
+
+/* Reserve exact rank, badge and wrapped-name capacity in the wider six-slot club track. */
+.capture .approved-template.calendar .six-match-grid th.team{min-width:0;width:590px;padding:0 8px;white-space:normal;overflow-wrap:anywhere}
+.capture .approved-template.calendar .six-match-grid tbody th.team .rank{display:inline-block;width:65px;margin:0;font-size:36px;vertical-align:middle}
+.capture .approved-template.calendar .six-match-grid tbody th.team img{width:48px;height:48px;margin:0 8px 0 0;vertical-align:middle}
+.capture .approved-template.calendar .six-match-grid tbody th.team>span:last-child{display:inline-block;max-width:calc(100% - 140px);white-space:normal;overflow-wrap:anywhere;vertical-align:middle;font-size:39px;line-height:1.08}
