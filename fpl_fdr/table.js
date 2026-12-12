@@ -55,7 +55,7 @@ root.querySelectorAll('[data-panel] table').forEach(table=>{
           if(/AVG\s*FDR/.test(key)){const n=Number(row.dataset.fdr);return Number.isFinite(n)&&n!==99?n:null;}
           let offset=0;
           const cell=[...row.cells].find(c=>{const hit=offset<=start&&start<offset+c.colSpan;offset+=c.colSpan;return hit});
-          if(!cell||cell.classList.contains('blank'))return null;
+          if(!cell||cell.classList.contains('blank')||cell.querySelector('.cup-slot'))return null;
           const metric=[...cell.querySelectorAll('.fdr-value,.number,.calendar-fdr-line strong')].map(n=>parseFloat(n.textContent)).filter(Number.isFinite);
           if(metric.length)return isGoals?metric.reduce((a,b)=>a+b,0):metric.reduce((a,b)=>a+b,0)/metric.length;
           const raw=parseFloat(cell.textContent);return Number.isFinite(raw)?raw:null;
