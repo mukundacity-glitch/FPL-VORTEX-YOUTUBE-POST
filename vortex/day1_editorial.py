@@ -173,7 +173,7 @@ def _player_script(p: dict[str, Any], ctx: dict[str, Any], idx: int, *, bench: b
             f'There were no minutes for {name} in the completed match.',
         ], idx))
     else:
-        lines.append(f"For {name}, the result is not verified yet. Don't count a missing score as a blank.")
+        lines.append(f"{name}'s final return is not verified yet.")
 
     recent = ctx.get('last_three') or {}
     total3 = _integer(recent.get('total_points')) if recent.get('complete') else None
@@ -376,7 +376,7 @@ def _compact_player_script(p: dict[str, Any], ctx: dict[str, Any], *,
             f'{name} was unused in the completed fixture.',
         ], variation)
     else:
-        first = f'We have not got a verified final return for {name} yet.'
+        first = f"{name}'s final return is not verified yet."
 
     # The cards already carry price, fixtures and stats; narration should sound
     # like a presenter, not a repeated reading of the same data fields.
