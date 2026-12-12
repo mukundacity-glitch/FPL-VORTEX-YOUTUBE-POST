@@ -25,6 +25,7 @@ on:
       - "vortex/day1_media.py"
       - "vortex/day1_render_profile.py"
       - "vortex/day1_fdr.py"
+      - "vortex/day1_voice.py"
       - "vortex/day1_master_xpts.py"
       - "tests/test_day1_master_xpts.py"
       - "day1_math/**"
@@ -186,41 +187,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Download the latest completed FPL-FDR edition
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow fpl-fdr.yml --branch main \
-            --limit 1 --json databaseId,status,conclusion --jq '.[] | select(.status == "completed" and .conclusion == "success") | .databaseId')"
-          if [[ ! "$run_id" =~ ^[0-9]+$ ]]; then
-            echo "::error::Latest FPL-FDR run on main is not successful; do not fall back to an older edition"
-            exit 1
-          fi
-          attempt="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq '.run_attempt')"
-          fdr_dir="$RUNNER_TEMP/day1-fpl-fdr"
-          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
-            --name "FPL-FDR-${run_id}-${attempt}" --dir "$fdr_dir"
-          test -s "$fdr_dir/forecasts.json"
-          test -s "$fdr_dir/manifest.json"
-          python3 - "$fdr_dir" <<'PY'
-          from datetime import datetime, timezone, timedelta
-          from pathlib import Path
-          import json, sys
-          forecast = json.loads((Path(sys.argv[1]) / "forecasts.json").read_text())
-          now = datetime.now(timezone.utc)
-          for name in ("as_of_utc", "prediction_as_of_utc"):
-              stamp = datetime.fromisoformat(forecast[name].replace("Z", "+00:00"))
-              if not timedelta(0) <= now - stamp <= timedelta(hours=12):
-                  raise SystemExit(f"FPL-FDR {name} is not current")
-          if forecast.get("execution_mode") != "live":
-              raise SystemExit("FPL-FDR is not a live edition")
-          print("Latest live FDR edition verified.")
-          PY
-          echo "VORTEX_DAY1_FDR_DIR=$fdr_dir" >> "$GITHUB_ENV"
-          echo "Day 1 fixture ratings use FPL-FDR run ${run_id}, attempt ${attempt}."
-
       - name: Clone Day 1 FPL Core data
         uses: actions/checkout@v7
         with:
@@ -353,6 +319,19 @@ jobs:
           python -m unittest discover -s tests -p 'test_day1_value_live.py' -v
           # Broadcast imports Pillow; validate it only after Python dependencies exist.
           python -m unittest discover -s tests -p 'test_day1_broadcast.py' -v
+
+      - name: Calculate fresh FDR locally (no external workflow)
+        shell: bash
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: |
+          set -euo pipefail
+          fdr_dir="$RUNNER_TEMP/day1-fpl-fdr"
+          python -m day1_math.fdr.live --output "$fdr_dir" --cache "$RUNNER_TEMP/day1-fdr-cache" \
+            --target-gw "$VORTEX_DAY1_PREVIEW_GW"
+          echo "VORTEX_DAY1_FDR_DIR=$fdr_dir" >> "$GITHUB_ENV"
 
       - name: Recompute master V3 player xPts from current observations
         shell: bash

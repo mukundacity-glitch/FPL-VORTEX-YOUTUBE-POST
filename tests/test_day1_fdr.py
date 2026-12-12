@@ -82,7 +82,38 @@ class Day1FdrTests(unittest.TestCase):
         self.assertIn("_vx_probability_frame = _vx_goal_frame.copy()", source)
 
     def test_wc_fh_voice_profile(self):
-        from day3.wcfh_delivery import VOICE, PROFILE, INTRO_PROFILE
+        from vortex.day1_voice import VOICE, PROFILE, INTRO_PROFILE
         self.assertEqual(VOICE, "en-GB-RyanNeural")
         self.assertEqual(PROFILE, dict(rate="+7%", pitch="+0Hz", volume="+0%"))
         self.assertEqual(INTRO_PROFILE, dict(rate="+16%", pitch="+4Hz", volume="+0%"))
+
+    def test_local_fdr_workflow_is_independent(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/day-1.yml").read_text()
+        self.assertNotIn("gh run list", workflow)
+        self.assertNotIn("gh run download", workflow)
+        self.assertIn("python -m day1_math.fdr.live", workflow)
+        self.assertIn("from vortex.day1_voice import", (root / "1_final_day1.py").read_text())
+        from day1_math.fdr.vendor import verified_source, SOURCE_SHA256
+        self.assertTrue(verified_source(SOURCE_SHA256))
+        from day1_math.fdr.config import load
+        from day1_math.fdr.forecast import forecasts
+        from types import SimpleNamespace
+        from datetime import datetime, timezone
+        now = datetime(2026,12,10,tzinfo=timezone.utc)
+        fixture = dict(id=7,event=16,team_h=1,team_a=2,kickoff_time="2026-12-12T15:00:00Z")
+        boot = dict(teams=[dict(id=1,name="Home",short_name="HOM"),dict(id=2,name="Away",short_name="AWY")],
+                    events=[dict(id=16,deadline_time="2026-12-12T13:30:00Z")])
+        base = [dict(fixture_id=7,model_lambda_home=1.8,model_lambda_away=0.9)]
+        available = {t:dict(attack_multiplier=1.,defence_multiplier=1.) for t in (1,2)}
+        args = (boot,[fixture],base,SimpleNamespace(counts={}),None,{"selected":"baseline"},[],{},available,load(),now,now.isoformat())
+        rows, _ = forecasts(*args)
+        self.assertEqual(len(rows),2)
+        import ast
+        def definition(path, name):
+            return next(ast.dump(n, include_attributes=False) for n in ast.parse(path.read_text()).body
+                        if isinstance(n, ast.FunctionDef) and n.name == name)
+        self.assertEqual(definition(root / "day1_math/fdr/forecast.py", "forecasts"),
+                         definition(root / "fpl_fdr/pipeline.py", "forecasts"))
+        self.assertAlmostEqual(rows[0]["win_probability"] + rows[0]["draw_probability"] + rows[0]["loss_probability"], 1.0)
+        self.assertEqual(rows[0]["projected_goals"], rows[1]["projected_goals_against"])

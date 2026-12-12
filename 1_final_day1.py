@@ -4272,7 +4272,7 @@ print(f"✅ Footer data stamp: Updated: {VX_FOOTER_UPDATED_DATE}")
 # ============================================================
 # EDGE-TTS NARRATION PROFILE — SINGLE SOURCE OF TRUTH
 # ============================================================
-from day3.wcfh_delivery import VOICE, PROFILE as WC_FH_BODY, INTRO_PROFILE as WC_FH_INTRO
+from vortex.day1_voice import VOICE, PROFILE as WC_FH_BODY, INTRO_PROFILE as WC_FH_INTRO
 
 MOODS = {
     "intro": dict(WC_FH_INTRO),
