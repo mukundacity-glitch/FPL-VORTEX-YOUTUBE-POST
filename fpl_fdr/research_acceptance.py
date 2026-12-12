@@ -104,11 +104,11 @@ def audit_artifact(path):
             if name not in names or hashlib.md5(z.read(name)).hexdigest()!=row.get('md5Checksum'):
                 receipt_mismatch.append(name)
         contract = publication.get('delivery_contract')
-        planning = contract in ('planning-v1', 'original-boards-v2')
+        planning = contract in ('planning-v1', 'original-boards-v2', 'elite-boards-v3')
         if planning:
             from .planning import VIEWS
             from .display_windows import STEMS
-            required = set(STEMS) if contract == 'original-boards-v2' else {slug for slug, *_ in VIEWS}
+            required = set(STEMS) if contract == 'elite-boards-v3' else {'01-full-season','02-rolling-8','03-all-competitions'} if contract == 'original-boards-v2' else {slug for slug, *_ in VIEWS}
             state = publication.get('internal_state', {})
             if state.get('name') != f"state-{manifest['season']}.json" or hashlib.md5(z.read('state.json')).hexdigest() != state.get('md5Checksum'):
                 receipt_mismatch.append('internal state')
@@ -122,7 +122,7 @@ def audit_artifact(path):
                 im.load(); sizes[stem]=list(im.size)
         critical=({'manifest.json','run_summary.json','state.json','FPL-FDR.xlsx','forecasts.json'}
                   | {s+ext for s in required for ext in ('.png','.html')})
-        expected_receipts = ({s+ext for s in required for ext in ('.png','.html','-caption.txt','-hashtags.txt')}
+        expected_receipts = ({s+ext for s in required for ext in (('.png','.html','-caption.txt') if contract == 'elite-boards-v3' else ('.png','.html','-caption.txt','-hashtags.txt'))}
                              if planning else critical)
         if planning:
             receipt_mismatch.extend(sorted(receipt_names-expected_receipts))
