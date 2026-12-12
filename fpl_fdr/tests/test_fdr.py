@@ -105,8 +105,10 @@ class FeedTests(unittest.TestCase):
         previous={'forecast_ledger':{'1':{'as_of_utc':'2026-12-05T13:00:00+00:00','prediction':{}}}}
         fixture=[{'id':1,'event':14,'finished':True,'kickoff_time':'2026-12-05T15:00:00Z'}]
         boot={'events':[{'id':14,'deadline_time':'2026-12-05T11:00:00Z'}]}
-        with self.assertRaisesRegex(ValueError,'post-deadline'):
-            archived_report(previous,fixture,boot,load())
+        report = archived_report(previous,fixture,boot,load())
+        self.assertEqual(report['scored_fixtures'], 0)
+        self.assertEqual(report['excluded_identity_or_legacy'], 1)
+        self.assertIsNone(report['metrics'])
 
 
 class CalendarTests(unittest.TestCase):
