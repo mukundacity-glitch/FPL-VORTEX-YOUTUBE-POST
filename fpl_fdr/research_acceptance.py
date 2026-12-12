@@ -103,10 +103,12 @@ def audit_artifact(path):
             receipt_names.add(name)
             if name not in names or hashlib.md5(z.read(name)).hexdigest()!=row.get('md5Checksum'):
                 receipt_mismatch.append(name)
-        planning = publication.get('delivery_contract') == 'planning-v1'
+        contract = publication.get('delivery_contract')
+        planning = contract in ('planning-v1', 'original-boards-v2')
         if planning:
             from .planning import VIEWS
-            required = {slug for slug, *_ in VIEWS}
+            from .display_windows import STEMS
+            required = set(STEMS) if contract == 'original-boards-v2' else {slug for slug, *_ in VIEWS}
             state = publication.get('internal_state', {})
             if state.get('name') != f"state-{manifest['season']}.json" or hashlib.md5(z.read('state.json')).hexdigest() != state.get('md5Checksum'):
                 receipt_mismatch.append('internal state')
