@@ -244,6 +244,14 @@ class OriginalPresentationTests(unittest.TestCase):
         scene["animation"] = before["animation"]
         self.assertEqual(scene, before)
 
+    def test_short_cues_reserve_time_for_a_settled_card(self):
+        from wc_fh.render_qa import polish_visual_settings
+        scene = {"narration_timeline": [{"start": 1, "end": 1.9}],
+                 "animation": {"card_entry_seconds": .45, "stat_stagger_seconds": .12}}
+        polish_visual_settings(scene)
+        motion = scene["animation"]
+        self.assertAlmostEqual(motion["card_entry_seconds"] + 4 * motion["stat_stagger_seconds"], .45)
+
     def test_narration_polish_preserves_original_numerical_facts(self):
         from wc_fh.run_notebook import polish_narration_cue
         text = "My calculations put Bruno Fernandes at 4.4 points, with around 78 minutes expected."

@@ -143,7 +143,7 @@
 }
 .vb-trend-track i {
   position:absolute; left:0; right:0; display:block; width:100%;
-  min-height:3px; border-radius:3px;
+  min-height:0; border-radius:3px;
   background:linear-gradient(180deg,#ffe86d 0%,#48d8f0 100%);
   box-shadow:0 0 12px #48d8f044;
 }

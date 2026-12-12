@@ -289,6 +289,17 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(digest({"value": 1}), digest({"value": 1.0}))
         self.assertNotEqual(digest({"value": None}), digest({"value": 0}))
 
+    def test_upstream_count_tail_and_appearance_cap(self):
+        actions, probability = dc_forecast(0.1, "DEF", [(0, .25), (90, .75)])
+        self.assertAlmostEqual(actions, .075)
+        tail = math.exp(-.1) * sum(.1**k / math.factorial(k) for k in range(10, 30))
+        self.assertTrue(math.isclose(probability, .75 * tail, rel_tol=1e-12))
+        self.assertEqual(dc_forecast(10, "DEF", [(0, .5), (90, .5)], .4), (5, .4))
+        with self.assertRaises(ValueError):
+            dc_forecast(10, "DEF", [(0, 1)], .01)
+        with self.assertRaises(ValueError):
+            dc_forecast(10, "DEF", [(0, 1), (91, 0)])
+
     def test_invalid_pmf_is_not_silently_normalized(self) -> None:
         for pmf in ([(90, 0.7)], [(91, 1)], [(90, -1)], [(math.nan, 1)]):
             with self.subTest(pmf=pmf), self.assertRaises(ValueError):

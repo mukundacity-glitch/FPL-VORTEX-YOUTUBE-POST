@@ -5,7 +5,7 @@ import json
 import math
 import re
 import subprocess
-import textwrap
+from day3.wcfh_delivery import speak_club_names, polish_narration_cue
 from pathlib import Path
 from typing import Any
 
@@ -16,13 +16,13 @@ from xg_defcon_pipeline import FINAL_MASTER, REPORTS, read_report_metadata, root
 WIDTH = 1920
 HEIGHT = 1080
 FPS = 30
-CLIP_SECONDS = 8.0
-INTRO_SECONDS = 8.0
-OUTRO_SECONDS = 8.0
+MIN_CARD_SECONDS = 5.0
+INTRO_SECONDS = 3.0
+OUTRO_SECONDS = 3.0
 TRANSITION_SECONDS = 0.40
 SECTIONS_PER_REPORT = 3
 VOICE = "en-GB-RyanNeural"
-VOICE_RATE = "+6%"
+VOICE_RATE = "+4%"
 VOICE_PITCH = "-2Hz"
 TEMPLATE_BY_REPORT = {
     "xG": "template_a.png",
@@ -40,17 +40,12 @@ def font(size: int, *, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont
     try:
         return ImageFont.truetype(name, size)
     except OSError:
-        return ImageFont.load_default()
-
-
-def fit_lines(text: str, max_length: int, max_lines: int) -> list[str]:
-    lines: list[str] = []
-    normalized = re.sub(r"\s+", " ", text).strip()
-    for line in textwrap.wrap(normalized, width=max_length, break_long_words=False):
-        if len(lines) >= max_lines:
-            break
-        lines.append(line)
-    return lines
+        for family in ("Arial Bold.ttf" if bold else "Arial.ttf", "LiberationSans-Regular.ttf"):
+            try:
+                return ImageFont.truetype(family, size)
+            except OSError:
+                continue
+        return ImageFont.load_default(size=size)
 
 
 def fit_font(draw: ImageDraw.ImageDraw, text: str, max_width: int, initial: int = 40) -> ImageFont.ImageFont:
@@ -72,25 +67,22 @@ def clean_caption(caption_path: Path) -> list[str]:
     ]
 
 
-def narration_script(report: str, heading: str, insight: str, gameweek: int) -> str:
-    lead = {
-        "xG": "Expected goals.",
-        "DEFCON": "Defensive contributions.",
-        "GAME_STATE": "Game state.",
-    }[report]
-    phrase = re.sub(r"\s+", " ", insight).strip().strip("•-–— ")
-    words = phrase.split()
-    if len(words) > 8:
-        phrase = " ".join(words[:8]).rstrip(" ,;:.") + "."
-    script = (
-        f"{lead} {phrase} "
-        f"That is the picture through Gameweek {gameweek}."
-    )
-    # Keep the spoken beat natural and leave room for the card's visual reveal.
-    tokens = script.split()
-    if len(tokens) > 18:
-        script = " ".join(tokens[:17]).rstrip(" ,;:.") + "."
-    return script
+def narration_script(report: str, insight: str, first: bool) -> str:
+    lead = {"xG": "Expected goals", "DEFCON": "Defensive contributions",
+            "GAME_STATE": "Game state"}[report]
+    # Keep complete evidence including signs, denominators and decimal precision.
+    text = re.sub(r"^(?:[•–—]|-\s)\s*", "", insight.strip())
+    text = re.sub(r"\bxG\b", "expected goals", text, flags=re.I)
+    text = re.sub(r"\bDEFCON\b", "defensive contributions", text, flags=re.I)
+    text = speak_club_names(polish_narration_cue(text))
+    if first and lead.lower() not in text.lower():
+        text = f"{lead}. {text}"
+    return text if text.endswith((".", "!", "?")) else text + "."
+
+
+def card_seconds(voice_duration: float) -> float:
+    # Allow the incoming transition, narration, then a clean reading hold.
+    return math.ceil(max(MIN_CARD_SECONDS, 0.45 + voice_duration + 0.65) * FPS) / FPS
 
 
 async def _synthesise_async(text: str, destination: Path) -> None:
@@ -233,13 +225,16 @@ def render_card(
     candidates = caption_lines[1:] if len(caption_lines) > 1 else caption_lines
     insight = candidates[min(part, len(candidates) - 1)] if candidates else "Validated official Premier League data"
     insight = re.sub(r"\s+", " ", insight).strip()
-    for index, line in enumerate(fit_lines(insight, max_length=82, max_lines=1)):
-        painter.text(
-            (160, 825 + index * 30),
-            line,
-            font=font(22, bold=True),
-            fill=(255, 255, 255, 255),
-        )
+    # Progress indicates report position only. The chart itself stays unscaled.
+    for index in range(SECTIONS_PER_REPORT):
+        x = 1552 + 72 * index
+        painter.rounded_rectangle((x, 250, x + 60, 259), radius=4,
+                                  fill="#7BF1DE" if index <= part else "#456173")
+    caption = insight
+    face = fit_font(painter, caption, 1580, 30)
+    while painter.textlength(caption, font=face) > 1580:
+        caption = caption[:-2].rstrip() + "…"
+    painter.text((160, 833), caption, anchor="lm", font=face, fill="white")
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     canvas.convert("RGB").save(destination, format="PNG", optimize=True)
@@ -247,13 +242,17 @@ def render_card(
 
 
 def animate_still(source: Path, destination: Path, duration: float) -> None:
-    frame_count = math.ceil(duration * FPS)
-    effect = (
-        "zoompan=z='min(zoom+0.00018,1.035)':"
-        "x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
-        f"d=1:s={WIDTH}x{HEIGHT}:fps={FPS},"
-        "setsar=1,format=yuv420p"
-    )
+    frame_count = round(duration * FPS)
+    # Animate only the reading indicator so table rows and crests stay sharp.
+    effect = "setsar=1,format=yuv420p"
+    if source.stem not in {"opening", "outro"}:
+        effect = (
+            "format=yuv420p,drawbox=x=160:y=804:w=1600:h=4:color=0x34505c:t=fill[base];"
+            f"color=c=0x7bf1de:s=1600x4:r={FPS},"
+            f"geq=lum='if(lte(X,1600*T/{duration:.6f}),210,78)':cb='p(X,Y)':cr='p(X,Y)'[bar];"
+            "[base][bar]overlay=x=160:y=804,"
+            + effect
+        )
     command(
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         "-loop", "1", "-framerate", str(FPS), "-i", str(source),
@@ -340,8 +339,8 @@ def assemble_video(
     filters.append(
         f"[{opening_index}:a:0]aresample=48000,aformat=channel_layouts=stereo,"
         "volume=0.72,afade=t=in:st=0:d=0.15,"
-        f"afade=t=out:st={max(0.0, OPENING_SECONDS - 0.7):.3f}:d=0.7,"
-        f"atrim=duration={OPENING_SECONDS:.3f},adelay=0S:all=1[opening_sting]"
+        f"afade=t=out:st={max(0.0, INTRO_SECONDS - 0.7):.3f}:d=0.7,"
+        f"atrim=duration={INTRO_SECONDS:.3f},adelay=0S:all=1[opening_sting]"
     )
     filters.append(
         f"[{outro_index}:a:0]aresample=48000,aformat=channel_layouts=stereo,"
@@ -366,10 +365,10 @@ def assemble_video(
     filters.append(
         "".join(voice_labels)
         + f"amix=inputs={len(voice_labels)}:duration=longest:"
-        "dropout_transition=0:normalize=0[voice_mix]"
+        "dropout_transition=0:normalize=0,asplit=2[voice_key][voice_mix]"
     )
     filters.append(
-        "[bed][voice_mix]sidechaincompress=threshold=0.035:ratio=6:"
+        "[bed][voice_key]sidechaincompress=threshold=0.035:ratio=6:"
         "attack=25:release=350[ducked_bed]"
     )
     filters.append(
@@ -433,6 +432,7 @@ def render() -> None:
     video_position = INTRO_SECONDS - TRANSITION_SECONDS
     for section in REPORTS:
         template = source / TEMPLATE_BY_REPORT[section]
+        seen = set()
         for part in range(SECTIONS_PER_REPORT):
             image_path = frames / f"{section.lower()}-{part}.png"
             video_path = segments / f"{section.lower()}-{part}.mp4"
@@ -448,20 +448,23 @@ def render() -> None:
                 season,
                 part,
             )
-            animate_still(image_path, video_path, CLIP_SECONDS)
-            clips.append((video_path, CLIP_SECONDS))
-
-            spoken = narration_script(section, display_names[section], insight, gameweek)
+            spoken = narration_script(section, insight, first=False)
+            if spoken in seen:
+                # A tall chart can need additional reading time without repeated speech.
+                animate_still(image_path, video_path, MIN_CARD_SECONDS)
+                clips.append((video_path, MIN_CARD_SECONDS))
+                video_position += MIN_CARD_SECONDS - TRANSITION_SECONDS
+                continue
+            seen.add(spoken)
+            spoken = narration_script(section, insight, first=len(seen) == 1)
             script_path = narration_dir / f"{section.lower()}-{part}.txt"
             voice_path = narration_dir / f"{section.lower()}-{part}.mp3"
             script_path.write_text(spoken + "\n", encoding="utf-8")
             voice_duration = synthesize_narration(spoken, voice_path)
             voice_start = video_position + 0.45
-            if voice_duration > CLIP_SECONDS - 0.55:
-                raise RuntimeError(
-                    f"Narration exceeds its animated scene ({section} view {part + 1}): "
-                    f"{voice_duration:.2f}s for {CLIP_SECONDS:.2f}s."
-                )
+            seconds = card_seconds(voice_duration)
+            animate_still(image_path, video_path, seconds)
+            clips.append((video_path, seconds))
             narration.append({
                 "path": voice_path,
                 "start": voice_start,
@@ -475,15 +478,10 @@ def render() -> None:
                 "end": voice_start + voice_duration,
                 "text": spoken,
             })
-            video_position += CLIP_SECONDS - TRANSITION_SECONDS
+            video_position += seconds - TRANSITION_SECONDS
 
     clips.append((outro_video, OUTRO_SECONDS))
-    planned_duration = (
-        INTRO_SECONDS
-        + len(REPORTS) * SECTIONS_PER_REPORT * CLIP_SECONDS
-        + OUTRO_SECONDS
-        - (len(REPORTS) * SECTIONS_PER_REPORT + 1) * TRANSITION_SECONDS
-    )
+    planned_duration = sum(seconds for _, seconds in clips) - (len(clips) - 1) * TRANSITION_SECONDS
     destination = root / FINAL_MASTER
     measured_length = assemble_video(
         clips,
@@ -509,6 +507,8 @@ def render() -> None:
     if measured_duration < 20 or not math.isfinite(measured_duration):
         raise RuntimeError(f"Invalid video duration: {measured_duration}s")
 
+    if abs(measured_duration - planned_duration) > 2 / FPS or subtitles[-1]["end"] > measured_duration:
+        raise RuntimeError("Video timing differs from the measured narration timeline")
     captions_path = root / "video" / "captions.vtt"
     write_captions(captions_path, subtitles)
     manifest = {
@@ -522,6 +522,8 @@ def render() -> None:
         "rendered_duration_seconds": measured_length,
         "voiceover": True,
         "voice": VOICE,
+        "voice_rate": VOICE_RATE,
+        "voice_pitch": VOICE_PITCH,
         "voice_style": "British English, confident and energetic, measured delivery",
         "narration_scripts": [
             item["script"] for item in narration

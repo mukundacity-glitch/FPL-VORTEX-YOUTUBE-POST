@@ -19,12 +19,14 @@ function TrendBars({title, rows, mode, progress, maxValue}) {
     {rows.length ? <div className="vb-trend-bars">
       {rows.map((row, index) => {
         const value = Number(row.value) || 0;
-        const height = Math.max(3, 27 * (Math.abs(value) / max) * progress);
+        const delay = index * 0.045;
+        const reveal = interpolate(progress, [delay, 1], [0, 1], {extrapolateLeft: 'clamp'});
+        const height = 27 * (Math.abs(value) / max) * reveal;
         const top = value >= 0 ? 29 - height : 29;
         const label = mode === 'actual' ? Math.round(value) : value.toFixed(1);
         return <div className="vb-trend-item" key={row.gameweek + '-' + index}
           aria-label={'Gameweek ' + row.gameweek + ': ' + label + ' ' + (mode === 'actual' ? 'actual points' : 'projected points')}>
-          <div className="vb-trend-track"><i style={{height, top}}/></div>
+          <div className="vb-trend-track"><i style={{height, top, background: value < 0 ? "#ff887d" : undefined}}/></div>
           <b>{label}</b><small>GW{row.gameweek}</small>
         </div>;
       })}
@@ -120,7 +122,8 @@ export default function ValueBoard({board}) {
   const seconds = frame / fps;
   const cue = (board.narrationCues || []).find(c => seconds >= c.start && seconds < c.end);
   const featured = squad.find(player => player.id === cue?.playerId);
-  const fade = featured ? interpolate(seconds - cue.start, [0, .23], [0, 1],
+  const remaining = featured ? cue.end - seconds : 0;
+  const fade = featured ? interpolate(Math.min(seconds - cue.start, remaining * 2), [0, .20], [0, 1],
     {easing: revealEasing, extrapolateLeft: 'clamp', extrapolateRight: 'clamp'}) : 0;
   return <main className="vb-pitch" aria-label={`Recommended Gameweek ${board.nextGameweek} squad`}>
     <PitchMarkings/>

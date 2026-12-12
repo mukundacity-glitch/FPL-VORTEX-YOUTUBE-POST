@@ -105,49 +105,35 @@ def availability(player: dict[str, Any]) -> tuple[float | None, str]:
     return None, "AVAILABILITY_UNCONFIRMED"
 
 
-def poisson_tail(mean: float, threshold: int) -> float:
-    term = math.exp(-mean)
-    cumulative = term
-    for count in range(1, threshold):
-        term *= mean / count
-        cumulative += term
-    return max(0.0, min(1.0, 1 - cumulative))
-
-
 def dc_forecast(rate90: Any, position: str, minutes_pmf: list[tuple[float, float]],
                 probability_override: Any = None) -> tuple[float, float]:
     if position in {"GK", "GKP"}:
         return 0.0, 0.0
     if position not in DC_THRESHOLDS:
         raise ValueError(f"Unknown FPL position {position}")
-    if minutes_pmf and all(minutes == 0 for minutes, weight in minutes_pmf if weight > 0):
-        if not math.isclose(sum(weight for _, weight in minutes_pmf), 1.0, abs_tol=1e-6):
-            raise ValueError("Minutes distribution does not sum to one")
-        return 0.0, 0.0
-    # A missing rate is unknown, even if pandas would otherwise sum it as zero.
-    try:
-        rate = number(rate90, "defensive-contribution rate")
-    except ValueError:
-        return math.nan, math.nan
-    expected = probability = appearance = total_mass = 0.0
-    for minutes, weight in minutes_pmf:
-        minutes = number(minutes, "PMF minutes")
-        weight = number(weight, "PMF weight")
-        if minutes > 90 + 1e-8 or weight > 1 + 1e-8:
-            raise ValueError("Invalid minutes distribution")
-        minutes, weight = min(90.0, minutes), min(1.0, weight)
-        total_mass += weight
-        mean = rate * minutes / 90
-        expected += weight * mean
-        if minutes > 0:
-            appearance += weight
-            probability += weight * poisson_tail(mean, DC_THRESHOLDS[position])
-    if not math.isclose(total_mass, 1.0, abs_tol=1e-6):
+    # The vendored MY-FPL-DATA kernel (99bbd547, player_math/defcon_dispersion.py)
+    # supports calibrated dispersion. Keep alpha zero without settled calibration
+    # data. Its survival function preserves very small non-zero probabilities.
+    from day1_math.player_math.defcon_dispersion import defcon_probability
+    rows = [(number(m, "PMF minutes"), number(w, "PMF weight")) for m, w in minutes_pmf]
+    if any(m > 90 or w > 1 for m, w in rows):
+        raise ValueError("Invalid minutes distribution")
+    if abs(math.fsum(w for _, w in rows) - 1) > 1e-9:
         raise ValueError("Minutes distribution does not sum to one")
+    appearance = math.fsum(w for m, w in rows if m > 0)
     if probability_override is not None:
         probability = number(probability_override, "DEFCON probability override")
         if probability > appearance + 1e-8:
             raise ValueError("DEFCON award probability exceeds appearance probability")
+    if appearance == 0:
+        return 0.0, 0.0
+    try:
+        rate = number(rate90, "defensive-contribution rate")
+    except ValueError:
+        return math.nan, math.nan
+    expected = rate * math.fsum(m * w for m, w in rows) / 90
+    if probability_override is None:
+        probability = defcon_probability(rate, 0.0, DC_THRESHOLDS[position], rows)
     return expected, min(appearance, probability)
 
 

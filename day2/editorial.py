@@ -78,16 +78,11 @@ def spoken_comparison(gameweek: int, highlighted_rows: Iterable[dict[str, Any]],
     choices = decisions(gameweek, highlighted_rows, path=path)
     if not choices:
         return ""
-    sentence = ["One more thing I've been checking before settling on the final shortlist."]
+    sentence = ["I've been checking All About FPL's picks."]
     for op in choices:
         label = str(op["decision"]).strip().rstrip(".")
-        sentence.append(f"In the latest All About FPL team discussion, "
-                        f"{op['author']} is {label}.")
-    sentence.append(
-        "I wouldn't copy another manager's team blindly. For my decision here, "
-        "I'm checking verified minutes, availability, fixtures and our Vortex projections "
-        "first. The forecast is an estimate, not a guaranteed return."
-    )
+        sentence.append(f"{op['author']} is {label}.")
+    sentence.append("Before buying, compare minutes, availability and fixtures with our Vortex projections.")
     return " ".join(sentence)
 
 

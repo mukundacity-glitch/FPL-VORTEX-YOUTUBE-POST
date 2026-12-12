@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import unittest
 from unittest.mock import patch
-from IntroScene4K import frame_state, manager_id, timeline, text_cues, verified_manager, ease, fmt, spring, status_marker, ROW_STARTS, STEP_STARTS
+from IntroScene4K import candidates, displayed_gap, frame_state, manager_id, timeline, text_cues, verified_manager, ease, fmt, spring, status_marker, ROW_STARTS, STEP_STARTS
 
 CFG=json.loads(Path(__file__).with_name('intro_config.json').read_text())
 class IntroTests(unittest.TestCase):
@@ -42,6 +42,21 @@ class IntroTests(unittest.TestCase):
         for a,b in zip(r['speech_events'],r['speech_events'][1:]):
             self.assertEqual(a['end_frame_exclusive'],b['start_frame'])
         for e in r['speech_events']:self.assertEqual(e['start_frame']*1600,e['start_sample_48k'])
+    def test_ranking_and_rounded_gap_match_export_and_labels(self):
+        rows = [dict(player_id=i, xPts=xp, npxGI_per90=.3, minutes_share_pct=mins)
+                for i, xp, mins in [(1, 7.006, 70), (2, 7.006, 90), (3, 6.994, 70)]]
+        ranked = candidates({'model_candidates':rows})
+        self.assertEqual([p['player_id'] for p in ranked], [2, 1, 3])
+        self.assertEqual(displayed_gap(ranked), '0.02')
+        for row in rows:
+            row.update(player='Test', xPts=0, npxGI_per90=0)
+        state=dict(free_transfers=1,bank_gbp_m=0)
+        payload=dict(meta={'gameweek':1},model_candidates=rows,source_repo={})
+        events=text_cues(payload,CFG,18,state)['speech_events']
+        self.assertIn('1 free transfer and', events[0]['text'])
+        self.assertIn('level', events[3]['text'])
+        self.assertNotIn('leads', events[4]['text'])
+
     def test_flags(self):
         for flag,expected in [('i','INJURED'),('s','SUSPENDED'),('u','UNAVAILABLE'),('a','AVAILABLE')]:
             self.assertEqual(status_marker({'availability_flag':flag})[0],expected)

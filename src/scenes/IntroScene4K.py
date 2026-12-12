@@ -69,7 +69,10 @@ def frame_state(frame,config):
 
 def candidates(payload):
     rows=[p for p in payload['model_candidates'] if all(isinstance(p.get(k),(int,float)) and not isinstance(p[k],bool) and math.isfinite(p[k]) for k in ('xPts','npxGI_per90'))]
-    rows=sorted(rows,key=lambda p:(-p['xPts'],p['player_id']))[:3]
+    # Match the exporter's minutes-share tie break for equal xPts.
+    rows=sorted(rows,key=lambda p:(-p['xPts'], -(p.get('minutes_share_pct') or 0), p['player_id']))[:3]
+    if any(p['xPts'] < 0 or p['npxGI_per90'] < 0 for p in rows):
+        raise ValueError('Negative values cannot be shown on the zero-based comparison chart')
     if len(rows)!=3:raise ValueError('Three complete forecast candidates required')
     return rows
 
@@ -83,22 +86,38 @@ def status_marker(p):
     if flag=='a':return 'AVAILABLE','#23394A','#E6EDF5'
     raise ValueError('Unknown official availability flag: '+str(flag))
 
+def displayed_gap(rows):
+    # Work in displayed hundredths to avoid binary subtraction artefacts.
+    hundredths=[int(format(row['xPts'], '.2f').replace('.', '')) for row in rows]
+    return fmt((hundredths[0]-hundredths[-1])/100, 2)
+
+
 def text_cues(payload,config,requested,state):
     timeline(config)
     if state is None:raise ValueError('Verified manager required')
     gw=payload['meta']['gameweek']; rows=candidates(payload)
     locked=state.get('state_scope')=='public_last_locked'
-    chips=', '.join(state['available_chips']) or 'no chips left'
     bank=fmt(state['bank_gbp_m'])
     cutoff=rows[-1]['xPts']
-    intro=f"Gameweek {gw}, manager {requested}. {'Last locked squad' if locked else 'Current squad'}: {state['free_transfers']} free transfers, {bank} million banked, {chips}."
+    transfers=state['free_transfers']
+    scope='Last locked squad' if locked else 'Current squad'
+    intro=(f"Gameweek {gw}. {scope}, {transfers} free transfer{'s' if transfers != 1 else ''} "
+           f"and {bank} million in the bank.")
     def candidate(p):
-        return f"{p['player']}, {p['team']}: {fmt(p['xPts'],2)} expected points, {fmt(p['npxGI_per90'],2)} non-penalty goal involvement per ninety."
+        return f"{p['player']} projects at {fmt(p['xPts'],2)} points."
+    # Compare displayed values so spoken differences agree with rounded labels.
+    spread=displayed_gap(rows)
+    comparison=(f"The gap is {spread} point{'s' if spread != '1.00' else ''}." if spread!='0.00'
+                else "All three are level to two decimals.")
+    lead=max(rows,key=lambda p:p['npxGI_per90'])
+    leader_text=(f"{lead['player']} leads on expected non-penalty goal involvement per ninety."
+                 if sum(fmt(p['npxGI_per90'],2)==fmt(lead['npxGI_per90'],2) for p in rows)==1
+                 else "The leading attacking rates are level to two decimals.")
     specs=[('telemetry',0,210,intro,['heading','telemetry'],9),
            ('candidate_1',210,360,candidate(rows[0]),['candidate_1'],11),
            ('candidate_2',360,540,candidate(rows[1]),['candidate_2'],11),
-           ('cutoff',540,630,f"The top-three boundary is {fmt(cutoff,2)} expected points.",['cutoff'],9),
-           ('candidate_3',630,840,candidate(rows[2]),['candidate_3'],11),
+           ('cutoff',540,630,comparison,['cutoff'],9),
+           ('candidate_3',630,840,candidate(rows[2])+' '+leader_text,['candidate_3'],11),
            ('roadmap_1',840,930,'First: flags, cards and market pressure.',['roadmap_1'],9),
            ('roadmap_2',930,1020,'Next: weigh transfers and rolls.',['roadmap_2'],9),
            ('roadmap_3',1020,1110,'Then: bench and captaincy.',['roadmap_3'],9),
@@ -122,23 +141,28 @@ class EdgeComparisonChart4K:
         f=self.scene.frame;c=f.colors
         def t(x,y,s,w,size=58,color='white',role='label',anchor='lt'):
             f.text(d,x,y,s,w,size,role,color,anchor)
-        t(155,790,'MODEL EDGE  /  TOP EXPECTED POINTS',1700,68,'gold','name')
+        t(155,790,'TOP THREE  /  PROJECTED POINTS',1700,68,'gold','name')
         t(1885,802,'xPts',650,54,'cyan','name')
         t(2830,802,'npxGI / 90',800,54,'white','name')
         xs=1885; bw=750; ns=2830; nw=610
-        maxxp=max(p['xPts'] for p in self.rows)*1.13
+        maxxp=max(p['xPts'] for p in self.rows)*1.13 or 1
         maxng=max(p['npxGI_per90'] for p in self.rows)*1.13 or 1
         for i,(p,start) in enumerate(zip(self.rows,ROW_STARTS)):
             y=870+i*220
             d.rounded_rectangle((155,y,3685,y+205),radius=20,fill=c['navy_end'],outline=c['grey'],width=2)
             if index<start:continue
-            prog=spring(index,start); offset=round(30*(1-prog))
+            # Portrait settles independently. Quantitative bars must never reverse.
+            prog=ease(index,start,11)
+            offset=round(30*(1-spring(index,start)))
+            if index < (360,540,840)[i]:
+                d.rounded_rectangle((155,y,3685,y+205),radius=20,outline=c['cyan'],width=5)
+                d.rectangle((159,y+22,167,y+22+round(161*prog)),fill=c['cyan'])
             # Only payload assets, no guessed paths. Preserve alpha and native aspect.
             for key,xx,sz in [('cutout',185,182),('crest',390,105)]:
                 im=self.scene.images[self.scene._asset(p,key)].copy();im.thumbnail((sz,sz))
                 image.paste(im,(xx+offset,y+(205-im.height)//2),im)
-            t(535+offset,y+16,p['player'],1050,89,'white','name')
-            t(535+offset,y+115,p['team'],960,56,'grey_text')
+            t(535+offset,y+16,p['player'],760,89,'white','name')
+            t(535+offset,y+115,p['team'],760,56,'grey_text')
             label,fill,fg=status_marker(p)
             font=f.font('name',48); box=(1320+offset,y+66,1800+offset,y+143)
             d.rectangle(box,fill=fill)
@@ -151,8 +175,13 @@ class EdgeComparisonChart4K:
             t(3650,y+18,fmt(p['npxGI_per90'],2),220,69,'gold','name','rt')
         if index>=540:
             x=xs+round(bw*self.cutoff/maxxp); length=round(645*ease(index,540,9))
-            d.line((x,870,x,870+length),fill=c['gold'],width=8)
-            t(155,1550,'MODEL EDGE CUTOFF  '+fmt(self.cutoff,2)+' xPts  |  Top-three editorial boundary',3500,52,'gold','name')
+            # Segment the marker at label height so it cannot cross a value.
+            for y in (870,1090,1310):
+                end=min(y+176,870+length)
+                if end>y+90:
+                    d.line((x,y+90,x,end),fill=c['gold'],width=8)
+            t(155,1550,'THIRD PLACE  '+fmt(self.cutoff,2)+' xPts',1350,54,'gold','name')
+            t(1885,1550,'FIRST TO THIRD  /  '+displayed_gap(self.rows)+' xPts',1750,54,'cyan','name')
 
 class IntroScene4K:
     def __init__(self,payload,config,root,design_root,requested,preview=False):

@@ -1071,49 +1071,32 @@ def _patch_quality(payload: dict, quality: str, notebook_path: Path) -> None:
 
 
 def _patch_truthful_exposure_labels(payload: dict) -> None:
-    """Preserve every card/animation but never mislabel ownership as EO.
+    """Bind the current edition to the ranking and narration adapters."""
+    from .analysis_cards import analysis_source, exposure_graphics
 
-    The existing Day 2 model records exact EO or the fallback ownership source
-    in relevant_eo_label. Only rendered captions and their spoken descriptor
-    change; no projection, ranking, player choice or timing logic changes.
-    """
-    voice_cell = payload["cells"][4]
-    voice_source = _cell_source(voice_cell)
-    phrase = (
-        '    _eo = float(row.get("relevant_eo") or row.get("overall_ownership") or 0.0)'
-        '\n    _own = float(row.get("overall_ownership") or 0.0)'
-    )
-    replacement = phrase + "\n" + (
-        '    _eo_source = str(row.get("relevant_eo_label") or "OVERALL OWNERSHIP").upper()'
-        '\n    _eo_spoken = ("effective ownership" if _eo_source == "TOP 1K EO"'
-        ' else "top-one-thousand ownership" if _eo_source == "TOP 1K OWNERSHIP"'
-        ' else "overall ownership")'
-    )
-    if voice_source.count(phrase) != 1:
-        raise RuntimeError("Day 2 source-specific exposure narration anchor changed")
-    voice_source = voice_source.replace(phrase, replacement, 1)
-    wrong = 'f"At {_eo:.1f} percent effective ownership and {_own:.1f} percent overall ownership, there is clear room for rank gain. "'
-    correct = 'f"At {_eo:.1f} percent {_eo_spoken} and {_own:.1f} percent overall ownership, there is room for rank gain if minutes and fixtures support it. "'
-    if voice_source.count(wrong) != 1:
-        raise RuntimeError("Day 2 effective ownership narration phrase changed")
-    _set_cell_source(voice_cell, voice_source.replace(wrong, correct, 1))
+    voice = payload["cells"][4]
+    _set_cell_source(voice, analysis_source(_cell_source(voice)))
+    exposure = payload["cells"][15]
+    _set_cell_source(exposure, exposure_graphics(_cell_source(exposure)))
 
     graphics_cell = payload["cells"][13]
     graphics_source = _cell_source(graphics_cell)
     old1 = '    _eo = float(player.get("relevant_eo") or _own)'
-    new1 = old1 + "\n" + (
+    new1 = '    _eo = float(player["relevant_eo"] if player.get("relevant_eo") is not None else _own)' + "\n" + (
         '    _eo_source = str(player.get("relevant_eo_label") or "OVERALL OWNERSHIP").upper()'
         '\n    _eo_label = ("TOP1K EO" if _eo_source == "TOP 1K EO"'
         ' else "TOP1K OWN" if _eo_source == "TOP 1K OWNERSHIP" else "FPL OWN")'
     )
     old2 = '    _eo = float(player.get("relevant_eo") or player.get("overall_ownership") or 0.0)'
-    new2 = old2 + "\n" + (
+    new2 = '    _eo = float(player["relevant_eo"] if player.get("relevant_eo") is not None else player["overall_ownership"])' + "\n" + (
         '    _eo_source = str(player.get("relevant_eo_label") or "OVERALL OWNERSHIP").upper()'
         '\n    _eo_label = ("TOP1K EO" if _eo_source == "TOP 1K EO"'
         ' else "TOP1K OWN" if _eo_source == "TOP 1K OWNERSHIP" else "FPL OWN")'
     )
     changes = [
         (old1, new1),
+        ('<div>NEXT 3 • FDR</div>', '<div>UP TO 3 FIXTURES</div>'),
+        ('LOW EO • EXPECTED MINUTES', 'EXPOSURE • EXPECTED MINUTES'),
         (old2, new2),
         ('<span>RELEVANT EO</span>', '<span>{_eo_label}</span>'),
         ('<div class="band">EO {_eo:.1f}%</div>',

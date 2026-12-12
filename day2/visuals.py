@@ -39,6 +39,14 @@ html body .sceneTitle h1 :is(.accentGold,.goldAccent) {color:var(--day2-gold)!im
 html body :is(.metricLabel,.dataLabel,.rankLabel,.statsLabel) {
   color:var(--day2-grey-text)!important;
 }
+/* Bind the rail to the measured speech window, including seeks and draft frames. */
+html:not(.vx-static) body .trapRow.vx-focus::after {
+  content:"";position:absolute;inset:auto 20px 0;width:auto;height:7px;pointer-events:none;
+  opacity:1;mask-image:none;
+  background:var(--accent);transform-origin:left center;
+  transform:scaleX(var(--focus-progress,0));
+}
+html body .trapRow :is(.score,.xpts,.risk) {font-variant-numeric:tabular-nums}
 html body [data-day2-vote="BUY"] {color:var(--day2-green)!important}
 html body [data-day2-vote="WATCH"] {color:var(--day2-yellow)!important}
 html body [data-day2-vote="SELL"],html body [data-day2-vote="AVOID"] {color:var(--day2-soft-red)!important}

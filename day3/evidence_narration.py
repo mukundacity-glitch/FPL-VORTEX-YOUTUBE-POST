@@ -75,11 +75,11 @@ def player_analysis(snapshot: dict[str, Any], player_id: int, rank: int,
     name = player["name"]
     cue = (f"The historical player leader is {name}" if rank == 1 else f"Next comes {name}")
     rate = player["rate90"]
-    parts = [f"{cue}: {player['actions']:.0f} defensive actions across {player['appearances']} appearances "
-             f"work out at {rate:.1f} per ninety, with {player['last_dc']:.0f} in the latest completed Gameweek."]
+    parts = [f"{cue}: {player['actions']:.0f} defensive actions, "
+             f"{rate:.1f} per ninety and {player['last_dc']:.0f} last Gameweek."]
     reason = projection["reason"]
     if reason == "BLANK_GAMEWEEK":
-        parts.append("There is no fixture assigned to his club in the next Gameweek. That explains the zero; it is not an injury diagnosis. Plan cover if you already own him.")
+        parts.append("A blank Gameweek explains the zero. Plan bench cover.")
     elif reason in {"SUSPENDED", "INJURED", "UNAVAILABLE"}:
         status = {"SUSPENDED": "suspended", "INJURED": "injured", "UNAVAILABLE": "unavailable"}[reason]
         # The structured status remains the authority. Provider prose can
@@ -90,34 +90,34 @@ def player_analysis(snapshot: dict[str, Any], player_id: int, rank: int,
                 if normalize_note is not None else "").rstrip(".")
         parts.append(f"The official FPL snapshot lists him as {status}" + (f": {news}." if news else "."))
         if projection["expected_minutes"] == 0:
-            parts.append("His next-round availability is zero in that snapshot, so the estimate gives him no playing time. Avoid a new transfer in until an official update clears him.")
+            parts.append("Zero availability means no projected minutes. Wait for clearance.")
         else:
-            parts.append(f"The official data still gives him a {100 * player['availability']:.0f} percent playing chance. That is uncertainty, not a confirmed absence for every fixture; wait for a clearer update before buying.")
+            parts.append(f"His playing chance is {100 * player['availability']:.0f} percent. Wait for an update before buying.")
     elif projection["actions"] is None:
-        parts.append(f"His next fixture is {fixture_phrase(snapshot, player['team_id'])}, but the forecast is unavailable because {reason.lower().replace('_', ' ')}. I cannot support a buy or sell call from a missing estimate.")
+        parts.append(f"His next fixture is {fixture_phrase(snapshot, player['team_id'])}, but the forecast is unavailable because {reason.lower().replace('_', ' ')}. Hold off on a decision.")
     else:
-        parts.append(f"{name}'s next schedule is {fixture_phrase(snapshot, player['team_id'])}.")
+        parts.append(f"{name} is scheduled {fixture_phrase(snapshot, player['team_id'])}.")
         if reason == "NO_RECENT_APPEARANCES":
             parts.append(f"He has not appeared in the last {len(player['recent_minutes'])} completed club fixtures. That drives the minutes estimate to zero; the data does not establish an injury or a tactical reason. Monitor the next team sheet before buying.")
         else:
-            parts.append(f"Using {name}'s recent official minutes, the estimate is {projection['expected_minutes']:.0f} minutes "
+            parts.append(f"We project {projection['expected_minutes']:.0f} minutes "
                          f"and {projection['actions']:.1f} actions across {len(projection['fixtures'])} fixture" + ("s." if len(projection['fixtures']) > 1 else "."))
             threshold = DC_THRESHOLDS[player["position"]]
             hit_rate = player["hits"] / player["appearances"]
-            parts.append(f"{name} has reached the points threshold in {player['hits']} of {player['appearances']} appearances; "
-                         f"his positional target is {threshold} actions in each match, worth a maximum of two points per fixture.")
+            parts.append(f"{name} met the {threshold} action threshold in {player['hits']} of {player['appearances']} appearances, "
+                         "worth two points each time.")
             if len(projection["fixtures"]) > 1:
-                parts.append("The fixtures are scored separately; two sub-threshold games do not combine into a defensive-contribution award.")
+                parts.append("Actions cannot carry over between fixtures.")
             if len(player["recent_minutes"]) < 3:
-                parts.append(f"At {player['price']:.1f} million, this is a monitoring option: only {len(player['recent_minutes'])} current-club games support the minutes estimate.")
+                parts.append(f"At {player['price']:.1f} million, wait for more evidence on minutes.")
             elif player["recent_minutes"][-1] < 60:
-                parts.append(f"His latest appearance was {player['recent_minutes'][-1]:.0f} minutes, below the clean-sheet minutes threshold. Check his starting place before spending a transfer; the official data does not tell us why those minutes fell.")
+                parts.append(f"He played {player['recent_minutes'][-1]:.0f} minutes last time. Check his starting place before buying.")
             elif hit_rate >= 0.5:
-                parts.append(f"At {player['price']:.1f} million, {name}'s contribution points have arrived in at least half his appearances, supporting a place on a value shortlist for this scoring route rather than a prediction of attacking returns.")
+                parts.append(f"At {player['price']:.1f} million, shortlist him for defensive returns.")
             else:
-                parts.append(f"At {player['price']:.1f} million, {name}'s season action total has produced points in fewer than half his appearances; compare attacking upside and total projected points before using a transfer on him.")
+                parts.append(f"At {player['price']:.1f} million, check attacking upside before buying.")
     if player["transferred"]:
-        parts.append("The season total includes his previous club; the playing-time estimate uses only evidence from his current club.")
+        parts.append("Season totals include his former club. Minutes reflect his current club.")
     return cue, " ".join(parts)
 
 
@@ -136,22 +136,22 @@ def team_analysis(snapshot: dict[str, Any], team_id: int, rank: int, tier: str,
     per_match = team["actions"] / matches
     conceded_rate = team["conceded"] / matches
     clean_label = "clean sheet" if team['clean_sheets'] == 1 else "clean sheets"
-    parts = [f"{cue}: ranked {rank}, with {per_match:.1f} actions per match. {team['name']} have conceded {team['conceded']:.0f} goals "
-             f"and kept {team['clean_sheets']} {clean_label} in {matches} matches."]
-    parts.append(f"{team['name']}'s next schedule is {fixture_phrase(snapshot, int(team_id))}.")
+    parts = [f"{cue}: ranked {rank}, with {per_match:.1f} actions per match. They conceded {team['conceded']:.0f} goals "
+             f"and kept {team['clean_sheets']} {clean_label} in {matches} {'match' if matches == 1 else 'matches'}."]
+    parts.append(f"{team['name']} go into the next round {fixture_phrase(snapshot, int(team_id))}.")
     if clean_sheet is not None:
-        parts.append(f"The independent fixture model puts {team['name']}'s chance "
+        parts.append(f"The model puts {team['name']}'s chance "
                      f"of at least one clean sheet at {100 * clean_sheet:.0f} percent.")
     if tier == "high":
         if conceded_rate > 1:
-            parts.append(f"That is {conceded_rate:.1f} goals conceded per match for {team['name']} despite the busy defensive workload; individual action points may help, but this ranking does not establish a strong clean-sheet target.")
+            parts.append(f"At {conceded_rate:.1f} conceded per match, workload alone does not establish a strong clean-sheet target.")
         else:
-            parts.append(f"{team['name']}'s goals-conceded rate is {conceded_rate:.1f} per match; read that alongside the action volume rather than using either measure alone to choose a defender.")
+            parts.append(f"They concede just {conceded_rate:.1f} goals per match despite that workload.")
     elif tier == "low":
         if team["clean_sheets"] / matches >= 0.4:
-            parts.append(f"{team['name']}'s low action total comes alongside clean sheets in at least forty percent of matches, so low workload is not a reason by itself to avoid their defenders.")
+            parts.append(f"Despite fewer actions, they kept clean sheets in at least forty percent of matches.")
         else:
-            parts.append(f"{team['name']}'s lower workload means fewer observed actions, not a confirmed poor defence; judge individuals using minutes, price and other routes to points.")
+            parts.append("With fewer actions, weigh minutes and attacking upside.")
     elif clean_sheet is not None:
         parts.append(f"For {team['name']}, the clean-sheet estimate and the {team['clean_sheets']}-in-{matches} record answer a different question from the action ranking.")
     else:
@@ -210,7 +210,7 @@ def defcon_narration(namespace: dict[str, Any]) -> str:
             top_cues.append({"team_id": team_id, "anchor": spoken_anchor(cue)})
         elif rank > len(teams) - 3:
             bottom_cues.append({"team_id": team_id, "anchor": spoken_anchor(cue)})
-    parts.append("Use defensive actions to judge this particular points route. Check availability and minutes first, then compare price, attacking potential and total expected points. Next, we move to the transfer decision desk.")
+    parts.append("Check minutes, price and total expected points before making a transfer.")
     namespace["DEFCON_NARRATION_CUES"] = {
         "opening": spoken_anchor(opening.rstrip(".")), "individual": individuals, "team_intro": spoken_anchor(team_intro.rstrip(".")),
         "target_teams": top_cues, "avoid_intro": spoken_anchor(bottom_intro.rstrip(".")), "avoid_teams": bottom_cues,

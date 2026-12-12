@@ -24,7 +24,9 @@ function Broadcast({scene, media = false}) {
       <div className="brand" aria-label="FPL VORTEX"><Img src={vortexLogo} alt="FPL VORTEX original logo"/></div>
       <div className="heading">
         {value ? <>
-          <span className="value-board-kicker">Research estimate · official prices, availability and fixtures</span>
+          <span className="value-board-kicker">{value.modelDiagnostics?.forecast_source === 'phase10'
+            ? 'Phase 10 · fixture projections'
+            : 'Research estimate · form, minutes and fixture difficulty'}</span>
           <h1>Value Board <span>– Gameweek {scene.valueBoard.nextGameweek}</span></h1>
           <div className="vb-total" aria-label="Squad value, bank and projected points">
             <div><span>Squad value</span><strong>£{scene.valueBoard.totalCost.toFixed(1)}m</strong></div>

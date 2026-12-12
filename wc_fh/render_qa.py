@@ -52,10 +52,15 @@ def polish_visual_settings(scene: dict[str, Any]) -> None:
         theme["primary"] = "#FF8A35"
     animation = scene.get("animation")
     if isinstance(animation, dict):
+        # Keep short measured cues readable. Reserve half the shortest cue
+        # for the settled card after the entrance and four statistic reveals.
+        spans = [cue["end"] - cue["start"] for cue in scene.get("narration_timeline", [])
+                 if "end" in cue and "start" in cue]
+        scale = min(1.0, min(spans, default=1.8) / 1.8)
         if animation.get("card_entry_seconds") == 0.45:
-            animation["card_entry_seconds"] = 0.50
+            animation["card_entry_seconds"] = 0.50 * scale
         if animation.get("stat_stagger_seconds") == 0.12:
-            animation["stat_stagger_seconds"] = 0.10
+            animation["stat_stagger_seconds"] = 0.10 * scale
 
 
 def verified_visual(factory: Callable[..., Any], scene: dict[str, Any], contract: dict[str, Any],

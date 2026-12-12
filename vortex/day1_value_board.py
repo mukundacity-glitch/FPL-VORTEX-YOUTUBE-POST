@@ -7,7 +7,7 @@ research-model forecasts. It never substitutes screenshot values.
 """
 from collections import Counter
 from itertools import combinations
-from math import isfinite
+from math import fsum, isfinite
 
 SQUAD_BUDGET = 100
 FPL_FINAL_GAMEWEEK = 38
@@ -40,7 +40,9 @@ def _best_xi(players, gw):
         counts = Counter(p["position"] for p in xi)
         if any(not lo <= counts.get(pos, 0) <= hi for pos, (lo, hi) in FORMATION.items()):
             continue
-        score = sum(p["weekly"][gw] for p in xi)
+        # MY-FPL-DATA master_five_week_lineups._lineup_oracle (99bbd547).
+        marks = [p["weekly"][gw] for p in xi]
+        score = fsum(marks) + max(marks)
         valid.append((score, tuple(sorted(p["id"] for p in xi)), xi))
     if not valid:
         raise ValueError("No legal starting XI available")
@@ -143,7 +145,7 @@ def build_value_board(*, gameweek, squad, forecasts, fixtures, teams,
         vice = sorted((p for p in xi if p["id"] != captain["id"]),
                       key=lambda p: (-p["weekly"][gw], p["id"]))[0]
         # Projected captain multiplier is an estimate; live FPL scoring remains canonical.
-        xpts = sum(p["weekly"][gw] for p in xi) + captain["weekly"][gw]
+        xpts = fsum(p["weekly"][gw] for p in xi) + captain["weekly"][gw]
         projections.append({"gameweek": gw, "xpts": round(xpts, 2)})
         lineups[gw] = (xi, lineup_ids, captain["id"], vice["id"])
 

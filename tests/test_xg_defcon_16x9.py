@@ -54,7 +54,7 @@ class XGDefcon16x9ContractTests(unittest.TestCase):
         self.assertIn("outro.mp3", pipeline)
         self.assertIn("Background_music.mp3", pipeline)
         self.assertIn("VOICE = \"en-GB-RyanNeural\"", renderer)
-        self.assertIn('VOICE_RATE = "+6%"', renderer)
+        self.assertIn('VOICE_RATE = "+4%"', renderer)
         self.assertIn('VOICE_PITCH = "-2Hz"', renderer)
         self.assertIn("edge-tts==7.2.8", workflow)
         self.assertIn("captions.vtt", renderer)

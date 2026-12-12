@@ -38,9 +38,9 @@ class MasterplanBrowserTests(unittest.TestCase):
             shell.touch()
             with patch.dict(os.environ, {"VX_REMOTION_BROWSER_EXECUTABLE": "/full/chrome"}):
                 args = masterplan_browser_arguments(project, "/pinned/remotion")
-            self.assertEqual(args, [f"--browser-executable={shell}", "--chrome-mode=headless-shell"])
+            self.assertEqual(args, [f"--browser-executable={shell.resolve()}", "--chrome-mode=headless-shell"])
             run.assert_called_once_with(["/pinned/remotion", "browser", "ensure", "--chrome-mode=headless-shell"],
-                                        cwd=project, check=True)
+                                        cwd=project.resolve(), check=True)
 
     def test_failed_or_missing_shell_never_falls_back_to_full_chrome(self):
         with tempfile.TemporaryDirectory() as directory, patch("wc_fh.masterplan_capture.subprocess.run") as run:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 import tempfile
 import unittest
@@ -72,9 +73,22 @@ class SafeRuntimeStatusTests(unittest.TestCase):
 
     def test_workflow_keeps_tracebacks_private_and_does_not_change_upload_gate(self):
         workflow = Path(".github/workflows/day-3.yml").read_text(encoding="utf-8")
-        body = workflow.split("- name: Run final Day 3 notebook", 1)[1].split(
-            "- name: Verify Day 3 render evidence", 1)[0]
-        self.assertIn("--status-file", body)
-        self.assertIn(">/dev/null 2>&1", body)
-        self.assertIn("exit \"$code\"", body)
-        self.assertNotIn("upload-artifact", body)
+        # The active workflow exports private previews only. If the notebook
+        # step returns, also enforce its original error-handling contract.
+        self.assertIn("permissions:\n  contents: read", workflow)
+        self.assertNotIn("day3.publish", workflow)
+        self.assertNotIn("YOUTUBE_", workflow)
+        self.assertIn("python src/data/export_gw_payload.py --output gw_payload.json", workflow)
+        self.assertNotRegex(workflow, r"(?i)(?:echo|print).*FPL_(?:SESSION_COOKIE|DATA_READ_TOKEN)")
+        uploads = [step for step in re.split(r"(?m)^      - ", workflow)
+                   if step.startswith("uses: actions/upload-artifact@")]
+        self.assertTrue(uploads)
+        for upload in uploads:
+            self.assertIn("retention-days: 7", upload)
+            self.assertNotRegex(upload, r"(?i)\.log|traceback|execution|\.env|\.ipynb|\.git/")
+        for step in re.split(r"(?m)^      - ", workflow):
+            if "day3.run_notebook" in step or "day3/run_notebook.py" in step:
+                self.assertIn("--status-file", step)
+                self.assertIn(">/dev/null 2>&1", step)
+                self.assertIn('exit "$code"', step)
+                self.assertNotIn("upload-artifact", step)

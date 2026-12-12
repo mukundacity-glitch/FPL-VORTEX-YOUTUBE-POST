@@ -30,7 +30,7 @@ is authorized as part of this change.
   heading/label legibility, all logos and the unchanged frame at every actual
   scene before marking ready. Full-data, thumbnail and motion QA are not
   established by source compilation or synthetic format tests.
-- Draft 854×480 at 5 fps; Final 3840×2160 at 30 fps. Both private only.
+- Draft 854×480 at 10 fps; Final 3840×2160 at 30 fps. Both private only.
   The live upload path verifies actual dimensions and playback rate; it
   reconciles the owner channel's private history using a season/GW/quality tag
   and refuses blind same-run retries. Draft never gets the Final tag.
@@ -62,3 +62,20 @@ simulation and output parity. Do not start the user's production workflow.
   preview, and their ten official badges were decoded.
 - No production video, actual upload or unattended full-episode timing is
   claimed. The live runner must still pass its measured media gates.
+
+## Live ranking and narration
+
+The runner imports `day2/model_risk.py` for differential ranking and exposure
+risk scores. This is a byte-for-byte copy of MY-FPL-DATA
+`fpl_vortex_core/src/fpl_vortex_core/adapters/day2_risk.py` at
+`99bbd5471c3224e43cb50a55d90f6d82e8aa65b6`. Its SHA-256 is
+`26c0f6b108e76d8c1a3227e7e415a37f8e5d2bef88e3c4a6ac35bd5622d417ac`.
+It expects complete qualified and enriched cohorts. The pinned notebook
+still supplies minutes, fixture strengths and expected points. The fixture
+adjustment now counts scheduled matches in the requested Gameweeks, including
+doubles and blanks. No research forecasts enter the episode.
+
+Scene 5 measures each spoken card separately. Scene 6 binds the highlight
+rail to the existing four WordBoundary windows. Model support is scored
+out of 100 and observed exposure remains a percentage. When no player meets
+the approval criteria, the sixth card retains its own recommendation.

@@ -87,6 +87,10 @@ def narration_parts(board, *, compact=False):
         f"the starting eleven and captain are forecast at {horizon_total:.1f} points, "
         f"or {average_week:.1f} a week. Treat that as a research estimate, not a promise."
     )]
+    if compact:
+        parts = [(None, f"Gameweek {gameweek}. This squad costs {price(board['totalCost'])}. "
+                  f"Our {horizon}-week estimate is {horizon_total:.1f} points including captaincy, "
+                  f"or {average_week:.1f} per week.")]
     changes = board.get("selectionChanges", {})
     removed, added = changes.get("omitted", []), changes.get("added", [])
     if removed and added and board.get("preferredCost", 0) and board["preferredCost"] > board["budget"]:
@@ -105,10 +109,14 @@ def narration_parts(board, *, compact=False):
             signal = str(player.get("modelSignal") or "LIMITED").upper()
 
             if compact:
-                if position == "GK" and index == 0:
+                if player["id"] == captain["id"]:
+                    vice = next(p for p in starters if p.get("viceCaptain"))
+                    gap = float(f"{points:.1f}") - float(f"{vice['nextGwXpts']:.1f}")
+                    line = f"Captain {name}, {points:.1f} projected points."
+                    if round(gap, 1) > 0:
+                        line += f" That’s {gap:.1f} ahead of {_speaking_name(vice)}."
+                elif position == "GK" and index == 0:
                     line = f"{name} starts in goal, at {points:.1f} projected points."
-                elif player["id"] == captain["id"]:
-                    line = f"{name} leads the starting eleven's forecast at {points:.1f} points."
                 else:
                     line = f"{name} projects at {points:.1f} points."
             elif player["id"] == captain["id"]:
@@ -149,6 +157,9 @@ def narration_parts(board, *, compact=False):
                     f"{round(float(expected_minutes))} minutes modelled."
                 )
             parts.append((player["id"], line))
+    if compact:
+        parts.append((None, "Check late team news before the deadline."))
+        return parts
     parts.append((
         None,
         f"The available {horizon}-Gameweek outlook is built from official prices, availability, "
@@ -267,7 +278,7 @@ def integrate(output_root, *, remotion_root):
     qa_file = data / "final_video_qa.json"
     qa = json.loads(qa_file.read_text())
     review = json.loads((data / "gw_review_package.json").read_text())
-    board = make_live_value_board()
+    board = make_live_value_board(phase10_dir=data / "PHASE10_PLAYER_EXPECTED_POINTS")
     _check_previous_program(qa, review, board)
     originals = sorted(mp4_dir.glob("*COMBINED*.mp4"))
     audios = sorted(mp3_dir.glob("*COMBINED*.mp3"))
@@ -283,14 +294,12 @@ def integrate(output_root, *, remotion_root):
         work = Path(staging)
         public = remotion_root / "public"
         assets = public / "value-assets"
-        parts = narration_parts(board)
+        parts = narration_parts(board, compact=True)
         if any(not line.strip() or re.search(r"\(xxx\)|\[MISSING DATA:", line, re.I)
                for _, line in parts):
             raise RuntimeError("Unresolved or empty Scene 05 narration")
         voice, cues, voice_duration = asyncio.run(render_voice(parts, work))
         scene_limit = min(SCENE_LIMIT_SECONDS, DAY1_MAX_EXPORT_SECONDS - before_seconds)
-        if voice_duration + .55 >= scene_limit:
-            voice, cues, voice_duration = asyncio.run(render_voice(narration_parts(board, compact=True), work))
         if voice_duration + .55 >= scene_limit:
             raise RuntimeError(
                 f"Scene 05 exceeds its {scene_limit:.1f}s remaining export allowance"

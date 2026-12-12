@@ -18,7 +18,15 @@ class GraphicsTests(unittest.TestCase):
         colors = dict(gold='#F5C542', cyan='#22D3EE', navy='#070D1F', white='#FFFFFF', red='#EF4444',
                       yellow='#FACC15', green='#22C55E', grey='#94A3B8', grey_text='#CBD5E1')
         (cls.design / 'tokens.json').write_text(json.dumps({'colors':colors}))
-        font = Path(ImageFont.truetype('DejaVuSans.ttf', 50).path)
+        # Use a real scalable system font on Linux, macOS or Windows.
+        for family in ('DejaVuSans.ttf', 'Arial.ttf', 'arial.ttf'):
+            try:
+                font = Path(ImageFont.truetype(family, 50).path)
+                break
+            except OSError:
+                continue
+        else:
+            raise RuntimeError('Graphics tests need DejaVu Sans or Arial')
         for name in cls.config['font_files'].values():
             dest = cls.design / 'fonts' / name
             dest.parent.mkdir(parents=True, exist_ok=True)

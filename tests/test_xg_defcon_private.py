@@ -56,7 +56,7 @@ class PrivateDraftTests(unittest.TestCase):
         self.assertEqual(params["body"]["status"], {"privacyStatus": "private", "selfDeclaredMadeForKids": False})
         self.assertIn(self.marker, params["body"]["snippet"]["tags"])
         self.assertEqual(params["media_body"], "fixture")
-        self.media.assert_called_once_with(self.file)
+        self.media.assert_called_once_with(self.file.resolve())
         self.assertNotIn("test-video-id", self.log.getvalue())
         self.assertFalse((self.root / "public_upload.json").exists())
         self.service.videos().update.assert_not_called()

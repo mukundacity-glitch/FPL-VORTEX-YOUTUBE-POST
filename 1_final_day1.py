@@ -11003,13 +11003,12 @@ def _vx_phase10_set_piece_role(row):
 # ----------------------------------------------------------------
 # PLAYER EVIDENCE FEATURES
 # ----------------------------------------------------------------
-def _vx_phase10_weighted_mean(values, weights):
-    v = np.asarray(values, dtype=float)
-    w = np.asarray(weights, dtype=float)
-    mask = np.isfinite(v) & np.isfinite(w) & (w > 0)
-    if not np.any(mask):
-        return np.nan
-    return float(np.average(v[mask], weights=w[mask]))
+# MY-FPL-DATA original_day1 adapter, vendored with its source manifest.
+from day1_math.adapters import original_day1 as _day1_core
+from day1_math.adapters.original_day1 import (
+    _vx_phase10_weighted_mean, _vx_phase10_expected_floor_poisson,
+    _vx_phase10_prob_ge_poisson, _vx_phase10_return_stats,
+)
 
 
 def _vx_phase10_shrunk_rate(player_frame, numer, position, prior_col):
@@ -11301,24 +11300,6 @@ for _tid, _idx in phase10_player_features.groupby("team_id").groups.items():
 # ----------------------------------------------------------------
 # EXPECTED-POINTS MATH HELPERS
 # ----------------------------------------------------------------
-def _vx_phase10_expected_floor_poisson(mu, divisor, tail=30):
-    mu = float(max(0.0, mu))
-    probs = [math.exp(-mu)]
-    for k in range(1, int(tail) + 1):
-        probs.append(probs[-1] * mu / k)
-    # Remaining tail is negligible for football-count means at chosen support.
-    return float(sum((k // int(divisor)) * probs[k] for k in range(len(probs))))
-
-
-def _vx_phase10_prob_ge_poisson(mu, threshold, tail=40):
-    mu = float(max(0.0, mu))
-    p = math.exp(-mu)
-    cdf = p if threshold > 0 else 0.0
-    for k in range(1, int(threshold)):
-        p = p * mu / k
-        cdf += p
-    return float(np.clip(1.0 - cdf, 0.0, 1.0))
-
 # Basic mathematical self-checks.
 if not math.isclose(_vx_phase10_expected_floor_poisson(0.0, 2), 0.0, abs_tol=1e-12):
     raise RuntimeError("Phase 10 Poisson floor helper self-test failed")
@@ -11331,52 +11312,21 @@ if not (0.0 <= _vx_phase10_prob_ge_poisson(2.0, 3) <= 1.0):
 _prob_idx = fixture_probabilities_model_only.set_index("fixture_id", drop=False)
 _feature_by_team = {int(t): g.copy() for t, g in phase10_player_features.groupby("team_id", sort=False)}
 
+# Group once instead of rescanning the full role table for every simulation.
+_phase10_history = {}
+if not _role.empty:
+    for _code, _rows in _role.groupby(pd.to_numeric(_role["player_code"], errors="coerce"), sort=False):
+        _phase10_history[int(_code)] = list(zip(
+            pd.to_numeric(_rows["minutes_played"], errors="coerce").fillna(0.0),
+            pd.to_numeric(_rows["recency_weight"], errors="coerce").fillna(0.0),
+        ))
+
+
 def _vx_phase10_minutes_distribution(player_code, appearance_probability, sixty_probability, expected_minutes):
-    """Three-state minutes PMF matching current appearance/60+/mean constraints.
-
-    Nonlinear FPL scoring is integrated over this PMF instead of evaluating at
-    mean minutes. Historical minutes set the typical short/long minute locations;
-    current availability/overrides set the probability masses.
-    """
-    app = float(np.clip(appearance_probability, 0.0, 1.0))
-    p60 = float(np.clip(sixty_probability, 0.0, app))
-    target = float(np.clip(expected_minutes, 0.0, 90.0))
-    p_short = max(0.0, app - p60)
-    p_long = p60
-
-    rg = _role.loc[pd.to_numeric(_role.get("player_code", pd.Series(dtype=float)), errors="coerce").eq(int(player_code))].copy() if not _role.empty else pd.DataFrame()
-    short_m, long_m = 30.0, 75.0
-    if not rg.empty:
-        mins_hist = pd.to_numeric(rg.get("minutes_played", 0), errors="coerce").fillna(0.0)
-        ww = pd.to_numeric(rg.get("recency_weight", 1.0), errors="coerce").fillna(0.0)
-        sh = (mins_hist > 0) & (mins_hist < 60)
-        lg = mins_hist >= 60
-        if sh.any():
-            val = _vx_phase10_weighted_mean(mins_hist.loc[sh], ww.loc[sh])
-            if np.isfinite(val): short_m = float(np.clip(val, 1.0, 59.0))
-        if lg.any():
-            val = _vx_phase10_weighted_mean(mins_hist.loc[lg], ww.loc[lg])
-            if np.isfinite(val): long_m = float(np.clip(val, 60.0, 90.0))
-
-    # Reconcile the support values to the current expected-minutes constraint.
-    if p_long > 1e-12:
-        long_m = float((target - p_short * short_m) / p_long)
-        if long_m < 60.0 or long_m > 90.0:
-            long_m = float(np.clip(long_m, 60.0, 90.0))
-            if p_short > 1e-12:
-                short_m = float(np.clip((target - p_long * long_m) / p_short, 1.0, 59.0))
-    elif p_short > 1e-12:
-        short_m = float(np.clip(target / p_short, 1.0, 59.0))
-
-    pmf = []
-    p0 = max(0.0, 1.0 - app)
-    if p0 > 1e-12: pmf.append((0.0, p0))
-    if p_short > 1e-12: pmf.append((short_m, p_short))
-    if p_long > 1e-12: pmf.append((long_m, p_long))
-    total = sum(p for _, p in pmf)
-    if total <= 0:
-        return [(0.0, 1.0)]
-    return [(float(m), float(p / total)) for m, p in pmf]
+    return _day1_core._vx_phase10_minutes_distribution(
+        player_code, appearance_probability, sixty_probability, expected_minutes,
+        _phase10_history.get(int(player_code), []),
+    )
 
 
 PHASE10_FIXTURE_FIELDS = (
@@ -11545,112 +11495,21 @@ if phase10_player_fixture_expected_points.empty:
 # This does NOT replace fixture_expected_points. It adds an explicit return
 # distribution for captaincy/risk analysis while preserving the analytic mean
 # as the canonical xPts forecast.
-PHASE10_RETURN_SIMULATIONS = 1600
-PHASE10_RETURN_SEED = 2627
+PHASE10_RETURN_SIMULATIONS = _day1_core.PHASE10_RETURN_SIMULATIONS
+PHASE10_RETURN_SEED = _day1_core.PHASE10_RETURN_SEED
 PHASE10_RETURN_MODEL = "APPROX_JOINT_EVENT_MONTE_CARLO_V1"
 _phase10_feature_idx = phase10_player_features.set_index("player_id", drop=False)
 _phase10_return_samples = {}
 
-def _vx_phase10_return_stats(samples):
-    a = np.asarray(samples, dtype=float)
-    if a.size == 0 or not np.isfinite(a).any():
-        return {
-            "return_mc_mean": np.nan, "return_mc_std": np.nan,
-            "return_p10": np.nan, "return_p25": np.nan, "return_p50": np.nan,
-            "return_p75": np.nan, "return_p90": np.nan,
-            "prob_10_plus": np.nan, "prob_15_plus": np.nan,
-        }
-    return {
-        "return_mc_mean": float(np.mean(a)),
-        "return_mc_std": float(np.std(a, ddof=0)),
-        "return_p10": float(np.quantile(a, 0.10)),
-        "return_p25": float(np.quantile(a, 0.25)),
-        "return_p50": float(np.quantile(a, 0.50)),
-        "return_p75": float(np.quantile(a, 0.75)),
-        "return_p90": float(np.quantile(a, 0.90)),
-        "prob_10_plus": float(np.mean(a >= 10.0)),
-        "prob_15_plus": float(np.mean(a >= 15.0)),
-    }
-
 def _vx_phase10_simulate_fixture_return(row):
-    pid = int(row["player_id"]); pcode = int(row["player_code"]); fid = int(row["fixture_id"])
+    pid = int(row["player_id"])
     feat = _phase10_feature_idx.loc[pid] if pid in _phase10_feature_idx.index else None
     if isinstance(feat, pd.DataFrame):
         feat = feat.iloc[0]
-    rng = np.random.default_rng(PHASE10_RETURN_SEED + fid * 100003 + pid * 97)
-    n = int(PHASE10_RETURN_SIMULATIONS)
-    app = float(np.clip(row["appearance_probability"], 0.0, 1.0))
-    p60 = float(np.clip(row["sixty_minute_probability"], 0.0, app))
-    em = float(np.clip(row["expected_minutes"], 0.0, 90.0))
-    pmf = _vx_phase10_minutes_distribution(pcode, app, p60, em)
-    mins_vals = np.asarray([m for m, _ in pmf], dtype=float)
-    probs = np.asarray([p for _, p in pmf], dtype=float)
-    probs = probs / probs.sum()
-    mins = rng.choice(mins_vals, size=n, p=probs)
-    played = mins > 0
-    sixty = mins >= 60.0
-    pts = played.astype(float) + sixty.astype(float)
+    return _day1_core._vx_phase10_simulate_fixture_return(
+        row, feat, _phase10_history.get(int(row["player_code"]), []),
+    )
 
-    expected_frac = float(sum((m / 90.0) * p for m, p in pmf))
-    mu_goal = float(row.get("expected_nonpenalty_goals", 0.0) or 0.0) + float(row.get("expected_penalty_goals", 0.0) or 0.0)
-    mu_assist = float(row.get("assist_points", 0.0) or 0.0) / max(PHASE10_ASSIST_POINTS, 1e-9)
-    if expected_frac > 1e-12:
-        goal_rate90 = max(0.0, mu_goal / expected_frac)
-        assist_rate90 = max(0.0, mu_assist / expected_frac)
-        goals = rng.poisson(goal_rate90 * mins / 90.0)
-        assists = rng.poisson(assist_rate90 * mins / 90.0)
-    else:
-        goals = np.zeros(n, dtype=int); assists = np.zeros(n, dtype=int)
-    pos = str(row["position"])
-    pts += goals * PHASE10_GOAL_POINTS.get(pos, 0.0)
-    pts += assists * PHASE10_ASSIST_POINTS
-
-    lam_against = float(row.get("opponent_projected_goals", 0.0) or 0.0)
-    conceded = rng.poisson(np.maximum(0.0, lam_against * mins / 90.0))
-    if PHASE10_CS_POINTS.get(pos, 0.0) > 0:
-        pts += (sixty & (conceded == 0)).astype(float) * PHASE10_CS_POINTS[pos]
-    if pos in {"GK", "DEF"}:
-        pts -= np.floor(conceded / 2.0)
-
-    if feat is not None and pos == "GK":
-        saves90 = float(max(0.0, feat.get("saves_per90", 0.0) or 0.0))
-        saves = rng.poisson(saves90 * mins / 90.0)
-        pts += np.floor(saves / 3.0)
-        psave_rate = float(max(0.0, feat.get("penalty_saves_per_appearance", 0.0) or 0.0))
-        pts += rng.poisson(psave_rate, size=n) * played.astype(int) * PHASE10_PENALTY_SAVE_POINTS
-
-    if feat is not None:
-        # DEFCON and bonus are sampled conditional on appearing. Bonus evidence is
-        # current-regime only; before enough 2026/27 evidence exists its mean is zero,
-        # avoiding contamination from the previous BPS rules.
-        defcon_uncond = float(np.clip(feat.get("defcon_probability", 0.0) or 0.0, 0.0, 1.0))
-        defcon_cond = float(np.clip(defcon_uncond / app, 0.0, 1.0)) if app > 1e-12 else 0.0
-        pts += (rng.random(n) < defcon_cond).astype(float) * played.astype(float) * PHASE10_DEFCON_POINTS
-
-        bonus_uncond = float(np.clip(feat.get("bonus_probability", 0.0) or 0.0, 0.0, 1.0))
-        bonus_cond = float(np.clip(bonus_uncond / app, 0.0, 1.0)) if app > 1e-12 else 0.0
-        bonus_mean_app = float(np.clip(feat.get("bonus_points_per_appearance", 0.0) or 0.0, 0.0, 3.0))
-        bonus_hit = (rng.random(n) < bonus_cond) & played
-        if bonus_cond > 1e-12:
-            award_mean = float(np.clip(bonus_mean_app / bonus_cond, 1.0, 3.0))
-            lo = int(math.floor(award_mean)); hi = int(math.ceil(award_mean))
-            if hi == lo:
-                award = np.full(n, lo, dtype=float)
-            else:
-                award = lo + (rng.random(n) < (award_mean - lo)).astype(float)
-            pts += bonus_hit.astype(float) * award
-
-        # Rare negatives are sampled as count processes conditional on playing.
-        for col, score in (
-            ("yellow_cards_per_appearance", PHASE10_YELLOW_POINTS),
-            ("red_cards_per_appearance", PHASE10_RED_POINTS),
-            ("own_goals_per_appearance", PHASE10_OWN_GOAL_POINTS),
-            ("penalty_misses_per_appearance", PHASE10_PENALTY_MISS_POINTS),
-        ):
-            rate = float(max(0.0, feat.get(col, 0.0) or 0.0))
-            pts += rng.poisson(rate, size=n) * played.astype(int) * float(score)
-
-    return pts.astype(float)
 
 _phase10_dist_rows = []
 for _i, _r in phase10_player_fixture_expected_points.iterrows():
@@ -11793,6 +11652,7 @@ phase10_player_gameweek_expected_points.to_json(PHASE10_GAMEWEEK_PATH, orient="r
 phase10_player_horizon_expected_points.to_json(PHASE10_HORIZON_PATH, orient="records", date_format="iso", indent=2)
 
 PHASE10_SUMMARY = {
+    "fixture_sha256": hashlib.sha256(PHASE10_FIXTURE_PATH.read_bytes()).hexdigest(),
     "phase10_version": PHASE10_VERSION,
     "calculated_at": PHASE10_TIMESTAMP,
     "output_mode": PHASE10_OUTPUT_MODE,
