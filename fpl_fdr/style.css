@@ -433,3 +433,14 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 .capture .approved-template.rotation .rotation-grid td:has(> :nth-child(3)) .fixture :is(b,.fdr-value){font-size:32px}
 .capture .approved-template.rotation :is(.context,.legend){font-size:32px}
 @media(max-width:750px){.elite-note{text-align:left}.rotation-grid{min-width:850px}}
+
+/* Apply measured row capacity only to the new production captures. */
+.capture .approved-template.full-season .metric>.fixture:only-child{height:var(--fit-row,156px)}
+.capture .approved-template.full-season .metric:has(>.fixture:nth-child(2))>.fixture{height:calc((var(--fit-row,156px) - 4px)/2)}
+.capture .approved-template.full-season .metric:has(>.fixture:nth-child(3))>.fixture{height:calc((var(--fit-row,156px) - 6px)/3)}
+.capture .approved-template.calendar .day-card{height:var(--fit-row,152px)}
+.capture .approved-template.calendar [data-games="2"] .day-card{height:calc((var(--fit-row,152px) - 4px)/2)}
+.capture .approved-template.calendar [data-games="3"] .day-card{height:calc((var(--fit-row,152px) - 6px)/3)}
+.capture .approved-template.rotation .rotation-grid :is(.fixture,.number,.rotation-rest){height:var(--fit-row,150px);min-height:0}
+.capture .approved-template.rotation .rotation-grid td:has(> :nth-child(2))>:is(.fixture,.number,.rotation-rest){height:calc((var(--fit-row,150px) - 4px)/2)}
+.capture .approved-template.rotation .rotation-grid td:has(> :nth-child(3))>:is(.fixture,.number,.rotation-rest){height:calc((var(--fit-row,150px) - 6px)/3)}
