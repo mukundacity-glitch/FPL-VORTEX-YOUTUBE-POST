@@ -21,7 +21,7 @@ from .excel import export as excel_export
 from .feeds import Client, bootstrap as validate_bootstrap, fixtures as validate_fixtures
 from .normalise import matches
 from .probabilities import band, calibrated, score_matrix, summary
-from .render import export as render_export
+from .planning import export as render_export
 from .source import collect, module
 from .strength import fit
 
@@ -351,7 +351,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         stage('Upload and verify dedicated Google Drive outputs')
         next_events = [e['id'] for e in boot['events'] if deadlines[e['id']] > now]
         gw = min(next_events) if next_events else max(events)
-        drive.publish(output, season, output/'state.json', summary_report=summary_report)
+        drive.publish_planning(output, season, output/'state.json', summary_report=summary_report)
     if not snapshot:
         state_path.write_text(json.dumps(new_state,indent=2))
     return summary_report
