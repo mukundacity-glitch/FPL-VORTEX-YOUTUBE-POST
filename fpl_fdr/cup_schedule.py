@@ -13,6 +13,8 @@ from .schedule import instant, _club_key, _club_lookup
 
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 FA = "https://www.thefa.com/competitions/thefacup/fixtures"
+UEFA = "https://match.uefa.com/v5/matches"
+UEFA_COMPETITIONS = {1: 'UCL', 3: 'UEL', 2019: 'UEC'}
 LEAGUES = {
     "eng.fa": ("FA_CUP", "FAC"),
     "eng.league_cup": ("LEAGUE_CUP", "EFL"),
@@ -98,6 +100,87 @@ def espn_events(client, teams, now, *, days=63):
                     break
         status[code]=f"{count} club entries; {good} windows read, {failed} failed"
     return rows,status
+
+def uefa_rows(data, competition_id, season_year):
+    """Validate the published UEFA match envelope, without inventing dates."""
+    if isinstance(data, dict):
+        data = data.get("matches", data.get("data"))
+    if not isinstance(data, list):
+        raise ValueError("Invalid UEFA match list")
+    ids = set()
+    for row in data:
+        if not isinstance(row, dict) or not row.get("id") or row["id"] in ids:
+            raise ValueError("Invalid UEFA match identity")
+        ids.add(row["id"])
+        if str((row.get("competition") or {}).get("id")) != str(competition_id):
+            raise ValueError("Wrong UEFA competition")
+        if row.get("seasonYear") is not None and str(row["seasonYear"]) != str(season_year):
+            raise ValueError("Wrong UEFA season")
+    return data
+
+
+def uefa_events(client, teams, now, *, days=63):
+    """No-key official UEFA front-end fixture feed, independent of odds/ESPN."""
+    result, statuses = [], {}
+    season = now.year + (now.month >= 7)
+    aliases = _club_lookup(teams)
+
+    def name(team):
+        translations = team.get("translations") or {}
+        values = [team.get("internationalName")]
+        values += [(translations.get(key) or {}).get("en") for key in
+                   ("displayName", "displayOfficialName", "shortName")]
+        values = [v for v in values if isinstance(v, str) and v.strip()]
+        return next((v for v in values if _club_key(v) in aliases), values[0] if values else None)
+
+    for competition_id, code in UEFA_COMPETITIONS.items():
+        count, pages, seen = 0, 0, set()
+        complete = False
+        for offset in range(0, 1200, 100):
+            params = {"competitionId": competition_id, "seasonYear": season,
+                      "limit": 100, "offset": offset}
+            try:
+                feed = client.feed(f"schedule_uefa_{competition_id}_{season}_{offset}",
+                    UEFA, "schedule", lambda d: uefa_rows(d, competition_id, season),
+                    params=params, allow_stale=False, force_refresh=True)
+                if feed.stale:
+                    raise ValueError("Stale UEFA schedule")
+                matches = uefa_rows(feed.data, competition_id, season)
+                identities = {str(m["id"]) for m in matches}
+                if len(matches) > 100 or seen.intersection(identities):
+                    raise ValueError("UEFA pagination did not advance")
+                seen.update(identities)
+                chunk = []
+                for m in matches:
+                    if m.get("status") != "UPCOMING":
+                        continue
+                    raw = (m.get("kickOffTime") or {}).get("dateTime")
+                    if not raw:
+                        continue
+                    when = instant(raw)
+                    if not now < when <= now + timedelta(days=days):
+                        continue
+                    home, away = m.get("homeTeam") or {}, m.get("awayTeam") or {}
+                    if home.get("isPlaceHolder") or away.get("isPlaceHolder"):
+                        continue
+                    h, a = name(home), name(away)
+                    if not h or not a:
+                        continue
+                    chunk.extend(entries(teams, "EUROPE", code, str(m["id"]),
+                        h, a, when, UEFA + "?" + urlencode(params), "UEFA",
+                        feed.as_of_utc, neutral=m.get("neutralVenue") is True))
+                result.extend(chunk)
+                count += len(chunk)
+                pages += 1
+                if len(matches) < 100:
+                    complete = True
+                    break
+            except (RuntimeError, ValueError, KeyError, TypeError, AttributeError):
+                break
+        statuses[code] = f"{count} club entries; {pages} pages read; " + (
+            "pagination complete" if complete else "coverage incomplete")
+    return result, statuses
+
 
 class FixtureTable(HTMLParser):
     """Extract actual table cells only; never infer times from prose."""
