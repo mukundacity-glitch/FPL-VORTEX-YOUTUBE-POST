@@ -33,7 +33,7 @@ def competition_slots(payload, assets, config, mode):
         badge = assets["badges"].get(str(team["id"]))
         logo = f'<img src="{badge}" alt="">' if badge else ''
         name = html.escape(team["name"],quote=True)
-        line = f'<tr data-team="{team["id"]}" data-name="{name}" data-fdr="{avg if avg is not None else 99}" data-goals="0" data-cs="0"><th class="team" scope="row"><span class="rank"></span>{logo}<span>{name}</span></th>'
+        line = f'<tr data-team="{team["id"]}" data-name="{name}" data-fdr="{avg if avg is not None else 99}" data-goals="0" data-cs="0"><th class="team" scope="row"><div class="comp-club"><span class="rank"></span><span class="comp-club-badge">{logo}</span><span class="comp-club-name">{name}</span></div></th>'
         for at,kind,row in (games+[(None,"PL",p) for p in pending])[:count]:
             date = at.astimezone(et).strftime("%d.%m · %H:%M") if at else "DATE TBD"
             if kind=="PL":

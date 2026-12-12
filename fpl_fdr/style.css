@@ -533,3 +533,13 @@ body:not(.capture) .rolling .rolling-grid .number{font-size:17px}
 .capture .approved-template.competition-six .comp-divider{padding:0 4px}
 .capture .approved-template.competition-six .comp-unavailable{font-size:43px}
 .capture .approved-template.competition-six .competition-slots .avg{font-size:52px}
+
+/* Keep the rank, crest and wrapped full name inside the actual club track. */
+.competition-six .competition-slots th.team{white-space:normal}
+.competition-six .comp-club{display:grid;grid-template-columns:1.75em 1.7em minmax(0,1fr);align-items:center;gap:.25em;width:100%;min-width:0;line-height:1.08}
+.competition-six .comp-club .rank{width:auto;text-align:center}
+.competition-six .comp-club-badge{display:flex;align-items:center;justify-content:center;min-width:0}
+.competition-six .comp-club .comp-club-badge img{display:block;width:1.55em;height:1.55em;max-width:100%;object-fit:contain;margin:0}
+.competition-six .comp-club-name{min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.capture .approved-template.competition-six .competition-slots tbody th.team{font-size:40px;padding:0 9px}
+.capture .approved-template.competition-six .competition-slots .comp-club .comp-club-badge img{width:57px;height:57px;margin:0}
