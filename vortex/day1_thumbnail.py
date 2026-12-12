@@ -180,13 +180,30 @@ def generate_and_upload(root, *, generate_only=False):
     hook = read_json(data / "day1_title_hook.json")
     board = read_json(data / "scene05_value_board.json")
     gw, question, players = select_content(package, hook, board)
-    records = read_json(data / "day1_thumbnail_portraits.json")
-    if records.get("gameweek") != gw:
-        raise ValueError("Thumbnail portrait snapshot is from a different gameweek")
+    records = {}
+    audit_dir = Path("/content/FPL_VORTEX_FIRST_DAY_WORK/wc_fh_official_images")
+    audit = read_json(audit_dir / "wildcard_player_media_audit.json")
+    for player in players:
+        if player["role"] != "hook":
+            continue
+        row = audit.get(str(player["id"]), {})
+        if row.get("player_id") != player["id"] or row.get("name") != player["name"] or row.get("photo_kind") != "player":
+            raise ValueError("No verified episode photograph for title player")
+        source = Path(row["photo"]).resolve()
+        if not source.is_relative_to(audit_dir.resolve()) or not source.is_file():
+            raise ValueError("Invalid episode portrait path")
+        records[str(player["id"])] = {"id": player["id"], "name": player["name"],
+            "photo_kind": "player", "source_url": row.get("source_url"),
+            "portrait": "data:image/png;base64," + base64.b64encode(source.read_bytes()).decode("ascii")}
+    if any(p["role"] == "captain" for p in players):
+        captain = read_json(data / "day1_thumbnail_captain.json")
+        if captain.get("gameweek") != gw:
+            raise ValueError("Thumbnail captain snapshot is from a different gameweek")
+        records[str(captain["id"])] = captain
     session = model_session()
     images, sources = [], []
     for player in players:
-        original, url = episode_portrait(player, records["players"])
+        original, url = episode_portrait(player, records)
         images.append(neural_art(original, session))
         sources.append({**player, "source_url": url})
     logo = Path(__file__).resolve().parents[1] / "1.png"
