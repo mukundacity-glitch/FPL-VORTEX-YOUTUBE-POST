@@ -994,6 +994,21 @@ jobs:
               assert page.locator("h1").text_content() == "Day 1 renderer validation"
               browser.close()
           PY
+      - name: Verify real CPU neural thumbnail model without uploading
+        shell: bash
+        run: |
+          python -m pip install "onnxruntime==1.23.2"
+          python - <<'PY'
+          from PIL import Image, ImageDraw
+          from vortex.day1_thumbnail import model_session, neural_art
+          image = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+          ImageDraw.Draw(image).ellipse((20,20,230,230), fill=(200,120,60,255))
+          styled = neural_art(image, model_session())
+          assert styled.size == (512, 512)
+          assert styled.getpixel((0,0))[3] == 0
+          assert styled.getpixel((256,256))[3] == 255
+          print("Pinned neural model CPU inference and transparency: PASS")
+          PY
       - name: Generate and validate original public media without publishing
         shell: bash
         run: |
