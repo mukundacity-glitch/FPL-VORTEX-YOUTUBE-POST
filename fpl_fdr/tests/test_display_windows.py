@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock
-from fpl_fdr.display_windows import STEMS, rolling_view, competition_view
+from fpl_fdr.display_windows import STEMS, rolling_view, competition_view, rotation_view
 from fpl_fdr.drive import Drive
 
 
@@ -50,15 +50,15 @@ class DisplayWindowTests(unittest.TestCase):
         with TemporaryDirectory() as temp:
             out=Path(temp)
             for slug in STEMS:
-                for suffix in (".png",".html","-caption.txt","-hashtags.txt"):
+                for suffix in (".png",".html","-caption.txt"):
                     (out/(slug+suffix)).write_text("test")
             state=out/"state.json";state.write_text("{}")
             (out/"forecasts.json").write_text("{}")
-            result=d.publish_planning(out,"2026-27",state,summary_report={},stems=STEMS)
+            result=d.publish_planning(out,"2026-27",state,summary_report={},stems=STEMS,combined_caption=True)
             annual=[c.args[1].name for c in d.upload.call_args_list if c.args[0]=="2026"]
-            self.assertEqual(len(annual),12)
-            self.assertEqual(set(annual),{s+x for s in STEMS for x in (".png",".html","-caption.txt","-hashtags.txt")})
-            self.assertEqual(result["delivery_contract"],"original-boards-v2")
+            self.assertEqual(len(annual),9)
+            self.assertEqual(set(annual),{s+x for s in STEMS for x in (".png",".html","-caption.txt")})
+            self.assertEqual(result["delivery_contract"],"elite-boards-v3")
 
 
 if __name__=="__main__":
