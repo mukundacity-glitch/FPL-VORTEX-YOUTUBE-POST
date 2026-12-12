@@ -228,7 +228,16 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
     window = set(weeks)
     rows = [r for r in payload['rows'] if r['gameweek'] in window and r.get('kickoff')]
     undated = pending_kickoffs(payload['rows'], window) if kind == 'calendar' else {}
-    if rows:
+    display_from = payload.get('display_from')
+    known = payload.get('supplemental_schedule',{}).get('events',[])
+    if display_from:
+        from .display_windows import ET
+        def date_of(stamp):
+            return instant(stamp).astimezone(ET).date()
+        all_dates = [date_of(r['kickoff']) for r in rows] + [date_of(e['start_utc']) for e in known]
+        first = date_of(display_from)
+        dates = sorted(set(all_dates))
+    elif rows:
         first = min(instant(r['kickoff']).date() for r in rows)
         last = max(instant(r['kickoff']).date() for r in rows)
         if (last-first).days > 90:
@@ -237,16 +246,18 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
         dates = [start+timedelta(days=i) for i in range((last-start).days+1)]
     else:
         dates = []
-    known = payload.get('supplemental_schedule',{}).get('events',[])
+    if not display_from:
+        def date_of(stamp):
+            return instant(stamp).date()
     by_day = {}
     for r in rows:
-        day = instant(r['kickoff']).date()
+        day = date_of(r['kickoff'])
         by_day.setdefault((r['team_id'],day),[]).append(('PL',r))
     for t in payload['teams']:
         for e in known:
             if t.get('short_name') not in e.get('team_codes',[]):
                 continue
-            day = instant(e['start_utc']).date()
+            day = date_of(e['start_utc'])
             if day in dates and (day >= first or e['type'] not in ('BREAK', 'INTERNATIONAL')):
                 by_day.setdefault((t['id'],day),[]).append((e['type'],e))
     if kind=='calendar':
@@ -257,7 +268,7 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
     base_count = max(1, sum(d >= first for d in dates) + bool(undated)) if dates else 1
     header = '<thead><tr><th class="team"># / CLUB</th>' if is_calendar else '<thead><tr><th class="team">RANK / CLUB / '+str(len(payload['teams']))+'</th>'
     for d in dates:
-        gws = sorted({r['gameweek'] for r in rows if instant(r['kickoff']).date() == d})
+        gws = sorted({r['gameweek'] for r in rows if date_of(r['kickoff']) == d})
         if gws:
             label = ' / '.join(f'GW{gw}' for gw in gws)
         elif is_calendar:
@@ -303,7 +314,7 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                             gap = (f'<span class="rest-gap{" short" if r.get("short_rest") else ""}" '
                                    f'title="{note}">{value_text}</span>') if value_text else ''
                             content.append(
-                                f'<span class="day-card pl-card {metric_band("fdr",value)}" title="{note}">'
+                                f'<span class="day-card pl-card {metric_band("fdr",value)}" title="{note}" data-tip="{note}">'
                                 f'<b>{html.escape(r["opponent"])}[{html.escape(r["venue"])}]</b>'
                                 f'<span class="calendar-fdr-line"><strong>{metric_text("fdr",value)}</strong>{gap}</span>'
                                 f'<span class="day-metrics"><span class="{metric_band("goals",r["projected_goals"])}">'
@@ -333,7 +344,7 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                             mark = '' if k in ('INTERNATIONAL', 'CHAMPIONSHIP') else CUP_ICON
                             content.append(
                                 f'<span class="day-card event" data-type="{html.escape(k,quote=True)}" '
-                                f'data-competition="{label}" title="{tip}"><b class="cup-matchup">{matchup}</b>'
+                                f'data-competition="{label}" title="{tip}" data-tip="{tip}"><b class="cup-matchup">{matchup}</b>'
                                 f'<span class="cup-badge">{mark}<span class="cup-label">{label}</span></span></span>'
                             )
                         else:
@@ -349,8 +360,13 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                     line+='<td class="day blank">—</td>'
             else:
                 # An empty date shows no listed fixture, without promising no cup match or rest.
-                day_start = instant(d.isoformat() + 'T00:00:00Z')
-                day_end = day_start + timedelta(days=1)
+                if display_from:
+                    from datetime import datetime, time
+                    day_start = datetime.combine(d, time.min, tzinfo=ET)
+                    day_end = datetime.combine(d + timedelta(days=1), time.min, tzinfo=ET)
+                else:
+                    day_start = instant(d.isoformat() + 'T00:00:00Z')
+                    day_end = day_start + timedelta(days=1)
                 covered = any(c.get('team_code') == t.get('short_name')
                               and instant(c['from_utc']) <= day_start
                               and instant(c['through_utc']) >= day_end
@@ -411,6 +427,10 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
         legend += '<span class="key rest5">5+ DAYS</span><span class="key rest4">4 DAYS</span><span class="key rest3">3 DAYS</span><span class="key rest2">UNDER 3 DAYS</span>'
     if kind in ('calendar','timeline'):
         context += ' · KNOWN MATCHES ONLY; NON-PL FDR NOT ESTIMATED'
+    if payload.get('display_from'):
+        context += ' · FROM ' + html.escape(payload['display_from'][:10]) + ' ET'
+        if kind == 'calendar':
+            context += ' · NEXT SIX KNOWN DATED CLUB MATCHES PER TEAM'
     if kind=='calendar':
         context += ' · — = NO FIXTURE LISTED · TBD = KNOWN FIXTURE, DATE PENDING'
     if kind=='calendar':
@@ -423,6 +443,8 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
         canvas_class += ' approved-template'
     state='STALE INPUTS · ' if payload.get('stale') else ''
     definitions_text = ('MODEL ESTIMATES · H/A = HOME/AWAY · TOTAL GOALS COLOUR BASED ON PER-FIXTURE AVERAGE · GOALS 1.01–1.09 GREY' if kind=='rolling' else 'G = PROJECTED GOALS · CS = CLEAN SHEET PROBABILITY · H/A = HOME/AWAY · SEASON AVG EXCLUDES PLAYED FIXTURES' if kind=='season' else 'AVG FDR = DATED PL FIXTURES ONLY · h/d = HOURS/DAYS SINCE PREVIOUS LISTED CLUB KICKOFF; COVERAGE MAY BE INCOMPLETE · UTC DATES' if kind=='calendar' else 'H HOME / A AWAY / N NEUTRAL · PL: OPPONENT / FDR / GOALS / CS% · NON-PL: VERIFIED COMPETITION ONLY · UTC DATES')
+    if kind == 'calendar' and payload.get('display_from'):
+        definitions_text = definitions_text.replace('UTC DATES', 'ET DATES')
     title_text = html.escape(title)
     season_name = payload['season']
     start_year, sep, end_year = season_name.partition('-')
@@ -450,7 +472,7 @@ def caption(payload: dict, weeks: list[int], title: str, config: dict) -> str:
     return text
 
 
-def export(payload: dict, assets: dict, output: Path, config: dict) -> list[dict]:
+def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_only: bool = False) -> list[dict]:
     """Export every club together on each of the three fixed 8K UHD boards."""
     from .views import definitions
     from playwright.sync_api import sync_playwright
@@ -468,12 +490,19 @@ def export(payload: dict, assets: dict, output: Path, config: dict) -> list[dict
         views[2].update(slug='03-all-competitions',kind='calendar', title='ALL COMPETITIONS INTELLIGENCE')
         for view in views:
             slug,kind,weeks,title=view['slug'],view['kind'],view['weeks'],view['title']
-            (output/f'{slug}.html').write_text(page(payload,weeks,assets,config,kind=kind,title=title))
+            display = payload
+            if tomorrow_only:
+                from .display_windows import rolling_view, competition_view
+                if kind == 'rolling':
+                    display, weeks = rolling_view(payload, config['rolling_gameweeks'])
+                elif kind == 'calendar':
+                    display, weeks = competition_view(payload)
+            (output/f'{slug}.html').write_text(page(display,weeks,assets,config,kind=kind,title=title), encoding='utf-8')
             width, height = config['full_season_width'], config['full_season_height']
             if (width, height) != (7680, 4320):
                 raise ValueError('FPL-FDR image exports require a 7680 × 4320 UHD canvas')
             tab.set_viewport_size({'width':width,'height':height})
-            tab.set_content(page(payload,weeks,assets,config,kind=kind,title=title,capture=True,width=width,height=height),wait_until='load')
+            tab.set_content(page(display,weeks,assets,config,kind=kind,title=title,capture=True,width=width,height=height),wait_until='load')
             tab.evaluate('document.fonts.ready')
             overflow = tab.evaluate("""() => [...document.querySelectorAll(
                 '.sheet,.scroll,.team,.fixture,.number,.day-card,header>div,.legend,.context'
@@ -494,7 +523,7 @@ def export(payload: dict, assets: dict, output: Path, config: dict) -> list[dict
     with (output/'captions.csv').open('w',newline='') as handle:
         writer=csv.DictWriter(handle,fieldnames=['image','caption','hashtags']);writer.writeheader();writer.writerows(captions)
     keep={r['file'] for r in manifest}
-    for name in ('03-rolling-schedule','04-favourable-runs','05-projected-goals','06-clean-sheet-odds','07-all-competition','08-recovery-timeline'):
+    for name in ('03-rolling-schedule','04-favourable-runs','05-projected-goals','06-clean-sheet-odds','07-all-competition','08-recovery-timeline','01-next-8-fdr','02-next-8-goals','03-next-8-clean-sheets'):
         for suffix in ('.html','.png','-caption.txt','-hashtags.txt'):
             (output/(name+suffix)).unlink(missing_ok=True)
     for old in old_manifest:
