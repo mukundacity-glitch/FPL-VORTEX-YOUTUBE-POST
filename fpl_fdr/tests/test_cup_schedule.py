@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from fpl_fdr.cup_schedule import parse_fa, espn_events, merge_listings
+from fpl_fdr.cup_schedule import parse_fa, espn_events, merge_listings, uefa_events
 from fpl_fdr.schedule import collect
 from fpl_fdr.config import load
 from unittest.mock import patch
@@ -23,6 +23,23 @@ class CupScheduleTests(unittest.TestCase):
         self.assertEqual(rows[0]["start_utc"],"2027-01-09T15:00:00+00:00")
         copy=dict(rows[0],id="espn",source_provider="ESPN")
         self.assertEqual(merge_listings(rows,[copy]),rows)
+
+    def test_official_uefa_schedule_preserves_dated_competitions(self):
+        class Client:
+            def feed(self, name, url, kind, validate, **kw):
+                params = kw["params"]
+                cid = params["competitionId"]
+                data = [{"id":str(cid), "competition":{"id":cid}, "seasonYear":"2027",
+                    "status":"UPCOMING","kickOffTime":{"dateTime":"2027-01-20T20:00:00Z"},
+                    "homeTeam":{"internationalName":"Arsenal FC"},
+                    "awayTeam":{"internationalName":"Real Madrid"}}]
+                validate(data)
+                return SimpleNamespace(data=data,stale=False,as_of_utc=NOW.isoformat())
+        rows, status = uefa_events(Client(),TEAMS,NOW)
+        self.assertEqual({e["competition_code"] for e in rows},{"UCL","UEL","UEC"})
+        self.assertTrue(all(e["start_utc"]=="2027-01-20T20:00:00+00:00" for e in rows))
+        self.assertTrue(all(e["team_codes"]==["ARS"] and e["source_provider"]=="UEFA" for e in rows))
+        self.assertTrue(all("pagination complete" in x for x in status.values()))
 
     def test_independent_scoreboard_on_no_odds_key(self):
         class Client:
