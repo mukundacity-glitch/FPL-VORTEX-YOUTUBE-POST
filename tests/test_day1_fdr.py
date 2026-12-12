@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from vortex.day1_fdr import load_fixture_ratings
+from vortex.day1_fdr import load_fixture_ratings, canonical_team_projection
 from vortex.day1_value_live import _week_ratings
 
 
@@ -40,3 +40,38 @@ class Day1FdrTests(unittest.TestCase):
             (root / "forecasts.json").write_bytes(raw + b" ")
             with self.assertRaisesRegex(ValueError, "checksum"):
                 load_fixture_ratings("2026-27", [fixture], (16,))
+
+
+    def test_shared_team_goals_and_cs_are_exact_not_recomputed_poisson(self):
+        fixture = dict(fixture_id=7, home_team_id=1, away_team_id=2,
+                       model_lambda_home=1.1, model_lambda_away=1.2)
+        h = dict(projected_goals=2.37, projected_goals_against=0.83,
+                 cs_probability=0.49, attack_fdr=1, defence_fdr=2,
+                 model_version="incumbent", generated_at_utc="2026-12-12T13:00:00Z")
+        a = dict(h, projected_goals=0.83, projected_goals_against=2.37,
+                 cs_probability=0.13, attack_fdr=4, defence_fdr=5)
+        ratings = {(7, 1): h, (7, 2): a}
+        result = canonical_team_projection(fixture, ratings)
+        self.assertEqual(result["model_lambda_home"], 2.37)
+        self.assertEqual(result["model_lambda_away"], 0.83)
+        self.assertEqual(result["home_clean_sheet_probability"], 0.49)
+        self.assertEqual(result["away_clean_sheet_probability"], 0.13)
+        self.assertEqual(result["source_name"], "FPL-FDR")
+        self.assertEqual(fixture["model_lambda_home"], 1.1)
+        self.assertEqual(canonical_team_projection(fixture, None), fixture)
+        with self.assertRaisesRegex(ValueError, "Incoherent"):
+            canonical_team_projection(fixture, {(7, 1): dict(h, cs_probability=1.2), (7, 2): a})
+        with self.assertRaisesRegex(ValueError, "Mixed"):
+            canonical_team_projection(fixture, {(7, 1): h, (7, 2): dict(a, model_version="other")})
+
+    def test_notebook_uses_same_team_edition_for_graphics_and_brief(self):
+        source = (Path(__file__).resolve().parents[1] / "1_final_day1.py").read_text()
+        self.assertIn("canonical_team_projection(_vx_brief_fixture, _vx_display_ratings)", source)
+        self.assertIn("_vx_goal_frame = pd.DataFrame(_vx_brief_fixture_rows)", source)
+        self.assertIn("_vx_probability_frame = _vx_goal_frame.copy()", source)
+
+    def test_wc_fh_voice_profile(self):
+        from day3.wcfh_delivery import VOICE, PROFILE, INTRO_PROFILE
+        self.assertEqual(VOICE, "en-GB-RyanNeural")
+        self.assertEqual(PROFILE, dict(rate="+7%", pitch="+0Hz", volume="+0%"))
+        self.assertEqual(INTRO_PROFILE, dict(rate="+16%", pitch="+4Hz", volume="+0%"))
