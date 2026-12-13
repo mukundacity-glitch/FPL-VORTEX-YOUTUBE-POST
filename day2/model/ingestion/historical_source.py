@@ -34,7 +34,20 @@ def read_url(url):
 
 
 def source_revision(load=read_url):
-    revision = json.loads(load(HEAD))["object"]["sha"]
+    try:
+        revision = json.loads(load(HEAD))["object"]["sha"]
+    except HTTPError as error:
+        if error.code not in (403, 429):
+            raise
+        # Resolve the same public branch via Git when the REST quota is spent.
+        # The data downloader still pins every file to a validated immutable SHA.
+        import subprocess
+        result = subprocess.run(
+            ["git", "ls-remote", "--exit-code", SOURCE, "refs/heads/main"],
+            capture_output=True, text=True, check=True, timeout=30)
+        revision, ref = result.stdout.split()
+        if ref != "refs/heads/main":
+            raise ValueError("Unexpected FPL Core branch")
     return validate_revision(revision)
 
 

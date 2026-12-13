@@ -1253,6 +1253,16 @@ def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output
     return payload
 
 
+def season_bindings(season: str) -> dict[str, str]:
+    """The pinned footer reads both season fields from its notebook namespace."""
+    if not re.fullmatch(r"20[0-9]{2}-[0-9]{2}", season):
+        raise ValueError("Invalid official Day 2 season")
+    start, end = season.split("-")
+    if (int(start) + 1) % 100 != int(end):
+        raise ValueError("Inconsistent official Day 2 season")
+    return dict(EPL_SEASON=start, _vx_season_start=start, _vx_season_end=end)
+
+
 def execute_notebook(notebook_path: Path, quality: str) -> None:
     input_root = Path(os.environ["DAY2_SHARED_ROOT"]).resolve()
     output = Path(os.environ["DAY2_OUTPUT_ROOT"]).resolve()
@@ -1316,7 +1326,8 @@ def execute_notebook(notebook_path: Path, quality: str) -> None:
     shell.autoawait = True
     shell.user_ns["__name__"] = "__main__"
     shell.user_ns["_vx_day2_math"] = common
-    shell.user_ns["EPL_SEASON"] = json.loads((input_root / "edition.json").read_bytes())["season"][:4]
+    season = json.loads((input_root / "edition.json").read_bytes())["season"]
+    shell.user_ns.update(season_bindings(season))
 
     print("[DAY 2] Notebook preflight: PASS")
     print(f"[DAY 2] Notebook: {notebook_path}")
