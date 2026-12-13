@@ -133,6 +133,8 @@ def exposure_graphics(source):
          """const isActive = activeId && pid === activeId;
       c.classList.toggle('vx-speaking', Boolean(isActive));
       if (isActive) {{
+        const entry = Math.min(1, Math.max(0, (stateTime - active.start) / .36));
+        c.style.setProperty('--focus-in', String(1 - (1 - entry) ** 3));
         const phase = (stateTime - active.start) / Math.max(.001, active.end - active.start);
         c.style.setProperty('--focus-progress', String(Math.min(1, Math.max(0, phase))));
       }}"""),

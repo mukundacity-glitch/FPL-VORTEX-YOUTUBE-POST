@@ -41,6 +41,23 @@ html body :is(.metricLabel,.dataLabel,.rankLabel,.statsLabel) {
   color:var(--day2-grey-text)!important;
 }
 /* Bind the rail to the measured speech window, including seeks and draft frames. */
+html body .trapRow {
+  background:#102233!important;border-color:#365266!important;
+  box-shadow:none!important;color:#f9f8f2!important;
+}
+html body .trapRow.vx-speaking {
+  background:#18354a!important;border-color:#d2ad62!important;
+  box-shadow:inset 8px 0 #d2ad62!important;
+}
+html body .trapRow :is(.rankName,.xpts,.score) {
+  font-family:var(--d2-number)!important;letter-spacing:.01em;text-shadow:none!important;
+}
+html body .trapRow .rankName {color:#f9f8f2!important}
+html body .trapRow .xpts {color:#9adcd9!important}
+html:not(.vx-static) body .trapRow.vx-speaking .rankName {
+  translate:calc(10px * (1 - var(--focus-in,1))) 0;
+  color:#f8e7b7!important;
+}
 html:not(.vx-static) body .trapRow.vx-speaking::after {
   content:"";position:absolute;inset:auto 20px 0;width:auto;height:7px;pointer-events:none;
   opacity:1;mask-image:none;
