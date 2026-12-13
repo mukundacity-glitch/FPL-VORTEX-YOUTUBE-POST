@@ -352,7 +352,7 @@ def extended_narration(analysis, spoken_names):
             part.append(f"Ownership at the time of analysis: {_fmt(own)} percent.")
         breakdown = spoken_scoring({k:v for k,v in p["breakdown"].items() if v})
         if breakdown:
-            part.append(f"{'Here is where they came from' if i == 0 else 'The breakdown'}: {breakdown}.")
+            part.append(f"Here is where {name}'s points came from: {breakdown}.")
         matches = []
         for match in p["fixtures"]:
             venue = "at home" if match["venue"] == "home" else "away"
@@ -372,7 +372,7 @@ def extended_narration(analysis, spoken_names):
                 if category == "Best value":
                     part.append("That was the highest among the remaining eligible players with a verified price.")
         if xg is not None or xa is not None:
-            part.append(("Now the numbers behind it. " if i == 0 else f"Now look at {name}'s numbers. ")
+            part.append(("Now the numbers behind it: " if i == 0 else f"Now look at {name}'s numbers: ")
                         + _join(([f"{xg:.2f} expected goals"] if xg is not None else [])
                                 + ([f"{xa:.2f} expected assists"] if xa is not None else [])) + ".")
         gap = number(p.get("goals_above_expected"))
