@@ -148,10 +148,6 @@
     board.dataset.open = String(Boolean(p));
     board.dataset.playerId = String(p?.id ?? 0);
     board.dataset.matchCount = String(p?.card?.recent_matches?.length ?? 0);
-    const oldFlight = document.querySelector('#vxHeroFlight');
-    if (oldFlight && !desk) oldFlight.style.visibility = 'hidden';
-    const oldHero = document.querySelector('#vxHeroWrap');
-    if (oldHero && !desk) oldHero.style.opacity = '0';
     if (!p) return now;
     if (mounted !== p.id) {
       chart = chartFor(p); note = el('aside',chart.note,'vxsp-note');

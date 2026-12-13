@@ -18452,17 +18452,6 @@ function buildReview(){
 
     const players=$v("#players");
     players.innerHTML=VX.starters.map(p=>pitchCard(p)).join("");
-    // The original football pitch remains authoritative. Each reviewed card
-    // lands in its original formation slot only after its spoken explanation.
-    // The flight overlay uses the SAME VXPlayerCard runtime as the left Hero.
-    const existingFlight=$v("#vxHeroFlight");
-    if(existingFlight) existingFlight.remove();
-    const flight=document.createElement("div");
-    flight.id="vxHeroFlight";
-    flight.style.cssText="position:fixed;z-index:98;pointer-events:none;opacity:0;transform-origin:top left;will-change:transform,opacity;visibility:hidden;";
-    document.body.appendChild(flight);
-    window.__vxFlightPlayer=null;
-
     const left=$v(".left");
 
     left.insertAdjacentHTML(
@@ -18541,29 +18530,6 @@ window.__seek=function(t){
           `translateY(${(1-pitchP)*34}px) scale(${.975+.025*pitchP})`;
     });
 
-    /* ---------- STARTING XI ---------- */
-
-    VX.segments
-      .filter(s=>s.player_id && s.kind==="starter")
-      .forEach(s=>{
-
-        const el=$v(`#vxp_${s.player_id}`);
-
-        if(!el) return;
-
-        const end=Number(s.card_end_at ?? s.speech_end_at ?? s.t1);
-        const flightSeconds=Number(timing.hero_to_pitch_duration||.56);
-        const p=ease((t-end-flightSeconds)/Number(timing.entrance_duration||.42));
-        el.style.opacity=p;
-        el.style.transform=
-          `translate(-50%,-50%) scale(${.70+.30*p})`;
-
-        el.style.filter=
-          p>0 && p<1
-          ? `brightness(${1+.45*(1-p)})`
-          : "";
-    });
-
     /* ---------- BENCH ---------- */
 
     const benchPanel=$v(".benchPanel");
@@ -18580,64 +18546,22 @@ window.__seek=function(t){
         if(!el) return;
 
         const end=Number(s.card_end_at ?? s.speech_end_at ?? s.t1);
-        const flightSeconds=Number(timing.hero_to_pitch_duration||.56);
-        const p=ease((t-end-flightSeconds)/Number(timing.entrance_duration||.42));
+        const p=ease((t-end)/Number(timing.entrance_duration||.42));
         el.style.opacity=p;
         el.style.transform=
           `translateY(${(1-p)*30}px) scale(${.85+.15*p})`;
     });
 
-    /* ---------- TEMP HERO ---------- */
-
-    // All fifteen players, including four substitutes, have a full-sized
-    // LEFT Hero Card while their named narration is being spoken.
-    const heroSeg = VX.segments
-      .filter(s => s.player_id && (s.kind==="starter" || s.kind==="bench") &&
-        t >= Math.max(s.t0, Number(s.hero_on ?? s.reveal_at)-.14) &&
-        t < Number(s.card_end_at ?? s.speech_end_at ?? s.t1))
-      .sort((a,b)=>Number(b.reveal_at)-Number(a.reveal_at))[0];
-
+    /* ---------- SEASON REVIEW SPOTLIGHT AND TRANSFER WATCHLIST ---------- */
     const spotlight = VX.segments.find(s => s.spotlight_player_id &&
       t >= Math.max(s.t0, s.reveal_at-.14) && t < Number(s.card_end_at ?? s.speech_end_at));
-    const activeHero = spotlight || (t < VX.metrics_t ? heroSeg : null);
 
     const desk = (VX.market_cards || []).find(item => VX.segments.some(
       s => s.id === item.segment_id && t >= s.t0 && t < s.t1));
     const deskSeg = desk && VX.segments.find(s => s.id === desk.segment_id);
     const hw=$v("#vxHeroWrap");
 
-    if(activeHero){
-
-        const all=[...VX.starters,...VX.bench];
-
-        const p=all.find(
-          x=>x.id===(activeHero.spotlight_player_id ?? activeHero.player_id)
-        );
-
-        if(p){
-
-            if(hw.dataset.pid != String(p.id)){
-                if(!window.VXPlayerCard || typeof window.VXPlayerCard.mount !== "function"){
-                    throw new Error("PLAYER CARD DESIGN runtime missing. Run Cell 15A before Cell 16.");
-                }
-                window.VXPlayerCard.mount(hw, p.card || p);
-                hw.dataset.pid=String(p.id);
-            }
-
-            const nameAt=Number(activeHero.hero_on ?? activeHero.reveal_at);
-            const enterAt=Math.max(activeHero.t0,nameAt-.14);
-            const ein=.18+.82*ease((t-enterAt)/.20);
-            const spokenEnd=Number(activeHero.card_end_at ?? activeHero.speech_end_at ?? activeHero.t1);
-            const eout=1-ease((t-(spokenEnd-.12))/.12);
-            const vis=Math.min(ein,eout);
-
-            hw.style.opacity=vis;
-
-            hw.style.transform=
-              `translateX(${-(1-vis)*10}px) scale(${.94+.06*vis})`;
-        }
-    }
-    else if(desk && desk.card){
+    if(desk && desk.card){
         const cacheKey=`market_${desk.action}_${desk.card.id}`;
         if(hw.dataset.pid !== cacheKey){
             window.VXPlayerCard.mount(hw, desk.card);
@@ -18651,43 +18575,6 @@ window.__seek=function(t){
     else{
         hw.style.opacity=0;
     }
-    /* ---------- HERO CARD FLIES TO ORIGINAL PITCH/BENCH SLOT ---------- */
-    const flightSeconds=Number(timing.hero_to_pitch_duration||.56);
-    const flying=VX.segments.find(s => s.player_id &&
-      t >= Number(s.card_end_at ?? s.speech_end_at ?? s.t1) &&
-      t < Number(s.card_end_at ?? s.speech_end_at ?? s.t1)+flightSeconds);
-    const flightEl=$v("#vxHeroFlight");
-    if(flying && !desk){
-        const p=[...VX.starters,...VX.bench].find(x=>x.id===flying.player_id);
-        const dest=$v(flying.kind==="bench"
-          ? `#vxb_${flying.player_id}` : `#vxp_${flying.player_id}`);
-        if(!p || !dest) throw new Error("Original Hero Card flight destination missing");
-        const from=hw.getBoundingClientRect(), to=dest.getBoundingClientRect();
-        if(window.__vxFlightPlayer!==p.id){
-            // Set exact source dimensions BEFORE mounting so VXPlayerCard
-            // measures correct text/portrait geometry on first seek frame.
-            flightEl.style.width=from.width+"px";
-            flightEl.style.height=from.height+"px";
-            const mounted=window.VXPlayerCard.mount(flightEl,p.card||p);
-            if(window.VXPlayerCard.fitText) window.VXPlayerCard.fitText(mounted);
-            window.__vxFlightPlayer=p.id;
-        }
-        const q=ease((t-Number(flying.card_end_at ?? flying.speech_end_at ?? flying.t1))/flightSeconds);
-        flightEl.style.visibility="visible";
-        flightEl.style.width=from.width+"px";
-        flightEl.style.height=from.height+"px";
-        flightEl.style.left=from.left+"px";
-        flightEl.style.top=from.top+"px";
-        flightEl.style.transform=`translate(${(to.left-from.left)*q}px,${(to.top-from.top)*q}px) scale(${1+(to.width/Math.max(1,from.width)-1)*q},${1+(to.height/Math.max(1,from.height)-1)*q})`;
-        flightEl.style.opacity=String(q>.88 ? Math.max(0,(1-q)/.12):1);
-    }else{
-        flightEl.style.visibility="hidden";
-        flightEl.style.opacity=0;
-    }
-    document.documentElement.dataset.vxSquadSettled=String(
-      VX.segments.filter(s=>s.player_id && t >=
-        Number(s.card_end_at ?? s.speech_end_at ?? s.t1)+flightSeconds).length
-    );
     if(desk) benchPanel.style.setProperty("opacity",0,"important");
     $v("#pitchGW").textContent=desk
       ? `NEXT GAMEWEEK • ${desk.action} WATCHLIST`
@@ -18800,8 +18687,6 @@ window.__auditLayout=function(t){
       spotlightBars:$v("#vxApprovedSpotlight")?.querySelectorAll('svg text[visibility="visible"]').length||0,
       spotlightExpected:Number($v("#vxApprovedSpotlight")?.dataset.matchCount||0),
       pitchFocusId:Number($v(".playerCard.vx-focus")?.id.split("_")[1]||0),
-      heroFlight:Number($v("#vxHeroFlight")?.style.opacity||0),
-      settledSquad:Number(document.documentElement.dataset.vxSquadSettled||0),
       cardPlayerId:Number($v("#vxHeroWrap .vx-player-card")?.dataset.playerId||0),
       benchCards:[...document.querySelectorAll(".benchPanel .mini")]
         .filter(x=>Number(x.style.opacity)>.5).length,
@@ -24366,12 +24251,6 @@ else:
                 goalkeeper_speech_end = float(_vx17_first_segment.get("card_end_at", _vx17_first_segment["speech_end_at"]))
                 goalkeeper_exit_mid = goalkeeper_speech_end - 0.06
                 goalkeeper_exit_done = goalkeeper_speech_end + 0.05
-                goalkeeper_landed = (
-                    goalkeeper_speech_end
-                    + float(_vx17_timeline.get("hero_to_pitch_duration") or 0.56)
-                    + float(_vx17_timeline.get("entrance_duration") or 0.42)
-                    + 0.05
-                )
                 final_times = _vx17_final_hold_times((N_FRAMES - 1) / FPS)
 
                 checkpoint_times = {
@@ -24383,7 +24262,6 @@ else:
                     "goalkeeper_visible":goalkeeper_done,
                     "goalkeeper_exiting":goalkeeper_exit_mid,
                     "goalkeeper_hero_gone":goalkeeper_exit_done,
-                    "goalkeeper_landed":goalkeeper_landed,
                     "final_start":final_times[0],
                     "final_mid":final_times[1],
                     "final_end":final_times[2],
