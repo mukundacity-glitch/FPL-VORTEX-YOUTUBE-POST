@@ -4,16 +4,13 @@ on:
     paths:
       - '.github/workflows/wc-fh.yml'
       - '.github/workflows/wc-fh-checks.yml'
-      - 'wc_fh/controls.py'
-      - 'wc_fh/social_source.py'
-      - 'wc_fh/test_social_source.py'
-      - 'wc_fh/tiktok_source_gate.py'
+      - 'wc_fh/**'
 permissions:
   contents: read
 jobs:
   offline:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -21,4 +18,14 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - run: python -m unittest -v wc_fh.test_social_source
+      - run: python -m pip install -r wc_fh/requirements.txt
+      - run: python -m unittest discover -s wc_fh -p 'test_*.py'
+      - name: Verify live local forecasts without manager or publishing credentials
+        run: |
+          python - <<'PY'
+          from tempfile import TemporaryDirectory
+          from wc_fh.v3.edition import compute
+          with TemporaryDirectory() as root:
+              doc, receipt, boot, fixtures = compute(root)
+              print(receipt["season"], receipt["start_gameweek"], len(doc["tables"]["player_fixture"]))
+          PY
