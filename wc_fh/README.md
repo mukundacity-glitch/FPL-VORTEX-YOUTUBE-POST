@@ -12,7 +12,7 @@ The separate **WC-FH** Actions workflow generates **Wildcard, Free Hit, or both 
 6. For separate manual teams, paste 15 IDs into **wildcard_squad** and **free_hit_squad** from the matching picker tabs. Each chip-specific field overrides **manual_squad** and the dropdowns for that chip. The optional **manual_squad** field applies one common imported squad to any selected chip without a chip-specific import.
 7. Start the run. Current prices, 15 unique players, 2 GK / 5 DEF / 5 MID / 3 FWD and the club limit are checked before the notebook's own budget/eligibility checks and rendering. Each selected team and its **total cost** are saved privately with the run on Drive. Both mode saves `data/selection_wildcard.json` and `data/selection_free_hit.json`; single-chip mode retains `data/selection.json`.
 
-There is no Draft control. Manual rendering saves private YouTube drafts. The existing scheduled source gate renders a verified Both/Auto pair for the social publisher; it does not upload to YouTube.
+Start WC-FH manually with **Run workflow**. Rendering saves private YouTube drafts. Automatic social-source rendering is disabled.
 
 ## See a live cost while selecting players
 
@@ -40,7 +40,7 @@ update_workflow(catalog, Path(".github/workflows/wc-fh.yml"))
 ## Outputs and existing credentials
 
 - Drive: `My Drive/FPL_VORTEX/WC_FH_GITHUB/runs/<run_id>_<attempt>/`.
-- Scheduled social-source artifacts only: `wc-fh-final-*` (the two finished broadcast masters) and `wc-fh-reports-*` (broadcast caption text and timing). No picker, raw diagnostic logs, model inputs, personal selections, or YouTube receipts are exported. Manual and incomplete runs emit no Actions artifacts.
+- Manual runs emit no Actions artifacts.
 - YouTube: one private draft per selected chip, each with a matching thumbnail, saved title/description/SEO tags/hashtags and an upload receipt with its Studio link. Both mode keeps these under `youtube/wildcard_<mode>/` and `youtube/free_hit_<mode>/`. A retry reuses each existing upload receipt. Public publication and subscriber notifications stay disabled, matching the existing workflows.
 - Reuses `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REFRESH_TOKEN`, `YOUTUBE_OAUTH_CLIENT_ID`, `YOUTUBE_OAUTH_CLIENT_SECRET`, `YOUTUBE_OAUTH_REFRESH_TOKEN`, `YOUTUBE_CHANNEL_ID`. YouTube client ID/secret retain the existing Google fallback.
 
