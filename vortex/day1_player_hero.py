@@ -325,6 +325,84 @@ def narration(analysis, spoken_names, *, compact=False):
     return "\n\n".join(lines)
 
 
+EXTENDED_PLAYER_CUES = ("First the overall hero", "Second", "Third")
+EXTENDED_NARRATION_LIMIT = 300
+
+
+def extended_narration(analysis, spoken_names):
+    """User-authored chapter beats expanded from the same three display profiles."""
+    lines = []
+    if analysis.get("provisional"):
+        lines.append("A quick note before we start. These are provisional returns from matches that have reached full time. Bonus points and other fantasy points may still change.")
+    lines.append(f"Points show what happened. Underlying numbers help us judge whether it can happen again. Three players from Gameweek {analysis['gameweek']} show how very different performances can earn points in Fantasy Premier League. Let's see what the returns tell us.")
+    conclusions = []
+    for i,(p,name) in enumerate(zip(analysis["players"], spoken_names, strict=True)):
+        club, pts, metrics = p["club"], p["points"], p["metrics"]
+        category = p["selection"]["category"]
+        if i == 0:
+            first = f"First, the overall hero: {name} of {club}, with {_fmt(pts)} points."
+        elif i == 1:
+            pick = "the best value among the remaining players" if category == "Best value" else "the next performance to examine"
+            first = f"Second, {pick}: {name} of {club}, with {_fmt(pts)} points."
+        else:
+            first = f"Third, {name} of {club}, with {_fmt(pts)} points."
+        part = [first]
+        own = number(p.get("current_ownership"))
+        if i == 2 and own is not None:
+            part.append(f"Ownership at the time of analysis: {_fmt(own)} percent.")
+        breakdown = spoken_scoring({k:v for k,v in p["breakdown"].items() if v})
+        if breakdown:
+            part.append(f"{'Here is where they came from' if i == 0 else 'The breakdown'}: {breakdown}.")
+        matches = []
+        for match in p["fixtures"]:
+            venue = "at home" if match["venue"] == "home" else "away"
+            score = (match.get("goals_for"),match.get("goals_against"))
+            matches.append(f"{club} {' to '.join(map(str,score))} against {match['opponent']}, {venue}"
+                           if None not in score else f"{club} against {match['opponent']}, {venue}")
+        if matches:
+            part.append(f"{name}'s match: " + "; ".join(matches) + ".")
+        minutes = number(metrics.get("Minutes played"))
+        xg,xa = (number(metrics.get(field)) for field in ("Expected goals","Expected assists"))
+        if minutes is not None:
+            part.append(f"{name} played {'the full ' if minutes == 90 and len(matches) == 1 else ''}{_fmt(minutes)} minutes.")
+        if i == 1:
+            price, ppm = number(p.get("price")), number(p.get("points_per_million"))
+            if price and ppm is not None:
+                part.append(f"At {price:.1f} million pounds, that is {_fmt(ppm)} points per million.")
+                if category == "Best value":
+                    part.append("That was the highest among the remaining eligible players with a verified price.")
+        if xg is not None or xa is not None:
+            part.append(("Now the numbers behind it. " if i == 0 else f"Now look at {name}'s numbers. ")
+                        + _join(([f"{xg:.2f} expected goals"] if xg is not None else [])
+                                + ([f"{xa:.2f} expected assists"] if xa is not None else [])) + ".")
+        gap = number(p.get("goals_above_expected"))
+        if i == 0 and gap is not None and abs(gap) >= .05:
+            part.append(f"The actual goal output was {abs(gap):.2f} {'above' if gap > 0 else 'below'} expected goals. One match does not establish a trend.")
+        if i == 2 and minutes and minutes >= 45 and xg is not None and xa is not None:
+            part.append(f"For {name}, that is {(xg + xa)*90/minutes:.2f} expected goal involvements per ninety in this sample.")
+        recent = p.get("recent_context")
+        if recent and recent.get("gameweeks") and recent.get("minutes") is not None:
+            part.append(f"Before this week, {name} played {recent['minutes']} minutes across the last {len(recent['gameweeks'])} gameweeks.")
+        if i == 0:
+            part.append("The question is whether the chances will keep coming.")
+            conclusions.append(f"{name}: check whether the chance quality repeats.")
+        elif i == 1:
+            part.append("Check whether he starts again before you treat this as lasting value.")
+            conclusions.append(f"{name}: check repeat starts before judging the value.")
+        else:
+            if own is not None and 0 <= own < DIFFERENTIAL_OWNERSHIP:
+                part.append("That makes him a differential.")
+            fixtures = (p.get("visual_context") or {}).get("fixtures", [])
+            opponent = fixtures[0].get("opponent_name") if fixtures else None
+            part.append("The question is whether this involvement carries into the next fixture"
+                        + (f", against {opponent}." if opponent else "."))
+            conclusions.append(f"{name}: look for repeat involvement.")
+        lines.append(" ".join(part))
+    lines.append("So the three profiles tell us: " + " ".join(conclusions)
+                 + " Now let's look at who has the fixtures to back it up.")
+    return "\n\n".join(lines)
+
+
 def add_visual_context(profile, history, fixtures, bootstrap, review_gw):
     """Use existing official observations; do not alter selection or narration."""
     from collections import defaultdict
@@ -346,7 +424,9 @@ def add_visual_context(profile, history, fixtures, bootstrap, review_gw):
             continue
         home = team == fixture.get("team_h")
         opp = teams.get(fixture.get("team_a") if home else fixture.get("team_h"), {})
-        next_fixtures.append(dict(gw=gw, opponent=opp.get("short_name", "—"), venue="H" if home else "A",
+        next_fixtures.append(dict(gw=gw, opponent=opp.get("short_name", "—"),
+                                  opponent_name=full_club_name(opp, speech=True) if opp.get("name") else None,
+                                  venue="H" if home else "A",
                                   difficulty=fixture.get("team_h_difficulty" if home else "team_a_difficulty")))
     population = [e for e in bootstrap.get("elements", []) if e.get("element_type")==player.get("element_type")]
     attack = (("Goals","goals_scored"),("xG","expected_goals"),("Assists","assists"),("xA","expected_assists"),("Bonus","bonus"))

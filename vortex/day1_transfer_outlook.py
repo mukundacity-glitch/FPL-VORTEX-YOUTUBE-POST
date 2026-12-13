@@ -196,6 +196,122 @@ def narration(board, name_for, *, compact=False):
     return " ".join([intro, *(beat["text"] for beat in beats)]), beats
 
 
+EXTENDED_NARRATION_LIMIT = 315
+
+
+def market_history_facts(history, bootstrap, fixtures, review_gw):
+    from .day1_brief import _numeric, _recent_hook_points
+
+    events = {e["id"]:e for e in bootstrap.get("events", [])}
+    if not _recent_hook_points(history, events, fixtures, review_gw):
+        return {}
+    weeks = sorted(e["id"] for e in events.values() if e["id"] <= review_gw and
+                   e.get("finished") and e.get("data_checked"))[-3:]
+    rows = [r for r in history if r.get("round") in weeks]
+    facts = {"weeks": len(weeks)}
+    for label, fields in (("xgi", ("expected_goals", "expected_assists")), ("shots", ("shots",)),
+                           ("minutes", ("minutes",))):
+        values = [_numeric(r.get(key)) for r in rows for key in fields]
+        if all(v is not None for v in values):
+            facts[label] = sum(values)
+    return facts
+
+
+def extended_narration(board, name_for, *, history=None, current_state=None):
+    """The new market script, on the same verified rows as the market graphic."""
+    from .day1_brief import _numeric
+
+    history = history or {}
+    state = current_state or {}
+    prices = state.get("selling_prices", {})
+    beats = []
+
+    def recent(p, *, minutes=False):
+        measures = history.get(p["id"], {})
+        weeks = measures.get("weeks")
+        if not weeks:
+            return ""
+        if minutes and "minutes" in measures:
+            return f" {name_for(p)} played {measures['minutes']:.0f} minutes over the last {weeks} completed gameweeks. Check his role before buying."
+        if "xgi" in measures:
+            shots = f" and {measures['shots']:.0f} shots" if "shots" in measures else ""
+            return f" Over the last {weeks} completed gameweeks {name_for(p)} had {measures['xgi']:.2f} expected goal involvements{shots}."
+        return ""
+
+    plan = sorted(comparison_plan(board), key=lambda item: (item[1], item[0] == "in"))
+    for side,index,player,comparison in plan:
+        buy = side == "in"
+        name = name_for(player)
+        anchor = f"The {ORDINALS[index]} {'buy' if buy else 'sale'}"
+        count = _say_count(player[side])
+        line = f"{anchor} is {name}. {name} has {count} transfers {'in' if buy else 'out'}."
+        if side == "out" and index == 0:
+            if player["price"] is not None:
+                line += f" His price is {player['price']:.1f} million pounds."
+            own = _numeric((player.get("element") or {}).get("selected_by_percent"), maximum=100)
+            if own is not None:
+                line += f" Ownership is {own:g} percent."
+        if player.get("form") is not None:
+            line += f" {name}'s recent form is {player['form']:g} points per match."
+        if side == "out" and index == 0 and player["id"] == board.get("title_hook", {}).get("player_id"):
+            line += recent(player)
+            choices = board.get("replacements", [])[:2]
+            if choices:
+                line += " Two replacements to consider." if len(choices) == 2 else " One replacement to consider."
+            for i,candidate in enumerate(choices):
+                label = name_for(candidate)
+                detail = f" at {candidate['price']:.1f} million pounds" if candidate["price"] is not None else ""
+                if candidate.get("season_points") is not None:
+                    detail += f", with {candidate['season_points']:g} season points"
+                line += f" {('First', 'Second')[i]}, {label}{detail}."
+            for candidate in choices:
+                if not candidate["opponents"]:
+                    continue
+                line += f" {name_for(candidate)} next faces {' and '.join(candidate['opponents'])}."
+                ratings = [_numeric(row.get("rating"), minimum=1, maximum=5) for row in candidate.get("fixture_run", [])]
+                if ratings and None not in ratings:
+                    line += f" Average model difficulty over that fixture run: {sum(ratings)/len(ratings):.2f}."
+            actual_selling = _numeric(prices.get(player["id"]))
+            line += (f" Your verified selling price for {name} is {actual_selling:.1f} million pounds."
+                     if actual_selling else " Before you decide, check your actual selling price, not the listed price.")
+        elif buy:
+            if comparison and player["price"] is not None and comparison["price"] is not None:
+                other = name_for(comparison)
+                if index == 0 and comparison.get("form") is not None:
+                    line += f" That compares with {comparison['form']:g} for {other}."
+                saving = round(comparison["price"] - player["price"], 1)
+                if saving > 0:
+                    line += f" At listed prices, {name} is {saving:.1f} million pounds cheaper than {other}. Does the saving on {name} fund an upgrade?"
+                elif saving < 0:
+                    line += f" At listed prices, {name} costs {-saving:.1f} million pounds more than {other}."
+            line += recent(player, minutes=index == 2)
+            line += f" The transfer count is not proof that {name}'s form will last."
+        else:
+            line += recent(player)
+            chance = _numeric(player.get("chance"), maximum=100)
+            if chance is not None and chance < 100:
+                line += f" Fantasy Premier League gives {name} a {chance:g} percent chance of playing."
+            if player.get("status") in AVAILABILITY:
+                line += f" {name}'s official status is {AVAILABILITY[player['status']]}. Wait for the team update on {name}."
+            else:
+                line += f" Check {name}'s role and the team news before deciding."
+        beats.append({"anchor":anchor, "row":f"{side}-{player['id']}", "text":line})
+    intro = (f"Now the Gameweek {board['gameweek']} transfer market. The tables on screen show each player's "
+             "transfers separately, in and out. The crowd is moving. The question is whether the football backs it up. "
+             "A popular move still needs a football reason.")
+    close = ("Is any of this worth a hit? A four-point hit needs four extra points to break even. "
+             "A marginal gain is not enough to take on the risk.")
+    free,bank = _numeric(state.get("free_transfers"), maximum=5, integral=True),_numeric(state.get("bank"))
+    if free is not None and bank is not None:
+        close += f" You have {free} free {'transfer' if free == 1 else 'transfers'} and {bank:.1f} million pounds in the bank."
+    sell = next((p for side,_,p,_ in plan if side=="out"),None)
+    buy = next((p for side,_,p,_ in plan if side=="in"),None)
+    if sell and buy:
+        close += f" So the market says: {name_for(sell)} is the first sale to review. {name_for(buy)} is the first buy to assess. Check minutes and fixtures before copying the rest of the board."
+    close += " Now let's see what the Value Board does with it."
+    return " ".join([intro, *(b["text"] for b in beats), close]), beats
+
+
 def render(board, cues, assets, captions, logo):
     from .day1_club_palette import club_colour
     def table(side, title, subtitle):

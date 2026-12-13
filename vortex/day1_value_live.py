@@ -463,6 +463,7 @@ def make_live_value_board(*, session=None, snapshot=None, phase10_dir=None):
         model_label=f"VORTEX research xPts · official FPL form / price / minutes · {rating_source}",
         budget=budget,
     )
+    board["deadlineUTC"] = target.get("deadline_time")
     board["marketSnapshotUTC"] = datetime.now(timezone.utc).isoformat()
     board["dataOrigin"] = "official FPL bootstrap-static, fixtures, element-summary"
     board["method"] = ("Weighted historic PPG/form, next-week FPL ep_next when provided, "

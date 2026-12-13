@@ -16157,7 +16157,7 @@ for _segment_id, _section in (("metric_captain", "captain_review"), ("hero_revie
 # Rebuild this week's editorial from verified review picks, official player
 # data, fixtures and explicitly attributed model estimates. No fixed targets.
 from vortex.day1_editorial import (
-    build_editorial_review, validate_narration, tighten_review_narration,
+    build_editorial_review, validate_narration, tighten_review_narration, replace_review_copy,
     review_voice_profile, measured_audio_report, word_timed_vtt,
 )
 _review_events = list(boot.get("events") or [])
@@ -16187,9 +16187,22 @@ if __import__("os").environ.get("VORTEX_DAY1_COMPACT") == "1":
         partial=GW_REVIEW_PARTIAL, automatic_subs=picks.get("automatic_subs") or [],
         bench=review_bench,
     )
-_bench_line = next((beat for beat in segments if beat["id"] == "bench_intro"), None)
-if _bench_line:
-    _bench_line["text"] = "Now the bench. What cover did we actually have?"
+_review_transfer_state = None
+if globals().get("PHASE11_SQUAD_STATE_FRESH") and int(PHASE11_CURRENT_GW) == int(NEXT_GW):
+    _review_transfer_state = dict(
+        bank=PHASE11_BANK, free_transfers=PHASE11_FREE_TRANSFERS,
+        selling_prices=phase11_current_squad_state.set_index("player_id")["selling_price"].to_dict(),
+    )
+_review_event = next(e for e in _review_events if int(e["id"]) == int(REVIEW_GW))
+replace_review_copy(
+    segments, review_starters, review_bench, _review_narration_context,
+    gameweek=int(REVIEW_GW), points=gw_points if _review_points_available else None,
+    average=_review_event.get("average_entry_score"), rank=cur_rank, previous_rank=prev_rank,
+    partial=GW_REVIEW_PARTIAL, market=VX_DAY1_MARKET_DESK, teams=review_teams,
+    fixtures=all_review_fixtures, next_gw=int(NEXT_GW), name_for=vx_narration_player,
+    current_state=_review_transfer_state,
+    minutes_estimates={key: row.get("expected_minutes_next_gw") for key, row in _review_horizon_by_id.items()},
+)
 for _segment in segments:
     _segment["text"] = vx_review_clean_text(_segment["text"])
 validate_narration(
@@ -23608,7 +23621,7 @@ if SLIDE_SELECTION.get("03_projected_goals", True):
         vx_narration_player({"id": profile["player_id"], "name": profile["name"]})
         for profile in VX_PLAYER_HERO["players"]
     ]
-    VX_PLAYER_HERO_SCRIPT = day1_player_hero.narration(VX_PLAYER_HERO, VX_PLAYER_HERO_NAMES)
+    VX_PLAYER_HERO_SCRIPT = day1_player_hero.extended_narration(VX_PLAYER_HERO, VX_PLAYER_HERO_NAMES)
     XG_HTML_PATH.write_text(day1_player_hero.render(
         VX_PLAYER_HERO, [], VX_PLAYER_HERO_ASSETS, vortex_logo_html), encoding="utf-8")
     await export_4k_png(XG_HTML_PATH, XG_PNG_PATH)
@@ -24868,22 +24881,51 @@ else:
         f"with an average fixture difficulty rating of {defence_pick_fdr:.1f}. That is the sort of defensive profile I would rather buy than a green fixture box on its own."
     )
 
+from vortex.day1_brief import build_opening
+_vx_hook_history = []
+_vx_market_facts = {}
+_vx_narration_market = globals().get("VX_TRANSFER_OUTLOOK")
+if _vx_narration_market or ("00_intro" in SELECTED_SCENES and VX_EARLY_THOUGHTS_HOOK.get("player_id")):
+    from vortex.day1_transfer_outlook import comparison_plan, market_history_facts
+    _vx_narration_fixtures = data["fixtures"].to_dict("records")
+    _vx_hook_pid = VX_EARLY_THOUGHTS_HOOK.get("player_id")
+    _vx_history_ids = dict.fromkeys(
+        ([p["id"] for _, _, p, _ in comparison_plan(_vx_narration_market)] if _vx_narration_market else [])
+        + ([_vx_hook_pid] if _vx_hook_pid else [])
+    )
+    _vx_history_client = _fpl_module._vx_http_session()
+    for _vx_history_pid in _vx_history_ids:
+        try:
+            _vx_hook_payload = _fpl_module._vx_get_json(
+                _vx_history_client, f"/element-summary/{_vx_history_pid}/")
+        except (RuntimeError, OSError, ValueError) as exc:
+            print(f"Official narration history unavailable for player {_vx_history_pid}: {exc}")
+            continue
+        if isinstance(_vx_hook_payload, dict) and isinstance(_vx_hook_payload.get("history"), list):
+            _vx_history = _vx_hook_payload["history"]
+            if _vx_history_pid == _vx_hook_pid:
+                _vx_hook_history = _vx_history
+            if _vx_narration_market:
+                _vx_market_facts[_vx_history_pid] = market_history_facts(
+                    _vx_history, data["bootstrap"], _vx_narration_fixtures, int(REVIEW_GW))
+if _vx_narration_market:
+    from vortex.day1_transfer_outlook import extended_narration as extended_transfer_narration
+    VX_TRANSFER_SCRIPT, VX_TRANSFER_BEATS = extended_transfer_narration(
+        _vx_narration_market, _vx_transfer_spoken_name, history=_vx_market_facts,
+        current_state=globals().get("_review_transfer_state"))
+if "00_intro" in SELECTED_SCENES:
+    VX_BRIEF_SCRIPT, VX_INTRO_AGENDA = build_opening(
+        VX_BRIEF, VX_INTRO_AGENDA, bootstrap=data["bootstrap"], fixtures=data["fixtures"].to_dict("records"),
+        hook=VX_EARLY_THOUGHTS_HOOK, history=_vx_hook_history,
+        fixture_board=fdr_table.to_dict("records"), fixture_weeks=_vx_display_gws,
+        market=globals().get("VX_TRANSFER_OUTLOOK"), name_for=vx_narration_player,
+    )
+    (Path(DATA_DIR) / "day1_brief_sources.json").write_text(
+        json.dumps(VX_BRIEF, ensure_ascii=False, indent=2), encoding="utf-8")
+
 scripts = {
 
-"00_intro":
-
-f"""
-
-{VX_BRIEF["headlineDilemma"]}
-This is Fantasy Premier League Vortex.
-Welcome to Gameweek {NEXT_GW}.
-
-{VX_INTRO_AGENDA_SPOKEN}
-
-Let's review the result.
-
-""".strip(),
-
+"00_intro": globals().get("VX_BRIEF_SCRIPT", ""),
 
 "02_fdr": globals().get("VX_TRANSFER_SCRIPT", ""),
 
@@ -25065,31 +25107,22 @@ for key,text in scripts.items():
         manifest[key] = await make_audio(key, text,
             card_anchors=[beat["anchor"] for beat in VX_TRANSFER_BEATS],
             settle_seconds=day1_transfer_outlook.CARD_SETTLE_SECONDS)
-        TRANSFER_NARRATION_LIMIT = day1_transfer_outlook.NARRATION_LIMIT
-        if manifest[key]["duration"] >= TRANSFER_NARRATION_LIMIT:
-            text, VX_TRANSFER_BEATS = transfer_narration(VX_TRANSFER_OUTLOOK, _vx_transfer_spoken_name, compact=True)
-            manifest[key] = await make_audio(key, text,
-                card_anchors=[beat["anchor"] for beat in VX_TRANSFER_BEATS],
-                settle_seconds=day1_transfer_outlook.CARD_SETTLE_SECONDS)
-        if manifest[key]["duration"] >= TRANSFER_NARRATION_LIMIT:
-            raise RuntimeError("Market Outlook narration exceeds the under-two-minute export budget")
+        if manifest[key]["duration"] >= day1_transfer_outlook.EXTENDED_NARRATION_LIMIT:
+            raise RuntimeError("Market Outlook narration exceeds its expanded safety ceiling")
         manifest[key]["transfer_beats"] = VX_TRANSFER_BEATS
     elif key == "03_projected_goals":
-        manifest[key] = await make_audio(key, text, card_anchors=day1_player_hero.PLAYER_CUES,
+        manifest[key] = await make_audio(key, text, card_anchors=day1_player_hero.EXTENDED_PLAYER_CUES,
             settle_seconds=day1_player_hero.CARD_SETTLE_SECONDS)
-        if manifest[key]["duration"] >= day1_player_hero.NARRATION_LIMIT:
-            text = day1_player_hero.narration(VX_PLAYER_HERO, VX_PLAYER_HERO_NAMES, compact=True)
-            manifest[key] = await make_audio(key, text, card_anchors=day1_player_hero.PLAYER_CUES,
-                settle_seconds=day1_player_hero.CARD_SETTLE_SECONDS)
-        if manifest[key]["duration"] >= day1_player_hero.NARRATION_LIMIT:
-            raise RuntimeError("Player Hero narration exceeds the under-two-minute export budget")
+        if manifest[key]["duration"] >= day1_player_hero.EXTENDED_NARRATION_LIMIT:
+            raise RuntimeError("Player Hero narration exceeds its expanded safety ceiling")
     else:
         manifest[key] = await make_audio(key, text)
     if key == "00_intro":
         from vortex.day1_editorial import word_timed_vtt
         _intro_info = manifest[key]
         _intro_timeline = build_timeline(_intro_info["words"], duration=float(_intro_info["duration"]),
-            phrase_span=vx_phrase_span, cards=VX_INTRO_AGENDA)
+            phrase_span=vx_phrase_span, cards=VX_INTRO_AGENDA, extended=True,
+            hook_question=vx_full_word_narration(VX_BRIEF["headlineDilemma"], context="Opening question"))
         _intro_info["brief_timeline"] = _intro_timeline
         (TIMING / "day1_brief_timing.json").write_text(json.dumps(_intro_timeline, indent=2), encoding="utf-8")
         (TIMING / "day1_brief_script.json").write_text(json.dumps({"script":text,"words":_intro_info["words"]}, indent=2), encoding="utf-8")
@@ -25904,13 +25937,13 @@ for key,(src_name,out_name) in SCENES.items():
         continue
 
     if key == "03_projected_goals":
-        from vortex.day1_player_hero import CARD_SETTLE_SECONDS, PLAYER_CUES
+        from vortex.day1_player_hero import CARD_SETTLE_SECONDS, EXTENDED_NARRATION_LIMIT, EXTENDED_PLAYER_CUES
         from vortex.day1_brief import caption_cues
 
-        if duration >= 120:
-            raise RuntimeError(f"Player Hero segment must be under two minutes, got {duration:.2f}s")
+        if duration >= EXTENDED_NARRATION_LIMIT:
+            raise RuntimeError(f"Player Hero segment exceeds its safety ceiling: {duration:.2f}s")
         cues = [vx_phrase_span(words, anchor, required=True, context="Player Hero")[0]
-                for anchor in PLAYER_CUES]
+                for anchor in EXTENDED_PLAYER_CUES]
         if cues != sorted(set(cues)):
             raise RuntimeError("Player Hero cues must follow narration order")
         out.write_text(day1_player_hero.render(VX_PLAYER_HERO, cues, VX_PLAYER_HERO_ASSETS, vortex_logo_html),

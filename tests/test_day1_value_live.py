@@ -9,7 +9,7 @@ from unittest.mock import patch
 from vortex.day1_value_live import (_hero_stats, _optimise, _resolve_picks, _selection_scores,
                                     fetch_json, make_live_value_board, select_next_gw)
 from vortex.day1_preflight import FPL_REQUEST_HEADERS
-from vortex.day1_value_render import narration_parts
+from vortex.day1_value_render import narration_parts, rewritten_value_narration
 
 import numpy as np
 
@@ -267,3 +267,18 @@ class LiveValueTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RewrittenValueNarrationTests(unittest.TestCase):
+    def test_board_bank_deadline_and_all_reveals_move_with_the_model(self):
+        from test_day1_value_board import ValueBoardTests
+        board = ValueBoardTests().build()
+        board["deadlineUTC"] = "2026-11-07T14:30:00Z"
+        parts = rewritten_value_narration(board)
+        spoken = " ".join(line for _,line in parts)
+        self.assertIn("Budget remaining: 25.0 million pounds", spoken)
+        self.assertIn("Saturday at 9:30 a.m. Eastern time", spoken)
+        self.assertIn("best-value defender", spoken)
+        ids = [i for i,_ in parts if i is not None]
+        self.assertEqual(set(ids),{p["id"] for p in board["starters"] + board["bench"]})
+        self.assertEqual(ids[0],next(p["id"] for p in board["starters"] if p["captain"]))

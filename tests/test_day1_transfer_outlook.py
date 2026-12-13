@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from vortex.day1_media import _duration, _probe, preserve_player_card_holds
-from vortex.day1_transfer_outlook import CARD_SETTLE_SECONDS, build_outlook, narration, render, comparison_plan
+from vortex.day1_transfer_outlook import CARD_SETTLE_SECONDS, build_outlook, narration, render, comparison_plan, extended_narration
 from vortex.day1_title import early_thoughts_title, select_title_hook
 
 
@@ -44,6 +44,21 @@ class TransferOutlookTests(unittest.TestCase):
         self.assertIn("18,700", html)
         self.assertIn("-20,388", html)
         self.assertEqual(html.count('<tr id='), 12)
+
+    def test_rewritten_market_uses_ordered_anchors_and_confirmed_history(self):
+        board = example()
+        for p in board["out"]:
+            p["chance"] = 75
+        speech, beats = extended_narration(board, lambda p:p["name"],
+            history={12:{"weeks":3, "xgi":.42}}, current_state={"free_transfers":0,"bank":.4})
+        self.assertEqual([p["anchor"] for p in beats], [
+            "The first sale","The first buy","The second sale","The second buy","The third sale","The third buy"])
+        self.assertIn("0.42 expected goal involvements",speech)
+        self.assertIn("0 free transfers and 0.4 million pounds in the bank", speech)
+        self.assertNotIn("buy him now", speech)
+        self.assertEqual(len(set(b["row"] for b in beats)),len(beats))
+        sentences = [s.strip().lower() for s in re.split(r"(?<=[.!?])\s+", speech) if s.strip()]
+        self.assertEqual(len(sentences),len(set(sentences)))
 
     def test_shared_availability_passes_production_sentence_check(self):
         board = example()

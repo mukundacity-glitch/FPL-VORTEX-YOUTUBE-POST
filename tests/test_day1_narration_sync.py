@@ -18,7 +18,7 @@ def normalize(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", ascii_text.lower()).strip()
 
 
-def narration_literals(source: str) -> dict[str, str]:
+def narration_literals(source: str, *, skip_dynamic_intro=False) -> dict[str, str]:
     source_tree = ast.parse(source, filename=str(SOURCE_PATH))
     scripts: dict[str, str] = {}
     for node in ast.walk(source_tree):
@@ -33,6 +33,8 @@ def narration_literals(source: str) -> dict[str, str]:
             if not isinstance(key, ast.Constant) or key.value not in (
                 "00_intro", "05_outro"
             ):
+                continue
+            if skip_dynamic_intro and key.value == "00_intro":
                 continue
             expression = value
             if (
@@ -99,7 +101,17 @@ class TestDay1NarrationSync(unittest.TestCase):
 
     def test_required_anchors_are_present_in_spoken_scripts(self) -> None:
         source = SOURCE_PATH.read_text(encoding="utf-8")
-        scripts = narration_literals(source)
+        from test_day1_brief import NOW, cards, snapshot
+        from vortex.day1_brief import build_brief, build_opening
+        source_snapshot = snapshot()
+        brief = build_brief(source_snapshot, next_gw=10, now=NOW)
+        brief["headlineDilemma"] = "Time to rethink your team?"
+        opening, agenda = build_opening(brief, cards(), bootstrap=source_snapshot["bootstrap"],
+            fixtures=source_snapshot["fixtures"], hook={"gameweek": 10, "action": "review"})
+        self.assertIn('"00_intro": globals().get("VX_BRIEF_SCRIPT", "")', source)
+        self.assertTrue(all(normalize(c["anchor"]) in normalize(opening) for c in agenda))
+        scripts = narration_literals(source, skip_dynamic_intro=True)
+        scripts["00_intro"] = opening
         anchors = required_animation_anchors(source)
         self.assertEqual(set(scripts), {"00_intro", "05_outro"})
 
