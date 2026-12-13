@@ -161,6 +161,63 @@ class BriefBrowser(unittest.TestCase):
         self.assertEqual(page.locator("#intro-analysis").inner_text(), "VORTEX ANALYSIS")
         self.assertFalse(errors)
 
+    def test_review_metrics_chip_art_and_pitch_stay_in_video_crop(self):
+        import subprocess
+        import sys
+        from vortex.day1_review_header import apply_review_header, review_metrics
+
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run([sys.executable, "tools/hero_card_audit/build_harness.py", directory],
+                           capture_output=True, check=True)
+            base = (Path(directory) / "harness.html").read_text()
+            original = json.loads((Path(directory) / "vx.json").read_text())
+            raw = (Path(directory) / "vx.json").read_text()
+            # Exercise a legal five-midfield XI, at the actual review coordinates.
+            for i, player in enumerate(original["starters"]):
+                row = ("GK", "DEF", "DEF", "DEF", "MID", "MID", "MID", "MID", "MID", "FWD", "FWD")[i]
+                player["pos"] = row
+                player["pitch_y"] = {"GK":16, "DEF":38, "MID":58, "FWD":74}[row]
+            for row, span in (("GK",0),("DEF",64),("MID",80),("FWD",39)):
+                players = [p for p in original["starters"] if p["pos"] == row]
+                for i, player in enumerate(players):
+                    player["pitch_x"] = 50 if len(players)==1 else 50-span/2+span*i/(len(players)-1)
+            page_html = base.replace(raw, json.dumps(original))
+            css = Path("vortex/day1_review_panels.css").read_text()
+            page_html = page_html.replace("</head>", "<style>"+css+"</style></head>")
+            snapshot = {"gw":9,"picks":{"entry_history":{"event":9,"value":1034,"bank":27}}}
+            page_html = apply_review_header(page_html, review_metrics(snapshot,next_gw=10,verified_next_transfers=2),
+                                            [{"name":"wildcard","event":4}])
+            page = self.browser.new_page(viewport={"width":3840,"height":2160})
+            self.addCleanup(page.close)
+            errors=[]
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.set_content(page_html)
+            page.wait_for_function("window.__ready===true")
+            page.evaluate("window.__seek(0)")
+            self.assertEqual(page.locator(".pitchBackdrop").evaluate("(e)=>getComputedStyle(e).opacity"),"0")
+            page.evaluate("(t)=>window.__seek(t)", original["metrics_t"]+3)
+            self.assertEqual(page.locator(".vx-rv-metric b").all_text_contents(),["£103.4m","£2.7m","2"])
+            self.assertEqual(page.locator(".vx-chip-code").all_text_contents(),["WC","TC","BB","FT"])
+            self.assertEqual(page.locator(".vx-chip-art svg").count(),4)
+            self.assertEqual(page.locator(".mini").count(),4)
+            self.assertEqual(page.locator("#players .playerCard").count(),11)
+            size = page.locator(".pitchSvg").bounding_box()
+            self.assertAlmostEqual(size["width"]/size["height"],2512/1978,places=2)
+            bench = page.locator(".left .benchPanel").bounding_box()
+            self.assertGreaterEqual(bench["x"],size["x"])
+            self.assertLessEqual(bench["x"]+bench["width"],size["x"]+size["width"])
+            for sel in (".vx-review-metrics",".vx-chip-heading",".pitchShell",".left .benchPanel"):
+                box=page.locator(sel).bounding_box()
+                self.assertGreaterEqual(box["y"],396,sel)
+                self.assertLessEqual(box["y"]+box["height"],2084,sel)
+            mids = page.locator('#players .playerCard[style*="top: 58%"]').all()
+            self.assertEqual(len(mids),5)
+            bounds=sorted((m.bounding_box() for m in mids),key=lambda b:b["x"])
+            self.assertTrue(all(a["x"]+a["width"]<b["x"] for a,b in zip(bounds,bounds[1:])))
+            self.assertFalse(errors)
+            if folder := os.environ.get("DAY1_BRIEF_SCREENSHOT_DIR"):
+                page.screenshot(path=str(Path(folder) / "day1-review-pitch-and-header-4k.png"))
+
     def test_approved_spotlight_uses_named_beat_and_fits_scene_two_crop(self):
         import subprocess
         import sys

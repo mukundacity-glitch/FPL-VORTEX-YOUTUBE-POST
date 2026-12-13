@@ -113,3 +113,115 @@
 .left .metric .metricValue.good{color:#8ceac0!important}.left .metric .metricValue.bad{color:#ffa9b7!important}
 .left .chip{background:#132a40!important;border-color:#39566a!important}.left .chipCode{background:#274960!important;color:#f9f8f2!important;box-shadow:none!important}.left .chipName,.left .fxOpp{color:#f3efff!important}.left .chipStatus{color:#8ceac0!important}.left .chipStatus.used{color:#ffa9b7!important}
 .left .mini{background:#132a40!important;border-color:#55456d!important}.left .miniName,.left .miniMeta{background:#173044!important;color:#f9f8f2!important}.left .miniPos{color:#dbd0ee!important}
+
+/* Gameweek Review only: measured pitch, graded surround and compact XI/bench markers. */
+.pitchShell .pitchBackdrop {
+  position:absolute;inset:0 3px 19px;opacity:0;
+  border-radius:32px;
+  background:linear-gradient(122deg,#14bcca 2%,#2488c7 43%,#6354ce 100%);
+  pointer-events:none;
+}
+.pitchShell .pitch {
+  clip-path:polygon(8.25% .8%,91.75% .8%,99.7% 98.15%,.3% 98.15%);
+  border:0;
+  background:
+    linear-gradient(110deg,#16302210,transparent 26%,transparent 72%,#28483316),
+    repeating-linear-gradient(to bottom,#4a9f52 0%,#4a9f52 9.8%,#59ad62 9.8%,#59ad62 19.6%);
+  box-shadow:inset 0 0 85px #27522c22;
+}
+.pitchShell .pitch::before { opacity:.20; }
+.pitchShell .pitchSvg { filter:drop-shadow(0 1px 2px #112e19); }
+.pitchShell .pitchGlow {
+  clip-path:polygon(8.25% .8%,91.75% .8%,99.7% 98.15%,.3% 98.15%);
+  opacity:0;
+}
+.pitchShell .playerCard {
+  width:286px !important;
+  height:286px !important;
+  border-radius:22px;
+  border:3px solid #e6fff084;
+  background:linear-gradient(156deg,#19362bcb,#102721dc);
+  box-shadow:0 10px 26px #071b15b8,inset 0 0 0 1px #fff2;
+}
+.pitchShell .playerCard.captain { border-color:#ffd76f;box-shadow:0 10px 26px #071b15b8,0 0 16px #ffe08870; }
+.pitchShell .playerCard.vice { border-color:#b8e5fd; }
+.pitchShell .playerCard .badge {
+  top:10px;left:11px;z-index:2;
+  min-width:44px;height:42px;padding:0 8px;border-radius:9px;font-size:23px;
+}
+.pitchShell .playerCard .photoZone {
+  height:171px !important;
+  padding:6px 13px 0;
+  background:radial-gradient(ellipse at 50% 55%,#b2eac83f,#143b2b07 66%);
+}
+.pitchShell .photoZone .vxPitchPlayerImg {
+  width:100%;height:100% !important;max-width:100% !important;object-fit:contain;object-position:center bottom;
+}
+.pitchShell .playerCard .photoZone .teamCrest {
+  position:absolute;top:13px;right:13px;width:51px;height:51px !important;
+  object-fit:contain;padding:3px;background:#0d251ec9;border-radius:10px;
+}
+.pitchShell .playerCard .playerName {
+  display:block;top:171px !important;height:51px !important;padding:3px 9px !important;
+  background:#f1fbf4 !important;border-color:#d4e4da !important;
+  color:#10281e !important;text-align:center;text-shadow:none !important;
+  line-height:42px;font-size:27px !important;
+}
+.pitchShell .playerCard .playerMeta {
+  left:0;right:81px;bottom:0;width:auto;height:58px !important;
+  display:flex;justify-content:center;align-items:center;gap:5px;padding:0 7px !important;
+  background:#102c22 !important;color:#edf9f0 !important;
+}
+.pitchShell .playerCard .points {
+  bottom:0;right:0;width:81px !important;height:58px !important;
+  display:grid;place-content:center;justify-items:center;gap:0;
+  line-height:.86;font-size:31px !important;border-left:1px solid #102f25 !important;
+}
+.pitchShell .playerCard .points .vxPointsLabel { font-size:11px;line-height:1.15;letter-spacing:.055em; }
+.pitchShell .playerCard .points:is(.vxAwaiting,.vxNoMinutes) { font-size:22px !important; }
+.vxPitchScore {
+  display:inline-flex;align-items:center;justify-content:center;max-width:100%;padding:4px 7px;
+  border-radius:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  background:#334557;color:#fff;font-weight:850;font-size:18px;line-height:1.1;font-variant-numeric:tabular-nums;
+}
+.vxPitchScore[data-result="win"] { background:#256140;color:#f1fff3; }
+.vxPitchScore[data-result="draw"] { background:#435467;color:#fff; }
+.vxPitchScore[data-result="loss"] { background:#863f53;color:#fff; }
+.vxPitchScore[data-result="live"] { background:#f6d27b;color:#392912; }
+.vxPitchOpponent { flex:0 0 auto;font-size:17px;color:#e7f4eb; }
+.pitchShell .points.vxNegative,.benchPanel .miniPts.vxNegative { background:#934052 !important;color:#fff !important; }
+.pitchShell .points.vxProvisional,.benchPanel .miniPts.vxProvisional { background:#f6d27b !important;color:#392912 !important; }
+.pitchShell .points:is(.vxAwaiting,.vxNoMinutes),.benchPanel .miniPts:is(.vxAwaiting,.vxNoMinutes) {
+  background:#3f5264 !important;color:#fff !important;
+}
+.pitchShell .points.p6,.benchPanel .miniPts.p6 { color:#071f14 !important; }
+.left .benchPanel .mini { background:linear-gradient(155deg,#1d4236,#102b24) !important;border-color:#74988a !important; }
+.left .benchPanel .miniPhoto > .miniPlayerImg {
+  width:100%;height:100%!important;object-fit:contain;object-position:center bottom;
+}
+.left .benchPanel .miniName {
+  display:block;background:#edf7f0 !important;color:#142f22 !important;text-align:center;line-height:45px;
+}
+.left .benchPanel .miniMeta { justify-content:flex-start;gap:5px;padding:0 5px;background:#153329 !important;color:#edf9f0 !important; }
+.left .benchPanel .miniPts { bottom:3px;right:4px;width:45px;height:32px;z-index:2;font-size:18px; }
+.left .benchPanel .miniMeta .vxPitchScore { font-size:14px;padding:4px 3px; }
+.left .benchPanel .miniMeta .vxPitchOpponent { font-size:12px; }
+
+/* Leave the original bench DOM and cue hooks intact; place the panel under the XI. */
+#stage .left .benchPanel {
+  position:absolute;top:1396px;left:1482px;width:2012px;height:269px;flex:none;
+  background:#caefcd48!important;border:1px solid #e3fbe69e!important;border-radius:26px;
+}
+#stage .left .benchPanel .panelTitle {
+  height:49px;padding:6px 24px;background:#254f3c!important;border-bottom:1px solid #b7d8bf!important;
+  color:#f1fff6!important;font-size:30px!important;text-shadow:none!important
+}
+#stage .left .benchPanel .panelTitle .smallTitle{font-size:19px!important;padding:4px 9px}
+#stage .left .benchPanel .benchCards{height:calc(100% - 49px);padding:8px 34px;gap:20px;justify-items:center}
+#stage .left .benchPanel .mini{width:290px;height:201px;padding-top:29px;text-align:center}
+#stage .left .benchPanel .miniPos{font-size:20px!important;top:3px;color:#e4f6ed!important}
+#stage .left .benchPanel .miniPhoto{height:101px!important;padding-top:3px!important}
+#stage .left .benchPanel .miniPhoto .miniCrest{top:8px!important;right:8px!important;width:40px!important;height:40px!important}
+#stage .left .benchPanel .miniPhoto .miniAvatar{width:85px;height:85px;margin-bottom:4px}
+#stage .left .benchPanel .miniName{height:35px;line-height:33px;font-size:24px!important}
+#stage .left .benchPanel .miniMeta{height:34px;padding:0 49px 0 8px!important}

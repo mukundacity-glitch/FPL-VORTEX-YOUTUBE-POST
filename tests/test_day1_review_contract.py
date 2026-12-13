@@ -175,5 +175,60 @@ class Day1ReviewContractTests(unittest.TestCase):
         )
 
 
+
+class ReviewHeaderTests(unittest.TestCase):
+    def test_deadline_matched_metrics_keep_official_zero_and_hide_unknown_ft(self):
+        from vortex.day1_review_header import review_metrics
+        packet = {
+            "gw": 9, "picks": {"entry_history": {"event": 9, "value": 1012, "bank": 0}},
+            "history": {"current": [{"event": 8, "value": 1512, "bank": 99},
+                                    {"event": 9, "value": 1004, "bank": 25}]},
+        }
+        self.assertEqual(review_metrics(packet, next_gw=10),
+                         {"value":1012,"bank":0,"ft":None,"ft_gw":None})
+        self.assertEqual(review_metrics(packet, next_gw=10, verified_next_transfers=0)["ft"], 0)
+        self.assertEqual(review_metrics(packet, next_gw=11, verified_next_transfers=5)["ft"], None)
+        packet["picks"]["entry_history"]["event"] = 8
+        self.assertEqual(review_metrics(packet, next_gw=10)["bank"], 25)
+        self.assertIsNone(review_metrics({"gw":9}, next_gw=10)["value"])
+
+    def test_chip_assets_only_when_crisp_otherwise_native_vector(self):
+        from tempfile import TemporaryDirectory
+        from PIL import Image
+        from vortex.day1_review_header import chip_markup, review_metrics
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            Image.new("RGBA",(152,152),"#0ddaaa").save(root/"WC.png")
+            Image.new("RGBA",(43,52),"#0ddaaa").save(root/"TC.png")
+            Image.new("RGBA",(152,152),"#0000").save(root/"BB.png")
+            rendered = chip_markup([{"name":"wildcard","event":4},{"name":"freehit","event":8}],
+                                   review_metrics({"gw":9},next_gw=10,verified_next_transfers=2),repo=root)
+            self.assertEqual(rendered.count("vx-chip-png"),1)
+            self.assertEqual(rendered.count("<svg"),4) # PNG has an on-error vector too
+            for code in ("WC","TC","BB","FT"):
+                self.assertIn('data-badge="'+code+'"',rendered)
+            self.assertIn("USED GW4", rendered)
+            self.assertIn("2 FT", rendered)
+            self.assertIn("FH · GW8", rendered)
+            self.assertNotIn("FREE HIT", rendered)
+            self.assertNotIn("TRIPLE CAPTAIN", rendered)
+
+    def test_uses_only_existing_review_template_and_keeps_other_html_unchanged(self):
+        from vortex.day1_review_header import apply_review_header, review_metrics
+        tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
+        node = next(n for n in ast.walk(tree) if isinstance(n,ast.Assign)
+                    and any(isinstance(t,ast.Name) and t.id=="EMBEDDED_PITCH_TEMPLATE" for t in n.targets))
+        page = ast.literal_eval(node.value)
+        metrics = review_metrics({"gw":9,"picks":{"entry_history":{"event":9,"value":1048,"bank":27}}},next_gw=10)
+        out = apply_review_header(page,metrics,[])
+        self.assertIn('class="vx-chip-heading">CHIP INTELLIGENCE',out)
+        self.assertIn("£104.8m",out)
+        self.assertIn("£2.7m",out)
+        self.assertIn(">ITB<",out)
+        self.assertEqual(page.count('id="benchCards"'), out.count('id="benchCards"'))
+        self.assertNotIn("CURRENT CHIP STATUS",out)
+        other="<html><head></head><body>Market Outlook</body></html>"
+        self.assertEqual(apply_review_header(other,metrics,[]), other)
+
 if __name__ == "__main__":
     unittest.main()
