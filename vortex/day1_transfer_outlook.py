@@ -24,7 +24,7 @@ def _count(value):
     return int(parsed) if parsed is not None and parsed >= 0 and parsed.is_integer() else None
 
 
-def build_outlook(bootstrap, fixtures, gameweek, captured_at, *, fdr=(), eo_by_player=None):
+def build_outlook(bootstrap, fixtures, gameweek, captured_at, *, fdr=(), eo_by_player=None, price_watch=None):
     next_event = [event["id"] for event in bootstrap["events"] if event.get("is_next")]
     if next_event != [gameweek]:
         raise ValueError("Transfer snapshot does not match the official upcoming gameweek")
@@ -51,6 +51,7 @@ def build_outlook(bootstrap, fixtures, gameweek, captured_at, *, fdr=(), eo_by_p
         players.append({
             "id": element["id"], "name": element["web_name"], "team": team_id,
             "club": teams[team_id].get("short_name") or full_club_name(teams[team_id], speech=True),
+            "club_name": full_club_name(teams[team_id], speech=True),
             "position": position, "short_position": short_position,
             "price": cost / 10 if cost is not None else None,
             "eo": number(eo_by_player.get(element["id"])),
@@ -95,11 +96,33 @@ def build_outlook(bootstrap, fixtures, gameweek, captured_at, *, fdr=(), eo_by_p
             and (p["chance"] is None or p["chance"] == 100) and (p["season_minutes"] or 0) > 0
             and p["price"] is not None and p["net"] > 0),
             key=lambda p: (-p["in"], -p["net"], p["id"]))[:2]
+    by_id = {p["id"]: p for p in players}
+    price_watch = price_watch or {}
+    price_tables = {}
+    for group in ("risers", "fallers"):
+        seen = set()
+        price_tables[group] = []
+        for row in price_watch.get(group, ()):
+            player_id = row.get("id")
+            if type(player_id) is not int or player_id not in by_id or player_id in seen:
+                continue
+            seen.add(player_id)
+            price_tables[group].append({
+                **by_id[player_id], "progress": number(row.get("progress")),
+                "expected_progress": number(row.get("expected_progress")),
+                "trend": row.get("trend") if row.get("trend") in {"up","down","flat"} else None,
+                "delta": number(row.get("delta")),
+            })
+            if len(price_tables[group]) == 5:
+                break
     return {
         "gameweek": gameweek, "captured": captured_at.astimezone(timezone.utc).isoformat(),
         "title_hook": hook, "focus": headline, "replacements": replacements,
         "categories": {key: rows[:3] for key, rows in market_categories(players).items()},
-        "in": incoming_rows, "out": outgoing_rows,
+        "in": incoming_rows, "out": outgoing_rows, **price_tables,
+        "price_clock": {key: price_watch.get(key) for key in
+                        ("status","source","snapshot_at","next_update_at",
+                         "seconds_until_update","timing_source")},
     }
 
 
@@ -312,30 +335,179 @@ def extended_narration(board, name_for, *, history=None, current_state=None):
     return " ".join([intro, *(b["text"] for b in beats), close]), beats
 
 
-def render(board, cues, assets, captions, logo):
+def market_briefing(board, name_for):
+    """A fixed four-slot spoken briefing, independent from all other scenes."""
+    beats = []
+    already = set()
+    selections = (("in", "Transfer in focus", "in"),
+                  ("out", "Transfer out focus", "out"),
+                  ("risers", "Price rise watch", "rise"),
+                  ("fallers", "Price fall watch", "fall"))
+    for group, anchor, row_key in selections:
+        choices = board.get(group) or []
+        player = next((p for p in choices if p["id"] not in already), choices[0] if choices else None)
+        if not player:
+            reason = ("No verified forecast is available on this side."
+                      if group in ("risers","fallers") else "No qualifying transfer activity in this snapshot.")
+            beats.append(dict(anchor=anchor, row=f"{row_key}-unavailable", text=f"{anchor}. {reason}"))
+            continue
+        already.add(player["id"])
+        name = name_for(player)
+        if group in ("in","out"):
+            body = f"{name} has {_say_count(player[group])} transfers {group} this Gameweek."
+            body += (" Check his expected minutes before following the crowd."
+                     if group == "in" else " Check his availability before selling.")
+        else:
+            direction = "rise" if group=="risers" else "fall"
+            reading = player.get("expected_progress")
+            if reading is None:
+                reading = player.get("progress")
+            body = f"{name} is one to watch for a potential price {direction}."
+            if reading is not None:
+                body += f" The official indication is {abs(reading):.1f} percent of the threshold."
+            else:
+                body += " The exact progress is not available."
+            body += " That move is not guaranteed."
+        beats.append(dict(anchor=anchor, row=f"{row_key}-{player['id']}", text=f"{anchor}. {body}"))
+    intro = f"Gameweek {board['gameweek']} Market Outlook. Four calls: two transfer moves and two price signals."
+    return " ".join([intro, *(beat["text"] for beat in beats),
+                     "Now let's see what the Value Board does with it."]), beats
+
+
+def spoken_card_players(board):
+    """Only players who can be discussed by the current market script."""
+    rows = {player["id"]: player for side in ("in", "out", "risers", "fallers") for player in board.get(side, ())}
+    rows.update((player["id"], player) for player in board.get("replacements", ()))
+    return rows
+
+
+def player_card_cues(words, board, row_cues, duration, *, name_for, normalize):
+    """Find every measured player-name mention, including comparisons and alternatives."""
+    by_name = {}
+    for pid, player in spoken_card_players(board).items():
+        key = tuple(normalize(name_for(player)).split())
+        if key:
+            by_name.setdefault(key, set()).add(pid)
+    if not by_name:
+        return []
+    tokens = [(tok, index) for index, word in enumerate(words)
+              for tok in normalize(word.get("text", "")).split()]
+    spellings = sorted(by_name, key=len, reverse=True)
+    close = tuple(normalize("Now let's see").split())
+    mentions = []
+    consumed_until = 0
+    for offset in range(len(tokens)):
+        if offset < consumed_until:
+            continue
+        first_token, first_word = tokens[offset]
+        if offset and tokens[offset-1][1] == first_word:
+            continue
+        start = float(words[first_word]["start"])
+        if tuple(token for token, _ in tokens[offset:offset+len(close)]) == close:
+            duration = min(duration, start)
+            break
+        for spelling in spellings:
+            if spelling[0] != first_token or tuple(token for token, _ in tokens[offset:offset+len(spelling)]) != spelling:
+                continue
+            consumed_until = offset + len(spelling)
+            matches = by_name[spelling]
+            if len(matches) == 1:
+                player_id = next(iter(matches))
+            else:
+                active = next((c["row"] for c in row_cues if c["start"] <= start < c["end"]), "")
+                match = active.split("-")[-1]
+                player_id = int(match) if match.isdigit() and int(match) in matches else None
+            if player_id is not None and (not mentions or mentions[-1]["player"] != player_id):
+                mentions.append({"player": player_id, "start": start})
+            break
+    for current, end in zip(mentions, [m["start"] for m in mentions[1:]] + [duration]):
+        current["end"] = end
+    return [cue for cue in mentions if cue["start"] < cue["end"]]
+
+
+def market_card_fit():
+    """Mirror the unchanged broadcast crops so the edited 4K cards match on screen."""
+    from .day1_broadcast import CONTENT_HEIGHT, CONTENT_TOP, SCENES
+
+    width, height = 3840, 2160
+
+    def crop(key):
+        _, _, top, bottom = SCENES[key]
+        scale = min(1, CONTENT_HEIGHT / (bottom - top))
+        out_w = 2 * int(width * scale / 2)
+        out_h = 2 * int(height * (bottom - top) * scale / 2160)
+        x = 2 * ((width - out_w) // 4)
+        y = 2 * int((CONTENT_TOP * height / 1080 + (CONTENT_HEIGHT * height / 1080 - out_h) / 2) / 2)
+        return out_w / width, out_h / (2 * (bottom - top)), x, y, 2 * top
+
+    ix, iy, il, it, ic = crop("00_intro")
+    mx, my, ml, mt, mc = crop("02_fdr")
+    intro_right, intro_top = .043, .28  # Shared card's right/top in day1_premium_card.css.
+    final_right = il + ix * width * (1 - intro_right)
+    final_top = it + iy * (height * intro_top - ic)
+    right = 1 - (final_right - ml) / (mx * width)
+    top = (mc + (final_top - mt) / my) / height
+    return right * 100, top * 100, ix / mx, iy / my
+
+
+def render(board, cues, assets, captions, logo, *, player_cues=()):
     from .day1_club_palette import club_colour
-    def table(side, title, subtitle):
+    def identity(player, index):
+        portrait, crest = assets.get(player["id"], ("",""))
+        photo_html = f'<img class="portrait" src="{escape(portrait, quote=True)}" alt="">' if portrait else ""
+        crest_html = f'<img class="crest" src="{escape(crest, quote=True)}" alt="">' if crest else ""
+        price = f" · £{player['price']:.1f}m" if player["price"] is not None else ""
+        club = club_colour(player.get("club") or player.get("team_name") or player.get("team_short"))
+        return (f'<div class="identity"><span class="rank">{index:02}</span>'
+                f'<span class="avatar" style="--club:{club}">{photo_html}</span><div class="name">'
+                f'<strong>{escape(player["name"])}</strong>'
+                f'<span class="meta">{crest_html}{escape(player["short_position"])}{price}</span></div></div>')
+
+    def price_rows(group, key):
+        result = []
+        for rank, player in enumerate(board.get(group,[]),1):
+            progress, expected, delta = (player.get(k) for k in ("progress","expected_progress","delta"))
+            label = f"{progress:+.1f}%" if progress is not None else "—"
+            estimate = f'<small>Est. {expected:+.1f}%</small>' if expected is not None else ""
+            width = min(abs(progress),100) if progress is not None else 0
+            # The live FPL feed doesn't supply ownership delta. Net transfer
+            # flow is the clearly labelled, separately auditable proxy.
+            net_flow = player.get("net")
+            trend = ("↑" if net_flow > 0 else "↓" if net_flow < 0 else "→") if net_flow is not None else "—"
+            if delta is None and expected is not None and abs(expected) >= 100:
+                # Official published daily step, conditional on this direction
+                # actually moving. This is not a guaranteed per-player change.
+                delta = .1 if key == "rise" else -.1
+            move = ("+" if delta>=0 else "−") + f"£{abs(delta):.1f}m" if delta is not None else ("Watch" if expected is not None else "—")
+            result.append(f'<tr id="{key}-{player["id"]}"><td>{identity(player,rank)}</td>'
+                          f'<td class="price-progress"><strong>{label}</strong>{estimate}'
+                          f'<div class="price-track"><i style="width:{width:.2f}%"></i></div></td>'
+                          f'<td class="price-trend">{trend}</td><td class="price-move">{move}</td></tr>')
+        if not result:
+            result.append('<tr><td colspan="4">No verified forecast on this side</td></tr>')
+        return "".join(result)
+
+    columns = '<colgroup><col class="player"><col class="progress"><col class="trend"><col class="move"></colgroup>'
+
+    def table(side, title, subtitle, price_group, price_key, price_title):
         entries = []
         for i, player in enumerate(board[side], 1):
-            portrait, crest = assets[player["id"]]
-            photo_html = f'<img class="portrait" src="{escape(portrait, quote=True)}" alt="">' if portrait else ""
-            crest_html = f'<img class="crest" src="{escape(crest, quote=True)}" alt="">' if crest else ""
-            price = f" · £{player['price']:.1f}m" if player["price"] is not None else ""
             net = player["net"]
             tone = "positive" if net > 0 else "negative" if net < 0 else ""
-            entries.append(f'''<tr id="{side}-{player['id']}">
-              <td><div class="identity"><span class="rank">{i:02}</span><span class="avatar" style="--club:{club_colour(player.get('club') or player.get('team_name') or player.get('team_short'))}">{photo_html}</span>
-              <div class="name"><strong>{escape(player['name'])}</strong>
-              <span class="meta">{crest_html}{escape(player['short_position'])}{price}</span></div></div></td>
-              <td>{player['in']:,}</td><td>{player['out']:,}</td>
-              <td class="{tone}">{net:+,}</td></tr>''')
+            entries.append(f'<tr id="{side}-{player["id"]}"><td>{identity(player,i)}</td>'
+                           f'<td>{player["in"]:,}</td><td>{player["out"]:,}</td>'
+                           f'<td class="{tone}">{net:+,}</td></tr>')
         if not entries:
             entries.append('<tr><td colspan="4">No qualifying transfers in this snapshot</td></tr>')
         return f'''<section class="panel {side}"><div class="panel-heading">
-          <h2>{title}</h2><span>{subtitle}</span></div><table>
+          <h2>{title}</h2><span>{subtitle}</span></div><table class="transfers">
           <colgroup><col class="player"><col><col><col></colgroup>
           <thead><tr><th>Player</th><th>In</th><th>Out</th><th>Net</th></tr></thead>
-          <tbody>{"".join(entries)}</tbody></table></section>'''
+          <tbody>{"".join(entries)}</tbody></table>
+          <div class="panel-heading price-heading"><h2>{price_title}</h2><span>FPL FORECAST</span></div>
+          <table class="price-table">{columns}
+          <thead><tr><th>Player</th><th>Progress</th><th>Own. flow*</th><th>If moves</th></tr></thead>
+          <tbody>{price_rows(price_group,price_key)}</tbody></table></section>'''
 
     from .day1_early_thoughts import comparison_cards
     comparisons = comparison_cards(board, assets)
@@ -349,18 +521,59 @@ def render(board, cues, assets, captions, logo):
         else:
             detail = "No qualifying data"
         leaders.append(f'<div><small>{label}</small><strong>{detail}</strong></div>')
+    clock = board.get("price_clock") or {}
+    status = str(clock.get("status") or "Official price forecast unavailable")
+    timing = ""
+    if clock.get("next_update_at"):
+        from zoneinfo import ZoneInfo
+        try:
+            planned = datetime.fromisoformat(clock["next_update_at"].replace("Z","+00:00"))
+            if planned.utcoffset() is not None:
+                uk = planned.astimezone(ZoneInfo("Europe/London"))
+                label = "Scheduled" if clock.get("timing_source") == "official_schedule" else "Next"
+                timing = f" · {label} {uk:%H:%M} UK · {uk:%d %b}"
+        except (ValueError,TypeError,AttributeError):
+            pass
+    seconds = clock.get("seconds_until_update")
+    if timing and type(seconds) is int and 0 <= seconds < 86401:
+        hours, minutes = divmod(seconds, 3600)
+        timing += f" · {hours:02}:{minutes//60:02}:{minutes%60:02} at capture"
+    clock_strip = f'<section class="price-clock"><b>PRICE CHECK</b><span>{escape(status + timing)}</span></section>'
     market_strip = '<section class="market-strip">' + "".join(leaders) + "</section>"
     stamp = datetime.fromisoformat(board["captured"]).strftime("%d %b %Y · %H:%M UTC")
     css = Path(__file__).with_suffix(".css").read_text(encoding="utf-8")
-    payload = json.dumps({"cues": cues, "captions": captions}).replace("<", "\\u003c")
+    spoken_cards = ""
+    if player_cues:
+        from .day1_intro_feature import player_card
+        from .day1_spotlight import broadcast_fonts
+
+        css += broadcast_fonts() + Path(__file__).with_name("day1_premium_card.css").read_text(encoding="utf-8")
+        players = spoken_card_players(board)
+        cards = []
+        for pid in dict.fromkeys(cue["player"] for cue in player_cues):
+            row = players[pid]
+            portrait, badge = assets.get(pid, ("", ""))
+            owned = number((row.get("element") or {}).get("selected_by_percent"))
+            price = row.get("price")
+            cards.append(player_card(dict(
+                name=row["name"], club=row.get("club_name") or row.get("club") or "",
+                position=row["position"], photo=portrait, badge=badge,
+                ownership=f"{owned:g}%" if owned is not None and 0 <= owned <= 100 else "",
+                price=f"£{price:.1f}m" if price is not None else "",
+            ), element_id=f"market-player-{pid}"))
+        right, top, fit_x, fit_y = market_card_fit()
+        spoken_cards = (f'<div id="market-speaking-player" style="--card-right:{right:.6f}vw;'
+                        f'--card-top:{top:.6f}vh;--card-fit-x:{fit_x:.8f};--card-fit-y:{fit_y:.8f}">'
+                        + "".join(cards) + '</div>')
+    payload = json.dumps({"cues": cues, "captions": captions, "playerCues": player_cues}).replace("<", "\\u003c")
     return f'''<!doctype html><html lang="en"><meta charset="utf-8"><style>{css}</style>
-    <body><header>{logo}<div><span>FPL VORTEX</span><h1>Market Outlook</h1></div>
+    <body><header>{logo}<div><span>FPL VORTEX</span><span class="market-handle">@FPLVORTEX</span><h1>Market Outlook</h1></div>
     <strong>GAMEWEEK {board['gameweek']}</strong></header>
-    <main>{market_strip}{table("in", "Transfers In", "Ranked by transfers in")}
-    {table("out", "Transfers Out", "Net-loss leaders + headline")}{comparisons}</main>
-    <footer><span>OFFICIAL FPL · {stamp}</span><span id="caption"></span></footer>
+    <main>{clock_strip}{market_strip}{table("in", "TRANSFER IN", "Highest transfer volume", "risers", "rise", "PRICE RISERS")}
+    {table("out", "TRANSFER OUT", "Net-loss leaders", "fallers", "fall", "PRICE FALLERS")}{comparisons}</main>{spoken_cards}
+    <footer><span>OFFICIAL FPL · {stamp} · *Net GW transfers</span><span id="caption"></span></footer>
     <script>
-    const {{cues,captions}}={payload};
+    const {{cues,captions,playerCues}}={payload};
     const rows=[...document.querySelectorAll("tbody tr")];
     const caption=document.getElementById("caption");
     window.__seek=t=>{{
@@ -371,12 +584,28 @@ def render(board, cues, assets, captions, logo):
         row.classList.toggle("active",!!active);
         row.style.setProperty("--highlight",active?1-(1-progress)**3:0);
       }}
+      let hasDecision=false;
       for(const panel of document.querySelectorAll(".decision-screen")){{
         const active=cue?.row===panel.dataset.row;
         panel.hidden=!active;
-        if(active)panel.style.setProperty("--fill", Math.max(0,Math.min(1,(t-cue.start-{BAR_DELAY_SECONDS})/{BAR_FILL_SECONDS})));
+        if(active){{
+          hasDecision=true;
+          panel.style.setProperty("--fill", Math.max(0,Math.min(1,(t-cue.start-{BAR_DELAY_SECONDS})/{BAR_FILL_SECONDS})));
+        }}
       }}
-      document.querySelector("main").classList.toggle("decision-active",!!cue);
+      const playerCue=playerCues.find(c=>t>=c.start&&t<c.end);
+      const main=document.querySelector("main");
+      main.classList.toggle("decision-active",hasDecision);
+      main.classList.toggle("with-spoken-player",!!playerCue);
+      for(const card of document.querySelectorAll("#market-speaking-player .intro-premium-card")){{
+        const active=card.id===`market-player-${{playerCue?.player}}`;
+        card.hidden=!active;
+        if(active){{
+          const ease=1-(1-Math.min(1,Math.max(0,(t-playerCue.start)/.22)))**3;
+          card.style.opacity=String(ease);
+          card.style.transform=`translateX(${{(1-ease)*2}}vw) scale(var(--card-fit-x),var(--card-fit-y))`;
+        }}
+      }}
       caption.textContent=captions.find(c=>t>=c.start&&t<c.end)?.text||"";
     }};
     window.__seek(0);

@@ -319,7 +319,7 @@ def _recent_hook_points(history, events, fixtures, review_gw):
 
 
 def build_opening(brief, cards, *, bootstrap, fixtures, hook, history=(), fixture_board=(),
-                  fixture_weeks=(), market=None, name_for=None):
+                  fixture_weeks=(), market=None, name_for=None, live_feature=None, agenda_motion=None):
     """The intro's spoken copy and displayed facts share the same source values."""
     from .football_identity import full_club_name
 
@@ -337,28 +337,29 @@ def build_opening(brief, cards, *, bootstrap, fixtures, hook, history=(), fixtur
     if player_name and hook.get("action") in {"buy", "sell"} and question != "Time to rethink your team?":
         question = f"Time to {hook['action']} {player_name}?"
     cold, facts = [], []
-    recent = _recent_hook_points(history, events, fixtures, review) if player else None
-    if recent:
-        points, weeks = recent
-        cold.append(f"{player_name}: {points} Fantasy Premier League points across the last {weeks} completed gameweeks.")
-        facts.append(f"{player_name}: {points} FPL points · last {weeks} completed GWs")
-    team = teams.get(player.get("team"))
-    if team and team.get("name"):
-        ranks = [t.get("position") for t in teams.values()]
-        # Some FPL feeds populate position with zero for every club.
-        if all(type(rank) is int for rank in ranks) and sorted(ranks) == list(range(1, len(teams) + 1)):
-            team_name = full_club_name(team, speech=True)
-            rank = team["position"]
-            cold.append(f"{team_name} sit in position {rank}.")
-            facts.append(f"{team_name} · league position {rank}")
-    ownership = _numeric(player.get("selected_by_percent"), maximum=100)
-    if ownership is not None:
-        cold.append(f"{ownership:g} percent of managers still hold him.")
-        facts.append(f"{ownership:g}% owned")
-    price = _numeric(player.get("now_cost"), integral=True)
-    if price is not None and price > 0:
-        cold.append(f"The price is {price / 10:.1f} million pounds. The question is whether the numbers still justify it.")
-        facts.append(f"£{price / 10:.1f}m")
+    if live_feature is None:
+        recent = _recent_hook_points(history, events, fixtures, review) if player else None
+        if recent:
+            points, weeks = recent
+            cold.append(f"{player_name}: {points} Fantasy Premier League points across the last {weeks} completed gameweeks.")
+            facts.append(f"{player_name}: {points} FPL points · last {weeks} completed GWs")
+        team = teams.get(player.get("team"))
+        if team and team.get("name"):
+            ranks = [t.get("position") for t in teams.values()]
+            # Some FPL feeds populate position with zero for every club.
+            if all(type(rank) is int for rank in ranks) and sorted(ranks) == list(range(1, len(teams) + 1)):
+                team_name = full_club_name(team, speech=True)
+                rank = team["position"]
+                cold.append(f"{team_name} sit in position {rank}.")
+                facts.append(f"{team_name} · league position {rank}")
+        ownership = _numeric(player.get("selected_by_percent"), maximum=100)
+        if ownership is not None:
+            cold.append(f"{ownership:g} percent of managers still hold him.")
+            facts.append(f"{ownership:g}% owned")
+        price = _numeric(player.get("now_cost"), integral=True)
+        if price is not None and price > 0:
+            cold.append(f"The price is {price / 10:.1f} million pounds. The question is whether the numbers still justify it.")
+            facts.append(f"£{price / 10:.1f}m")
     deadline_label, deadline_spoken = deadline_copy(events[upcoming].get("deadline_time"))
     welcome = f"Welcome to Gameweek {upcoming}."
     if deadline_spoken:
@@ -431,13 +432,41 @@ def build_opening(brief, cards, *, bootstrap, fixtures, hook, history=(), fixtur
     if not any(card["key"] == "value" for card in cards):
         end = "By the end, you will have a plan built on data, not noise."
     brief.update(headlineDilemma=question, hookFacts=facts, deadlineLabel=deadline_label)
+    if live_feature is not None:
+        # The intro's player is deliberately independent of the existing video
+        # title and market scenes. They retain their shared hook unchanged.
+        question = "Worth keeping this week?" if live_feature else "Where is the edge this week?"
+        motion = dict(agenda_motion or {})
+        brief.update(earlyThoughts=live_feature, agendaMotion=motion, headlineDilemma=question, hookFacts=[])
+        headlines = {
+            "review": "The Gameweek review.",
+            "numbers": "The numbers behind the points.",
+            "fixtures": "Players and fixtures.",
+            "market": "The market outlook.",
+            "value": "The Value Board.",
+        }
+        for item in opening_cards:
+            prefix = item["anchor"].split(" ", 1)[0]
+            heading = headlines[item["key"]]
+            item.update(speech=f"{prefix} {heading}", anchor=f"{prefix} {heading.rstrip('.')}")
+            if item["key"] == "review" and motion.get("reviewPlayer"):
+                top = motion["reviewPlayer"]
+                lead = "leads so far" if provisional else "led the round"
+                headline = f"{top['name']} {lead} with {top['points']} points."
+                item["speech"] += f" {headline}"
+                motion["reviewCue"] = headline
+        return "\n\n".join([
+            " ".join([*live_feature.get("speech", []), question]),
+            "This is Fantasy Premier League Vortex.", welcome,
+            " ".join(c["speech"] for c in opening_cards), "Let's review the result.",
+        ]), opening_cards
     sections = ["\n".join([*cold, "", question]).strip(), "This is Fantasy Premier League Vortex.", welcome,
                 "Points tell you what happened. The numbers tell you what happens next. Here is the brief.",
                 "\n".join(c["speech"] for c in opening_cards), end, "Let's review the result."]
     return "\n\n".join(sections), opening_cards
 
 
-def build_timeline(words, *, duration, phrase_span, cards, extended=False, hook_question=None):
+def build_timeline(words, *, duration, phrase_span, cards, extended=False, hook_question=None, feature_cues=None, agenda_motion=None):
     """Measured speech cues; frame capture must never guess a narration boundary."""
     ceiling = 150 if extended else 40
     if not 0 < duration <= ceiling:
@@ -452,6 +481,23 @@ def build_timeline(words, *, duration, phrase_span, cards, extended=False, hook_
         timeline["question"] = at(hook_question)
         if not 0 <= timeline["question"] < timeline["brand"]:
             raise ValueError("Opening question must land before the title sting")
+    if feature_cues:
+        timeline["feature"] = {key: at(phrase) for key, phrase in feature_cues.items()}
+        if any(not 0 <= cue < timeline["brand"] for cue in timeline["feature"].values()):
+            raise ValueError("Opening feature cues must precede the title sting")
+    if agenda_motion:
+        by_key = {card.get("key"): (i, timeline["cards"][i]) for i, card in enumerate(cards)}
+        if agenda_motion.get("reviewCue") and "review" in by_key:
+            _, review_at = by_key["review"]
+            eligible = [word for word in words if float(word["start"]) >= review_at-.035]
+            start, span = phrase_span(eligible, agenda_motion["reviewCue"], required=True, context="Agenda review spotlight")
+            timeline["agendaReview"] = [round(start,3), round(start+span,3)]
+        if agenda_motion.get("matchups") and "fixtures" in by_key:
+            index, fixture_at = by_key["fixtures"]
+            eligible = [word for word in words if float(word["start"]) >= fixture_at-.035]
+            start, _ = phrase_span(eligible, "fixtures", required=True, context="Agenda fixture crest cycle")
+            next_at = timeline["cards"][index+1] if index+1 < len(cards) else timeline["transition"]
+            timeline["agendaFixtures"] = [round(start,3), next_at]
     timeline["handoff"] = max(timeline["transition"], duration - 0.5)
     order = [timeline["hook"], timeline["brand"], timeline["title"], *timeline["cards"], timeline["transition"], duration]
     if any(b <= a for a, b in zip(order, order[1:])):
@@ -531,8 +577,25 @@ def render_brief(brief, *, logo_html="", cards=(), timeline=None, review_uri=Non
             '<small>'+escape(badge(f["ratings"]["attack"]))+' · '+escape(badge(f["ratings"]["defence"]))+'</small></p>'
             for f in player.get("nextFixtures", [])) or "Blank GW or fixtures unavailable"
         player_rows.append('<tr><th scope="row">'+escape(player["name"])+'</th>'+cells+'<td>'+fixtures+'</td></tr>')
-    payload = json.dumps(dict(brief=brief, timeline=timeline, reviewUri=review_uri), ensure_ascii=False).replace("<", "\\u003c")
+    browser_brief = dict(brief)
+    if "earlyThoughts" in brief:
+        browser_brief["earlyThoughts"] = True
+        browser_brief.pop("agendaMotion", None)
+    payload = json.dumps(dict(brief=browser_brief, timeline=timeline, reviewUri=review_uri), ensure_ascii=False).replace("<", "\\u003c")
+    from .day1_intro_feature import image_tag, markup, player_card
+    agenda_motion = brief.get("agendaMotion") or {}
+    review_player = agenda_motion.get("reviewPlayer") or {}
+    review_card = (player_card(review_player, element_id="intro-review-player", kicker="GAMEWEEK SPOTLIGHT")
+                   if review_player else "")
+    pairs = "".join('<div class="intro-matchup" hidden>' +
+                    image_tag(home, hname, "fixture-crest") + image_tag(away, aname, "fixture-crest") + '</div>'
+                    for home, hname, away, aname in agenda_motion.get("matchups", []))
+
+    opening_logo, opening_player, opening_notes, opening_chart = markup(brief.get("earlyThoughts", {}), logo_html)
     for key, value in {"LOGO": logo_html, "AGENDA": agenda, "METRICS": metrics,
+                       "INTRO_LOGO": opening_logo, "INTRO_PLAYER": opening_player,
+                       "INTRO_NOTES": opening_notes, "INTRO_CHART": opening_chart,
+                       "INTRO_REVIEW_PLAYER": review_card, "INTRO_MATCHUPS": pairs,
                        "HOOK_TEXT": escape(str(brief.get("headlineDilemma") or "Which transfers are worth making?")),
                        "HOOK_FACTS": "".join(f"<li>{escape(fact)}</li>" for fact in brief.get("hookFacts", [])),
                        "DEADLINE": escape(brief.get("deadlineLabel") or ""),
@@ -540,4 +603,5 @@ def render_brief(brief, *, logo_html="", cards=(), timeline=None, review_uri=Non
                        "STATUS": escape(brief["status"]), "STAMP": escape(badge(brief["reviewSource"])),
                        "PLAYERS": "".join(player_rows), "PAYLOAD": payload}.items():
         template = template.replace("__"+key+"__", value)
-    return template.replace("<style>", "<style>" + broadcast_fonts(), 1)
+    shared_card_css = Path(__file__).with_name("day1_premium_card.css").read_text(encoding="utf-8")
+    return template.replace("<style>", "<style>" + broadcast_fonts() + shared_card_css, 1)

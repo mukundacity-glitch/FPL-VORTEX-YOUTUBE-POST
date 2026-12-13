@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from array import array
 import hashlib
 import json
 import math
@@ -31,6 +32,9 @@ DUCK_ATTACK_MS = 30.0
 DUCK_RELEASE_MS = 350.0
 DUCK_KNEE = 4.0
 OUTRO_SECONDS = 6.0
+
+SLIDE_TRANSITION_LOGO = Path(__file__).resolve().parents[1] / "1.png"
+SLIDE_TRANSITION_SECONDS = 0.30
 
 
 def _run(command: list[str]) -> subprocess.CompletedProcess[str]:
@@ -234,6 +238,103 @@ def _required_file(path: Path) -> Path:
     return path
 
 
+def _slide_transitions(qa, program_duration: float, fps: Fraction) -> tuple[tuple[str, int, int], ...]:
+    """Use the existing chapter timeline; consume at most 0.30s of the outgoing tail."""
+    from .day1_final_scenes import scene_timeline
+
+    timeline = scene_timeline(qa, program_duration)
+    length = max(3, round(SLIDE_TRANSITION_SECONDS * fps))
+    transitions = []
+    for scene in timeline[1:]:
+        end = round(scene["start_seconds"] * fps)
+        transitions.append((scene["key"], end - length, end))
+    return tuple(transitions)
+
+
+def _slide_transition_filters(width, fps, transitions) -> list[str]:
+    if not transitions:
+        return []
+    # Precompute one tiny alpha pulse, then shift its nine-or-so frames to each
+    # outgoing tail. No clip is concatenated and no narration is moved.
+    frame_count = transitions[0][2] - transitions[0][1]
+    fade = max(1, frame_count // 3)
+    logo_width = max(2, (round(width * 0.48) // 2) * 2)
+    branches = "".join(f"[transition_src{i}]" for i in range(len(transitions)))
+    duplicate = (f"split={len(transitions)}" if len(transitions) > 1 else "null")
+    chains = [
+        f"[4:v]scale={logo_width}:-2,format=yuva420p,"
+        f"loop=loop={frame_count - 1}:size=1:start=0,settb=AVTB,"
+        f"setpts=N*{fps.denominator}/({fps.numerator}*TB),"
+        f"fade=t=in:s=0:n={fade}:alpha=1,"
+        f"fade=t=out:s={frame_count - fade - 1}:n={fade}:alpha=1,"
+        f"{duplicate}{branches}"
+    ]
+    current = "program_unbranded"
+    for i, (_, first, past) in enumerate(transitions):
+        start, stop = float(first / fps), float(past / fps)
+        output = "program_video" if i == len(transitions) - 1 else f"transition_video{i}"
+        chains.append(f"[transition_src{i}]setpts=PTS-STARTPTS+{start:.9f}/TB[transition_logo{i}]")
+        chains.append(
+            f"[{current}][transition_logo{i}]overlay=x=(W-w)/2:y=(H-h)/2:"
+            f"eof_action=pass:repeatlast=0:enable='gte(t,{start:.9f})*lt(t,{stop:.9f})'[{output}]"
+        )
+        current = output
+    return chains
+
+
+def _transition_music_excerpt(background: Path, seconds: float) -> tuple[float, float]:
+    """Find an audible short excerpt in the already-approved background track."""
+    # Analyse only an initial bounded excerpt at low resolution, without saving
+    # or changing the soundtrack. Use both channels to avoid phase cancellation.
+    result = subprocess.run([
+        "ffmpeg", "-v", "error", "-i", str(background), "-map", "0:a:0",
+        "-t", "20", "-ar", "8000", "-ac", "2", "-f", "s16le", "-",
+    ], check=True, capture_output=True)
+    pcm = array("h", result.stdout)
+    block = 320  # 20ms stereo at 8kHz
+    blocks = math.ceil(seconds / .020 - 1e-6)
+    power = [sum(v * v for v in pcm[i:i + block]) / block
+             for i in range(0, len(pcm) - block + 1, block)]
+    if len(power) < blocks:
+        raise RuntimeError("Approved background music cannot provide a slide transition")
+    start = max(range(len(power) - blocks + 1),
+                key=lambda i: min(power[i:i + blocks]))
+    if min(power[start:start + blocks]) < 60 ** 2:
+        raise RuntimeError("No continuous audible slide cue in the approved background music")
+    peak = max(abs(v) for v in pcm[start * block:(start + blocks) * block])
+    # A brief -25 dBFS peak cap before the existing programme limiter.
+    return start * .02, min(3.0, (32767 * 10 ** (-25 / 20)) / peak)
+
+
+def _optional_transition_music_excerpt(background: Path, seconds: float) -> tuple[float, float] | None:
+    try:
+        return _transition_music_excerpt(background, seconds)
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        print("::warning::No audible logo cue could be extracted; keeping the approved background music.")
+        return None
+
+
+def _transition_music_filters(fps, transitions, cue) -> tuple[list[str], str]:
+    if cue is None:
+        return [], ""
+    offset, gain = cue
+    length = float((transitions[0][2] - transitions[0][1]) / fps)
+    fade = min(.05, length / 4)
+    labels = "".join(f"[cue_src{i}]" for i in range(len(transitions)))
+    duplicate = f"asplit={len(transitions)}" if len(transitions) > 1 else "anull"
+    chains = [
+        "[2:a]asplit=2[background_source][cue_source]",
+        "[cue_source]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+        f"atrim=start={offset:.6f}:duration={length:.6f},asetpts=PTS-STARTPTS,"
+        f"volume={gain:.9f},afade=t=in:st=0:d={fade:.6f},"
+        f"afade=t=out:st={length-fade:.6f}:d={fade:.6f},{duplicate}{labels}",
+    ]
+    for i, (_, first, _) in enumerate(transitions):
+        delay = round(first * 48000 / fps)
+        chains.append(f"[cue_src{i}]adelay={delay}S:all=1[cue_mix{i}]")
+    return chains, "".join(f"[cue_mix{i}]" for i in range(len(transitions)))
+
+
 def _filter_graph(
     *,
     width: int,
@@ -242,6 +343,8 @@ def _filter_graph(
     opening_duration: float,
     program_duration: float,
     include_opening: bool = True,
+    transitions: tuple[tuple[str, int, int], ...] = (),
+    transition_cue: tuple[float, float] | None = None,
 ) -> str:
     background_duration = program_duration - OUTRO_SECONDS
     if background_duration <= 0:
@@ -272,6 +375,10 @@ def _filter_graph(
         "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
     )
 
+    program_label = "program_unbranded" if transitions else "program_video"
+    cue_chains, cue_inputs = _transition_music_filters(fps, transitions, transition_cue)
+    background_input = "[background_source]" if cue_inputs else "[2:a]"
+    mix_inputs = 3 + (len(transitions) if cue_inputs else 0)
     chains = [
             f"[0:v]trim=duration={opening_text},setpts=PTS-STARTPTS,"
             f"{video_chain}[opening_video]",
@@ -279,7 +386,7 @@ def _filter_graph(
             f"apad=whole_dur={opening_text},atrim=duration={opening_text},"
             "asetpts=PTS-STARTPTS[opening_audio]",
             f"[1:v]trim=duration={program_text},setpts=PTS-STARTPTS,"
-            f"{video_chain}[program_video]",
+            f"{video_chain}[{program_label}]",
             f"[1:a]{audio_format},asetpts=PTS-STARTPTS,"
             f"apad=whole_dur={program_text},atrim=duration={program_text},"
             f"loudnorm=I={VOICE_TARGET_LUFS:.1f}:LRA=7:"
@@ -288,7 +395,7 @@ def _filter_graph(
             f"apad=whole_dur={program_text},atrim=duration={program_text},"
             "asetpts=PTS-STARTPTS,"
             "asplit=3[narration_mix][narration_sc_bg][narration_sc_out]",
-            f"[2:a]{audio_format},atrim=duration={background_text},"
+            f"{background_input}{audio_format},atrim=duration={background_text},"
             "asetpts=PTS-STARTPTS,"
             f"loudnorm=I={MUSIC_BASE_LUFS:.1f}:LRA=7:"
             f"TP={MUSIC_TRUE_PEAK_DBTP:.1f},"
@@ -313,8 +420,8 @@ def _filter_graph(
             f"release={DUCK_RELEASE_MS:.1f}:knee={DUCK_KNEE:.1f}:"
             "detection=rms:link=maximum:makeup=1:mix=1"
             "[outro_ducked]",
-            "[narration_mix][background_ducked][outro_ducked]"
-            "amix=inputs=3:duration=first:dropout_transition=0:normalize=0,"
+            f"[narration_mix][background_ducked][outro_ducked]{cue_inputs}"
+            f"amix=inputs={mix_inputs}:duration=first:dropout_transition=0:normalize=0,"
             "alimiter=limit=0.891251:level=0,"
             "aresample=48000:async=1:first_pts=0,"
             f"apad=whole_dur={program_text},atrim=duration={program_text},"
@@ -322,6 +429,7 @@ def _filter_graph(
             "[opening_video][opening_audio][program_video][program_audio]"
             "concat=n=2:v=1:a=1[final_video][final_audio]",
     ]
+    chains[3:3] = _slide_transition_filters(width, fps, transitions) + cue_chains
     if not include_opening:
         # Keep input numbering stable; input zero is unused and never concatenated.
         chains = chains[2:-1]
@@ -441,6 +549,15 @@ def integrate_media(output_root: Path, asset_dir: Path) -> dict[str, Any]:
             f"Day 1 opening must be 16:9; received {opening_width}x{opening_height}"
         )
 
+    from .day1_final_scenes import SCENE_KEYS
+
+    full_master = tuple(existing_qa.get("scene_keys") or ()) == SCENE_KEYS
+    transitions = _slide_transitions(existing_qa, program_duration, fps) if full_master and not include_opening else ()
+    transition_logo = _required_file(SLIDE_TRANSITION_LOGO) if transitions else None
+    transition_cue = (
+        _optional_transition_music_excerpt(background, float((transitions[0][2] - transitions[0][1]) / fps))
+        if transitions else None
+    )
     original_program_sha256 = _sha256(final_mp4)
     graph = _filter_graph(
         width=width,
@@ -449,6 +566,8 @@ def integrate_media(output_root: Path, asset_dir: Path) -> dict[str, Any]:
         opening_duration=opening_duration,
         program_duration=program_duration,
         include_opening=include_opening,
+        transitions=transitions,
+        transition_cue=transition_cue,
     )
 
     staging_dir = Path(
@@ -473,6 +592,7 @@ def integrate_media(output_root: Path, asset_dir: Path) -> dict[str, Any]:
                 str(background),
                 "-i",
                 str(outro),
+                *(["-i", str(transition_logo)] if transition_logo else []),
                 "-filter_complex",
                 graph,
                 "-map",
@@ -558,7 +678,27 @@ def integrate_media(output_root: Path, asset_dir: Path) -> dict[str, Any]:
     report: dict[str, Any] = {
         "applied": True,
         "version": "DAY1-EXTERNAL-MEDIA-V3",
-        "logo_used": False,
+        "logo_used": bool(transition_logo),
+        "slide_transitions": {
+            "asset": transition_logo.name,
+            "asset_sha256": _sha256(transition_logo),
+            "style": "center_logo_dissolve",
+            "music": background.name,
+            "music_mode": "bed_plus_brief_excerpt" if transition_cue else "approved_bed_only",
+            "music_excerpt_start_seconds": transition_cue[0] if transition_cue else None,
+            "music_excerpt_gain": transition_cue[1] if transition_cue else None,
+            "added_seconds": 0,
+            "windows": [
+                {
+                    "next_scene": key,
+                    "first_frame": first,
+                    "chapter_frame": past,
+                    "start_seconds": float(first / fps),
+                    "stop_seconds": float(past / fps),
+                }
+                for key, first, past in transitions
+            ],
+        } if transition_logo else None,
         "opening": {
             "name": opening.name if include_opening else "The Gameweek Brief (integrated)",
             "prepended": include_opening,
@@ -666,6 +806,8 @@ def integrate_media(output_root: Path, asset_dir: Path) -> dict[str, Any]:
         f"{DUCK_ATTACK_MS:.0f}ms attack, {DUCK_RELEASE_MS:.0f}ms release"
     )
     print("[DAY 1 MEDIA] opening.mp4 audio preserved and excluded from music bed" if include_opening else "[DAY 1 MEDIA] Music begins with the integrated programme opening")
+    if transition_logo:
+        print(f"[DAY 1 MEDIA] {len(transitions)} brief {transition_logo.name} dissolves; existing chapters and narration timing retained")
     print(f"[DAY 1 MEDIA] Outro music: final {OUTRO_SECONDS:.3f}s only")
     print(f"[DAY 1 MEDIA] Final video: {final_mp4}")
     return report
