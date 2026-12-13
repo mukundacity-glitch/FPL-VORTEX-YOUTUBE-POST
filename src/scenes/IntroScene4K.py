@@ -237,8 +237,10 @@ class IntroScene4K:
         widths=[340,555,440,445,430,570,625];x=155
         for (label,value),w in zip(fields,widths):
             d.rounded_rectangle((x,565,x+w-15,745),radius=18,fill=c['navy_end'],outline=c['grey'],width=2)
-            f.text(d,x+18,585,label,w-50,49,'name','grey_text')
-            f.text(d,x+18,647,value,w-50,64,'name','cyan')
+            f.text(d,x+18,585,label,w-50,50,'name','grey_text')
+            if label == 'GAMEWEEK':
+                d.rounded_rectangle((x+1,585,x+8,725),radius=3,fill=c['gold'])
+            f.text(d,x+18,647,value,w-50,68,'name','gold' if label == 'GAMEWEEK' else 'white')
             x+=w
         if index<9:
             image=Image.blend(f.background,image,ease(index,0,9));d=ImageDraw.Draw(image)
@@ -246,11 +248,16 @@ class IntroScene4K:
         for i,(label,start) in enumerate(zip(STEPS,STEP_STARTS)):
             x=155+i*884
             progress=ease(index,start,9)
-            color=c['gold'] if progress>0 else c['grey']
-            d.rounded_rectangle((x,1650,x+860,1840),radius=20,fill=c['navy_end'],outline=color,width=5 if progress>0 else 2)
+            current = index >= start and (i+1 == len(STEP_STARTS) or index < STEP_STARTS[i+1])
+            color = c['gold'] if current else c['grey']
+            # Settle the live title over the existing nine-frame reveal.
+            lift = round(12 * (1-progress)) if current else 0
+            d.rounded_rectangle((x,1650,x+860,1840),radius=20,fill=c['navy_end'],outline=color,width=5 if current else 2)
             f.text(d,x+24,1670,f'{i+1:02d}',160,64,'name','gold' if progress>0 else 'grey_text')
-            f.text(d,x+24,1750,label,810,59,'name','white' if progress>0 else 'grey_text')
-            if progress>0:d.rectangle((x+20,1821,x+20+int(820*progress),1830),fill=c['gold'])
+            f.text(d,x+24,1740+lift,label,810,64,'name','white' if progress>0 else 'grey_text')
+            if progress>0:
+                d.rounded_rectangle((x+20,1821,x+20+int(820*progress),1830),
+                                    radius=4,fill=c['gold'] if current else c['cyan'])
         return image
 
 def write_outputs(scene,output):
