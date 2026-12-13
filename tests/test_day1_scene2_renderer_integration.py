@@ -63,5 +63,21 @@ class Scene2RendererIntegrationTests(unittest.TestCase):
                                   capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)
 
-if __name__=="__main__":
+
+class HistoryLookup(unittest.TestCase):
+    def test_review_uses_loaded_fpl_module(self):
+        from unittest.mock import MagicMock
+        module = MagicMock()
+        module._vx_get_json.return_value = {"history": [{"fixture": 4}]}
+        scope = dict(_fpl_module=module, boot={"events": []}, pkg={"gw": 8},
+                     review_teams={}, all_review_fixtures=[], recent_settled_matches=MagicMock())
+        lookup = SOURCE.split("def _vx_review_recent_matches", 1)[1].split("with ThreadPoolExecutor", 1)[0]
+        exec("def _vx_review_recent_matches" + lookup, scope)
+        scope["_vx_review_recent_matches"]({"id": 37})
+        module._vx_get_json.assert_called_once_with(
+            module._vx_http_session.return_value.__enter__.return_value, "/element-summary/37/")
+        scope["recent_settled_matches"].assert_called_once_with([{"fixture": 4}], [], [], {}, 8)
+
+
+if __name__ == "__main__":
     unittest.main()

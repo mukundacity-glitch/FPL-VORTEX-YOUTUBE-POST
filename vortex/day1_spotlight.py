@@ -1,5 +1,6 @@
 """Day 1 review visual inputs. This layer never generates forecasts or edits branding."""
 
+from base64 import b64encode
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -53,5 +54,7 @@ def recent_settled_matches(history, fixtures, events, teams, review_gw):
 def spotlight_markup():
     directory = Path(__file__).parent
     css = (directory / 'day1_spotlight.css').read_text(encoding='utf-8')
+    font = b64encode((directory / 'scene3_assets/Inter.ttf').read_bytes()).decode('ascii')
+    css = "@font-face{font-family:ReviewInter;font-weight:100 900;src:url(data:font/ttf;base64," + font + ")}" + css
     js = (directory / 'day1_spotlight.js').read_text(encoding='utf-8')
     return f'<style id="vx-approved-spotlight-css">{css}</style>', f'<script id="vx-approved-spotlight-js">{js}</script>'

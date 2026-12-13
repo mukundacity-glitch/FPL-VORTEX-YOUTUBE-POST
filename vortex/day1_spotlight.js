@@ -156,6 +156,10 @@
       mounted = p.id;
     }
     const elapsed = now-start(active);
+    // Use the same clock as the bars so random seeks reproduce every frame.
+    const lift = 24 * Math.pow(1-clamp(elapsed/.32), 3);
+    board.firstElementChild.style.transform = `translateY(${lift}px)`;
+    chart.panel.style.transform = `translateY(${lift * .6}px)`;
     chart.marks.forEach(({bar,zeroMark,value,points,y,zero},i) => {
       const progress = clamp((elapsed-.32-i*.23)/.44);
       const yy = y(points * (1-Math.pow(1-progress,3)));

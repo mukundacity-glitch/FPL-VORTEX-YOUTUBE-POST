@@ -17625,8 +17625,8 @@ from vortex.day1_spotlight import recent_settled_matches, spotlight_markup
 def _vx_review_recent_matches(player):
     player_id = int(player["id"])
     try:
-        with _vx_http_session() as session:
-            summary = _vx_get_json(session, f"/element-summary/{player_id}/")
+        with _fpl_module._vx_http_session() as session:
+            summary = _fpl_module._vx_get_json(session, f"/element-summary/{player_id}/")
         return recent_settled_matches(
             summary.get("history", []), all_review_fixtures,
             boot["events"], review_teams, int(pkg["gw"]),
