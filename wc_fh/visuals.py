@@ -12,6 +12,10 @@ def _wildcard(source):
                             f"        candidates=([Path({str(DISPLAY)!r})] if not italic else []) + [\n"
                             "            Path('/usr/share/fonts/truetype/dejavu')/variant,")
     return (source.replace("MUTED='#a7bfcd'", "MUTED='#c1d5d8'")
+            .replace("'#ffff00'", "'#f4ce81'")
+            .replace("stage_w-105", "stage_w-265")
+            .replace("['projected_points']*progress:.1f} xPts", "['projected_points']:.1f} xPts")
+            .replace("yy+112,30,NAVY,align='right'", "yy+112,32,WHITE,align='right'")
             .replace("fill='#081d2b'", "fill='#102233'")
             .replace("e=ease(u/transition_duration)", "e=u/transition_duration;e=e*e*(3-2*e)"))
 
@@ -26,11 +30,19 @@ def _free_hit(source):
   transform:translateY(var(--cue-lift,0px))
 }
 #content .fp-slide .fp-section-header p{color:#c1d5d8}
-#content .fp-slide .fp-metric b{font-variant-numeric:tabular-nums}
+#content .fp-slide .fp-panel{background:#102233;border-color:#38596e}
+#content .fp-slide .fp-panel h2{color:#a8ced3;font-family:ChipDisplay,Arial,sans-serif}
+#content .fp-slide .fp-metric{background:#193649;border-color:#38596e}
+#content .fp-slide .fp-metric>small{color:#c1d5d8;letter-spacing:.012em}
+#content .fp-slide .fp-metric>b{font-family:ChipDisplay,Arial,sans-serif;font-variant-numeric:tabular-nums}
+#content .fp-slide .fp-active{border-color:#dfbe77!important;box-shadow:inset 6px 0 #dfbe77!important}
+#content .fp-slide .fp-active>.fp-metric b{color:#f8e7b7}
+#content .fp-slide .fp-metric.fp-active>b{transform:translateY(var(--metric-lift,0px))}
 """.replace("FACE", face)
     return source.replace("root.dataset.phase=s.type;",
                           "root.dataset.phase=s.type;root.style.setProperty('--cue-lift',"
-                          "(8*(1-ease(t/.36)))+'px');") + "\nCSS += " + repr(css) + "\n"
+                          "(8*(1-ease(t/.36)))+'px');"
+                          "root.style.setProperty('--metric-lift',(10*(1-phase))+'px');") + "\nCSS += " + repr(css) + "\n"
 
 
 def style_renderers(source):

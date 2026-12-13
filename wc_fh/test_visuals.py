@@ -18,8 +18,11 @@ class ChipVisuals(unittest.TestCase):
         wildcard = modules['_VX_ELITE_FDR_SOURCE']
         self.assertTrue(DISPLAY.is_file())
         self.assertIn(str(DISPLAY), wildcard)
+        self.assertIn("yy+112,32,WHITE", wildcard)
+        self.assertNotIn("projected_points']*progress:.1f", wildcard)
         self.assertIn('e*e*(3-2*e)', wildcard)
         free_hit = modules['_VX_FREEHIT_PREMIUM_SUITE_SOURCE']
         self.assertIn("setProperty('--cue-lift'", free_hit)
+        self.assertIn("setProperty('--metric-lift'", free_hit)
         self.assertIn('var(--cue-lift,0px)', free_hit)
         self.assertIn('data:font/ttf;base64,', free_hit)
