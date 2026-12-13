@@ -117,8 +117,8 @@ jobs:
           gw="$(python -c 'from day2.shared import frozen; print(next(e["id"] for e in frozen("bootstrap")["events"] if e["is_next"]))')"
           export VORTEX_DAY2_FDR_DIR="$RUNNER_TEMP/day2-fdr"
           export VORTEX_DAY2_PLAYER_EDITION="$RUNNER_TEMP/day2-player.json"
-          python -m day2.model.fdr.live --target-gw "$gw" --output "$VORTEX_DAY2_FDR_DIR" --cache "$RUNNER_TEMP/day2-fdr-cache"
           python -m day2.master --target-gw "$gw" --output "$VORTEX_DAY2_PLAYER_EDITION" --history-cache "$RUNNER_TEMP/day2-history"
+          python -m day2.model.fdr.live --target-gw "$gw" --output "$VORTEX_DAY2_FDR_DIR" --cache "$RUNNER_TEMP/day2-fdr-cache"
           python -c 'from day2.math_alignment import live; from day2.shared import frozen; print("Validated Day 2 projections", len(live(frozen("bootstrap"), frozen("fixtures")).players))'
           echo "VORTEX_DAY2_FDR_DIR=$VORTEX_DAY2_FDR_DIR" >> "$GITHUB_ENV"
           echo "VORTEX_DAY2_PLAYER_EDITION=$VORTEX_DAY2_PLAYER_EDITION" >> "$GITHUB_ENV"
