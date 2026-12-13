@@ -18684,6 +18684,7 @@ window.__auditLayout=function(t){
       hero:Number($v("#vxHeroWrap")?.style.opacity||0),
       spotlight:$v("#vxApprovedSpotlight")?.dataset.open==="true",
       spotlightPlayerId:Number($v("#vxApprovedSpotlight")?.dataset.playerId||0),
+      spotlightCue:$v("#vxApprovedSpotlight")?.dataset.segmentId||"",
       spotlightBars:$v("#vxApprovedSpotlight")?.querySelectorAll('svg text[visibility="visible"]').length||0,
       spotlightExpected:Number($v("#vxApprovedSpotlight")?.dataset.matchCount||0),
       pitchFocusId:Number($v(".playerCard.vx-focus")?.id.split("_")[1]||0),
@@ -24242,8 +24243,7 @@ else:
                 title_done = float(_vx17_timeline["review_title_at"]) + 0.60
                 pitch_done = float(_vx17_timeline["pitch_at"]) + 0.70
                 before_goalkeeper = (
-                    max(float(_vx17_first_segment["t0"]),
-                        float(_vx17_timeline["first_player_at"]) - .14) - 1.0 / FPS
+                    float(_vx17_timeline["first_player_at"]) - 1.0 / FPS
                 )
                 goalkeeper_done = float(_vx17_timeline["first_player_at"]) + 0.50
                 # The spotlight is a clean cut from the selected pitch player
@@ -24293,7 +24293,11 @@ else:
 
                 before = checkpoint_states["before_goalkeeper"]
                 first_id = int(_vx17_first_segment["player_id"])
-                if before["spotlight"] or before["pitchFocusId"] != first_id:
+                # A prior named spotlight (for example the captain) may end
+                # on the first goalkeeper word. Assert pitch focus only
+                # when the pitch is the visible frame at this checkpoint.
+                if (before["spotlightCue"] == _vx17_first_segment["id"]
+                        or (not before["spotlight"] and before["pitchFocusId"] != first_id)):
                     raise RuntimeError(f"GW Review did not highlight its goalkeeper before the spoken name: {before}")
                 goalkeeper_state = checkpoint_states["goalkeeper_visible"]
                 if not goalkeeper_state["spotlight"] or goalkeeper_state["spotlightPlayerId"] != first_id:

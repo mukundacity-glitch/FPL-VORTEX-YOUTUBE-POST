@@ -12,7 +12,7 @@
 .pitchShell .points{top:116px!important;right:9px!important;bottom:auto!important;height:42px!important;width:auto!important;min-width:58px;padding:0 9px;border:none!important;border-radius:25px!important;background:#2d0639!important;color:#fff!important;font-size:29px!important}
 .pitchShell .badge{z-index:3;background:#2d0639!important;border:2px solid white;color:white!important;border-radius:50%;min-width:43px;height:43px;font-size:25px}
 .pitchShell .playerCard.vx-focus,.mini.vx-focus{outline:6px solid #71f1ee;outline-offset:9px;z-index:9}
-#vxApprovedSpotlight{display:none;position:absolute;inset:436px 124px 125px;z-index:102;pointer-events:none;background:#09162a;color:#f2f9ff;padding:30px 24px;font-family:Inter,Arial,sans-serif}
+#vxApprovedSpotlight{display:none;position:absolute;inset:396px 0 76px;z-index:102;pointer-events:none;background:#09162a;color:#f2f9ff;padding:70px 148px 79px;font-family:Inter,Arial,sans-serif}
 #vxApprovedSpotlight[data-open="true"]{display:grid;grid-template-columns:1.62fr 1fr;grid-template-rows:1fr auto;gap:48px;align-items:center}
 .vxsp-card{position:relative;height:auto;aspect-ratio:16 / 9;overflow:hidden;display:grid;grid-template-rows:13% 11% 1fr 21%;gap:1%;padding:18px;background:repeating-linear-gradient(159deg,#23397544 0 3px,transparent 3px 26px),linear-gradient(112deg,#337fab,#6c48ed)}
 .vxsp-name{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:14px;background:#48dce9;color:#230e48;font-size:66px;line-height:1;font-weight:900;padding:0 34px;text-transform:uppercase;overflow-wrap:anywhere}

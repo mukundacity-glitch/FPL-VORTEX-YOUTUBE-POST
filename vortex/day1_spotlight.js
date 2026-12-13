@@ -147,6 +147,7 @@
     const p = active && players.get(Number(active.spotlight_player_id ?? active.player_id));
     board.dataset.open = String(Boolean(p));
     board.dataset.playerId = String(p?.id ?? 0);
+    board.dataset.segmentId = p ? active.id : "";
     board.dataset.matchCount = String(p?.card?.recent_matches?.length ?? 0);
     if (!p) return now;
     if (mounted !== p.id) {
