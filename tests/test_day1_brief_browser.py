@@ -126,7 +126,10 @@ class BriefBrowser(unittest.TestCase):
             self.assertGreaterEqual(box["y"], 300, sel)
             self.assertLessEqual(box["y"]+box["height"], 2160, sel)
         self.assertEqual(page.locator("#intro-player").get_by_text("19.2%", exact=True).count(), 1)
-        self.assertEqual(page.locator(".early-board").get_by_text("£7.6m", exact=True).count(), 1)
+        self.assertEqual(page.locator("#intro-player").get_by_text("£7.6m", exact=True).count(), 1)
+        self.assertTrue(page.locator(".early-board").get_by_text("£7.6m", exact=True)
+                        .evaluate_all("rows=>rows.every(row=>row.closest('.intro-premium-card'))"))
+        self.assertFalse(page.locator("#intro-review-player").is_visible())
         folder = os.environ.get("DAY1_BRIEF_SCREENSHOT_DIR")
         if folder:
             page.screenshot(path=str(Path(folder) / "day1-early-thoughts-chart-4k.png"))
