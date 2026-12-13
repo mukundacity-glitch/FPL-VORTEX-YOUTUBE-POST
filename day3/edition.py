@@ -23,7 +23,8 @@ def compute(directory):
     doc.update(master_source_commit=MASTER_COMMIT, selected_player_model=MODEL,
                consumer_scope="day1_research_estimates")
     directory = root/"ratings"
-    generate(directory, root/"cache", doc["start_gameweek"])
+    generate(directory, root/"cache", doc["start_gameweek"],
+             validated_v3=partial(validate_edition, doc))
     os.environ["VORTEX_DAY3_FDR_DIR"] = str(directory)
     return bind(doc, source, prepared["model_inputs"])
 
