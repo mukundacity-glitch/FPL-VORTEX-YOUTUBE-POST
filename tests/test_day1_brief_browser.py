@@ -75,6 +75,69 @@ class BriefBrowser(unittest.TestCase):
         self.assertEqual(page.evaluate('document.querySelector("iframe").contentDocument.body.dataset.seek'),'0')
         self.assertEqual(page.locator('.agenda-card.active').inner_text().splitlines()[1],'THE VALUE BOARD')
 
+    def test_early_thoughts_cues_stay_inside_the_unchanged_intro_crop(self):
+        from test_day1_brief import _early_sample
+        from vortex.day1_early_thoughts import choose_player, feature
+        from vortex.day1_brief import build_opening
+
+        boot, fixtures, history = _early_sample()
+        brief = build_brief(snapshot(), next_gw=10, now=NOW)
+        brief["headlineDilemma"] = "Old question?"
+        png = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0"
+               "lEQVR42mP8/x8AAwMCAO+a/1sAAAAASUVORK5CYII=")
+        picked = choose_player(boot, now=NOW)
+        live = feature(boot, fixtures, picked, history, review=9, now=NOW,
+                       name_for=lambda p: p["name"], photo=png, badge=png)
+        _, agenda = build_opening(brief, cards(), bootstrap=boot, fixtures=fixtures,
+                                  hook={"gameweek": 10}, live_feature=live)
+        timeline = dict(brand=15, title=17, cards=[19,21,23,25,27], question=14,
+                        transition=29, handoff=30.5, end=31,
+                        feature=dict(player=1, signal=3, chart=6, league=10))
+        page = self.browser.new_page(viewport={"width": 3840, "height": 2160})
+        self.addCleanup(page.close)
+        errors = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        logo = '<img alt="FPL Vortex logo" src="' + png + '">'
+        page.set_content(render_brief(brief, cards=agenda, timeline=timeline, logo_html=logo))
+        page.evaluate("(t)=>window.__setBriefTimeline(t,[])", timeline)
+        page.evaluate("document.fonts.ready")
+        seek = lambda t: page.evaluate("t=>window.__seek(t)",t)
+        opacity = lambda sel: float(page.locator(sel).evaluate("(e)=>getComputedStyle(e).opacity"))
+        seek(.98)
+        self.assertEqual(opacity("#intro-player"), 0)
+        seek(1.7)
+        self.assertEqual(opacity("#intro-player"), 1)
+        self.assertEqual(opacity("#intro-signal"), 0)
+        seek(5.99)
+        self.assertEqual(opacity("#intro-chart"), 0)
+        seek(7.2)
+        self.assertEqual(opacity("#intro-chart"), 1)
+        self.assertEqual(page.locator(".intro-bar b").all_text_contents(), ["-2","-1","0","1","2","3"])
+        self.assertEqual(page.locator(".intro-bars strong").all_text_contents(), ["GW4","GW5","GW6","GW7","GW8","GW9"])
+        left = page.locator("#intro-chart").bounding_box()
+        right = page.locator("#intro-player").bounding_box()
+        self.assertLess(left["x"] + left["width"], right["x"])
+        for sel in (".intro-heading",".intro-logo","#intro-player","#intro-chart"):
+            box = page.locator(sel).bounding_box()
+            self.assertGreaterEqual(box["y"], 300, sel)
+            self.assertLessEqual(box["y"]+box["height"], 2160, sel)
+        self.assertEqual(page.locator("#intro-player").get_by_text("19.2%", exact=True).count(), 1)
+        self.assertEqual(page.locator(".early-board").get_by_text("£7.6m", exact=True).count(), 1)
+        folder = os.environ.get("DAY1_BRIEF_SCREENSHOT_DIR")
+        if folder:
+            page.screenshot(path=str(Path(folder) / "day1-early-thoughts-chart-4k.png"))
+        seek(11.5)
+        self.assertEqual(opacity("#intro-league"), 1)
+        self.assertEqual(page.locator("#intro-league b").inner_text(), "1")
+        if folder:
+            page.screenshot(path=str(Path(folder) / "day1-early-thoughts-league-4k.png"))
+        seek(19.6)
+        self.assertEqual(opacity(".agenda-card:first-child"), 1)
+        self.assertEqual(opacity(".agenda-card:nth-child(2)"), 0)
+        seek(27.7)
+        self.assertEqual(opacity("#intro-player"), 1)
+        self.assertFalse(errors)
+
     def test_approved_spotlight_uses_named_beat_and_fits_scene_two_crop(self):
         import subprocess
         import sys
@@ -220,3 +283,4 @@ class BriefBrowser(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+

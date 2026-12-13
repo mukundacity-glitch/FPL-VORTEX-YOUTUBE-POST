@@ -24812,10 +24812,16 @@ from vortex.day1_brief import build_opening
 _vx_hook_history = []
 _vx_market_facts = {}
 _vx_narration_market = globals().get("VX_TRANSFER_OUTLOOK")
-if _vx_narration_market or ("00_intro" in SELECTED_SCENES and VX_EARLY_THOUGHTS_HOOK.get("player_id")):
+_vx_intro_player = None
+if "00_intro" in SELECTED_SCENES:
+    from vortex.day1_early_thoughts import choose_player as _vx_choose_intro_player, feature as _vx_intro_feature
+    from vortex.day1_live_editorial import _fresh as _vx_current_intro_editorial
+    _vx_intro_player = _vx_choose_intro_player(
+        data["bootstrap"], editorial=_vx_current_intro_editorial(int(NEXT_GW)))
+_vx_hook_pid = _vx_intro_player["id"] if _vx_intro_player else None
+if _vx_narration_market or _vx_hook_pid:
     from vortex.day1_transfer_outlook import comparison_plan, market_history_facts
     _vx_narration_fixtures = data["fixtures"].to_dict("records")
-    _vx_hook_pid = VX_EARLY_THOUGHTS_HOOK.get("player_id")
     _vx_history_ids = dict.fromkeys(
         ([p["id"] for _, _, p, _ in comparison_plan(_vx_narration_market)] if _vx_narration_market else [])
         + ([_vx_hook_pid] if _vx_hook_pid else [])
@@ -24841,14 +24847,28 @@ if _vx_narration_market:
         _vx_narration_market, _vx_transfer_spoken_name, history=_vx_market_facts,
         current_state=globals().get("_review_transfer_state"))
 if "00_intro" in SELECTED_SCENES:
+    _vx_intro_photo = ""
+    if _vx_intro_player:
+        try:
+            _vx_intro_photo = resolve_player_photo(_vx_intro_player)
+        except (RuntimeError, OSError, ValueError, KeyError) as _vx_intro_media_error:
+            print(f"Intro player photo unavailable: {type(_vx_intro_media_error).__name__}")
+    _vx_intro_live_feature = _vx_intro_feature(
+        data["bootstrap"], data["fixtures"].to_dict("records"), _vx_intro_player, _vx_hook_history,
+        review=int(REVIEW_GW), name_for=vx_narration_player, photo=_vx_intro_photo,
+        badge=team_meta_by_id.get((_vx_intro_player or {}).get("team"), {}).get("badge", ""),
+    )
     VX_BRIEF_SCRIPT, VX_INTRO_AGENDA = build_opening(
         VX_BRIEF, VX_INTRO_AGENDA, bootstrap=data["bootstrap"], fixtures=data["fixtures"].to_dict("records"),
         hook=VX_EARLY_THOUGHTS_HOOK, history=_vx_hook_history,
         fixture_board=fdr_table.to_dict("records"), fixture_weeks=_vx_display_gws,
         market=globals().get("VX_TRANSFER_OUTLOOK"), name_for=vx_narration_player,
+        live_feature=_vx_intro_live_feature,
     )
     (Path(DATA_DIR) / "day1_brief_sources.json").write_text(
-        json.dumps(VX_BRIEF, ensure_ascii=False, indent=2), encoding="utf-8")
+        json.dumps({**VX_BRIEF, "earlyThoughts": {
+            k: v for k, v in _vx_intro_live_feature.items() if k not in {"photo", "badge"}
+        }}, ensure_ascii=False, indent=2), encoding="utf-8")
 
 scripts = {
 
@@ -25049,7 +25069,9 @@ for key,text in scripts.items():
         _intro_info = manifest[key]
         _intro_timeline = build_timeline(_intro_info["words"], duration=float(_intro_info["duration"]),
             phrase_span=vx_phrase_span, cards=VX_INTRO_AGENDA, extended=True,
-            hook_question=vx_full_word_narration(VX_BRIEF["headlineDilemma"], context="Opening question"))
+            hook_question=vx_full_word_narration(VX_BRIEF["headlineDilemma"], context="Opening question"),
+            feature_cues={key: vx_full_word_narration(phrase, context="Opening motion cue")
+                          for key, phrase in VX_BRIEF.get("earlyThoughts", {}).get("cues", {}).items()})
         _intro_info["brief_timeline"] = _intro_timeline
         (TIMING / "day1_brief_timing.json").write_text(json.dumps(_intro_timeline, indent=2), encoding="utf-8")
         (TIMING / "day1_brief_script.json").write_text(json.dumps({"script":text,"words":_intro_info["words"]}, indent=2), encoding="utf-8")

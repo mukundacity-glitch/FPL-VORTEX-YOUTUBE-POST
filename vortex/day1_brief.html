@@ -16,6 +16,48 @@ body.video .broadcast{width:100vw;height:100vh;min-height:0}body.video .review,b
 @media(max-width:650px){.broadcast{padding:26px 20px}.title-row{display:block;margin-top:50px}.promise{max-width:100%;margin:24px 0}.agendaWrap{grid-template-columns:1fr;gap:12px}.agenda-card:first-child{grid-column:auto}.agenda-card{padding:20px;gap:18px;min-height:100px}.source{flex-direction:column}.review{padding:40px 20px}.review .score-grid{grid-template-columns:1fr 1fr}.metric{padding:16px}.edition{max-width:145px}.hook p{max-width:100%}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 .cinematic{display:none;position:fixed;inset:0;z-index:9;pointer-events:none;overflow:hidden;background:#090711}.cinematic .sweep{position:absolute;inset:0;background:linear-gradient(115deg,#25153e 0%,#4f296e 42%,#e7b657 49%,#fff1bb 50%,#a56a2a 52%,#160e24 66%);transform:translateX(-110%)}.cinematic .lion{position:absolute;inset:0;display:grid;place-items:center;opacity:0;background:radial-gradient(ellipse at center,#30203b,#090711 65%)}.cinematic .lion img{width:min(65vw,2172px);height:auto;max-height:60vh;object-fit:contain;filter:drop-shadow(0 0 2vw #d9a94c66)}
+/* Day 1 video intro only; the interactive Gameweek Brief/review is unchanged. */
+.early-board{display:none}
+body.video.live-intro .early-board{display:block;position:absolute;inset:0;z-index:4;pointer-events:none;background:radial-gradient(ellipse at 82% 40%,#183a4d 0%,transparent 50%),linear-gradient(142deg,#060c1a,#101c31 60%,#080b14);overflow:hidden}
+body.video.live-intro .hook{display:none!important}
+.intro-heading{position:absolute;top:15.5vh;left:16%;right:16%;margin:0;text-align:center;font:800 clamp(32px,4.35vw,167px)/.86 ReviewDisplay,"Arial Narrow",sans-serif;letter-spacing:.025em;color:#f7fbff;text-shadow:0 .3vh 1.8vh #060813}
+.intro-heading span{display:block;color:#78efec;letter-spacing:.12em;font-size:.58em;margin-top:1.4vh}
+.intro-logo{position:absolute;right:4.3vw;top:15vh;width:16.6vw;height:11.5vh;display:grid;place-items:center;padding:.5vh .9vw;border-top:1px solid #78efec8c;background:#121e2e;border-radius:1.5vh;color:#f4cb80;font:800 2vw/.9 ReviewDisplay,sans-serif;text-align:center}
+.intro-logo img,.intro-logo svg{object-fit:contain;width:100%;height:auto;max-height:10.5vh;max-width:100%}
+#intro-player{position:absolute;right:4.3vw;top:28vh;width:33.8vw;min-height:59vh;padding:2.2vh 2.1vw 2.3vh;border:1px solid #507486;border-top:4px solid #79f0e5;border-radius:2.5vh;background:linear-gradient(150deg,#142c41,#0a1528 65%);box-shadow:0 2vh 4vh #0306118a;opacity:0}
+.intro-card-kicker,#intro-signal span,#intro-chart>span,#intro-league span{font:750 clamp(11px,1vw,39px)/1.2 ReviewInter,sans-serif;letter-spacing:.13em;color:#78efec}
+.intro-portrait{height:25vh;margin-top:1.1vh;display:flex;justify-content:center;position:relative;border-radius:1.4vh;background:radial-gradient(ellipse at 50% 75%,#46828e62,#0d1c31 72%);overflow:hidden}
+.intro-photo{height:100%;width:100%;object-fit:contain;object-position:50% 100%}
+.intro-small-crest{position:absolute;width:6.6vw;height:10.3vh;object-fit:contain;right:1vw;top:1.4vh;filter:drop-shadow(0 1vh 1vh #040911)}
+#intro-player h3{font:800 clamp(25px,3.15vw,121px)/.98 ReviewDisplay,sans-serif;margin:1.7vh 0 .6vh;overflow-wrap:anywhere}
+.intro-player-meta{font-weight:650;font-size:clamp(12px,1.14vw,44px);color:#c4d7e6}
+.intro-card-stats{display:flex;gap:1vw;margin-top:2vh}
+.intro-card-stats>div{flex:1;border-radius:1vh;border:1px solid #406678;background:#071928;padding:1.15vh 1.2vw;color:#f5fcff}
+.intro-card-stats small{display:block;color:#94e8e5;font:750 clamp(10px,.82vw,32px)/1.2 ReviewInter,sans-serif;letter-spacing:.075em}
+.intro-card-stats strong{display:block;font:800 clamp(17px,2.14vw,82px)/1.05 ReviewDisplay,sans-serif;margin-top:.6vh}
+#intro-signal,#intro-chart,#intro-league,#intro-question,#intro-deadline{position:absolute;left:5vw;width:52vw;opacity:0}
+#intro-signal{top:29vh;min-height:14vh;padding:1.7vh 1.5vw;background:#142639;border-left:4px solid #78efec;border-radius:0 1.2vh 1.2vh 0}
+#intro-signal strong{display:block;margin-top:.7vh;font:800 clamp(19px,2.05vw,79px)/1.04 ReviewDisplay,sans-serif}
+#intro-signal p{margin:.7vh 0 0;font-size:clamp(11px,1.1vw,42px);line-height:1.18;color:#d9e8ef}
+#intro-chart{top:47vh;height:34vh;background:#0a1424;border:1px solid #446578;border-radius:1.3vh;padding:1.6vh 1.5vw;box-shadow:0 .6vh 3vh #0004}
+.intro-bars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.8vw;height:calc(100% - 4vh);margin-top:3.9vh;text-align:center}
+.intro-bar-group{display:grid;grid-template-rows:minmax(0,1fr) 3vh;color:#d8eafa;font:780 clamp(12px,1.14vw,44px)/1.1 ReviewInter,sans-serif}
+.intro-bar-track{position:relative;margin-bottom:.65vh;border-radius:.8vh;background:repeating-linear-gradient(to top,transparent 0 calc(25% - 1px),#294057 25%)}
+.intro-bar-track:after{content:"";position:absolute;left:0;right:0;bottom:var(--baseline);border-bottom:1px solid #6e8da0}
+.intro-bar{position:absolute;left:17%;width:66%;bottom:var(--floor);height:var(--size);min-height:.35vh;transform-origin:bottom;border-radius:.6vh .6vh 0 0;background:linear-gradient(#80eee7,#1a838c)}
+.intro-bar.negative{background:linear-gradient(#ffb48d,#cf684a);transform-origin:top}
+.intro-bar b{position:absolute;bottom:100%;left:0;right:0;white-space:nowrap;text-align:center;color:#fff;padding-bottom:.25vh;font:840 clamp(14px,1.28vw,49px)/1.1 ReviewInter,sans-serif}
+#intro-league{top:46vh;height:34vh;z-index:3;display:grid;grid-template-columns:39% 1fr;align-items:center;gap:1.2vw;padding:2vh 2vw;background:linear-gradient(120deg,#193149,#0a111e);border:1px solid #77efea;border-radius:1.9vh;box-shadow:0 2vh 6vh #02030c}
+.intro-rank-crest{height:25vh;max-width:100%;object-fit:contain;justify-self:center}
+.intro-rank-window{overflow:hidden;height:22vh;color:#ffda8a;display:grid;align-items:center}
+.intro-rank-window b{display:block;font:850 clamp(58px,10.6vw,405px)/.9 ReviewDisplay,sans-serif;letter-spacing:-.06em;will-change:transform}
+#intro-question{top:83vh;margin:0;padding:.65vh 0;color:#ffda8a;font:750 clamp(14px,1.9vw,73px)/1 ReviewDisplay,sans-serif}
+#intro-deadline{top:28.8vh;color:#d8eafa;font:720 clamp(13px,1.3vw,50px)/1.2 ReviewInter,sans-serif}
+body.video.live-intro .agendaWrap{position:absolute;left:5vw;top:35vh;width:52vw;z-index:6;grid-template-columns:1fr;gap:.85vh}
+body.video.live-intro .agenda-card{min-height:7.7vh;padding:.7vh 1.1vw;gap:1.1vw;border-radius:.85vh}
+body.video.live-intro .agenda-card strong{font-size:clamp(13px,1.1vw,43px)}
+body.video.live-intro .agenda-card small{margin-top:.35vh;font-size:clamp(10px,.8vw,31px);line-height:1.15}
+body.video.live-intro .captions{left:5%;right:5%;bottom:2.5%}
 </style></head><body>
 <main>
 <section class="broadcast" aria-label="The Gameweek Brief agenda">
@@ -25,6 +67,11 @@ body.video .broadcast{width:100vw;height:100vh;min-height:0}body.video .review,b
 <nav class="agendaWrap" aria-label="Episode agenda">__AGENDA__</nav>
 <footer class="source"><span>OFFICIAL FPL · <span class="source-status">__STAMP__</span></span><span>FPL VORTEX / THE GAMEWEEK BRIEF</span></footer>
 <div class="hook"><small>FPL VORTEX · EARLY THOUGHTS</small><ul class="hookFacts">__HOOK_FACTS__</ul><p>__HOOK_TEXT__</p></div>
+<div class="early-board" aria-label="FPL VORTEX EARLY THOUGHTS">
+<h2 class="intro-heading">FPL VORTEX <span>EARLY THOUGHTS</span></h2>
+__INTRO_LOGO____INTRO_PLAYER____INTRO_NOTES____INTRO_CHART__
+<p id="intro-question">__HOOK_TEXT__</p><div id="intro-deadline">__DEADLINE__</div>
+</div>
 </section>
 <section class="review" id="gameweek-review" aria-labelledby="review-heading" tabindex="-1">
 <p class="kicker">Gameweek __GW__ / __STATUS__</p><h2 id="review-heading">The scoreboard.</h2>
@@ -43,12 +90,12 @@ let runtime=BRIEF.timeline, raf=null, frame=null;
 const $=s=>document.querySelector(s), cards=[...document.querySelectorAll('.agenda-card')];
 $('#limitations').textContent=BRIEF.brief.nextTeamStatus+'. '+Object.values(BRIEF.brief.projections).filter(x=>x.freshnessStatus!=='fresh').map(x=>x.missingLabel).filter((v,i,a)=>a.indexOf(v)===i).join(' · ');
 if(BRIEF.reviewUri){frame=document.createElement('iframe');frame.title='Verified Gameweek Review';frame.srcdoc=new TextDecoder().decode(Uint8Array.from(atob(BRIEF.reviewUri.split(',')[1]),c=>c.charCodeAt(0)));$('.handoff').append(frame)}
-function toReview(){cancelAnimationFrame(raf);document.body.classList.remove('video');$('.handoff').style.display='none';$('.cinematic').style.display='none';['.brand','.title-row','.agendaWrap'].forEach(s=>$(s).style.opacity=1);cards.forEach(c=>{c.style.opacity=1;c.style.transform='none'});$('#gameweek-review').scrollIntoView({behavior:'instant'});$('#gameweek-review').focus()}
+function toReview(){cancelAnimationFrame(raf);document.body.classList.remove('video','live-intro');$('.handoff').style.display='none';$('.cinematic').style.display='none';['.brand','.title-row','.agendaWrap'].forEach(s=>$(s).style.opacity=1);cards.forEach(c=>{c.style.opacity=1;c.style.visibility='visible';c.style.transform='none'});$('#gameweek-review').scrollIntoView({behavior:'instant'});$('#gameweek-review').focus()}
 cards.forEach((card,i)=>card.addEventListener('click',()=>{cards.forEach(c=>c.classList.remove('active'));card.classList.add('active');toReview()}));
 $('#skip').addEventListener('click',toReview);
-$('#play').addEventListener('click',()=>{if(!runtime||reduced){toReview();return}document.body.classList.add('video');scrollTo(0,0);const start=performance.now();function tick(now){let t=(now-start)/1000;window.__seek(t);if(t<runtime.end)raf=requestAnimationFrame(tick);else toReview()}raf=requestAnimationFrame(tick)});
+$('#play').addEventListener('click',()=>{if(!runtime||reduced){toReview();return}document.body.classList.add('video');document.body.classList.toggle('live-intro',BRIEF.brief.earlyThoughts===true);scrollTo(0,0);const start=performance.now();function tick(now){let t=(now-start)/1000;window.__seek(t);if(t<runtime.end)raf=requestAnimationFrame(tick);else toReview()}raf=requestAnimationFrame(tick)});
 addEventListener('keydown',e=>{if(e.key==='Escape')toReview()});
-window.__setBriefTimeline=function(timing,words){runtime=timing;BRIEF.words=words||[];document.body.classList.add('video');window.__seek(0)};
+window.__setBriefTimeline=function(timing,words){runtime=timing;BRIEF.words=words||[];document.body.classList.add('video');document.body.classList.toggle('live-intro',BRIEF.brief.earlyThoughts===true);window.__seek(0)};
 window.__seek=function(t){
  if(!runtime)return;
  const ease=(start,span=.45)=>{const p=Math.max(0,Math.min(1,(t-start)/span));return 1-Math.pow(1-p,3)};
@@ -58,6 +105,42 @@ window.__seek=function(t){
  show('.brand',runtime.brand);show('.title-row',runtime.title);show('.agendaWrap',runtime.cards[0] - .15);
  const current=runtime.cards.reduce((n,at,i)=>t>=at?i:n,-1);
  cards.forEach((card,i)=>{const p=ease(runtime.cards[0] + i*.055,.32);card.style.opacity=p;card.style.setProperty('--cue',reduced?1:ease(runtime.cards[i],.48));card.classList.toggle('active',i===current);card.style.transform=reduced?'none':`translateY(${(1-p)*18}px)`});
+ if(BRIEF.brief.earlyThoughts===true){
+  const cues=runtime.feature||{};
+  const reveal=(selector,start,{exit=Infinity,dx=0,dy=0,span=.45}={})=>{
+   const el=$(selector);if(!el)return 0;
+   const entered=Number.isFinite(start)?(reduced?Number(t>=start):ease(start,span)):0;
+   const exited=Number.isFinite(exit)?(reduced?Number(t>=exit):ease(exit,.28)):0;
+   const opacity=entered*(1-exited);
+   el.style.opacity=opacity;el.style.visibility=opacity>0?'visible':'hidden';
+   el.style.transform=reduced?'none':`translate(${(1-entered)*dx}vw,${(1-entered)*dy}vh)`;
+   return opacity;
+  };
+  reveal('#intro-player',cues.player,{dx:4});
+  reveal('#intro-signal',cues.signal,{exit:runtime.brand,dx:-1.7});
+  const chart=reveal('#intro-chart',cues.chart,{exit:runtime.brand,dy:2});
+  document.querySelectorAll('.intro-bar').forEach((bar,i)=>{
+   const progress=reduced?1:ease((cues.chart??Infinity)+i*.09,.52);
+   bar.style.transform=`scaleY(${progress})`;
+   bar.querySelector('b').style.opacity=chart>0?(reduced?1:ease(cues.chart+i*.09+.31,.16)):0;
+  });
+  const leagueAt=cues.league??Infinity;
+  reveal('#intro-league',leagueAt,{exit:leagueAt+4.4,dy:2,span:.38});
+  const number=$('#intro-league b');
+  if(number){
+   const target=Number(number.dataset.position), start=Math.max(1,target-5);
+   const roll=reduced?1:ease(leagueAt,1.05);
+   number.textContent=String(Math.floor(start+(target-start)*roll));
+   number.style.transform=reduced||roll>=1?'none':`translateY(${(1-roll)*19 + Math.sin(roll*7*Math.PI)*5}%) rotateX(${(1-roll)*64}deg)`;
+  }
+  reveal('#intro-question',runtime.question,{exit:runtime.brand,dy:1.5});
+  reveal('#intro-deadline',runtime.title,{dy:1.5});
+  cards.forEach((card,i)=>{
+   const p=reduced?Number(t>=runtime.cards[i]):ease(runtime.cards[i],.42);
+   card.style.opacity=p;card.style.visibility=p>0?'visible':'hidden';
+   card.style.transform=reduced?'none':`translateY(${(1-p)*18}px)`;
+  });
+ }
  const transition=ease(runtime.handoff ?? runtime.transition,.5);
  $('.handoff').style.display=transition>0?'block':'none';$('.handoff').style.opacity=transition;
  const cut=$('.cinematic');

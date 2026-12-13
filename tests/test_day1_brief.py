@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import unittest
 
+from vortex.day1_early_thoughts import choose_player, feature, last_six, league_rank
 from vortex.day1_brief import (badge, build_brief, build_intro_agenda, build_opening, build_timeline,
                                caption_cues, datum, format_datum, render_brief)
 from vortex.day1_media import _filter_graph
@@ -307,5 +308,103 @@ class BriefProduction(unittest.TestCase):
         self.assertIn('data.players.find(p=>Number(p.multiplier)>1)',source)
         self.assertIn('"retrievedAt": datetime.now(timezone.utc).isoformat()',source)
 
+
+
+PNG = "data:image/png;base64,AAAA"
+
+
+def _early_sample():
+    elements = [
+        dict(id=1, web_name="Differential", team=1, element_type=3, minutes=760,
+             now_cost=95, selected_by_percent="4", status="i", news_added=NOW.isoformat(), news="Knock"),
+        dict(id=2, web_name="Example Forward", team=1, element_type=4, minutes=710,
+             now_cost=76, selected_by_percent="19.2", status="d", form="3.7",
+             news_added=NOW.isoformat(), news="Knock, being assessed"),
+        dict(id=3, web_name="Example Midfielder", team=2, element_type=3, minutes=900,
+             now_cost=101, selected_by_percent="36.8", status="a", form="6.9"),
+    ]
+    events = [dict(id=i, finished=True, data_checked=True) for i in range(1, 10)]
+    events.append(dict(id=10, is_next=True, deadline_time="2026-11-07T14:30:00Z"))
+    fixtures = [dict(id=i, event=i, finished=True, kickoff_time=f"2026-10-{i+10:02}T13:30:00Z")
+                for i in range(1, 10)]
+    history = [dict(round=i, fixture=i, total_points=i-6, minutes=85) for i in range(1, 10)]
+    teams = [dict(id=i, name=f"Club {i}", position=i) for i in range(1, 21)]
+    return dict(elements=elements, events=events, teams=teams), fixtures, history
+
+
+class EarlyThoughtsTests(unittest.TestCase):
+    def test_dynamic_high_ownership_and_fresh_news(self):
+        boot, _, _ = _early_sample()
+        self.assertEqual(choose_player(boot, now=NOW)["id"], 2)
+        boot["elements"][1].update(status="a", news_added="2026-09-01T00:10:00Z")
+        self.assertEqual(choose_player(boot, now=NOW)["id"], 3)
+        self.assertEqual(choose_player(boot, now=NOW, editorial={"opinions":[{"players":[2]}]})["id"], 2)
+        for p in boot["elements"]:
+            p["selected_by_percent"] = "4.99"
+        self.assertIsNone(choose_player(boot, now=NOW))
+
+    def test_chart_exact_last_six_and_double_keep_points_no_fabrication(self):
+        boot, fixtures, hist = _early_sample()
+        series = last_six(hist, boot["events"], fixtures, 9)
+        self.assertEqual([(r["gw"], r["points"]) for r in series],
+                         [(4,-2),(5,-1),(6,0),(7,1),(8,2),(9,3)])
+        fixtures.append(dict(id=90, event=9, finished=True, kickoff_time="2026-10-20T13:30:00Z"))
+        hist.append(dict(fixture=90, round=9, total_points=7, minutes=90))
+        self.assertEqual([(r["gw"],r["points"]) for r in last_six(hist, boot["events"], fixtures, 9)][-2:],
+                         [(9,3),(9,7)])
+        self.assertEqual(last_six(hist+[hist[-1]], boot["events"], fixtures, 9), [])
+        self.assertEqual(last_six(hist[-3:], boot["events"], fixtures, 9), [])
+
+    def test_rank_uses_verified_order_or_distinct_results_and_requires_crest_to_display(self):
+        boot, fixtures, hist = _early_sample()
+        teams = {t["id"]: t for t in boot["teams"]}
+        self.assertEqual(league_rank(teams, [], 1), (1, "LEAGUE POSITION"))
+        for t in teams.values():
+            t["position"] = 0
+        played = [{"finished":True,"team_h":1,"team_a":2,"team_h_score":2,"team_a_score":0}]
+        self.assertEqual(league_rank(teams, played, 1), (1, "POSITION BY MATCH RESULTS"))
+        self.assertIsNone(league_rank(teams, played, 3))
+        picked = choose_player(boot, now=NOW)
+        f = feature(boot, fixtures, picked, hist, review=9, name_for=lambda v:v["name"], now=NOW)
+        self.assertIsNone(f["rank"])
+        self.assertNotIn("league", f["cues"])
+
+    def test_voice_cues_and_scoped_html(self):
+        boot, fixtures, hist = _early_sample()
+        picked = choose_player(boot, now=NOW)
+        f = feature(boot, fixtures, picked, hist, review=9, name_for=lambda v:v["name"], badge=PNG, photo=PNG, now=NOW)
+        brief = build_brief(snapshot(), next_gw=10, now=NOW)
+        brief["headlineDilemma"] = "Old question?"
+        text, agenda = build_opening(brief, cards(), bootstrap=boot, fixtures=fixtures,
+                                     hook={"gameweek":10}, live_feature=f)
+        self.assertLess(len(text.split()), 105)
+        self.assertEqual(text.count("Example Forward"), 1)
+        self.assertEqual(len(f["bars"]), 6)
+        self.assertNotIn("19.2", text)
+        self.assertNotIn("7.6", text)
+        self.assertIn("Across the last six games", text)
+        for cue in f["cues"].values():
+            self.assertIn(cue, text)
+        seq = {"This is":17,"Welcome":19,"Let's review":31,brief["headlineDilemma"]:15}
+        seq.update({c["anchor"]:21+i*2 for i,c in enumerate(agenda)})
+        seq.update({p:1+i*3 for i,p in enumerate(f["cues"].values())})
+        timeline = build_timeline([],duration=33,phrase_span=lambda _,k,**__: (seq[k],seq[k]+.5),
+                                  cards=agenda,hook_question=brief["headlineDilemma"],feature_cues=f["cues"])
+        self.assertEqual(timeline["feature"], {"player":1,"signal":4,"chart":7,"league":10})
+        page = render_brief(brief, cards=agenda, timeline=timeline)
+        self.assertEqual(page.count("19.2%"),1)
+        self.assertEqual(page.count("£7.6m"),1)
+        self.assertEqual(page.count('class="intro-bar-group"'),6)
+        self.assertIn('data-position="1"',page)
+        self.assertIn('FPL VORTEX <span>EARLY THOUGHTS</span>',page)
+
+    def test_missing_player_skips_cues_without_losing_intro(self):
+        boot, fixtures, _ = _early_sample()
+        brief = build_brief(snapshot(), next_gw=10, now=NOW)
+        brief["headlineDilemma"] = "Old question?"
+        text, agenda = build_opening(brief, cards(), bootstrap=boot, fixtures=fixtures,
+                                     hook={"gameweek":10}, live_feature={})
+        self.assertIn("Where is the edge this week?",text)
+        self.assertNotIn('id="intro-player"',render_brief(brief, cards=agenda))
 
 if __name__ == '__main__':unittest.main()
