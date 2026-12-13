@@ -210,7 +210,7 @@ class BriefBrowser(unittest.TestCase):
                 box=page.locator(sel).bounding_box()
                 self.assertGreaterEqual(box["y"],396,sel)
                 self.assertLessEqual(box["y"]+box["height"],2084,sel)
-            mids = page.locator('#players .playerCard[style*="top: 58%"]').all()
+            mids = [page.locator(f'#vxp_{p["id"]}') for p in original["starters"] if p["pos"]=="MID"]
             self.assertEqual(len(mids),5)
             bounds=sorted((m.bounding_box() for m in mids),key=lambda b:b["x"])
             self.assertTrue(all(a["x"]+a["width"]<b["x"] for a,b in zip(bounds,bounds[1:])))

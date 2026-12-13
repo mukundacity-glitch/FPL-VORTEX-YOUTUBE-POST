@@ -7,8 +7,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 import re
-
-from PIL import Image
+import struct
 
 # The existing embedded artwork is only 46–54 px wide. At least this many
 # nontransparent pixels are needed before a PNG can replace the 4K-safe art.
@@ -67,6 +66,16 @@ def header_markup(metrics):
 
 
 def _checked_png(raw):
+    if len(raw) < 33 or raw[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR":
+        return None
+    dimensions = struct.unpack(">II", raw[16:24])
+    if min(dimensions) < MIN_BADGE_PIXELS or max(dimensions) > 2048:
+        return None
+    # The video renderer has Pillow; lightweight preview harnesses may not.
+    try:
+        from PIL import Image
+    except ImportError:
+        return None
     try:
         with Image.open(BytesIO(raw)) as pic:
             if pic.format != "PNG" or min(pic.size) < MIN_BADGE_PIXELS or max(pic.size) > 2048:
