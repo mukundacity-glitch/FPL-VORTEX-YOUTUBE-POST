@@ -15,6 +15,7 @@ class LocalV3(unittest.TestCase):
         self.assertIn("wc_fh.v3.model.fdr.vendor", sources["1"])
         self.assertIn("wc_fh.v3.binding import weeks", sources["2"])
         self.assertNotIn("rolling-xg-shrinkage-bps-2026-v1", sources["2"])
+        self.assertNotIn("ARCHIVE_ONLY_LEGACY_PNG_REMOVED", sources["7"])
         self.assertIn("VX_WC_ENGINE.scores", sources["8"])
         self.assertIn("projection_data=_VX_GW_SCORES", sources["11"])
 
