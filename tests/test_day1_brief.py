@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import unittest
 
-from vortex.day1_early_thoughts import choose_player, feature, last_six, league_rank
+from vortex.day1_intro_feature import choose_player, feature, last_six, league_rank
 from vortex.day1_brief import (badge, build_brief, build_intro_agenda, build_opening, build_timeline,
                                caption_cues, datum, format_datum, render_brief)
 from vortex.day1_media import _filter_graph
@@ -303,7 +303,9 @@ class BriefProduction(unittest.TestCase):
         self.assertIn('review_uri=review_uri',source)
         self.assertIn('SCENE_RENDER_REVISIONS',source)
         self.assertIn('"brief_timeline": cfg.get("brief_timeline")',source)
-        self.assertIn('profile["rate"] = "+0%"',source)
+        self.assertIn('if key == "00_intro":',source)
+        self.assertIn('profile["rate"] = "+12%"',source)
+        self.assertIn('make_audio(key, text, rate_override="+13%"',source)
         self.assertIn('el.classList.contains("reviewPanel")',source)
         self.assertIn('data.players.find(p=>Number(p.multiplier)>1)',source)
         self.assertIn('"retrievedAt": datetime.now(timezone.utc).isoformat()',source)
@@ -406,5 +408,39 @@ class EarlyThoughtsTests(unittest.TestCase):
                                      hook={"gameweek":10}, live_feature={})
         self.assertIn("Where is the edge this week?",text)
         self.assertNotIn('id="intro-player"',render_brief(brief, cards=agenda))
+
+    def test_agenda_focus_uses_the_spoken_window_and_only_real_logo_pairs(self):
+        from vortex.day1_intro_feature import official_matchups, review_highlight
+        boot, fixtures, hist = _early_sample()
+        boot["events"][8].update(top_element=2,top_element_info={"id":2,"points":12})
+        media = {1:{"badge":PNG,"name":"Example Town"}, 2:{"badge":PNG,"name":"Example City"}}
+        review = review_highlight(boot,9,name_for=lambda p:p["name"],art_for=lambda _:PNG,teams=media)
+        matches = official_matchups(
+            [{"id":1,"event":10,"team_h":1,"team_a":2,"kickoff_time":"2026-11-07T16:00:00Z"},
+             {"id":2,"event":10,"team_h":1,"team_a":9,"kickoff_time":"2026-11-07T16:00:00Z"}],10,media)
+        self.assertEqual(len(matches),1)
+        self.assertEqual(review["name"], "Example Forward")
+        brief=build_brief(snapshot(),next_gw=10,now=NOW)
+        brief["headlineDilemma"]="Old question?"
+        text, agenda=build_opening(brief,cards(),bootstrap=boot,fixtures=fixtures,hook={"gameweek":10},
+            live_feature={},agenda_motion={"reviewPlayer":review,"matchups":matches})
+        cue=brief["agendaMotion"]["reviewCue"]
+        self.assertIn(cue, text)
+        self.assertIn("Example Forward", cue)
+        seq={"This is":3,"Welcome":6,"Let's review":33,brief["headlineDilemma"]:1,
+             cue:12,"fixtures":24}
+        seq.update({c["anchor"]:9+i*6 for i,c in enumerate(agenda)})
+        seq["Let's review"]=35
+        def phrases(words,key,**kwargs):
+            if key==cue:self.assertTrue(words and min(w["start"] for w in words)>=9)
+            return seq[key],1.7
+        t=build_timeline([{"start":t} for t in range(36)],duration=36,phrase_span=phrases,cards=agenda,
+            hook_question=brief["headlineDilemma"],agenda_motion=brief["agendaMotion"])
+        self.assertEqual(t["agendaReview"],[12,13.7])
+        self.assertEqual(t["agendaFixtures"],[24,27])
+        page=render_brief(brief,cards=agenda,timeline=t)
+        self.assertIn('id="intro-review-player"',page)
+        self.assertEqual(page.count('class="intro-matchup" hidden'),1)
+        self.assertIn("VORTEX ANALYSIS",page)
 
 if __name__ == '__main__':unittest.main()

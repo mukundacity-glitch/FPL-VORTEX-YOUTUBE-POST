@@ -51,6 +51,7 @@ def build_outlook(bootstrap, fixtures, gameweek, captured_at, *, fdr=(), eo_by_p
         players.append({
             "id": element["id"], "name": element["web_name"], "team": team_id,
             "club": teams[team_id].get("short_name") or full_club_name(teams[team_id], speech=True),
+            "club_name": full_club_name(teams[team_id], speech=True),
             "position": position, "short_position": short_position,
             "price": cost / 10 if cost is not None else None,
             "eo": number(eo_by_player.get(element["id"])),
@@ -312,7 +313,83 @@ def extended_narration(board, name_for, *, history=None, current_state=None):
     return " ".join([intro, *(b["text"] for b in beats), close]), beats
 
 
-def render(board, cues, assets, captions, logo):
+def spoken_card_players(board):
+    """Only players who can be discussed by the current market script."""
+    rows = {player["id"]: player for side in ("in", "out") for player in board.get(side, ())}
+    rows.update((player["id"], player) for player in board.get("replacements", ()))
+    return rows
+
+
+def player_card_cues(words, board, row_cues, duration, *, name_for, normalize):
+    """Find every measured player-name mention, including comparisons and alternatives."""
+    by_name = {}
+    for pid, player in spoken_card_players(board).items():
+        key = tuple(normalize(name_for(player)).split())
+        if key:
+            by_name.setdefault(key, set()).add(pid)
+    if not by_name:
+        return []
+    tokens = [(tok, index) for index, word in enumerate(words)
+              for tok in normalize(word.get("text", "")).split()]
+    spellings = sorted(by_name, key=len, reverse=True)
+    close = tuple(normalize("Now let's see").split())
+    mentions = []
+    consumed_until = 0
+    for offset in range(len(tokens)):
+        if offset < consumed_until:
+            continue
+        first_token, first_word = tokens[offset]
+        if offset and tokens[offset-1][1] == first_word:
+            continue
+        start = float(words[first_word]["start"])
+        if tuple(token for token, _ in tokens[offset:offset+len(close)]) == close:
+            duration = min(duration, start)
+            break
+        for spelling in spellings:
+            if spelling[0] != first_token or tuple(token for token, _ in tokens[offset:offset+len(spelling)]) != spelling:
+                continue
+            consumed_until = offset + len(spelling)
+            matches = by_name[spelling]
+            if len(matches) == 1:
+                player_id = next(iter(matches))
+            else:
+                active = next((c["row"] for c in row_cues if c["start"] <= start < c["end"]), "")
+                match = active.split("-")[-1]
+                player_id = int(match) if match.isdigit() and int(match) in matches else None
+            if player_id is not None and (not mentions or mentions[-1]["player"] != player_id):
+                mentions.append({"player": player_id, "start": start})
+            break
+    for current, end in zip(mentions, [m["start"] for m in mentions[1:]] + [duration]):
+        current["end"] = end
+    return [cue for cue in mentions if cue["start"] < cue["end"]]
+
+
+def market_card_fit():
+    """Mirror the unchanged broadcast crops so the edited 4K cards match on screen."""
+    from .day1_broadcast import CONTENT_HEIGHT, CONTENT_TOP, SCENES
+
+    width, height = 3840, 2160
+
+    def crop(key):
+        _, _, top, bottom = SCENES[key]
+        scale = min(1, CONTENT_HEIGHT / (bottom - top))
+        out_w = 2 * int(width * scale / 2)
+        out_h = 2 * int(height * (bottom - top) * scale / 2160)
+        x = 2 * ((width - out_w) // 4)
+        y = 2 * int((CONTENT_TOP * height / 1080 + (CONTENT_HEIGHT * height / 1080 - out_h) / 2) / 2)
+        return out_w / width, out_h / (2 * (bottom - top)), x, y, 2 * top
+
+    ix, iy, il, it, ic = crop("00_intro")
+    mx, my, ml, mt, mc = crop("02_fdr")
+    intro_right, intro_top = .043, .28  # Shared card's right/top in day1_premium_card.css.
+    final_right = il + ix * width * (1 - intro_right)
+    final_top = it + iy * (height * intro_top - ic)
+    right = 1 - (final_right - ml) / (mx * width)
+    top = (mc + (final_top - mt) / my) / height
+    return right * 100, top * 100, ix / mx, iy / my
+
+
+def render(board, cues, assets, captions, logo, *, player_cues=()):
     from .day1_club_palette import club_colour
     def table(side, title, subtitle):
         entries = []
@@ -352,15 +429,38 @@ def render(board, cues, assets, captions, logo):
     market_strip = '<section class="market-strip">' + "".join(leaders) + "</section>"
     stamp = datetime.fromisoformat(board["captured"]).strftime("%d %b %Y · %H:%M UTC")
     css = Path(__file__).with_suffix(".css").read_text(encoding="utf-8")
-    payload = json.dumps({"cues": cues, "captions": captions}).replace("<", "\\u003c")
+    spoken_cards = ""
+    if player_cues:
+        from .day1_intro_feature import player_card
+        from .day1_spotlight import broadcast_fonts
+
+        css += broadcast_fonts() + Path(__file__).with_name("day1_premium_card.css").read_text(encoding="utf-8")
+        players = spoken_card_players(board)
+        cards = []
+        for pid in dict.fromkeys(cue["player"] for cue in player_cues):
+            row = players[pid]
+            portrait, badge = assets.get(pid, ("", ""))
+            owned = number((row.get("element") or {}).get("selected_by_percent"))
+            price = row.get("price")
+            cards.append(player_card(dict(
+                name=row["name"], club=row.get("club_name") or row.get("club") or "",
+                position=row["position"], photo=portrait, badge=badge,
+                ownership=f"{owned:g}%" if owned is not None and 0 <= owned <= 100 else "",
+                price=f"£{price:.1f}m" if price is not None else "",
+            ), element_id=f"market-player-{pid}"))
+        right, top, fit_x, fit_y = market_card_fit()
+        spoken_cards = (f'<div id="market-speaking-player" style="--card-right:{right:.6f}vw;'
+                        f'--card-top:{top:.6f}vh;--card-fit-x:{fit_x:.8f};--card-fit-y:{fit_y:.8f}">'
+                        + "".join(cards) + '</div>')
+    payload = json.dumps({"cues": cues, "captions": captions, "playerCues": player_cues}).replace("<", "\\u003c")
     return f'''<!doctype html><html lang="en"><meta charset="utf-8"><style>{css}</style>
     <body><header>{logo}<div><span>FPL VORTEX</span><h1>Market Outlook</h1></div>
     <strong>GAMEWEEK {board['gameweek']}</strong></header>
     <main>{market_strip}{table("in", "Transfers In", "Ranked by transfers in")}
-    {table("out", "Transfers Out", "Net-loss leaders + headline")}{comparisons}</main>
+    {table("out", "Transfers Out", "Net-loss leaders + headline")}{comparisons}</main>{spoken_cards}
     <footer><span>OFFICIAL FPL · {stamp}</span><span id="caption"></span></footer>
     <script>
-    const {{cues,captions}}={payload};
+    const {{cues,captions,playerCues}}={payload};
     const rows=[...document.querySelectorAll("tbody tr")];
     const caption=document.getElementById("caption");
     window.__seek=t=>{{
@@ -376,7 +476,19 @@ def render(board, cues, assets, captions, logo):
         panel.hidden=!active;
         if(active)panel.style.setProperty("--fill", Math.max(0,Math.min(1,(t-cue.start-{BAR_DELAY_SECONDS})/{BAR_FILL_SECONDS})));
       }}
-      document.querySelector("main").classList.toggle("decision-active",!!cue);
+      const playerCue=playerCues.find(c=>t>=c.start&&t<c.end);
+      const main=document.querySelector("main");
+      main.classList.toggle("decision-active",!!cue);
+      main.classList.toggle("with-spoken-player",!!playerCue);
+      for(const card of document.querySelectorAll("#market-speaking-player .intro-premium-card")){{
+        const active=card.id===`market-player-${{playerCue?.player}}`;
+        card.hidden=!active;
+        if(active){{
+          const ease=1-(1-Math.min(1,Math.max(0,(t-playerCue.start)/.22)))**3;
+          card.style.opacity=String(ease);
+          card.style.transform=`translateX(${{(1-ease)*2}}vw) scale(var(--card-fit-x),var(--card-fit-y))`;
+        }}
+      }}
       caption.textContent=captions.find(c=>t>=c.start&&t<c.end)?.text||"";
     }};
     window.__seek(0);

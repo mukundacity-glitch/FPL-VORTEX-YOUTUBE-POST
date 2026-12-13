@@ -23510,7 +23510,8 @@ if "export_4k_png" not in globals():
     raise RuntimeError("Run Cell 14 first — shared 4K renderer is missing.")
 print("⏳ Rendering restored original matrix slides...")
 if SLIDE_SELECTION.get("02_fdr", True):
-    from vortex.day1_transfer_outlook import build_outlook, narration as transfer_narration, render as render_transfers
+    from vortex.day1_transfer_outlook import (build_outlook, narration as transfer_narration,
+        render as render_transfers, spoken_card_players)
 
     VX_TRANSFER_OUTLOOK = build_outlook(
         data["bootstrap"], data["fixtures"].to_dict("records"), int(NEXT_GW),
@@ -23524,7 +23525,7 @@ if SLIDE_SELECTION.get("02_fdr", True):
         json.dumps(VX_EARLY_THOUGHTS_HOOK, ensure_ascii=False, indent=2), encoding="utf-8")
     VX_TRANSFER_ASSETS = {
         row["id"]: (resolve_player_photo(row["element"]), team_meta_by_id[row["team"]]["badge"])
-        for side in ("in", "out") for row in VX_TRANSFER_OUTLOOK[side]
+        for row in spoken_card_players(VX_TRANSFER_OUTLOOK).values()
     }
 
     def _vx_transfer_spoken_name(row):
@@ -24814,7 +24815,10 @@ _vx_market_facts = {}
 _vx_narration_market = globals().get("VX_TRANSFER_OUTLOOK")
 _vx_intro_player = None
 if "00_intro" in SELECTED_SCENES:
-    from vortex.day1_early_thoughts import choose_player as _vx_choose_intro_player, feature as _vx_intro_feature
+    from vortex.day1_intro_feature import (
+        choose_player as _vx_choose_intro_player, feature as _vx_intro_feature,
+        official_matchups as _vx_intro_matchups, review_highlight as _vx_intro_review_card,
+    )
     from vortex.day1_live_editorial import _fresh as _vx_current_intro_editorial
     _vx_intro_player = _vx_choose_intro_player(
         data["bootstrap"], editorial=_vx_current_intro_editorial(int(NEXT_GW)))
@@ -24847,26 +24851,35 @@ if _vx_narration_market:
         _vx_narration_market, _vx_transfer_spoken_name, history=_vx_market_facts,
         current_state=globals().get("_review_transfer_state"))
 if "00_intro" in SELECTED_SCENES:
-    _vx_intro_photo = ""
-    if _vx_intro_player:
+    def _vx_intro_portrait(player):
+        if not player:
+            return ""
         try:
-            _vx_intro_photo = resolve_player_photo(_vx_intro_player)
-        except (RuntimeError, OSError, ValueError, KeyError) as _vx_intro_media_error:
-            print(f"Intro player photo unavailable: {type(_vx_intro_media_error).__name__}")
+            return resolve_player_photo(player)
+        except (RuntimeError, OSError, ValueError, KeyError) as error:
+            print(f"Intro player photo unavailable: {type(error).__name__}")
+            return ""
+
+    _vx_intro_fixtures = data["fixtures"].to_dict("records")
     _vx_intro_live_feature = _vx_intro_feature(
-        data["bootstrap"], data["fixtures"].to_dict("records"), _vx_intro_player, _vx_hook_history,
-        review=int(REVIEW_GW), name_for=vx_narration_player, photo=_vx_intro_photo,
+        data["bootstrap"], _vx_intro_fixtures, _vx_intro_player, _vx_hook_history,
+        review=int(REVIEW_GW), name_for=vx_narration_player, photo=_vx_intro_portrait(_vx_intro_player),
         badge=team_meta_by_id.get((_vx_intro_player or {}).get("team"), {}).get("badge", ""),
     )
+    _vx_intro_agenda_motion = {
+        "reviewPlayer": _vx_intro_review_card(data["bootstrap"], int(REVIEW_GW),
+            name_for=vx_narration_player, art_for=_vx_intro_portrait, teams=team_meta_by_id),
+        "matchups": _vx_intro_matchups(_vx_intro_fixtures, int(NEXT_GW), team_meta_by_id),
+    }
     VX_BRIEF_SCRIPT, VX_INTRO_AGENDA = build_opening(
         VX_BRIEF, VX_INTRO_AGENDA, bootstrap=data["bootstrap"], fixtures=data["fixtures"].to_dict("records"),
         hook=VX_EARLY_THOUGHTS_HOOK, history=_vx_hook_history,
         fixture_board=fdr_table.to_dict("records"), fixture_weeks=_vx_display_gws,
         market=globals().get("VX_TRANSFER_OUTLOOK"), name_for=vx_narration_player,
-        live_feature=_vx_intro_live_feature,
+        live_feature=_vx_intro_live_feature, agenda_motion=_vx_intro_agenda_motion,
     )
     (Path(DATA_DIR) / "day1_brief_sources.json").write_text(
-        json.dumps({**VX_BRIEF, "earlyThoughts": {
+        json.dumps({**{k: v for k, v in VX_BRIEF.items() if k != "agendaMotion"}, "earlyThoughts": {
             k: v for k, v in _vx_intro_live_feature.items() if k not in {"photo", "badge"}
         }}, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -25002,7 +25015,8 @@ async def make_audio(key,text,rate_override=None, *, card_anchors=(), settle_sec
     mood = SCENE_MOODS.get(key, "analysis")
     profile = dict(vx_tts_profile(mood))
     if key == "00_intro":
-        profile["rate"] = "+0%"
+        # This combined opening contains Early Thoughts, the Brief and the Agenda.
+        profile["rate"] = "+12%"
     if rate_override is not None:
         profile["rate"]=str(rate_override)
 
@@ -25051,7 +25065,7 @@ manifest={}
 for key,text in scripts.items():
     if key == "02_fdr":
         from vortex import day1_transfer_outlook
-        manifest[key] = await make_audio(key, text,
+        manifest[key] = await make_audio(key, text, rate_override="+13%",
             card_anchors=[beat["anchor"] for beat in VX_TRANSFER_BEATS],
             settle_seconds=day1_transfer_outlook.CARD_SETTLE_SECONDS)
         if manifest[key]["duration"] >= day1_transfer_outlook.EXTENDED_NARRATION_LIMIT:
@@ -25071,7 +25085,10 @@ for key,text in scripts.items():
             phrase_span=vx_phrase_span, cards=VX_INTRO_AGENDA, extended=True,
             hook_question=vx_full_word_narration(VX_BRIEF["headlineDilemma"], context="Opening question"),
             feature_cues={key: vx_full_word_narration(phrase, context="Opening motion cue")
-                          for key, phrase in VX_BRIEF.get("earlyThoughts", {}).get("cues", {}).items()})
+                          for key, phrase in VX_BRIEF.get("earlyThoughts", {}).get("cues", {}).items()},
+            agenda_motion={**VX_BRIEF.get("agendaMotion", {}),
+                "reviewCue": vx_full_word_narration(VX_BRIEF["agendaMotion"]["reviewCue"], context="Agenda review cue")
+                if VX_BRIEF.get("agendaMotion", {}).get("reviewCue") else None})
         _intro_info["brief_timeline"] = _intro_timeline
         (TIMING / "day1_brief_timing.json").write_text(json.dumps(_intro_timeline, indent=2), encoding="utf-8")
         (TIMING / "day1_brief_script.json").write_text(json.dumps({"script":text,"words":_intro_info["words"]}, indent=2), encoding="utf-8")
@@ -25866,7 +25883,7 @@ for key,(src_name,out_name) in SCENES.items():
 
     if key == "02_fdr":
         from vortex.day1_brief import caption_cues
-        from vortex.day1_transfer_outlook import CARD_SETTLE_SECONDS
+        from vortex.day1_transfer_outlook import CARD_SETTLE_SECONDS, player_card_cues
 
         beats = info["transfer_beats"]
         starts = [vx_phrase_span(words, beat["anchor"], required=True, context="Market Outlook")[0]
@@ -25876,8 +25893,14 @@ for key,(src_name,out_name) in SCENES.items():
         cues = [{"row": beat["row"], "start": start, "end": end}
                 for beat, start, end in zip(beats, starts, (starts + [duration])[1:])]
         captions = caption_cues(words)
+        player_cues = player_card_cues(
+            words, VX_TRANSFER_OUTLOOK, cues, duration,
+            name_for=lambda row: vx_full_word_narration(_vx_transfer_spoken_name(row), context="Market player cue"),
+            normalize=vx_norm_text,
+        )
         out.write_text(render_transfers(
-            VX_TRANSFER_OUTLOOK, cues, VX_TRANSFER_ASSETS, captions, vortex_logo_html), encoding="utf-8")
+            VX_TRANSFER_OUTLOOK, cues, VX_TRANSFER_ASSETS, captions, vortex_logo_html,
+            player_cues=player_cues), encoding="utf-8")
         manifest[key] = {"html": str(out), "audio": info["audio"], "duration": duration,
                          "canvas": [3840, 2160],
                          "events": [{"sel": f"#{cue['row']}", "at": cue["start"],

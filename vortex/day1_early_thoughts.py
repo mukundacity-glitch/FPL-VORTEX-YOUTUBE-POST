@@ -1,206 +1,117 @@
-"""Day 1 opening-only selections and factual cues from the current FPL snapshot."""
-from datetime import datetime, timedelta, timezone
-from html import escape, unescape
-import math
-import re
+"""Presentation-only, snapshot-driven player comparison cards.
 
-MIN_OWNERSHIP = 15.0
-POSITIONS = {1: "Goalkeeper", 2: "Defender", 3: "Midfielder", 4: "Forward"}
+No forecast calculations, player names, season, deadlines or verdicts are baked in.
+Points ranks use competition ranking, and price differences are list-price
+differences rather than asserted personal selling proceeds.
+"""
+from html import escape
+from .day1_club_palette import club_colour
+from .day1_player_hero import number
 
+POSITION_METRICS = {
+    "GK": (("Saves", "saves"), ("Clean sheets", "clean_sheets"), ("Expected goals conceded", "expected_goals_conceded"), ("Goals conceded", "goals_conceded"), ("Bonus", "bonus")),
+    "DEF": (("Defensive contributions", "defensive_contribution"), ("Clean sheets", "clean_sheets"), ("Expected goals conceded", "expected_goals_conceded"), ("Expected goal involvements", "expected_goal_involvements"), ("Bonus", "bonus")),
+    "MID": (("Goals", "goals_scored"), ("Assists", "assists"), ("Expected goals", "expected_goals"), ("Expected assists", "expected_assists"), ("Defensive contributions", "defensive_contribution")),
+    "FWD": (("Goals", "goals_scored"), ("Assists", "assists"), ("Expected goals", "expected_goals"), ("Expected goal involvements", "expected_goal_involvements"), ("Minutes", "minutes")),
+}
 
-def _decimal(value):
-    try:
-        number = float(value)
-        return number if math.isfinite(number) else None
-    except (TypeError, ValueError):
-        return None
+def focus_metrics(player):
+    raw = player.get("element", {})
+    return [(label, number(raw.get(key)), 2 if key.startswith("expected_") else 0)
+            for label, key in POSITION_METRICS.get(player.get("short_position"), ())]
 
+def focus_speech(player, replacements, name_for, *, compact=False):
+    name = name_for(player)
+    lines = []
+    change = player.get("price_change")
+    if change is not None and change < 0:
+        lines.append(f"{name} has fallen {abs(change)/10:.1f} million pounds in price this gameweek.")
+    metrics = [(label.lower(), val, dec) for label,val,dec in focus_metrics(player) if val is not None]
+    if not compact and metrics:
+        lines.append(f"{name} has recorded " + ", ".join(f"{val:.{dec}f} {label}" for label,val,dec in metrics[:3]) + " this season.")
+    for candidate in replacements:
+        detail = f" at {candidate['price']:.1f} million pounds"
+        if candidate.get("season_points") is not None:
+            detail += f", with {candidate['season_points']:g} season points"
+        lines.append(f"Consider {name_for(candidate)}{detail}.")
+    if replacements:
+        lines.append("Compare the upcoming fixtures and check your selling price before deciding.")
+    return lines
 
-def _stamp(value):
-    try:
-        t = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-        return t if t.utcoffset() is not None else None
-    except ValueError:
-        return None
-
-
-def _news(player, now):
-    stamp = _stamp(player.get("news_added"))
-    if stamp and timedelta(0) <= now - stamp <= timedelta(days=7):
-        note = " ".join(re.sub(r"<[^>]*>", " ", unescape(str(player.get("news") or ""))).split())
-        if len(note) > 155:
-            note = note[:152].rsplit(" ", 1)[0] + "…"
-        return note
-    return ""
-
-
-def choose_player(bootstrap, *, now=None, editorial=None):
-    """Only eligible high-ownership players, ranked by timely news and current form."""
-    now = now or datetime.now(timezone.utc)
-    discussed = {pid for opinion in (editorial or {}).get("opinions", [])
-                 for pid in opinion.get("players", []) if type(pid) is int}
-    candidates = []
-    for player in bootstrap.get("elements", []):
-        owned = _decimal(player.get("selected_by_percent"))
-        if (owned is None or not MIN_OWNERSHIP <= owned <= 100
-                or type(player.get("id")) is not int or (_decimal(player.get("minutes")) or 0) <= 0
-                or not player.get("web_name") or player.get("element_type") not in POSITIONS
-                or player.get("status") in {"u", "n"}):
-            continue
-        news = _news(player, now)
-        available = _decimal(player.get("chance_of_playing_next_round"))
-        flag = player.get("status") in {"i", "d", "s"} or (available is not None and 0 <= available < 100)
-        form = _decimal(player.get("form"))
-        candidates.append(((bool(news and flag), bool(news), flag, player["id"] in discussed,
-                            owned, form or 0, -player["id"]), player))
-    return max(candidates, key=lambda x: x[0])[1] if candidates else None
+def focus_screen(player, replacements, assets, side):
+    portrait, crest = assets.get(player["id"], ("", ""))
+    image = f'<img src="{escape(portrait, quote=True)}" alt="">' if portrait else ""
+    badge = f'<img class="focus-crest" src="{escape(crest, quote=True)}" alt="">' if crest else ""
+    price = "—" if player.get("price") is None else f"£{player['price']:.1f}m"
+    def stat(label, value, decimals):
+        return f'<div class="focus-stat"><span>{escape(label)}</span><b>{_fmt(value, decimals)}</b></div>'
+    perf = "".join(stat(label, player.get(key), decimals) for label,key,decimals in (("Season points","season_points",0),("Recent form","form",1),("Season minutes","season_minutes",0)))
+    stats = "".join(stat(label, value, decimals) for label,value,decimals in focus_metrics(player))
+    def fixtures(row):
+        return "".join(f'<span><small>GW {f["gw"]}</small><b>{escape(str(f["opponent"]))} ({escape(str(f["venue"]))})</b><strong class="decision-fdr" data-band="{escape(str(f["band"]))}">{escape(str(f["rating"]))}</strong></span>' for f in row.get("fixture_run", [])[:5]) or "<span>Fixtures unavailable</span>"
+    cards = "".join(f'<article class="focus-alt"><h3>{escape(r["name"])}</h3><p>£{r["price"]:.1f}m · {_fmt(r.get("season_points"))} season points</p><div class="decision-fixtures">{fixtures(r)}</div></article>' for r in replacements) or '<p>No eligible same-position replacements in this snapshot.</p>'
+    return f'''<section hidden class="decision-screen focus-screen" data-row="{side}-{player["id"]}"><div class="decision-heading">The transfer dilemma · {escape(player["name"])}</div><div class="focus-layout"><article class="focus-player" style="--club:{club_colour(player.get("club"))}">{badge}<div class="focus-image">{image}</div><h2>{escape(player["name"])}</h2><p>{escape(player["short_position"])} · {price}</p><p>{player["out"]:,} transfers out</p><div class="focus-perf">{perf}</div></article><div class="focus-analysis"><h3>Season evidence · {escape(player["short_position"])}</h3><div class="focus-stats">{stats}</div><h3>Next five gameweeks</h3><div class="decision-fixtures">{fixtures(player)}</div><h3>Same-position alternatives</h3>{cards}</div></div><p class="decision-note">Official FPL season totals and event movement · Not personal selling price · Forecast ratings may be unavailable.</p></section>'''
 
 
-def last_six(history, events, fixtures, review):
-    """Six distinct completed PL fixtures; a double GW remains two labelled games."""
-    settled = {e["id"] for e in events if e.get("finished") is True and e.get("data_checked") is True
-               and type(e.get("id")) is int and e["id"] <= review}
-    official = {f["id"]: f for f in fixtures if f.get("finished") is True and f.get("event") in settled
-                and type(f.get("id")) is int}
-    matched = {}
-    for row in history:
-        fid = row.get("fixture")
-        fixture = official.get(fid)
-        points = _decimal(row.get("total_points"))
-        mins = _decimal(row.get("minutes"))
-        if fixture is None or row.get("round") != fixture["event"]:
-            continue
-        if fid in matched or points is None or not points.is_integer() or not -20 <= points <= 100:
-            return []
-        if mins is not None and (not mins.is_integer() or not 0 <= mins <= 120):
-            mins = None
-        kickoff = _stamp(fixture.get("kickoff_time") or row.get("kickoff_time"))
-        matched[fid] = (kickoff, int(fixture["event"]), int(points), int(mins) if mins is not None else None)
-    rows = sorted(matched.items(), key=lambda x: (x[1][1], x[1][0] or datetime.min.replace(tzinfo=timezone.utc), x[0]))[-6:]
-    if len(rows) != 6:
-        return []
-    return [dict(gw=gw, points=points, mins=mins) for _, (_, gw, points, mins) in rows]
+def _fmt(value, decimals=0):
+    return "—" if value is None else f"{value:,.{decimals}f}"
 
+def _value(player):
+    points, price = player.get("season_points"), player.get("price")
+    return points / price if points is not None and price is not None and price > 0 else None
 
-def league_rank(teams, fixtures, team_id):
-    if not teams or team_id not in teams:
-        return None
-    positions = [t.get("position") for t in teams.values()]
-    if len(teams) == 20 and all(type(n) is int for n in positions) and set(positions) == set(range(1, 21)):
-        return teams[team_id]["position"], "LEAGUE POSITION"
-    if len(teams) != 20:
-        return None
-    table = {club: [0, 0, 0] for club in teams}
-    seen = set()
-    for f in fixtures:
-        if f.get("finished") is not True:
-            continue
-        h, a = f.get("team_h"), f.get("team_a")
-        hg, ag = f.get("team_h_score"), f.get("team_a_score")
-        if (h not in table or a not in table or h == a or type(hg) is not int or type(ag) is not int
-                or min(hg, ag) < 0 or (h, a) in seen):
-            return None
-        seen.add((h, a))
-        table[h][0] += 3 if hg > ag else int(hg == ag)
-        table[a][0] += 3 if ag > hg else int(hg == ag)
-        table[h][1] += hg-ag
-        table[a][1] += ag-hg
-        table[h][2] += hg
-        table[a][2] += ag
-    points = table[team_id]
-    if not seen or list(table.values()).count(points) != 1:
-        return None
-    # Do not pass a results-only calculation off as the official table.
-    return 1 + sum(result > points for result in table.values()), "POSITION BY MATCH RESULTS"
-
-
-def feature(bootstrap, fixtures, player, history, *, review, name_for,
-            photo="", badge="", now=None):
-    if not player:
-        return {}
-    now = now or datetime.now(timezone.utc)
-    from .football_identity import full_club_name
-
-    name = name_for({"id": player["id"], "name": player["web_name"]})
-    teams = {t["id"]: t for t in bootstrap.get("teams", [])}
-    club = teams.get(player.get("team"), {})
-    club_name = full_club_name(club, speech=True) if club else ""
-    points = last_six(history, bootstrap.get("events", []), fixtures, review)
-    own = _decimal(player["selected_by_percent"])
-    price = _decimal(player.get("now_cost"))
-    form = _decimal(player.get("form"))
-    note = _news(player, now)
+def _card(player, assets, limits):
+    photo, crest = assets.get(player["id"], ("", ""))
+    rank = player.get("season_rank")
+    tier = "elite" if rank is not None and rank <= 10 else "strong" if rank is not None and rank <= 30 else "standard"
+    rank_text = f"#{rank} overall" if rank is not None else "Rank unavailable"
+    image = f'<img src="{escape(photo,quote=True)}" alt="">' if photo else ""
+    badge = f'<img class="decision-crest" src="{escape(crest,quote=True)}" alt="">' if crest else ""
+    mins, starts = player.get("season_minutes"), player.get("season_starts")
+    # Total minutes includes substitute appearances: never mislabel it as
+    # average minutes per start without a per-start history.
+    metrics = [("Season points",player.get("season_points"),0),
+               ("Expected involvements / 90",player.get("xgi90"),2),
+               ("Points / £1m",_value(player),1)]
+    bars=[]
+    for index,(label,val,dec) in enumerate(metrics):
+        width = 100 * max(0, val) / limits[index] if val is not None and limits[index] > 0 else 0
+        bars.append(f'<div class="decision-metric"><span>{label}</span><b>{_fmt(val,dec)}</b><div class="decision-track"><i style="--width:{min(100,width):.2f}%"></i></div></div>')
+    fixtures = "".join(
+        f'<span><small>GW {row["gw"]}</small><b>{escape(str(row["opponent"]))} ({row["venue"]})</b>'
+        f'<strong class="decision-fdr" data-band="{row["band"]}">{row["rating"]}</strong></span>'
+        for row in player.get("fixture_run", [])[:5]
+    )
     status = player.get("status")
-    ranking = league_rank(teams, fixtures, player.get("team")) if badge else None
-    cues = {"player": name, "signal": "Here is the decision"}
-    spoken = [f"{name} is the deadline decision I am watching."]
-    if status in {"i", "d", "s"}:
-        text = {"i": "the official game flags an injury", "d": "the official game flags his availability as a doubt",
-                "s": "the official game flags a suspension"}[status]
-        signal = {"i": "Injury flagged", "d": "Availability in doubt", "s": "Suspension flagged"}[status]
-    elif len(points) == 6 and all(row["mins"] is not None for row in points) and sum(r["mins"] for r in points[-2:]) <= 110:
-        signal = f'{sum(r["mins"] for r in points[-2:])} minutes in the last two games'
-        text = "recent playing time deserves a closer look"
-    elif form is not None:
-        signal = f"Official form rating {form:g}"
-        text = "look at the recent form before committing a transfer"
-    else:
-        signal = "Check minutes and team news before the deadline"
-        text = "check the latest team news before you commit"
-    spoken.append(f"Here is the decision: {text}.")
-    if points:
-        cues["chart"] = "Across the last six games"
-        spoken.append(f"Across the last six games, he earned {sum(r['points'] for r in points)} Fantasy Premier League points.")
-    rank = side = None
-    if ranking and club_name:
-        rank, side = ranking
-        # A unique phrase avoids a name collision with the player or agenda.
-        cues["league"] = f"{club_name} sit in position"
-        spoken.append(f"{cues['league']} {rank}" + (", based on completed match results." if side != "LEAGUE POSITION" else "."))
-    return dict(name=name, club=club_name, position=POSITIONS[player["element_type"]],
-                ownership=f"{own:g}%", price=f"£{price / 10:.1f}m" if price and price > 0 else "",
-                signal=signal, news=note, bars=points, rank=rank, rankLabel=side,
-                photo=photo, badge=badge, cues=cues, speech=spoken)
+    chance = player.get("chance")
+    availability = {"i":"Injured","s":"Suspended","u":"Unavailable","n":"Unavailable","d":"Doubtful"}.get(status,"Available" if status=="a" else "Status unknown")
+    if chance is not None and 0 <= chance < 100:
+        availability += f" · {chance:g}% chance"
+    price = "£"+_fmt(player["price"],1)+"m" if player.get("price") is not None else "Price unavailable"
+    eo = player.get("eo")
+    eo_text = "—" if eo is None else f"{eo:.1f}%"
+    return f'''<article class="decision-card {tier}" style="--club:{club_colour(player.get("club"))}">
+      <div class="decision-person"><div class="decision-rank">{rank_text}</div>{image}{badge}</div>
+      <div class="decision-data"><h2>{escape(player["name"])}</h2><div class="decision-meta">{escape(player["short_position"])} · Price {price} · EO% (Top 10K) {eo_text} · {escape(availability)}</div>
+      <div class="decision-returns"><div><small>Minutes</small><b>{_fmt(mins)}</b></div><div><small>Starts</small><b>{_fmt(starts)}</b></div><div><small>Goals / assists</small><b>{_fmt(player.get("goals"))} / {_fmt(player.get("assists"))}</b></div></div>
+      {''.join(bars)}<div class="decision-fixtures">{fixtures or '<span>Fixtures unavailable</span>'}</div>
+      <div class="decision-transfers">Transfers in {player["in"]:,} · out {player["out"]:,} · yellow cards {_fmt(player.get("yellow_cards"))}</div></div></article>'''
 
-
-def markup(data, logo):
-    def esc(value):
-        return escape(str(value or ""), quote=True)
-
-    def image(src, label, cls):
-        return (f'<img class="{cls}" src="{esc(src)}" alt="{esc(label)}">'
-                if str(src).startswith("data:image/png;base64,") else "")
-
-    mark = ('<div class="intro-logo">' + (logo or '<b>FPL<br>VORTEX</b>') + '</div>')
-    if not data.get("name"):
-        return mark, "", "", ""
-    portrait = image(data["photo"], data["name"], "intro-photo")
-    crest = image(data["badge"], data["club"], "intro-small-crest")
-    price = f'<div><small>PRICE</small><strong>{esc(data["price"])}</strong></div>' if data["price"] else ""
-    card = (f'<aside id="intro-player"><div class="intro-card-kicker">PLAYER IN FOCUS</div>'
-            f'<div class="intro-portrait">{portrait}{crest}</div><h3>{esc(data["name"])}</h3>'
-            f'<div class="intro-player-meta">{esc(data["position"])} / {esc(data["club"])}</div>'
-            f'<div class="intro-card-stats"><div><small>OWNERSHIP</small><strong>{esc(data["ownership"])}</strong></div>'
-            f'{price}</div></aside>')
-    note = f'<p>{esc(data["news"])}</p>' if data["news"] else ""
-    signal = f'<div id="intro-signal"><span>{"OFFICIAL TEAM NEWS" if note else "THE WATCH POINT"}</span><strong>{esc(data["signal"])}</strong>{note}</div>'
-    rank = (f'<div id="intro-league">{image(data["badge"], data["club"], "intro-rank-crest")}'
-            f'<div><span>{esc(data["rankLabel"])}</span><div class="intro-rank-window">'
-            f'<b data-position="{data["rank"]}">{data["rank"]}</b></div></div></div>') if data["rank"] else ""
-    bars = data["bars"]
-    if not bars:
-        return mark, card, signal + rank, ""
-    low = min(0, *(r["points"] for r in bars))
-    high = max(1, *(r["points"] for r in bars))
-    baseline = -low / (high-low) * 100
-    groups = []
-    for row in bars:
-        val = row["points"]
-        height = abs(val) / (high-low) * 100
-        offset = baseline - height if val < 0 else baseline
-        groups.append(f'<div class="intro-bar-group"><div class="intro-bar-track">'
-                      f'<div class="intro-bar{" negative" if val < 0 else ""}" style="--size:{height:.4f}%;--floor:{offset:.4f}%">'
-                      f'<b>{val}</b></div></div><strong>GW{row["gw"]}</strong></div>')
-    chart = (f'<div id="intro-chart"><span>LAST SIX GAMES</span><div class="intro-bars" '
-             f'style="--baseline:{baseline:.4f}%">{"".join(groups)}</div></div>')
-    return mark, card, signal + rank, chart
+def comparison_cards(board, assets):
+    screens=[]
+    # The same pairing and order used by the spoken editorial.
+    from .day1_transfer_outlook import comparison_plan
+    for side, _, player, opponent in comparison_plan(board):
+        if side == "out" and player["id"] == (board.get("title_hook") or {}).get("player_id") and board.get("replacements"):
+            screens.append(focus_screen(player, board["replacements"], assets, side))
+            continue
+        selected = [player] + ([opponent] if opponent else [])
+        limits = [max([1]+[max(0,p.get(key) or 0) for p in selected]) for key in ("season_points","xgi90")]
+        limits.append(max([1]+[max(0,_value(p) or 0) for p in selected]))
+        delta=""
+        if opponent and player.get("price") is not None and opponent.get("price") is not None:
+            delta=f' · List-price difference £{abs(player["price"]-opponent["price"]):.1f}m'
+        heading="Same-position alternatives" if opponent else "Player dilemma"
+        cards="".join(_card(p, assets, limits) for p in selected)
+        screens.append(f'<section hidden class="decision-screen" data-row="{side}-{player["id"]}"><div class="decision-heading">{heading}{delta}</div><div class="decision-pair {"single" if not opponent else ""}">{cards}</div><p class="decision-note">Official FPL snapshot · Bars share a scale within this comparison · Verify selling price and availability before moving.</p></section>')
+    return "".join(screens)

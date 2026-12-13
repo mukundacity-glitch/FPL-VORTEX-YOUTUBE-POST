@@ -89,10 +89,14 @@ class BriefBrowser(unittest.TestCase):
         live = feature(boot, fixtures, picked, history, review=9, now=NOW,
                        name_for=lambda p: p["name"], photo=png, badge=png)
         _, agenda = build_opening(brief, cards(), bootstrap=boot, fixtures=fixtures,
-                                  hook={"gameweek": 10}, live_feature=live)
+                                  hook={"gameweek": 10}, live_feature=live,
+                                  agenda_motion={"reviewPlayer":dict(live, points=12),
+                                                 "matchups":[(png,"Leeds",png,"Chelsea"),
+                                                             (png,"Liverpool",png,"Arsenal")]})
         timeline = dict(brand=15, title=17, cards=[19,21,23,25,27], question=14,
                         transition=29, handoff=30.5, end=31,
-                        feature=dict(player=1, signal=3, chart=6, league=10))
+                        feature=dict(player=1, signal=3, chart=6, league=10),
+                        agendaReview=[19.8,22.0],agendaFixtures=[23.5,25.0])
         page = self.browser.new_page(viewport={"width": 3840, "height": 2160})
         self.addCleanup(page.close)
         errors = []
@@ -134,8 +138,24 @@ class BriefBrowser(unittest.TestCase):
         seek(19.6)
         self.assertEqual(opacity(".agenda-card:first-child"), 1)
         self.assertEqual(opacity(".agenda-card:nth-child(2)"), 0)
-        seek(27.7)
+        seek(16.5)
         self.assertEqual(opacity("#intro-player"), 1)
+        seek(20.4)
+        self.assertEqual(opacity("#intro-review-player"),1)
+        self.assertEqual(opacity("#intro-brief-side"),0)
+        seek(22.0)
+        self.assertFalse(page.locator("#intro-review-player").is_visible())
+        seek(23.9)
+        self.assertEqual(page.locator(".intro-matchup:not([hidden]) img").count(),2)
+        self.assertEqual(page.locator(".intro-matchup:not([hidden]) img").first.get_attribute("alt"), "Leeds")
+        seek(24.25)
+        self.assertEqual(page.locator(".intro-matchup:not([hidden]) img").first.get_attribute("alt"), "Liverpool")
+        seek(27.7)
+        self.assertFalse(page.locator(".intro-matchup:not([hidden])").count())
+        self.assertTrue(page.locator("#intro-brief-side p span").evaluate_all("(els)=>els.every(e=>e.scrollWidth<=e.clientWidth+2)"))
+        self.assertEqual(opacity("#intro-player"), 0)
+        self.assertEqual(opacity("#intro-brief-title"), 1)
+        self.assertEqual(page.locator("#intro-analysis").inner_text(), "VORTEX ANALYSIS")
         self.assertFalse(errors)
 
     def test_approved_spotlight_uses_named_beat_and_fits_scene_two_crop(self):

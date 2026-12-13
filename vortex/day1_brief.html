@@ -24,17 +24,7 @@ body.video.live-intro .hook{display:none!important}
 .intro-heading span{display:block;color:#78efec;letter-spacing:.12em;font-size:.58em;margin-top:1.4vh}
 .intro-logo{position:absolute;right:4.3vw;top:15vh;width:16.6vw;height:11.5vh;display:grid;place-items:center;padding:.5vh .9vw;border-top:1px solid #78efec8c;background:#121e2e;border-radius:1.5vh;color:#f4cb80;font:800 2vw/.9 ReviewDisplay,sans-serif;text-align:center}
 .intro-logo img,.intro-logo svg{object-fit:contain;width:100%;height:auto;max-height:10.5vh;max-width:100%}
-#intro-player{position:absolute;right:4.3vw;top:28vh;width:33.8vw;min-height:59vh;padding:2.2vh 2.1vw 2.3vh;border:1px solid #507486;border-top:4px solid #79f0e5;border-radius:2.5vh;background:linear-gradient(150deg,#142c41,#0a1528 65%);box-shadow:0 2vh 4vh #0306118a;opacity:0}
-.intro-card-kicker,#intro-signal span,#intro-chart>span,#intro-league span{font:750 clamp(11px,1vw,39px)/1.2 ReviewInter,sans-serif;letter-spacing:.13em;color:#78efec}
-.intro-portrait{height:25vh;margin-top:1.1vh;display:flex;justify-content:center;position:relative;border-radius:1.4vh;background:radial-gradient(ellipse at 50% 75%,#46828e62,#0d1c31 72%);overflow:hidden}
-.intro-photo{height:100%;width:100%;object-fit:contain;object-position:50% 100%}
-.intro-small-crest{position:absolute;width:6.6vw;height:10.3vh;object-fit:contain;right:1vw;top:1.4vh;filter:drop-shadow(0 1vh 1vh #040911)}
-#intro-player h3{font:800 clamp(25px,3.15vw,121px)/.98 ReviewDisplay,sans-serif;margin:1.7vh 0 .6vh;overflow-wrap:anywhere}
-.intro-player-meta{font-weight:650;font-size:clamp(12px,1.14vw,44px);color:#c4d7e6}
-.intro-card-stats{display:flex;gap:1vw;margin-top:2vh}
-.intro-card-stats>div{flex:1;border-radius:1vh;border:1px solid #406678;background:#071928;padding:1.15vh 1.2vw;color:#f5fcff}
-.intro-card-stats small{display:block;color:#94e8e5;font:750 clamp(10px,.82vw,32px)/1.2 ReviewInter,sans-serif;letter-spacing:.075em}
-.intro-card-stats strong{display:block;font:800 clamp(17px,2.14vw,82px)/1.05 ReviewDisplay,sans-serif;margin-top:.6vh}
+#intro-signal span,#intro-chart>span,#intro-league span{font:750 clamp(11px,1vw,39px)/1.2 ReviewInter,sans-serif;letter-spacing:.13em;color:#78efec}
 #intro-signal,#intro-chart,#intro-league,#intro-question,#intro-deadline{position:absolute;left:5vw;width:52vw;opacity:0}
 #intro-signal{top:29vh;min-height:14vh;padding:1.7vh 1.5vw;background:#142639;border-left:4px solid #78efec;border-radius:0 1.2vh 1.2vh 0}
 #intro-signal strong{display:block;margin-top:.7vh;font:800 clamp(19px,2.05vw,79px)/1.04 ReviewDisplay,sans-serif}
@@ -58,6 +48,18 @@ body.video.live-intro .agenda-card{min-height:7.7vh;padding:.7vh 1.1vw;gap:1.1vw
 body.video.live-intro .agenda-card strong{font-size:clamp(13px,1.1vw,43px)}
 body.video.live-intro .agenda-card small{margin-top:.35vh;font-size:clamp(10px,.8vw,31px);line-height:1.15}
 body.video.live-intro .captions{left:5%;right:5%;bottom:2.5%}
+#intro-brief-title{opacity:0}
+#intro-brief-side{position:absolute;right:4.3vw;top:31vh;width:33.8vw;padding:3vh 2vw;border-left:3px solid #78efec;background:#142639;border-radius:1.1vh;opacity:0;color:#f7fbff}
+#intro-brief-side p{margin:0 0 2.3vh;font:780 clamp(19px,2.15vw,82px)/1.11 ReviewDisplay,sans-serif}
+#intro-brief-side p:last-child{margin:0}
+#intro-brief-side p span{display:block;white-space:nowrap}
+#intro-brief-side p span+span{color:#9fefeb}
+#intro-review-player{z-index:3}
+#intro-matchups{position:absolute;right:4.3vw;top:32vh;width:33.8vw;height:36vh;opacity:0;border:1px solid #406678;border-radius:2.5vh;background:#101c31}
+.intro-matchup:not([hidden]){height:100%;display:grid;grid-template-columns:1fr 1fr;align-items:center;justify-items:center;gap:1.6vw;padding:3vh 1.6vw}
+.intro-matchup img{height:23vh;width:100%;object-fit:contain}
+.intro-matchup img+img{border-left:1px solid #385167;padding-left:1.6vw}
+#intro-analysis{position:absolute;margin:0;right:4.3vw;top:88vh;padding:.7vh 1.1vw;border-right:4px solid #81f5ed;background:#091727;color:#84eee8;font:800 clamp(13px,1.2vw,46px)/1.08 ReviewDisplay,sans-serif;letter-spacing:.15em}
 </style></head><body>
 <main>
 <section class="broadcast" aria-label="The Gameweek Brief agenda">
@@ -68,8 +70,11 @@ body.video.live-intro .captions{left:5%;right:5%;bottom:2.5%}
 <footer class="source"><span>OFFICIAL FPL · <span class="source-status">__STAMP__</span></span><span>FPL VORTEX / THE GAMEWEEK BRIEF</span></footer>
 <div class="hook"><small>FPL VORTEX · EARLY THOUGHTS</small><ul class="hookFacts">__HOOK_FACTS__</ul><p>__HOOK_TEXT__</p></div>
 <div class="early-board" aria-label="FPL VORTEX EARLY THOUGHTS">
-<h2 class="intro-heading">FPL VORTEX <span>EARLY THOUGHTS</span></h2>
-__INTRO_LOGO____INTRO_PLAYER____INTRO_NOTES____INTRO_CHART__
+<h2 class="intro-heading" id="intro-early-title">FPL VORTEX <span>EARLY THOUGHTS</span></h2>
+<h2 class="intro-heading" id="intro-brief-title">THE GAMEWEEK <span>BRIEF</span></h2>
+__INTRO_LOGO____INTRO_PLAYER____INTRO_NOTES____INTRO_CHART____INTRO_REVIEW_PLAYER__
+<div id="intro-brief-side"><p><span>See what drove</span><span>the points.</span></p><p><span>Plan your moves</span><span>for the deadline.</span></p></div>
+<div id="intro-matchups">__INTRO_MATCHUPS__</div><p id="intro-analysis">VORTEX ANALYSIS</p>
 <p id="intro-question">__HOOK_TEXT__</p><div id="intro-deadline">__DEADLINE__</div>
 </div>
 </section>
@@ -116,7 +121,22 @@ window.__seek=function(t){
    el.style.transform=reduced?'none':`translate(${(1-entered)*dx}vw,${(1-entered)*dy}vh)`;
    return opacity;
   };
-  reveal('#intro-player',cues.player,{dx:4});
+  reveal('#intro-early-title',0,{exit:runtime.title,span:.18});
+  reveal('#intro-brief-title',runtime.title,{span:.28});
+  reveal('#intro-player',cues.player,{exit:runtime.title,dx:4});
+  const [reviewIn,reviewOut]=runtime.agendaReview||[Infinity,Infinity];
+  const [fixturesIn,fixturesOut]=runtime.agendaFixtures||[Infinity,Infinity];
+  const reviewOn=t>=reviewIn&&t<reviewOut;
+  const fixturesOn=t>=fixturesIn&&t<fixturesOut;
+  const spotlight=$('#intro-review-player');
+  if(spotlight)spotlight.style.display=reviewOn?'block':'none';
+  if(reviewOn)reveal('#intro-review-player',reviewIn,{dx:2,span:.24});
+  const pairs=[...document.querySelectorAll('.intro-matchup')];
+  const which=fixturesOn&&pairs.length?(reduced?0:Math.floor((t-fixturesIn)/.65)%pairs.length):-1;
+  pairs.forEach((pair,i)=>pair.hidden=i!==which);
+  reveal('#intro-matchups',fixturesOn?fixturesIn:Infinity,{span:.16});
+  reveal('#intro-brief-side',reviewOn||fixturesOn?Infinity:runtime.title,{dy:1.4});
+
   reveal('#intro-signal',cues.signal,{exit:runtime.brand,dx:-1.7});
   const chart=reveal('#intro-chart',cues.chart,{exit:runtime.brand,dy:2});
   document.querySelectorAll('.intro-bar').forEach((bar,i)=>{

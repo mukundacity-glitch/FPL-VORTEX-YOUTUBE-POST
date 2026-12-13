@@ -319,7 +319,7 @@ def _recent_hook_points(history, events, fixtures, review_gw):
 
 
 def build_opening(brief, cards, *, bootstrap, fixtures, hook, history=(), fixture_board=(),
-                  fixture_weeks=(), market=None, name_for=None, live_feature=None):
+                  fixture_weeks=(), market=None, name_for=None, live_feature=None, agenda_motion=None):
     """The intro's spoken copy and displayed facts share the same source values."""
     from .football_identity import full_club_name
 
@@ -436,7 +436,8 @@ def build_opening(brief, cards, *, bootstrap, fixtures, hook, history=(), fixtur
         # The intro's player is deliberately independent of the existing video
         # title and market scenes. They retain their shared hook unchanged.
         question = "Worth keeping this week?" if live_feature else "Where is the edge this week?"
-        brief.update(earlyThoughts=live_feature, headlineDilemma=question, hookFacts=[])
+        motion = dict(agenda_motion or {})
+        brief.update(earlyThoughts=live_feature, agendaMotion=motion, headlineDilemma=question, hookFacts=[])
         headlines = {
             "review": "The Gameweek review.",
             "numbers": "The numbers behind the points.",
@@ -448,6 +449,12 @@ def build_opening(brief, cards, *, bootstrap, fixtures, hook, history=(), fixtur
             prefix = item["anchor"].split(" ", 1)[0]
             heading = headlines[item["key"]]
             item.update(speech=f"{prefix} {heading}", anchor=f"{prefix} {heading.rstrip('.')}")
+            if item["key"] == "review" and motion.get("reviewPlayer"):
+                top = motion["reviewPlayer"]
+                lead = "leads so far" if provisional else "led the round"
+                headline = f"{top['name']} {lead} with {top['points']} points."
+                item["speech"] += f" {headline}"
+                motion["reviewCue"] = headline
         return "\n\n".join([
             " ".join([*live_feature.get("speech", []), question]),
             "This is Fantasy Premier League Vortex.", welcome,
@@ -459,7 +466,7 @@ def build_opening(brief, cards, *, bootstrap, fixtures, hook, history=(), fixtur
     return "\n\n".join(sections), opening_cards
 
 
-def build_timeline(words, *, duration, phrase_span, cards, extended=False, hook_question=None, feature_cues=None):
+def build_timeline(words, *, duration, phrase_span, cards, extended=False, hook_question=None, feature_cues=None, agenda_motion=None):
     """Measured speech cues; frame capture must never guess a narration boundary."""
     ceiling = 150 if extended else 40
     if not 0 < duration <= ceiling:
@@ -478,6 +485,19 @@ def build_timeline(words, *, duration, phrase_span, cards, extended=False, hook_
         timeline["feature"] = {key: at(phrase) for key, phrase in feature_cues.items()}
         if any(not 0 <= cue < timeline["brand"] for cue in timeline["feature"].values()):
             raise ValueError("Opening feature cues must precede the title sting")
+    if agenda_motion:
+        by_key = {card.get("key"): (i, timeline["cards"][i]) for i, card in enumerate(cards)}
+        if agenda_motion.get("reviewCue") and "review" in by_key:
+            _, review_at = by_key["review"]
+            eligible = [word for word in words if float(word["start"]) >= review_at-.035]
+            start, span = phrase_span(eligible, agenda_motion["reviewCue"], required=True, context="Agenda review spotlight")
+            timeline["agendaReview"] = [round(start,3), round(start+span,3)]
+        if agenda_motion.get("matchups") and "fixtures" in by_key:
+            index, fixture_at = by_key["fixtures"]
+            eligible = [word for word in words if float(word["start"]) >= fixture_at-.035]
+            start, _ = phrase_span(eligible, "fixtures", required=True, context="Agenda fixture crest cycle")
+            next_at = timeline["cards"][index+1] if index+1 < len(cards) else timeline["transition"]
+            timeline["agendaFixtures"] = [round(start,3), next_at]
     timeline["handoff"] = max(timeline["transition"], duration - 0.5)
     order = [timeline["hook"], timeline["brand"], timeline["title"], *timeline["cards"], timeline["transition"], duration]
     if any(b <= a for a, b in zip(order, order[1:])):
@@ -560,12 +580,22 @@ def render_brief(brief, *, logo_html="", cards=(), timeline=None, review_uri=Non
     browser_brief = dict(brief)
     if "earlyThoughts" in brief:
         browser_brief["earlyThoughts"] = True
+        browser_brief.pop("agendaMotion", None)
     payload = json.dumps(dict(brief=browser_brief, timeline=timeline, reviewUri=review_uri), ensure_ascii=False).replace("<", "\\u003c")
-    from .day1_early_thoughts import markup
+    from .day1_intro_feature import image_tag, markup, player_card
+    agenda_motion = brief.get("agendaMotion") or {}
+    review_player = agenda_motion.get("reviewPlayer") or {}
+    review_card = (player_card(review_player, element_id="intro-review-player", kicker="GAMEWEEK SPOTLIGHT")
+                   if review_player else "")
+    pairs = "".join('<div class="intro-matchup" hidden>' +
+                    image_tag(home, hname, "fixture-crest") + image_tag(away, aname, "fixture-crest") + '</div>'
+                    for home, hname, away, aname in agenda_motion.get("matchups", []))
+
     opening_logo, opening_player, opening_notes, opening_chart = markup(brief.get("earlyThoughts", {}), logo_html)
     for key, value in {"LOGO": logo_html, "AGENDA": agenda, "METRICS": metrics,
                        "INTRO_LOGO": opening_logo, "INTRO_PLAYER": opening_player,
                        "INTRO_NOTES": opening_notes, "INTRO_CHART": opening_chart,
+                       "INTRO_REVIEW_PLAYER": review_card, "INTRO_MATCHUPS": pairs,
                        "HOOK_TEXT": escape(str(brief.get("headlineDilemma") or "Which transfers are worth making?")),
                        "HOOK_FACTS": "".join(f"<li>{escape(fact)}</li>" for fact in brief.get("hookFacts", [])),
                        "DEADLINE": escape(brief.get("deadlineLabel") or ""),
@@ -573,4 +603,5 @@ def render_brief(brief, *, logo_html="", cards=(), timeline=None, review_uri=Non
                        "STATUS": escape(brief["status"]), "STAMP": escape(badge(brief["reviewSource"])),
                        "PLAYERS": "".join(player_rows), "PAYLOAD": payload}.items():
         template = template.replace("__"+key+"__", value)
-    return template.replace("<style>", "<style>" + broadcast_fonts(), 1)
+    shared_card_css = Path(__file__).with_name("day1_premium_card.css").read_text(encoding="utf-8")
+    return template.replace("<style>", "<style>" + broadcast_fonts() + shared_card_css, 1)
