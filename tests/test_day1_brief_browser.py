@@ -129,7 +129,8 @@ class BriefBrowser(unittest.TestCase):
                     self.assertEqual(card.evaluate("""card => [...card.querySelectorAll(
                         '.match,.rows div,.fx-tile b,.season-head,.identity,aside'
                     )].filter(e => e.scrollHeight > e.clientHeight + 2 || e.scrollWidth > e.clientWidth + 2)
-                      .map(e => e.className)"""), [])
+                      .map(e => [e.className, e.innerText.slice(0, 120), e.scrollWidth, e.clientWidth,
+                                 e.scrollHeight, e.clientHeight])"""), [])
                     boxes = card.evaluate("""card => [...card.querySelectorAll(
                       'h1,h2,h3,.identity span,.returns strong,aside span,aside b,aside small,aside p'
                     )].map(e => {const r=e.getBoundingClientRect();

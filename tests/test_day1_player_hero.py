@@ -115,7 +115,7 @@ class PlayerVisualContextTests(unittest.TestCase):
         hero["metrics"].update({"Expected goals": .67, "Expected assists": 0, "Shots": 7})
         hero["visual_context"] = {"history": [{"gw": i, "points": i} for i in range(1, 9)]}
         html = render(report, [0, 35, 70], dict.fromkeys([4, 5, 6], ("", "")), "")
-        self.assertIn("Other actions (net)</span><b>+0</b>", html)
+        self.assertIn("Other actions (net)</span><b>+2</b>", html)
         self.assertIn("<span>xG</span><b>0.67</b>", html)
         self.assertIn("<span>xA</span><b>0</b>", html)
         self.assertIn("Points · last 6 recorded GWs", html)

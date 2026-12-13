@@ -425,18 +425,21 @@ def _display_match_stats(profile):
     if category == "Differential":
         items.append(("Ownership %", profile.get("current_ownership")))
     if category == "Defensive standout":
-        items.extend((name, metrics.get(name)) for name in ("Saves", "Clean sheets", "Defensive actions")
-                     if metrics.get(name))
+        for name in ("Saves", "Clean sheets", "Defensive actions"):
+            if metrics.get(name):
+                items.append((name, metrics[name]))
+                break
     items.extend((label, metrics.get(name)) for label, name in (("xG", "Expected goals"), ("xA", "Expected assists")))
-    return [(label, value) for label, value in items if value is not None][:6]
+    return [(label, value) for label, value in items if value is not None]
 
 
 def _card(profile, portrait, crest):
     actions = sorted(((k, v) for k, v in profile["breakdown"].items() if v),
                      key=lambda item: (-abs(item[1]), item[0]))
-    labels = [(SCORING.get(k, (k.replace("_", " ").title(),))[0], v) for k, v in actions[:4]]
-    if len(actions) > 4:
-        labels.append(("Other actions (net)", sum(v for _, v in actions[4:])))
+    visible = 3 if len(actions) > 4 else 4
+    labels = [(SCORING.get(k, (k.replace("_", " ").title(),))[0], v) for k, v in actions[:visible]]
+    if len(actions) > visible:
+        labels.append(("Other actions (net)", sum(v for _, v in actions[visible:])))
     scoring = _rows(labels, signed=True) or '<p>No points events</p>'
     images = "".join(f'<img class="{kind}" src="{escape(src, quote=True)}" alt="">'
                      for kind, src in (("portrait", portrait), ("crest", crest)) if src)

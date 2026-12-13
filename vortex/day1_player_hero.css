@@ -47,6 +47,7 @@ aside {
 aside h2, aside h3 { margin: 0 0 14px; font-size: 60px; line-height: 1.1; color: #dacbf0; font-weight: 800; }
 aside p { margin: 0; font-size: 54px; line-height: 1.17; }
 .match { grid-column: 1; grid-row: 1/5; display: flex; flex-direction: column; gap: 16px; border-right: 3px solid #514365; padding-right: 32px; min-width: 0; }
+.match > * { flex-shrink: 0; }
 .match h2:not(:first-child) { margin-top: 12px; }
 .rows { display: grid; grid-template-columns: 1fr; min-width: 0; }
 .rows div {
