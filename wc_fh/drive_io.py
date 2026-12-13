@@ -210,13 +210,19 @@ def restore() -> None:
     root.mkdir(parents=True, exist_ok=True)
     notebook = Path(os.environ["WC_FH_NOTEBOOK_PATH"])
     notebook.parent.mkdir(parents=True, exist_ok=True)
-    run("rclone", "backend", "copyid", "wc-fh-drive:", NOTEBOOK_ID, str(notebook))
-    data = json.loads(notebook.read_text(encoding="utf-8"))
-    if not isinstance(data.get("cells"), list):
-        raise ValueError("The downloaded WC/FH Drive file is not a notebook.")
+    try:
+        run("rclone", "backend", "copyid", "wc-fh-drive:", NOTEBOOK_ID, str(notebook))
+        if not isinstance(json.loads(notebook.read_bytes()).get("cells"), list):
+            raise ValueError("No notebook cells")
+    except (RuntimeError, ValueError, OSError):
+        print("Drive notebook unavailable. Using the verified local WC/FH revision.")
+        shutil.copyfile(Path(__file__).parent / "v3" / "WC_FH_source.ipynb", notebook)
     cache = root / "analysis" / "model_inputs"
-    if not copy_optional(f"{REMOTE_ROOT}/cache/model_inputs", cache):
-        copy_optional("FPL_VORTEX/Analysis/wc_fh/model_inputs", cache)
+    try:
+        if not copy_optional(f"{REMOTE_ROOT}/cache/model_inputs", cache):
+            copy_optional("FPL_VORTEX/Analysis/wc_fh/model_inputs", cache)
+    except RuntimeError:
+        print("Optional evidence cache unavailable. Rebuilding projections locally.")
     if os.environ.get("WC_FH_TASK") != "Refresh player picker":
         assets = Path(os.environ["FPL_MEDIA_ASSET_DIR"])
         assets.mkdir(parents=True, exist_ok=True)
@@ -236,7 +242,7 @@ def restore() -> None:
             if probe.returncode or not probe.stdout.strip():
                 raise ValueError(f"Invalid approved media {path}: expected stream {stream}. {probe.stderr.strip()}")
         _restore_branding(assets)
-    print(f"WC- FH: current notebook restored by ID; output is {root}")
+    print(f"WC- FH: notebook restored; output is {root}")
 
 
 def publish() -> None:

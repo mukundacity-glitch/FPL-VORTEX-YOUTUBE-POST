@@ -304,6 +304,9 @@ def prepare_cells(notebook: dict[str, Any], controls: dict[str, Any]) -> list[tu
             source = patch_setup(source, controls)
         if label == "1":
             source = patch_forecast_loader(source)
+        if label == "2":
+            from .v3.binding import patch
+            source = patch(source)
         if label == "11":
             lines = source.splitlines(keepends=True)
             function = next(node for node in ast.parse(source).body

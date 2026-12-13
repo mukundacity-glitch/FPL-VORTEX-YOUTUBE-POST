@@ -3236,7 +3236,7 @@ jobs:
         id: configure_drive
         run: python -m wc_fh.drive_io configure >/dev/null 2>&1 || { echo "::error::Private Drive configuration failed."; exit 1; }
 
-      - name: Restore current notebook, model cache and original media
+      - name: Restore current notebook with local backup, optional evidence and original media
         id: restore
         run: python -m wc_fh.drive_io restore >/dev/null 2>&1 || { echo "::error::Private restore failed."; exit 1; }
 
@@ -3245,6 +3245,8 @@ jobs:
 
       - name: Generate the selected Final videos or refresh the player picker
         id: render
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
         shell: bash
         run: |
           mkdir -p "$WC_FH_OUTPUT_ROOT"
