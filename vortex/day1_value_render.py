@@ -66,7 +66,7 @@ def _speaking_name(player):
     return re.sub(r"^[A-Za-z]\.\s*", "", player["name"].strip())
 
 
-SCENE_LIMIT_SECONDS = 120
+SCENE_LIMIT_SECONDS = 180
 
 
 def narration_parts(board, *, compact=False):
@@ -167,6 +167,74 @@ def narration_parts(board, *, compact=False):
         f"deadline. I’ll see you for the next Gameweek."
     ))
     return parts
+
+def rewritten_value_narration(board):
+    """The user’s five-part Value Board read, using its actual squad and forecast."""
+    from .day1_brief import deadline_copy
+
+    try:
+        horizon = int(board["forecastHorizonWeeks"])
+        total = float(board["fiveGwXpts"])
+        cost, bank = (float(board[k]) for k in ("totalCost", "bank"))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("Missing Value Board cost, bank or projection evidence") from exc
+    if horizon < 1 or not all(math.isfinite(v) and v >= 0 for v in (total, cost, bank)):
+        raise ValueError("Invalid Value Board budget or projection evidence")
+    starters = board["starters"]
+    captain = next(p for p in starters if p.get("captain"))
+    vice = next(p for p in starters if p.get("viceCaptain"))
+    cap_points, vice_points = (float(f"{float(p['nextGwXpts']):.1f}") for p in (captain, vice))
+    margin = cap_points - vice_points
+    parts = [(None,
+        f"This is the Value Board squad for Gameweek {board['nextGameweek']}. "
+        f"Cost: {cost:.1f} million pounds. Budget remaining: {bank:.1f} million pounds. "
+        f"Our {horizon}-week projection: {total:.1f} points, captaincy included. "
+        f"That is {total/horizon:.1f} points per week.")]
+    cap = f"The armband goes to {_speaking_name(captain)}. {cap_points:.1f} projected points"
+    if margin > .001:
+        cap += f", just {margin:.1f} ahead of {_speaking_name(vice)}. That's the strongest projection in the starting eleven."
+    elif abs(margin) <= .001:
+        cap += f", level with {_speaking_name(vice)} on the rounded forecast."
+    else:
+        cap += ". That's the board's captaincy recommendation, not a guarantee."
+    parts.append((captain["id"], cap))
+
+    players = [*starters,*board["bench"]]
+    for position, heading in (("GK","In goal"),("DEF","Defence"),("MID","Midfield"),("FWD","Forwards")):
+        pool = [p for p in players if p["position"] == position]
+        for order,p in enumerate(pool):
+            prefix = ("Reserve goalkeeper: " if position == "GK" and order == 1 else
+                      f"{heading}: " if order == 0 else "")
+            parts.append((p["id"], f"{prefix}{_speaking_name(p)}, {float(p['nextGwXpts']):.1f} projected points."))
+        if position == "DEF":
+            values = [p for p in pool if float(p["price"]) > 0]
+            if values:
+                best = max(values,key=lambda p:float(p["nextGwXpts"])/float(p["price"]))
+                ppm = float(best["nextGwXpts"])/float(best["price"])
+                parts.append((None,f"The best-value defender on this board is {_speaking_name(best)}, at {ppm:.2f} projected points per million next gameweek."))
+        if position in {"MID","FWD"} and pool:
+            best = max(pool,key=lambda p:float(p["nextGwXpts"]))
+            parts.append((None,f"{_speaking_name(best)} leads this group on next-gameweek projected points."
+                          if sum(round(float(p["nextGwXpts"]),1)==round(float(best["nextGwXpts"]),1) for p in pool) == 1
+                          else "There is no clear leader in this group on the rounded projections."))
+    _, deadline = deadline_copy(board.get("deadlineUTC"))
+    close = ("The biggest edge in this squad is balancing the next deadline with the longer fixture run. "
+             "Projections are forecasts, not guaranteed returns. Check late team news before the deadline"
+             + (f": {deadline}." if deadline else "."))
+    close += (f" That is the Value Board squad for Gameweek {board['nextGameweek']}. "
+              "The one move I would put above all others: wait for the final team news before committing a transfer. "
+              "If this helped, hit like and leave your take in the comments.")
+    close += " Follow Fantasy Premier League Vortex and turn on notifications"
+    following = board["nextGameweek"] + 1
+    if following <= 38:
+        close += f", so you don't miss Gameweek {following}."
+        close += " Next week, we break down who to buy, who to sell and who to hold, with the numbers behind every call."
+    else:
+        close += ", so you don't miss the next episode."
+    close += " Good luck at the deadline, and see you next gameweek."
+    parts.append((None, close))
+    return parts
+
 
 async def render_voice(parts, work):
     pieces, times, elapsed = [], [], 0.0
@@ -294,7 +362,7 @@ def integrate(output_root, *, remotion_root):
         work = Path(staging)
         public = remotion_root / "public"
         assets = public / "value-assets"
-        parts = narration_parts(board, compact=True)
+        parts = rewritten_value_narration(board)
         if any(not line.strip() or re.search(r"\(xxx\)|\[MISSING DATA:", line, re.I)
                for _, line in parts):
             raise RuntimeError("Unresolved or empty Scene 05 narration")

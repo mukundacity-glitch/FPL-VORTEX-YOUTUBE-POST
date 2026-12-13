@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from vortex.day1_editorial import (
     build_editorial_review, validate_narration, review_voice_profile,
-    word_timed_vtt, measured_audio_report, tighten_review_narration,
+    word_timed_vtt, measured_audio_report, tighten_review_narration, replace_review_copy,
 )
 
 
@@ -41,6 +41,26 @@ def evidence(*, partial=False, scarce=False):
     return segments,roster,ctx
 
 class EditorialTests(unittest.TestCase):
+    def test_rewrite_keeps_15_reveals_and_reads_captain_then_bench(self):
+        segments, roster, ctx = evidence(partial=True)
+        for p,pos in zip(roster, ["GK"]+["DEF"]*3+["MID"]*5+["FWD"]*2+["GK","DEF","MID","FWD"]):
+            p["pos"] = pos
+        roster[1].update(captain=True,multiplier=3)
+        for key in ("market_intro","editorial_squad_context","editorial_squad_data","editorial_routes","editorial_verdict"):
+            segments.append({"id":key,"text":"old "+key})
+        replace_review_copy(segments,roster[:11],roster[11:],ctx,
+            gameweek=11,points=35,average=40,rank=1500,previous_rank=1800,partial=True,
+            market=[],teams={},fixtures=[],next_gw=12,name_for=lambda p:p["name"])
+        validate_narration(segments,player_ids=list(range(1,16)))
+        ids = [s["id"] for s in segments]
+        self.assertLess(ids.index("metric_captain"),ids.index("player_1"))
+        self.assertLess(ids.index("hero_review"),ids.index("bench_intro"))
+        self.assertLess(ids.index("player_15"),ids.index("metrics_intro"))
+        self.assertIn("tripled that to 3",segments[ids.index("metric_captain")]["text"])
+        self.assertIn("5 below the mean",segments[0]["text"])
+        self.assertIn("still to be confirmed",segments[ids.index("player_3")]["text"])
+        self.assertNotIn("bank is", " ".join(s["text"] for s in segments))
+
     def test_compact_profile_preserves_15_players_and_provenance(self):
         segments, roster, ctx = evidence()
         with patch.dict(os.environ, {"VORTEX_DAY1_COMPACT": "1"}):

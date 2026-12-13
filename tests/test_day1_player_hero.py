@@ -1,7 +1,7 @@
 import re
 import unittest
 
-from vortex.day1_player_hero import add_recent_context, add_visual_context, analyze, narration, render, spoken_scoring
+from vortex.day1_player_hero import add_recent_context, add_visual_context, analyze, narration, render, spoken_scoring, extended_narration, EXTENDED_PLAYER_CUES
 
 
 def example():
@@ -81,6 +81,19 @@ class PlayerHeroTests(unittest.TestCase):
         self.assertNotIn("Long forename", script)
         self.assertIn("1 lost to yellow cards", spoken_scoring({"yellow_cards": -1}))
 
+
+    def test_rewrite_uses_scoring_and_never_invents_luck_or_minutes(self):
+        from test_day1_narration_sync import normalize
+        report = analyze(*example(), 8)
+        names = [p["name"] for p in report["players"]]
+        text = extended_narration(report, names)
+        self.assertIn("First, the overall hero:", text)
+        self.assertIn("best value among the remaining players", text)
+        self.assertNotIn("was unlucky", text)
+        self.assertNotIn("provisional returns", text)
+        offsets = [normalize(text).index(normalize(a)) for a in EXTENDED_PLAYER_CUES]
+        self.assertEqual(offsets, sorted(offsets))
+        self.assertNotIn("xGC", text)
 
     def test_shared_match_and_takeaway_are_narrated_once(self):
         report = analyze(*example(), 8)

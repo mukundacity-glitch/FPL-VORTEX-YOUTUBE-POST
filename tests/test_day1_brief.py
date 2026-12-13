@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import unittest
 
-from vortex.day1_brief import (badge, build_brief, build_intro_agenda, build_timeline,
+from vortex.day1_brief import (badge, build_brief, build_intro_agenda, build_opening, build_timeline,
                                caption_cues, datum, format_datum, render_brief)
 from vortex.day1_media import _filter_graph
 from fractions import Fraction
@@ -217,6 +217,45 @@ class BriefProduction(unittest.TestCase):
             "PLAYERS AND FIXTURES", "MARKET OUTLOOK", "THE VALUE BOARD"])
         self.assertEqual([c["key"] for c in cards(("00_intro", "gw_review"))], ["review"])
         for c in cards():self.assertIn(c["anchor"].lower(),c["speech"].lower())
+
+    def test_rewritten_intro_keeps_valid_facts_in_the_matching_cards(self):
+        boot = {
+            "events": [{"id": gw, "finished": True, "data_checked": True} for gw in (7, 8, 9)] +
+                      [{"id": 10, "deadline_time": "2026-11-07T14:30:00Z"}],
+            "elements": [{"id": 14, "web_name": "Sample Forward", "team": 1,
+                          "selected_by_percent": "14.2", "now_cost": 76}],
+            "teams": [{"id": 1, "name": "Example Town", "position": 2},
+                      {"id": 2, "name": "Example City", "position": 1}],
+        }
+        boot["events"][2].update(average_entry_score=43, highest_score=118, top_element=14,
+                                 top_element_info={"id": 14, "points": 15})
+        brief = build_brief(snapshot(), next_gw=10, now=NOW)
+        brief["headlineDilemma"] = "Time to sell Sample Forward?"
+        hook = dict(gameweek=10, action="sell", player_id=14, name="Sample Forward")
+        fixtures = [dict(id=i, event=i, finished=True) for i in (7, 8, 9)]
+        history = [dict(fixture=i, round=i, total_points=2) for i in (7, 8, 9)]
+        market = {"gameweek": 10, "title_hook": hook, "categories": {
+            "in": [{"name": "Sample Buy", "in": 40}], "out": [{"name": "Sample Forward", "out": 30}]}}
+        script, agenda = build_opening(
+            brief, cards(), bootstrap=boot, fixtures=fixtures, hook=hook, history=history,
+            fixture_board=[{"team": "Example Town", "average_fdr": 2.1},
+                           {"team": "Example City", "average_fdr": 4.2}],
+            fixture_weeks=[10, 11], market=market)
+        self.assertIn("6 Fantasy Premier League points across the last 3 completed gameweeks", script)
+        self.assertIn("Saturday at 9:30 a.m. Eastern time", script)
+        self.assertIn("Example Town have the best run", script)
+        self.assertIn("Sample Buy is the most transferred in", script)
+        self.assertNotIn("free transfer", script)
+        self.assertNotIn("£0.0", script)
+        self.assertIn("Average 43", agenda[0]["subtitle"])
+        self.assertIn("Sample Forward 15 pts", agenda[0]["subtitle"])
+        self.assertIn("£7.6m", render_brief(brief, cards=agenda))
+        seq = {"This is": 24, "Welcome": 30, "Let's review": 115, brief["headlineDilemma"]: 19}
+        seq.update({c["anchor"]: 40 + 10*i for i, c in enumerate(agenda)})
+        timing = build_timeline([], duration=118, phrase_span=lambda w, k, **kw: (seq[k], .4),
+                                cards=agenda, extended=True, hook_question=brief["headlineDilemma"])
+        self.assertEqual(timing["question"], 19)
+        self.assertEqual(timing["handoff"], 117.5)
 
     def test_opening_cannot_be_disconnected_from_review(self):
         with self.assertRaisesRegex(ValueError,"directly"):

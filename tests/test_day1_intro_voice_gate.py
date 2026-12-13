@@ -1,6 +1,6 @@
 """Regression for run #87: spoken intro must pass the real shared Ryan TTS gate.
 
-This test extracts the production intro f-string and production full-word
+This test extracts the production intro binding and production full-word
 validator from the 33-cell source, rather than duplicating validator regexes.
 No live API, secrets, TTS call, rendering or YouTube upload is required.
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 import unittest
 
-from vortex.day1_agenda import build_intro_agenda, spoken_intro_agenda
+from vortex.day1_brief import build_intro_agenda, build_opening
 from vortex.day1_title import opening_question, title_hook_from_bootstrap
 
 
@@ -29,7 +29,7 @@ def _production_intro_and_validator():
             for key, value in zip(node.value.keys, node.value.values):
                 if (isinstance(key, ast.Constant) and key.value == "00_intro"
                         and any(
-                            isinstance(expr, ast.Name) and expr.id == "VX_INTRO_AGENDA_SPOKEN"
+                            isinstance(expr, ast.Constant) and expr.value == "VX_BRIEF_SCRIPT"
                             for expr in ast.walk(value)
                         )):
                     intros.append(value)
@@ -66,7 +66,7 @@ def _review_beats():
     return [
         {"id": identifier, "text": "data-derived example"}
         for identifier in (
-            "headline", "editorial_squad_context", "editorial_comparison",
+            "headline", "editorial_squad_context",
             "editorial_routes", "editorial_verdict",
         )
     ]
@@ -79,15 +79,16 @@ class IntroSpeechContractTests(unittest.TestCase):
         cls.expression = expression
         cls.full_word = staticmethod(namespace["vx_full_word_narration"])
 
-    def _actual_intro(self, next_gw, cards, headline):
-        return eval(
+    def _actual_intro(self, next_gw, cards, headline, bootstrap, hook):
+        brief = {"reviewGW": next_gw - 1, "nextGW": next_gw, "status": "PROVISIONAL",
+                 "headlineDilemma": headline}
+        script, bound_cards = build_opening(brief, cards, bootstrap=bootstrap, fixtures=[],
+                                            hook=hook)
+        binding = eval(
             compile(ast.Expression(body=deepcopy(self.expression)), str(SOURCE), "eval"),
-            {
-                "NEXT_GW": next_gw,
-                "VX_BRIEF": {"headlineDilemma": headline},
-                "VX_INTRO_AGENDA_SPOKEN": spoken_intro_agenda(cards),
-            },
+            {"VX_BRIEF_SCRIPT": script},
         ).strip()
+        return binding, bound_cards
 
     def test_default_intro_and_other_scene_combinations_pass_production_gate(self):
         for next_gw, incoming, outgoing, expected_headline in (
@@ -102,11 +103,12 @@ class IntroSpeechContractTests(unittest.TestCase):
                     "transfers_in_event": incoming, "transfers_out_event": outgoing,
                 }],
             }
-            headline = opening_question(next_gw, title_hook_from_bootstrap(bootstrap, next_gw))
+            hook = title_hook_from_bootstrap(bootstrap, next_gw)
+            headline = opening_question(next_gw, hook)
             for selected in (
                 ["00_intro", "gw_review"],
                 ["00_intro", "gw_review", "02_fdr", "04_clean_sheets"],
-                ["00_intro", "03_projected_goals"],
+                ["00_intro", "gw_review", "03_projected_goals"],
             ):
                 with self.subTest(next_gw=next_gw, selected=selected):
                     review = "gw_review" in selected
@@ -116,14 +118,14 @@ class IntroSpeechContractTests(unittest.TestCase):
                         review_status="LIVE/PARTIAL",
                         review_segments=_review_beats() if review else None,
                     )
-                    original = self._actual_intro(next_gw, cards, headline)
+                    original, bound_cards = self._actual_intro(next_gw, cards, headline, bootstrap, hook)
                     spoken = self.full_word(original, context="shared narration 00_intro")
                     self.assertEqual(spoken, original)
                     self.assertEqual(spoken.splitlines()[0], expected_headline)
                     self.assertIn(f"Gameweek {next_gw}", spoken)
                     self.assertIn("Fantasy Premier League Vortex", spoken)
                     self.assertNotRegex(spoken, r"\b(?:FPL|VORTEX)\b")
-                    for card in cards:
+                    for card in bound_cards:
                         hits = re.findall(re.escape(card["anchor"]), spoken, flags=re.I)
                         self.assertEqual(len(hits), 1, card["key"])
 
