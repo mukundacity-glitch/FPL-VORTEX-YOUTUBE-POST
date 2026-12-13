@@ -15624,7 +15624,8 @@ for pick in picks["picks"]:
         "season_ppg":float(e.get("points_per_game",0) or 0),
         "season_bonus":int(e.get("bonus",0) or 0),
         "season_bps":int(e.get("bps",0) or 0),
-        "season_penalties_saved":int(e.get("penalties_saved",0) or 0),
+        "season_penalties_saved":e.get("penalties_saved"),
+        "season_defcon":e.get("defensive_contribution"),
         # Official current-season totals for the responsive player card.
         # Frozen here so downstream cells never read preseason/shadow values.
         "season_minutes":int(e.get("minutes",0) or 0),
@@ -17618,6 +17619,28 @@ def _pc_avg_minutes_per_start(season_minutes, season_starts):
         return "—"
 
 
+from concurrent.futures import ThreadPoolExecutor
+from vortex.day1_spotlight import recent_settled_matches, spotlight_markup
+
+def _vx_review_recent_matches(player):
+    player_id = int(player["id"])
+    try:
+        with _vx_http_session() as session:
+            summary = _vx_get_json(session, f"/element-summary/{player_id}/")
+        return recent_settled_matches(
+            summary.get("history", []), all_review_fixtures,
+            boot["events"], review_teams, int(pkg["gw"]),
+        )
+    except (RuntimeError, OSError, ValueError, TypeError, AttributeError) as exc:
+        print(f"Settled match history unavailable for player {player_id}: {type(exc).__name__}")
+        return []
+
+with ThreadPoolExecutor(max_workers=5) as _vx_history_pool:
+    _vx_recent_by_player = dict(zip(
+        (int(p["id"]) for p in pkg["players"]),
+        _vx_history_pool.map(_vx_review_recent_matches, pkg["players"]),
+    ))
+
 for p in pkg["players"]:
 
     # All review-season/player fields were frozen in the single GW_REVIEW
@@ -17733,7 +17756,36 @@ for p in pkg["players"]:
     else:
         leadership = f"GW {pkg['gw']}"
 
+    defcon = vx_review_number(p.get("season_defcon"))
+    if pos == "GK":
+        spotlight_stats = [
+            ("SAVES PER 90", stats["saves_per90"]),
+            ("CLEAN SHEETS", str(season_clean_sheets)),
+            ("GOALS CONCEDED PER 90", stats["goals_conceded_per90"]),
+            ("PENALTIES SAVED", _pc_text_number(p.get("season_penalties_saved"), 0)),
+            ("MINUTES PLAYED", f"{season_minutes:,}"),
+        ]
+    elif pos == "DEF":
+        spotlight_stats = [
+            ("xG PER 90", stats["xg_per90"]), ("xA PER 90", stats["xa_per90"]),
+            ("GOALS PER 90", stats["goals_per90"]), ("ASSISTS PER 90", stats["assists_per90"]),
+            ("DEFCON PER START", f"{defcon / season_starts:.2f}" if season_starts and defcon is not None else "—"),
+        ]
+    elif pos == "MID":
+        spotlight_stats = [
+            ("xG PER 90", stats["xg_per90"]), ("xA PER 90", stats["xa_per90"]),
+            ("xGI PER 90", _pc_per90(p.get("season_xgi"), season_minutes)),
+            ("ASSISTS", str(season_assists)), ("MINUTES PLAYED", f"{season_minutes:,}"),
+        ]
+    else:
+        spotlight_stats = [
+            ("xG PER 90", stats["xg_per90"]), ("GOALS PER 90", stats["goals_per90"]),
+            ("xGI PER 90", _pc_per90(p.get("season_xgi"), season_minutes)),
+            ("GOALS", str(season_goals)), ("MINUTES PLAYED", f"{season_minutes:,}"),
+        ]
     p["card"] = {
+        "spotlight_stats": [{"label": label, "value": value} for label, value in spotlight_stats],
+        "recent_matches": _vx_recent_by_player[_pid],
         "id": p.get("id"),
         "name": p.get("name", ""),
         "full_name": p.get("full_name", ""),
@@ -17793,11 +17845,11 @@ groups = {
     for pos in ("GK","DEF","MID","FWD")
 }
 
-ys = {"GK":19, "DEF":40, "MID":62, "FWD":84}
+ys = {"GK":16, "DEF":38, "MID":58, "FWD":74}
 
 for pos, arr in groups.items():
 
-    span = 0 if pos == "GK" else 47 if pos == "FWD" else 56
+    span = {"GK": 0, "FWD": 39, "MID": 80, "DEF": 64}[pos]
 
     for i,p in enumerate(arr):
 
@@ -18798,11 +18850,12 @@ html = re.sub(
 
 from vortex.day1_broadcast import REVIEW_PANEL_CSS
 
+_spotlight_css, _spotlight_js = spotlight_markup()
 html = html.replace(
     "</head>",
     PLAYER_CARD_CSS + "\n" + CSS + "\n<style>"
     + REVIEW_PANEL_CSS.read_text(encoding="utf-8")
-    + "</style>\n</head>"
+    + "</style>" + _spotlight_css + "\n</head>"
 )
 
 html = html.replace(
@@ -18812,7 +18865,7 @@ html = html.replace(
         "__VX_DATA__",
         json.dumps(JS_DATA,ensure_ascii=False)
     )
-    + "\n</body>"
+    + _spotlight_js + "\n</body>"
 )
 
 html = vx_polish_branding(html)
