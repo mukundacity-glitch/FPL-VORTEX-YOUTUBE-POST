@@ -236,6 +236,60 @@ def rewritten_value_narration(board):
     return parts
 
 
+def compact_value_narration(board):
+    """Keep all 15 spoken picks and their cues, with less connective copy."""
+    from .day1_brief import deadline_copy
+
+    starters = board["starters"]
+    bench = board["bench"]
+    captain = next(p for p in starters if p.get("captain"))
+    vice = next(p for p in starters if p.get("viceCaptain"))
+    horizon = int(board["forecastHorizonWeeks"])
+    total = float(board["fiveGwXpts"])
+    parts = [(None,
+        f"Gameweek {board['nextGameweek']} Value Board. "
+        f"Cost: {float(board['totalCost']):.1f} million. Bank: {float(board['bank']):.1f}. "
+        f"Over {horizon} weeks: {total:.1f} projected points with captaincy, "
+        f"{total/horizon:.1f} per week.")]
+    for squad, status in ((starters, ""), (bench, "Bench: ")):
+        for i, p in enumerate(squad):
+            role = "Captain " if p["id"] == captain["id"] else (
+                "Vice captain " if p["id"] == vice["id"] else "")
+            prefix = status if i == 0 else ""
+            parts.append((p["id"], f"{prefix}{role}{_speaking_name(p)}, {float(p['nextGwXpts']):.1f}."))
+    _, deadline = deadline_copy(board.get("deadlineUTC"))
+    close = "Those are projected points, not guaranteed returns. Check late team news"
+    close += f" before the deadline: {deadline}." if deadline else " before the deadline."
+    parts.append((None, close))
+    return parts
+
+
+# Allow room for half a second of picture tail, frame rounding and muxing.
+VALUE_BOARD_EXPORT_MARGIN = 1.0
+
+
+async def fit_value_narration(board, work, scene_limit):
+    if not math.isfinite(scene_limit) or scene_limit <= VALUE_BOARD_EXPORT_MARGIN:
+        raise RuntimeError(f"No usable Scene 05 export allowance: {scene_limit:.1f}s")
+    attempts = []
+    for mode, make_parts in (("full", rewritten_value_narration),
+                             ("compact", compact_value_narration)):
+        parts = make_parts(board)
+        if any(not line.strip() or re.search(r"\(xxx\)|\[MISSING DATA:", line, re.I)
+               for _, line in parts):
+            raise RuntimeError("Unresolved or empty Scene 05 narration")
+        target = work / mode
+        target.mkdir()
+        audio, cues, seconds = await render_voice(parts, target)
+        attempts.append(f"{mode}={seconds:.1f}s")
+        print(f"[SCENE 05] {mode} narration: {seconds:.1f}s; export allowance: {scene_limit:.1f}s")
+        if math.isfinite(seconds) and seconds > 0 and seconds + VALUE_BOARD_EXPORT_MARGIN < scene_limit:
+            return audio, cues, seconds, mode
+    raise RuntimeError(
+        f"Scene 05 exceeds its {scene_limit:.1f}s export allowance ({', '.join(attempts)})"
+    )
+
+
 async def render_voice(parts, work):
     pieces, times, elapsed = [], [], 0.0
     for index, (player_id, text) in enumerate(parts):
@@ -362,16 +416,10 @@ def integrate(output_root, *, remotion_root):
         work = Path(staging)
         public = remotion_root / "public"
         assets = public / "value-assets"
-        parts = rewritten_value_narration(board)
-        if any(not line.strip() or re.search(r"\(xxx\)|\[MISSING DATA:", line, re.I)
-               for _, line in parts):
-            raise RuntimeError("Unresolved or empty Scene 05 narration")
-        voice, cues, voice_duration = asyncio.run(render_voice(parts, work))
         scene_limit = min(SCENE_LIMIT_SECONDS, DAY1_MAX_EXPORT_SECONDS - before_seconds)
-        if voice_duration + .55 >= scene_limit:
-            raise RuntimeError(
-                f"Scene 05 exceeds its {scene_limit:.1f}s remaining export allowance"
-            )
+        voice, cues, voice_duration, narration_mode = asyncio.run(
+            fit_value_narration(board, work, scene_limit)
+        )
         local_assets(board, assets)
         shutil.copy2(voice, assets / "scene-5-narration.mp3")
         board["narrationCues"] = [dict(playerId=c["playerId"], start=c["start"], end=c["end"])
@@ -437,6 +485,7 @@ def integrate(output_root, *, remotion_root):
             "gw": board["nextGameweek"], "squad": 15, "start_xi": 11,
             "bench": 4, "budget": board["totalCost"],
             "video_seconds": scene_duration, "narration_seconds": voice_duration,
+            "narration_mode": narration_mode,
             "generation_method": board["method"],
             "frame_size": [width, height], "fps": fps, "render_profile": selected.name,
             "sha256": hashlib.sha256(master.read_bytes()).hexdigest(),
