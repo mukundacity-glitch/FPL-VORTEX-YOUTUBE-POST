@@ -3227,9 +3227,14 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$WC_FH_OUTPUT_ROOT"
+          export WC_FH_CHECKPOINT="$(mktemp "$RUNNER_TEMP/wc-check.XXXXXX")"
           # The restored notebook may display private inputs or write a job summary.
           GITHUB_STEP_SUMMARY=/dev/null python -m wc_fh.run_notebook "$WC_FH_NOTEBOOK_PATH" >"$WC_FH_OUTPUT_ROOT/execution.log" 2>&1 || {
-            code=$?; echo "::error::WC/FH notebook failed (exit $code)."; exit "$code";
+            code=$?
+            checkpoint="$(head -c 72 "$WC_FH_CHECKPOINT")"
+            [[ "$checkpoint" =~ ^Cell\ [0-9]{1,2}[A-Z]?(\ [A-Za-z]+)?$ ]] || checkpoint="Setup or verification"
+            echo "::error::WC/FH notebook failed (exit $code). $checkpoint"
+            exit "$code"
           }
 
       - name: Save selected private YouTube drafts

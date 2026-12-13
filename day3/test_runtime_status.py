@@ -71,24 +71,20 @@ class SafeRuntimeStatusTests(unittest.TestCase):
                     self.assertIn(public, public_summary(path))
                     self.assertNotIn("PRIVATE", path.read_text())
 
-    def test_workflow_keeps_tracebacks_private_and_does_not_change_upload_gate(self):
-        workflow = Path(".github/workflows/day-3.yml").read_text(encoding="utf-8")
-        # The active workflow exports private previews only. If the notebook
-        # step returns, also enforce its original error-handling contract.
+    def test_only_manual_full_episode_can_publish(self):
+        workflow = Path(".github/workflows/day-3.yml").read_text()
+        inputs = workflow.split("    inputs:", 1)[1].split("permissions:", 1)[0]
+        self.assertEqual(re.findall(r"^      (\w+):", inputs, re.M), ["manager_id"])
+        self.assertIn("required: false", inputs)
         self.assertIn("permissions:\n  contents: read", workflow)
-        self.assertNotIn("day3.publish", workflow)
-        self.assertNotIn("YOUTUBE_", workflow)
-        self.assertIn("python src/data/export_gw_payload.py --output gw_payload.json", workflow)
-        self.assertNotRegex(workflow, r"(?i)(?:echo|print).*FPL_(?:SESSION_COOKIE|DATA_READ_TOKEN)")
-        uploads = [step for step in re.split(r"(?m)^      - ", workflow)
-                   if step.startswith("uses: actions/upload-artifact@")]
-        self.assertTrue(uploads)
-        for upload in uploads:
-            self.assertIn("retention-days: 7", upload)
-            self.assertNotRegex(upload, r"(?i)\.log|traceback|execution|\.env|\.ipynb|\.git/")
-        for step in re.split(r"(?m)^      - ", workflow):
-            if "day3.run_notebook" in step or "day3/run_notebook.py" in step:
-                self.assertIn("--status-file", step)
+        self.assertNotIn("actions/upload-artifact", workflow)
+        job = workflow.split("  run-day-3:", 1)[1]
+        self.assertIn("if: github.event_name == 'workflow_dispatch'", job)
+        gates = ["--status-file", "--rerender-notebook", "python -m day3.stage_final",
+                 "python -m day3.publish_private", "verified private on YouTube"]
+        self.assertEqual(sorted(gates, key=job.index), gates)
+        self.assertNotIn("continue-on-error", job)
+        for step in re.split(r"(?m)^      - ", job):
+            if "--status-file" in step or "python -m day3.publish_private" in step:
                 self.assertIn(">/dev/null 2>&1", step)
                 self.assertIn('exit "$code"', step)
-                self.assertNotIn("upload-artifact", step)
