@@ -371,7 +371,7 @@ def add_visual_context(profile, history, fixtures, bootstrap, review_gw):
 
 def _visual_sections(profile):
     context = profile.get("visual_context") or {}
-    history = context.get("history", [])[-12:]
+    history = context.get("history", [])[-6:]
     maximum = max([1]+[abs(r["points"]) for r in history])
     bars = "".join(f'<div class="form-col"><b>{_fmt(r["points"])}</b><i class="{"negative" if r["points"]<0 else ""}" style="--bar:{100*abs(r["points"])/maximum:.2f}%"></i><small>{r["gw"]}</small></div>' for r in history)
     incoming, outgoing = context.get("transfers_in"), context.get("transfers_out")
@@ -379,14 +379,33 @@ def _visual_sections(profile):
     if incoming is not None and outgoing is not None and incoming>=0 and outgoing>=0:
         share = 100*incoming/max(1,incoming+outgoing)
         flows = f'<div class="transfer-label"><b>Current GW transfers</b><strong>Net {incoming-outgoing:+,.0f}</strong></div><div class="transfer-flow"><i style="width:{share:.3f}%"></i></div><div class="transfer-label"><span class="gain">▲ {incoming:,.0f} in</span><span class="loss">▼ {outgoing:,.0f} out</span></div>'
-    fixtures = "".join(f'<div class="fx-tile"><small>GW {r["gw"]}</small><b class="fdr-{r["difficulty"] if r["difficulty"] in (1,2,3,4,5) else 0}">{escape(str(r["opponent"]))} ({r["venue"]})</b></div>' for r in context.get("fixtures", []))
-    def table(rows):
-        return "".join(f'<div class="season-row"><span>{escape(r["label"])}</span><b>{_fmt(r["value"])}</b><small>{r["rank"]} / {r["population"]}</small></div>' for r in rows)
+    upcoming = context.get("fixtures", [])[:8]
+    fixtures = "".join(
+        f'<div class="fx-tile"><small>GW {r["gw"]}</small>'
+        f'<b class="fdr-{r["difficulty"] if r["difficulty"] in (1,2,3,4,5) else 0}">'
+        f'{escape(str(r["opponent"]))} ({r["venue"]})</b></div>'
+        for r in upcoming
+    )
     season = ""
     if context.get("season_points") is not None:
-        season = f'<div class="season-head"><span>Season points <strong>{_fmt(context["season_points"])}</strong></span><span>{_fmt(context["starts"]) if context.get("starts") is not None else "—"} starts · {_fmt(context["minutes"]) if context.get("minutes") is not None else "—"} min</span></div>'
-        season += f'<div class="season-grid"><section><h3>Attacking · position rank</h3>{table(context.get("attack",[]))}</section><section><h3>Defending · position rank</h3>{table(context.get("defence",[]))}</section></div>'
-    return f'<section class="flow">{flows or "<b>Transfer data unavailable</b>"}</section><section class="form"><h3>Points · last 12 recorded GWs</h3><div class="form-chart">{bars or "<p>Gameweek history unavailable</p>"}</div></section><section class="upcoming"><h3>Next fixtures · official FDR</h3><div class="fixtures-strip">{fixtures or "<p>Fixtures unavailable</p>"}</div></section><section class="season">{season or "<h3>Season statistics unavailable</h3>"}</section>'
+        starts, minutes = context.get("starts"), context.get("minutes")
+        season = (
+            f'<div class="season-head"><span>Season points <strong>{_fmt(context["season_points"])}</strong></span>'
+            f'<span>{_fmt(starts) if starts is not None else "—"} starts · '
+            f'{_fmt(minutes) if minutes is not None else "—"} min</span></div>'
+        )
+    recent = (
+        f'<h3>Points · last {len(history)} recorded GWs</h3><div class="form-chart">{bars}</div>'
+        if history else '<h3>Recent FPL points</h3><p>Gameweek history unavailable</p>'
+    )
+    return (
+        f'<section class="flow">{flows or "<p>Transfer data unavailable</p>"}</section>'
+        f'<section class="form">{recent}</section>'
+        f'<section class="upcoming"><h3>Next fixtures · official FDR</h3>'
+        f'<div class="fixtures-strip">{fixtures or "<p>Fixtures unavailable</p>"}</div></section>'
+        f'<section class="season">{season or "<p>Season statistics unavailable</p>"}</section>'
+    )
+
 
 def _rows(items, signed=False):
     return "".join(
@@ -396,9 +415,29 @@ def _rows(items, signed=False):
     )
 
 
+def _display_match_stats(profile):
+    """Highlight narration evidence, without changing raw analysis or speech."""
+    metrics = profile["metrics"]
+    category = profile["selection"]["category"]
+    items = [("Minutes", metrics.get("Minutes played"))]
+    if category == "Best value":
+        items.append(("Points per £m", profile.get("points_per_million")))
+    if category == "Differential":
+        items.append(("Ownership %", profile.get("current_ownership")))
+    if category == "Defensive standout":
+        items.extend((name, metrics.get(name)) for name in ("Saves", "Clean sheets", "Defensive actions")
+                     if metrics.get(name))
+    items.extend((label, metrics.get(name)) for label, name in (("xG", "Expected goals"), ("xA", "Expected assists")))
+    return [(label, value) for label, value in items if value is not None][:6]
+
+
 def _card(profile, portrait, crest):
-    scoring = _rows(((SCORING.get(k, (k.replace("_", " ").title(),))[0], v)
-                     for k, v in profile["breakdown"].items() if v), signed=True)
+    actions = sorted(((k, v) for k, v in profile["breakdown"].items() if v),
+                     key=lambda item: (-abs(item[1]), item[0]))
+    labels = [(SCORING.get(k, (k.replace("_", " ").title(),))[0], v) for k, v in actions[:4]]
+    if len(actions) > 4:
+        labels.append(("Other actions (net)", sum(v for _, v in actions[4:])))
+    scoring = _rows(labels, signed=True) or '<p>No points events</p>'
     images = "".join(f'<img class="{kind}" src="{escape(src, quote=True)}" alt="">'
                      for kind, src in (("portrait", portrait), ("crest", crest)) if src)
     matches = " · ".join(
@@ -406,12 +445,7 @@ def _card(profile, portrait, crest):
         if m["goals_for"] is not None and m["goals_against"] is not None
         else f"{escape(m['opponent'])} ({m['venue'][0].upper()})"
         for m in profile["fixtures"])
-    stats = [(label, value) for label, value in profile["metrics"].items() if value or label.startswith("Expected")]
-    for field, name in (("points_per_million", "Points per million"),
-                        ("current_ownership", "Ownership at analysis (%)"),
-                        ("gameweek_captaincy_rate", "Gameweek captaincy (%)")):
-        if profile[field] is not None:
-            stats.append((name, profile[field]))
+    stats = _display_match_stats(profile)
     price = f" · £{_fmt(profile['price'])}m" if profile["price"] is not None else ""
     difficulty = profile["selection"]["measures"]["difficulty"]
     difficulty_label = f" · Fixture difficulty {_fmt(difficulty)}/5" if difficulty is not None else ""
@@ -423,7 +457,7 @@ def _card(profile, portrait, crest):
       <h1>{escape(profile['name'])}</h1><span>{escape(profile['club'])} · {escape(profile['position'])}{price}</span>
       <div class="returns"><div><strong>{_fmt(profile['points'])}</strong>FPL points</div>
       <div><strong>{_fmt(profile['captain_points'])}</strong>With standard captaincy</div></div></div></article>
-    <aside><section class="match"><h2>Gameweek points breakdown</h2><div class="rows scoring">{scoring}</div><h2>Match statistics</h2><div class="rows metrics">{_rows(stats)}</div><p class="fixture">{matches}{difficulty_label}</p><p class="takeaway">{escape(profile['takeaway'])}</p></section>{_visual_sections(profile)}</aside></main>"""
+    <aside><section class="match"><h2>How the points were earned</h2><div class="rows scoring">{scoring}</div><h2>Match evidence</h2><div class="rows metrics">{_rows(stats) or "<p>Match metrics unavailable</p>"}</div><p class="fixture">{matches}{difficulty_label}</p><p class="takeaway">{escape(profile['takeaway'])}</p></section>{_visual_sections(profile)}</aside></main>"""
 
 
 def render(analysis, cue_times, assets, logo):
