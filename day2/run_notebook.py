@@ -1159,6 +1159,27 @@ def _patch_brand_asset(payload: dict) -> None:
 
 
 
+
+def _patch_differential_fdr_palette(source: str, palette: dict) -> str:
+    """Change only the style helper; keep the fixture crest lookup beside it."""
+    matches = [node for node in ast.parse(source).body
+               if isinstance(node, ast.FunctionDef) and node.name == "_s5_fdr_style"]
+    if len(matches) != 1 or matches[0].decorator_list or len(matches[0].body) < 1:
+        raise RuntimeError("Day 2 differential FDR style anchor changed")
+    node = matches[0]
+    if (node.col_offset != 0 or node.end_lineno is None
+            or node.lineno == node.end_lineno):
+        raise RuntimeError("Day 2 differential FDR style span is not isolated")
+    lines = source.splitlines(keepends=True)
+    style = (
+        "def _s5_fdr_style(fdr):\n"
+        f"    palette = {palette!r}\n"
+        "    return palette.get(str(int(round(float(fdr)))), palette['3'])\n"
+    )
+    lines[node.lineno - 1:node.end_lineno] = [style]
+    return "".join(lines)
+
+
 def _patch_hosted_edition(payload: dict, output: Path, input_root: Path, profile: dict) -> None:
     """Port the reviewed notebook without bringing personal state into public Git."""
     cells = payload["cells"]
@@ -1215,13 +1236,8 @@ def _patch_hosted_edition(payload: dict, output: Path, input_root: Path, profile
     _set_cell_source(cells[7], head + rows)
     # Preserve the fixture-card structure and use the official five paint pairs.
     diff = _cell_source(cells[13])
-    a = diff.index("def _s5_fdr_style(")
-    b = diff.index("\n\ndef ", a+1)
-    lock = shared.tokens(input_root)["fdr"]
-    diff = diff[:a] + ("def _s5_fdr_style(fdr):\n"
-                      f"    palette = {lock!r}\n"
-                      "    return palette.get(str(fdr), palette['3'])\n") + diff[b:]
-    _set_cell_source(cells[13], diff)
+    _set_cell_source(cells[13], _patch_differential_fdr_palette(
+        diff, shared.tokens(input_root)["fdr"]))
 
 
 def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output: Path) -> dict:
@@ -1245,7 +1261,6 @@ def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output
     minutes = minutes.replace('class="smallFdr fdr{fdr}">{fdr}</div>', 'class="smallFdr fdr{fdr}">{float(player["fixture_fdr"]):g}</div>')
     _set_cell_source(payload["cells"][7], minutes)
     graphics = _cell_source(payload["cells"][13])
-    graphics = graphics.replace('palette.get(str(fdr), palette[\'3\'])', 'palette.get(str(int(round(float(fdr)))), palette[\'3\'])')
     graphics = graphics.replace('int(_fx.get("fdr") or 3)', 'float(_fx.get("fdr") or 3):g')
     _set_cell_source(payload["cells"][13], graphics)
     patch_player_images(payload)
