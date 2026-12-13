@@ -324,6 +324,8 @@ def prepare_cells(notebook: dict[str, Any], controls: dict[str, Any]) -> list[tu
                 raise ValueError("The scene-preparation reload contract changed.")
             source = source.replace(marker, "\nfrom wc_fh.manual_plans import install_manual_narration\ninstall_manual_narration()\n" + marker, 1)
         if label == "13":
+            from .visuals import style_renderers
+            source = style_renderers(source)
             source = patch_narration_export(source)
         if label == "14":
             source = patch_render(source)
