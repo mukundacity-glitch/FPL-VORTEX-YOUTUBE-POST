@@ -77,7 +77,7 @@ class BriefBrowser(unittest.TestCase):
 
     def test_early_thoughts_cues_stay_inside_the_unchanged_intro_crop(self):
         from test_day1_brief import _early_sample
-        from vortex.day1_early_thoughts import choose_player, feature
+        from vortex.day1_intro_feature import choose_player, feature
         from vortex.day1_brief import build_opening
 
         boot, fixtures, history = _early_sample()
