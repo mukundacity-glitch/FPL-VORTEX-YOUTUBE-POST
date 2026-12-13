@@ -128,7 +128,7 @@
     const now = originalSeek(t);
     const desk = (review.market_cards || []).some(card =>
       review.segments.some(s => s.id===card.segment_id && now>=s.t0 && now<s.t1));
-    const pitchVisible = now >= Number(review.timeline?.pitch_at ?? 0);
+    const pitchVisible = now > Number(review.timeline?.pitch_at ?? 0);
     for (const p of review.starters) {
       const node = document.getElementById('vxp_'+p.id);
       if (node && !desk) {
@@ -146,6 +146,8 @@
     if (previousFocus) previousFocus.classList.add('vx-focus');
     const p = active && players.get(Number(active.spotlight_player_id ?? active.player_id));
     board.dataset.open = String(Boolean(p));
+    board.dataset.playerId = String(p?.id ?? 0);
+    board.dataset.matchCount = String(p?.card?.recent_matches?.length ?? 0);
     const oldFlight = document.querySelector('#vxHeroFlight');
     if (oldFlight && !desk) oldFlight.style.visibility = 'hidden';
     const oldHero = document.querySelector('#vxHeroWrap');

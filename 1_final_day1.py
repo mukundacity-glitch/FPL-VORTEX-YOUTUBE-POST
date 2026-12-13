@@ -18795,6 +18795,11 @@ window.__auditLayout=function(t){
       title:Number($v(".pitchHeader")?.style.opacity||0),
       pitch:Number($v(".pitch")?.style.opacity||0),
       hero:Number($v("#vxHeroWrap")?.style.opacity||0),
+      spotlight:$v("#vxApprovedSpotlight")?.dataset.open==="true",
+      spotlightPlayerId:Number($v("#vxApprovedSpotlight")?.dataset.playerId||0),
+      spotlightBars:$v("#vxApprovedSpotlight")?.querySelectorAll('svg text[visibility="visible"]').length||0,
+      spotlightExpected:Number($v("#vxApprovedSpotlight")?.dataset.matchCount||0),
+      pitchFocusId:Number($v(".playerCard.vx-focus")?.id.split("_")[1]||0),
       heroFlight:Number($v("#vxHeroFlight")?.style.opacity||0),
       settledSquad:Number(document.documentElement.dataset.vxSquadSettled||0),
       cardPlayerId:Number($v("#vxHeroWrap .vx-player-card")?.dataset.playerId||0),
@@ -24233,6 +24238,16 @@ else:
                 raise RuntimeError(f"Invalid GW Review motion window: {window}")
             _vx17_add_motion_window(times, start, end, last_t)
 
+        # Capture both the pre-name highlight and the sequential bar build;
+        # sampling only the legacy hero entrance would freeze later bars.
+        for cue in _vx17_manifest["segments"]:
+            if cue.get("kind") not in {"starter", "bench"} and not cue.get("spotlight_player_id"):
+                continue
+            begin = float(cue.get("hero_on", cue["reveal_at"]))
+            stop = float(cue.get("card_end_at", cue.get("speech_end_at", cue["t1"])))
+            _vx17_add_motion_window(times, begin - .48, min(stop, begin + 2.6), last_t)
+            _vx17_add_motion_window(times, stop - .07, stop + .07, last_t)
+
         checkpoints = [
             0.0,
             float(_vx17_timeline["premier_league_logo_at"]) + 0.50,
@@ -24346,11 +24361,8 @@ else:
                         float(_vx17_timeline["first_player_at"]) - .14) - 1.0 / FPS
                 )
                 goalkeeper_done = float(_vx17_timeline["first_player_at"]) + 0.50
-                # The actual Hero opacity fades during the LAST 120 ms of
-                # measured speech, then the existing Hero Card flies into
-                # its pitch slot AFTER speech. Old hero_exit_at/hero_off
-                # metadata do not describe this live seek engine and must
-                # not be used for pitch-presence assertions.
+                # The spotlight is a clean cut from the selected pitch player
+                # and stays visible through the measured end of speech.
                 goalkeeper_speech_end = float(_vx17_first_segment.get("card_end_at", _vx17_first_segment["speech_end_at"]))
                 goalkeeper_exit_mid = goalkeeper_speech_end - 0.06
                 goalkeeper_exit_done = goalkeeper_speech_end + 0.05
@@ -24398,44 +24410,23 @@ else:
 
                 pitch_state = checkpoint_states["pitch"]
                 _vx17_assert_near(pitch_state["pitch"], 1, "pitch within the first second")
-                if pitch_state["pitchPlayers"] != 0:
-                    raise RuntimeError(f"GW Review player appeared before their spoken name: {pitch_state}")
+                if pitch_state["pitchPlayers"] != 11:
+                    raise RuntimeError(f"GW Review opening XI is incomplete: {pitch_state}")
 
-                if checkpoint_states["before_goalkeeper"]["pitchPlayers"] != 0:
-                    raise RuntimeError("GW Review goalkeeper appeared before Ryan said their name.")
+                before = checkpoint_states["before_goalkeeper"]
+                first_id = int(_vx17_first_segment["player_id"])
+                if before["spotlight"] or before["pitchFocusId"] != first_id:
+                    raise RuntimeError(f"GW Review did not highlight its goalkeeper before the spoken name: {before}")
                 goalkeeper_state = checkpoint_states["goalkeeper_visible"]
-                if goalkeeper_state["pitchPlayers"] != 0 or goalkeeper_state["hero"] < 0.88:
-                    raise RuntimeError(
-                        "GW Review goalkeeper Hero must be revealed during narration "
-                        "before its card flies back to the pitch: "
-                        f"{goalkeeper_state}"
-                    )
+                if not goalkeeper_state["spotlight"] or goalkeeper_state["spotlightPlayerId"] != first_id:
+                    raise RuntimeError(f"GW Review goalkeeper spotlight is not aligned to speech: {goalkeeper_state}")
                 exiting_state = checkpoint_states["goalkeeper_exiting"]
-                if (
-                    not (0.02 < exiting_state["hero"] < 0.98)
-                    or exiting_state["pitchPlayers"] != 0
-                    or exiting_state["heroFlight"] > 0.05
-                ):
-                    raise RuntimeError(
-                        "GW Review goalkeeper speech-end fade is not synchronized: "
-                        f"{exiting_state}"
-                    )
+                if (not exiting_state["spotlight"] or exiting_state["spotlightPlayerId"] != first_id
+                        or exiting_state["spotlightBars"] != exiting_state["spotlightExpected"]):
+                    raise RuntimeError(f"GW Review goalkeeper spotlight or settled bars ended early: {exiting_state}")
                 gone_state = checkpoint_states["goalkeeper_hero_gone"]
-                if (gone_state["hero"] > 0.05
-                        or gone_state["pitchPlayers"] != 0
-                        or gone_state["heroFlight"] < 0.1):
-                    raise RuntimeError(
-                        "GW Review goalkeeper Hero did not begin its flight after speech: "
-                        f"{gone_state}"
-                    )
-                landed_state = checkpoint_states["goalkeeper_landed"]
-                if (landed_state["pitchPlayers"] < 1
-                        or landed_state["settledSquad"] < 1
-                        or landed_state["heroFlight"] > 0.05):
-                    raise RuntimeError(
-                        "GW Review goalkeeper marker did not persist on pitch after flight: "
-                        f"{landed_state}"
-                    )
+                if gone_state["spotlight"] or gone_state["pitchPlayers"] != 11:
+                    raise RuntimeError(f"GW Review did not return to the full pitch after speech: {gone_state}")
 
                 metric_pulse = float(
                     _vx17_timeline.get("metric_highlight_duration") or 1.15
@@ -24462,7 +24453,7 @@ else:
                     sample = min(float(cue["reveal_at"]) + .12, (float(cue["reveal_at"]) + spoken_stop) / 2)
                     state = await _vx17_dom_state(page, sample)
                     expected_card = cue.get("spotlight_player_id") or cue.get("player_id")
-                    if state["cardPlayerId"] != expected_card or state["hero"] <= .1:
+                    if state["spotlightPlayerId"] != expected_card or not state["spotlight"]:
                         raise RuntimeError(f"Spoken Gameweek hero card is missing: {cue['id']}: {state}")
 
                 # Verify each post-review card in the real scene before encoding.
@@ -24484,6 +24475,7 @@ else:
                         state["pitchPlayers"] != 11
                         or state["benchCards"] != expected_bench
                         or state["hero"] > 0.05
+                        or state["spotlight"]
                         or state["table"] < 0.95
                         or state["chipsPanel"] < 0.95
                         or state["fixturePanel"] < 0.95
