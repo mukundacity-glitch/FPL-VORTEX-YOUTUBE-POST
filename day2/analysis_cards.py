@@ -131,8 +131,9 @@ def exposure_graphics(source):
          'COMPARE EXPECTED MINUTES AND PROJECTED POINTS BEFORE SELLING'),
         ('const isActive = activeId && pid === activeId;',
          """const isActive = activeId && pid === activeId;
+      c.classList.toggle('vx-speaking', Boolean(isActive));
       if (isActive) {{
-        const phase = (stateTime - active.start) / (active.end - active.start);
+        const phase = (stateTime - active.start) / Math.max(.001, active.end - active.start);
         c.style.setProperty('--focus-progress', String(Math.min(1, Math.max(0, phase))));
       }}"""),
     ]

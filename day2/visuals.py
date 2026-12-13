@@ -27,11 +27,12 @@ def visual_css(root: Path) -> str:
 }
 html body {font-family:var(--d2-body);font-variant-numeric:tabular-nums}
 html body .sceneTitle h1,html body .titleBar h1,html body .mainHeading,html body .outroHero h1 {
-  font-family:var(--d2-display)!important;color:var(--day2-white)!important;
+  color:#f9f8f2!important;
   font-size:max(var(--day2-size-label), 1.12em);line-height:1.04!important;
-  text-wrap:balance;
+  text-wrap:balance;letter-spacing:.008em;
+  font-family:var(--d2-number)!important;font-weight:600!important;
 }
-html body .sceneSub {font-family:var(--d2-body)!important;color:var(--day2-grey-text)!important;
+html body .sceneSub {font-family:var(--d2-body)!important;color:#c1d5d8!important;
   font-size:max(48px, 1em);line-height:1.14!important;white-space:normal!important}
 html body .rankName,html body .idText strong,html body .name,
 html body .rankMetric strong,html body .metricValue {font-family:var(--d2-number)!important}
@@ -40,10 +41,11 @@ html body :is(.metricLabel,.dataLabel,.rankLabel,.statsLabel) {
   color:var(--day2-grey-text)!important;
 }
 /* Bind the rail to the measured speech window, including seeks and draft frames. */
-html:not(.vx-static) body .trapRow.vx-focus::after {
+html:not(.vx-static) body .trapRow.vx-speaking::after {
   content:"";position:absolute;inset:auto 20px 0;width:auto;height:7px;pointer-events:none;
   opacity:1;mask-image:none;
-  background:var(--accent);transform-origin:left center;
+  background:linear-gradient(90deg,#d2ad62,#f8e7b7);border-radius:4px;
+  transform-origin:left center;
   transform:scaleX(var(--focus-progress,0));
 }
 html body .trapRow :is(.score,.xpts,.risk) {font-variant-numeric:tabular-nums}
