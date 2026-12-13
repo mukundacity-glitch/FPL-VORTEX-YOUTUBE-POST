@@ -130,6 +130,12 @@ def _patch_control_cell(source: str) -> str:
             "planned chip",
         )
 
+    manager = os.getenv("FPL_ENTRY_ID", "").strip()
+    if manager:
+        if not re.fullmatch(r"[1-9][0-9]{0,9}", manager):
+            raise ValueError("Invalid FPL manager ID")
+        source = _replace_once(source, r"^FPL_ID\s*=\s*[0-9]+[^\n]*$", f"FPL_ID = {manager}", "manager ID")
+
     # Production workflow is intentionally fixed to FINAL + FULL_VIDEO.
     source = _replace_once(
         source,
@@ -1391,6 +1397,9 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
     prepared_cells: list[tuple[int, str]] = []
     transformer = TransformerManager()
     for cell_index, source in cells:
+        if "ARCHIVE_ONLY_LEGACY_PNG_REMOVED" in source:
+            from day3.stage_final import restore_chip_icons
+            source = restore_chip_icons(source)
         if cell_index == NOTEBOOK_CONTROL_CELL_INDEX:
             source = _patch_control_cell(source)
         if cell_index == NARRATION_EXPORT_CELL_INDEX:
