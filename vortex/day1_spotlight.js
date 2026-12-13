@@ -33,8 +33,8 @@
     return String(f.opponent).split('+').map((team, i) =>
       places[i] ? team + ' (' + places[i] + ')' : team).join(' + ');
   }
-  const fdr = {'fdr-1':['#257d5a','#fff'],'fdr-2':['#00ff86','#10221c'],
-    'fdr-3':['#ebebe4','#111820'],'fdr-4':['#ff005a','#fff'],'fdr-5':['#861d46','#fff']};
+  const fdr = {'fdr-1':['#257d5a','#fff'],'fdr-2':['#87dfbd','#10221c'],
+    'fdr-3':['#e4e6de','#111820'],'fdr-4':['#ad3856','#fff'],'fdr-5':['#731f41','#fff']};
 
   function renderCard(p) {
     const c = p.card || {};
@@ -69,6 +69,11 @@
     }
     card.append(title, meta, rows, fixtures);
     if (portrait) card.append(portrait);
+    else {
+      const fallback = el('div', null, 'vxsp-position');
+      fallback.append(el('strong', p.points ?? '—'), el('small','GW POINTS'));
+      card.append(fallback);
+    }
     if (c.season_label) card.append(el('span', c.season_label + ' STATS', 'vxsp-season'));
     return card;
   }
@@ -91,6 +96,8 @@
       panel.append(el('p', 'No verified fixture results available.'));
       return {panel, marks, note: ''};
     }
+    const total = matches.reduce((sum,r)=>sum+r.points,0);
+    panel.append(el('strong', total + ' PTS TOTAL', 'vxsp-total'));
     const svg = shape(panel, 'svg', {viewBox:'0 0 620 465', role:'img',
       'aria-label': matches.map(r => `GW ${r.gw} ${r.opponent} ${r.venue}: ${r.points} points${r.dnp ? ', did not play' : ''}`).join('; ')});
     const hi = Math.max(12, 3 * Math.ceil((Math.max(...matches.map(r => r.points)) + 1) / 3));
@@ -103,18 +110,17 @@
     }
     matches.forEach((r,i) => {
       const x = 40 + (i+.5) * 575 / matches.length;
-      const fill = i===matches.length-1 ? '#45e8ae' : '#49cfee';
+      const fill = r.points<0 ? '#ff99a5' : i===matches.length-1 ? '#f4ce81' : '#81c9d2';
       const bar = shape(svg,'rect',{x:x-23,y:zero,width:46,height:0,rx:5,fill});
       const zeroMark = shape(svg,'line',{x1:x-18,x2:x+18,y1:zero,y2:zero,stroke:fill,'stroke-width':3,visibility:'hidden'});
-      const value = shape(svg,'text',{x,y:r.points<0 ? y(r.points)+27 : y(r.points)-10,
+      const value = shape(svg,'text',{x,y:r.points<0 ? zero-10 : y(r.points)-10,
         'text-anchor':'middle','font-size':33,fill,visibility:'hidden'},r.points);
       for (const [j,s] of [`GW ${r.gw}`, `${r.opponent} ${r.venue}`, r.dnp?'DNP':''].entries()) {
         shape(svg,'text',{x,y:381+j*24,'text-anchor':'middle','font-size':j===1?19:17,fill:'#e4f2ff'},s);
       }
       marks.push({bar,zeroMark,value,points:r.points,y,zero});
     });
-    shape(svg,'text',{x:40,y:461,'font-size':20,fill:'#b9d6ef'},
-      `${matches.reduce((sum,r)=>sum+r.points,0)} PTS TOTAL`);
+
     const best = matches.filter(r => !r.dnp).reduce((a,b) => !a || b.points>a.points ? b : a,null);
     return {panel,marks,note:best && best.points>0 && matches.length>1 ?
       `${best.points} points ${best.venue==='H'?'vs':'at'} ${best.opponent} · best return shown` : ''};
@@ -154,12 +160,16 @@
       chart = chartFor(p); note = el('aside',chart.note,'vxsp-note');
       board.replaceChildren(renderCard(p),chart.panel,note);
       mounted = p.id;
+      const name = board.querySelector(".vxsp-name span");
+      const available = name.parentNode.clientWidth - 68 - (name.nextElementSibling ? 234 : 0);
+      name.style.transform = `scaleX(${Math.min(1,available/name.scrollWidth)})`;
     }
     const elapsed = now-start(active);
     // Use the same clock as the bars so random seeks reproduce every frame.
     const lift = 24 * Math.pow(1-clamp(elapsed/.32), 3);
     board.firstElementChild.style.transform = `translateY(${lift}px)`;
     chart.panel.style.transform = `translateY(${lift * .6}px)`;
+    board.firstElementChild.style.setProperty('--reveal', clamp(elapsed/.42));
     chart.marks.forEach(({bar,zeroMark,value,points,y,zero},i) => {
       const progress = clamp((elapsed-.32-i*.23)/.44);
       const yy = y(points * (1-Math.pow(1-progress,3)));
@@ -168,6 +178,9 @@
       zeroMark.setAttribute('visibility',!points && progress>.5?'visible':'hidden');
       value.setAttribute('visibility',progress>.93?'visible':'hidden');
     });
+    const entry = clamp((elapsed - 2.35) / .25);
+    note.style.transform = `translateX(${-28*(1-entry)**3}px)`;
+    note.style.opacity = 1-(1-entry)**3;
     note.style.visibility = chart.note && elapsed>=2.35 ? 'visible' : 'hidden';
     return now;
   };

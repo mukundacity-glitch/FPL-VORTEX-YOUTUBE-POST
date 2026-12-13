@@ -9,20 +9,20 @@
   font-family: "Barlow Condensed", Arial, sans-serif;
   font-weight: 500;
   color: #fff;
-  background: #230b36;
+  background: #09162a;
 }
 .canvas .header, .canvas.canvas--value-board .header {
   top: 8px; left: 10px; right: 10px; height: 121px;
   display: grid; grid-template-columns: 405px minmax(0, 1fr) 146px 280px;
   align-items: center; gap: 12px; padding: 4px 13px;
-  border: 2px solid #f5cb65; border-radius: 20px;
-  background: linear-gradient(125deg, #3b1059, #230b36 46%, #230b36 70%, #3b1059);
-  box-shadow: 0 0 8px #d844fa80, inset 0 0 10px #d844fa50;
+  border: 2px solid #51465c; border-radius: 12px;
+  background: linear-gradient(110deg, #230b36, #102233 44%, #102233 65%, #230b36);
+  box-shadow: inset 0 -3px #d2ad62;
 }
 .canvas .brand, .canvas.canvas--value-board .brand {
   width: 100%; height: 100%; min-width: 0; padding: 0 12px 0 0;
   display: flex; align-items: center; justify-content: center;
-  border-right: 2px solid #f5cb65;
+  border-right: 2px solid #f4ce81;
 }
 .canvas .brand img, .canvas.canvas--value-board .brand img {
   width: 100%; height: 108px; object-fit: contain;
@@ -37,17 +37,17 @@
   text-shadow: 0 2px 5px #100020;
 }
 .canvas .heading .scene-kicker, .canvas .heading .value-board-kicker {
-  font-size: 32px; font-weight: 600; color: #f5cb65; line-height: 1;
+  font-size: 32px; font-weight: 600; color: #f4ce81; line-height: 1;
   letter-spacing: .025em; background: transparent; padding: 0;
   border-radius: 0; margin: 0; min-width: 0; white-space: nowrap;
 }
 .canvas .heading h1 span { color: #fff; }
 .canvas .gameweek {
   font-size: 44px; font-weight: 700; padding: 3px 0; text-align: center;
-  border: 1px solid #f5cb65; color: #f5cb65; border-radius: 14px;
+  border: 1px solid #f4ce81; color: #f4ce81; border-radius: 8px; box-shadow:none;
 }
 .canvas .vb-league {
-  width: 100%; height: 108px; padding-left: 12px; border-left: 2px solid #f5cb65;
+  width: 100%; height: 108px; padding-left: 12px; border-left: 2px solid #f4ce81;
 }
 .canvas .vb-league img { width: 100%; height: 100%; object-fit: contain; filter: none; }
 .canvas .brand-footer {

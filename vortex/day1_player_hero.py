@@ -545,7 +545,8 @@ def _card(profile, portrait, crest):
 
 def render(analysis, cue_times, assets, logo):
     profiles = "".join(_card(profile, *assets[profile["player_id"]]) for profile in analysis["players"])
-    style = Path(__file__).with_name("day1_player_hero.css").read_text()
+    from .day1_spotlight import broadcast_fonts
+    style = broadcast_fonts() + Path(__file__).with_name("day1_player_hero.css").read_text()
     return f"""<!DOCTYPE html><html lang="en"><meta charset="utf-8"><style>{style}</style>
     <body><header>{logo}<div>FPL PLAYER HERO CARD<strong>The Numbers Behind the Points</strong></div>
     <b>GAMEWEEK {analysis['gameweek']}{' · PROVISIONAL' if analysis.get('provisional') else ''}</b></header>
@@ -561,6 +562,7 @@ def render(analysis, cue_times, assets, logo):
         if(card.hidden)return;
         const phase=Math.max(0,Math.min(1,(t-(cues[active]??0))/{CARD_SETTLE_SECONDS}));
         const progress=1-(1-phase)**3;
+        card.style.setProperty("--form-scale",progress);
         card.style.opacity=.75+.25*progress;
         card.style.transform=`translateY(${{(1-progress)*22}}px)`;
       }});

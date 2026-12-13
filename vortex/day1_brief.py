@@ -512,6 +512,7 @@ def caption_cues(words):
 
 def render_brief(brief, *, logo_html="", cards=(), timeline=None, review_uri=None):
     """One responsive HTML surface, deterministic __seek for the existing 4K renderer."""
+    from .day1_spotlight import broadcast_fonts
     template = Path(__file__).with_name("day1_brief.html").read_text(encoding="utf-8")
     metrics = "".join(
         '<article class="metric"><span>'+escape(label)+'</span><strong>'+escape(format_datum(item))+
@@ -539,4 +540,4 @@ def render_brief(brief, *, logo_html="", cards=(), timeline=None, review_uri=Non
                        "STATUS": escape(brief["status"]), "STAMP": escape(badge(brief["reviewSource"])),
                        "PLAYERS": "".join(player_rows), "PAYLOAD": payload}.items():
         template = template.replace("__"+key+"__", value)
-    return template
+    return template.replace("<style>", "<style>" + broadcast_fonts(), 1)

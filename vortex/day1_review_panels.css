@@ -1,15 +1,15 @@
 /* Scene 2 analytics only. Rank polarity and fixture colours remain semantic. */
 .review-dashboard .red-board,.left > .reviewPanel {
-  background:linear-gradient(125deg,#281d43,#1b1732 72%) !important;
-  border-color:#a477de80 !important;
-  box-shadow:inset 3px 0 #9a67d5,0 3px 12px #0a071a65 !important;
+  background:linear-gradient(125deg,#162d42,#102233 72%) !important;
+  border-color:#65919d80 !important;
+  box-shadow:inset 3px 0 #d2ad62,0 3px 12px #0a071a65 !important;
   color:#fff !important;
 }
 .review-dashboard .red-board h3,.reviewPanel h2,.reviewPanel .title {
-  color:#e5d4ff !important;
+  color:#f8e7b7 !important;
 }
 .review-dashboard .board-cell,.reviewPanel .metric {
-  background:#17112c !important;
+  background:#102233 !important;
   color:#f8f4ff !important;
 }
 .reviewPanel .metric :is(.label,.value,.num,b,strong) { color:inherit !important; }
@@ -23,7 +23,7 @@
 .review-dashboard .chip-cell .used { background:#100d24; color:#d7c8ed; }
 .review-dashboard .red-board small { color:#d8ccee; }
 .reviewPanel .panelTitle,.reviewPanel .panelTitle .smallTitle {
-  color:#e5d4ff !important;
+  color:#f8e7b7 !important;
 }
 .reviewPanel .metric :is(.metricLabel,.metricSub) { color:#d8ccee !important; }
 .reviewPanel .metric .metricValue { color:#fff !important; }
@@ -104,12 +104,12 @@
 }
 
 /* Override incumbent gold/light theme at the LAST review stylesheet. */
-.left > .panel{background:#171225!important;border:3px solid #584773!important;box-shadow:0 12px 36px #08061190!important;color:#f4efff!important}
+.left > .panel{background:#102233!important;border:3px solid #39566a!important;box-shadow:0 12px 36px #08061190!important;color:#f9f8f2!important}
 .left > .panel::after{display:none!important}
-.left .panelTitle{background:#2c2143!important;color:#f4efff!important;border-color:#6c5790!important;text-shadow:none!important;font-size:48px!important;font-style:normal!important}
-.left .panelTitle .smallTitle{background:#392d55!important;color:#d8c7f7!important}
-.left .reviewGrid{background:#554568!important}.left .metric{background:#1c162e!important;color:#fff!important}
-.left .metric .metricLabel{font-size:31px!important;color:#d4c4ef!important}.left .metric .metricSub{font-size:28px!important;color:#d4c4ef!important}.left .metric .metricValue{font-size:65px!important;color:#f8f5ff!important}
+.left .panelTitle{background:#1e3d53!important;color:#f9f8f2!important;border-color:#6c5790!important;text-shadow:none!important;font-size:48px!important;font-style:normal!important}
+.left .panelTitle .smallTitle{background:#173044!important;color:#d8c7f7!important}
+.left .reviewGrid{background:#39566a!important}.left .metric{background:#132a40!important;color:#fff!important}
+.left .metric .metricLabel{font-size:31px!important;color:#c1d5d8!important}.left .metric .metricSub{font-size:28px!important;color:#c1d5d8!important}.left .metric .metricValue{font-size:65px!important;color:#f8f5ff!important}
 .left .metric .metricValue.good{color:#8ceac0!important}.left .metric .metricValue.bad{color:#ffa9b7!important}
-.left .chip{background:#211931!important;border-color:#514069!important}.left .chipCode{background:#463361!important;color:#f4efff!important;box-shadow:none!important}.left .chipName,.left .fxOpp{color:#f3efff!important}.left .chipStatus{color:#8ceac0!important}.left .chipStatus.used{color:#ffa9b7!important}
-.left .mini{background:#211931!important;border-color:#55456d!important}.left .miniName,.left .miniMeta{background:#2e2345!important;color:#f4efff!important}.left .miniPos{color:#dbd0ee!important}
+.left .chip{background:#132a40!important;border-color:#39566a!important}.left .chipCode{background:#274960!important;color:#f9f8f2!important;box-shadow:none!important}.left .chipName,.left .fxOpp{color:#f3efff!important}.left .chipStatus{color:#8ceac0!important}.left .chipStatus.used{color:#ffa9b7!important}
+.left .mini{background:#132a40!important;border-color:#55456d!important}.left .miniName,.left .miniMeta{background:#173044!important;color:#f9f8f2!important}.left .miniPos{color:#dbd0ee!important}

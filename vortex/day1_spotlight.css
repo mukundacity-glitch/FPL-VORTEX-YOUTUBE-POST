@@ -1,6 +1,6 @@
 /* Day 1 Scene 2 only. Keep the existing approved header/footer compositor. */
-.pitchShell{left:1870px;top:430px;width:1750px;height:1611px;filter:none;background:linear-gradient(112deg,#00e4ef,#21b7f3 53%,#8155f6);border-radius:16px}
-.pitchShell .pitch{clip-path:polygon(15% 5%,85% 5%,100% 100%,0 100%);border:none;background:repeating-linear-gradient(180deg,#5eb361 0 100px,#50a453 100px 200px)}
+.pitchShell{left:1870px;top:430px;width:1750px;height:1611px;filter:none;background:linear-gradient(112deg,#10273a,#153c49 53%,#13273d);border-radius:16px}
+.pitchShell .pitch{clip-path:polygon(15% 5%,85% 5%,100% 100%,0 100%);border:none;background:repeating-linear-gradient(180deg,#217056 0 100px,#1e654f 100px 200px)}
 .pitchShell .pitchGlow{display:none}
 .pitchShell .pitchSvg{left:11%;top:6%;width:78%;height:88%}
 .pitchShell .playerCard{width:268px!important;height:270px!important;scale:1!important;border:2px solid #d9f8dbaf!important;border-radius:17px!important;background:#c3e9c84e!important;overflow:hidden;box-shadow:none!important}
@@ -9,41 +9,49 @@
 .pitchShell .teamCrest,.pitchShell .tinyScore{display:none}
 .pitchShell .playerName{top:162px!important;height:53px!important;background:#fff!important;color:#181420!important;font-size:31px!important;border:none!important}
 .pitchShell .playerMeta{top:215px!important;bottom:auto!important;height:53px!important;justify-content:center;padding:0!important;background:#e5e5e5!important;color:#111!important;font-size:28px!important;border:none!important}
-.pitchShell .points{top:116px!important;right:9px!important;bottom:auto!important;height:42px!important;width:auto!important;min-width:58px;padding:0 9px;border:none!important;border-radius:25px!important;background:#2d0639!important;color:#fff!important;font-size:29px!important}
-.pitchShell .badge{z-index:3;background:#2d0639!important;border:2px solid white;color:white!important;border-radius:50%;min-width:43px;height:43px;font-size:25px}
+.pitchShell .points{top:116px!important;right:9px!important;bottom:auto!important;height:42px!important;width:auto!important;min-width:58px;padding:0 9px;border:none!important;border-radius:25px!important;background:#142235!important;color:#fff!important;font-size:29px!important}
+.pitchShell .badge{z-index:3;background:#142235!important;border:2px solid white;color:white!important;border-radius:50%;min-width:43px;height:43px;font-size:25px}
 .pitchShell .playerCard.vx-focus,.mini.vx-focus{outline:6px solid #71f1ee;outline-offset:9px;z-index:9}
-#vxApprovedSpotlight{display:none;position:absolute;inset:396px 0 76px;z-index:102;pointer-events:none;background:#09162a;color:#f2f9ff;padding:70px 148px 79px;font-family:ReviewInter,Inter,Arial,sans-serif}
-#vxApprovedSpotlight[data-open="true"]{display:grid;grid-template-columns:1.62fr 1fr;grid-template-rows:1fr auto;gap:48px;align-items:center}
-.vxsp-card{position:relative;height:auto;aspect-ratio:16 / 9;overflow:hidden;display:grid;grid-template-rows:13% 11% 1fr 21%;gap:1%;padding:18px;background:repeating-linear-gradient(159deg,#23397544 0 3px,transparent 3px 26px),linear-gradient(112deg,#205468,#203055)}
-.vxsp-name{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:14px;background:#f8e7b7;color:#102233;font-size:66px;line-height:1;font-weight:900;padding:0 34px;text-transform:uppercase;overflow-wrap:anywhere}
+#vxApprovedSpotlight{display:none;position:absolute;inset:396px 0 76px;z-index:102;pointer-events:none;background:#09162a;color:#f2f9ff;padding:54px 60px 56px;font-family:ReviewInter,Inter,Arial,sans-serif}
+#vxApprovedSpotlight[data-open="true"]{display:grid;grid-template-columns:1.51fr 1fr;grid-template-rows:1fr auto;gap:36px;align-items:center}
+.vxsp-card{position:relative;height:auto;aspect-ratio:16 / 9;overflow:hidden;display:grid;grid-template-rows:13% 11% 1fr 21%;gap:1%;padding:18px;background:radial-gradient(ellipse at 84% 51%,#26536a,#12283c 44%);border-radius:28px}
+.vxsp-name{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:14px;background:#102233;color:#faf7ee;border-left:12px solid #dfbe77;font:700 98px/1 ReviewDisplay,Arial,sans-serif;line-height:1;font-weight:700;padding:0 34px;text-transform:uppercase;overflow-wrap:anywhere}
 .vxsp-name img{width:220px;height:78%;object-fit:contain;background:#09162a;padding:5px 13px;border-radius:9px;flex:none}
-.vxsp-meta{position:relative;z-index:2;display:flex;gap:22px;align-items:center;background:#102233;padding:0 22px;font-size:39px;font-weight:800}
+.vxsp-meta{position:relative;z-index:2;display:flex;gap:22px;align-items:center;background:#102233;padding:0 22px;font-size:44px;font-weight:650;color:#c3dce3}
 .vxsp-meta img{width:65px;height:68px;object-fit:contain}
-.vxsp-meta small{display:block;font-size:31px;padding-top:7px;color:#cddaf2}
+.vxsp-meta small{display:block;font-size:37px;padding-top:7px;color:#cddaf2}
 .vxsp-meta b{color:#4ff4b7}
-.vxsp-portrait{position:absolute;z-index:3;width:43%;height:62%;right:2%;bottom:21%;object-fit:contain;object-position:center bottom}
+.vxsp-portrait{position:absolute;z-index:3;width:39%;height:49%;right:2%;bottom:21%;object-fit:contain;object-position:center bottom}
 .vxsp-stats{display:grid;grid-auto-rows:1fr;gap:5px;width:58%;position:relative;z-index:4;min-height:0}
-.vxsp-stat{display:grid;align-items:center;grid-template-columns:70% 30%;background:#203951;color:#fff;padding-left:26px;font-size:40px;font-weight:750;overflow-wrap:anywhere}
-.vxsp-stat b{height:100%;display:flex;align-items:center;padding-left:22px;background:#12283c;color:#92ebce;font-size:48px;font-variant-numeric:tabular-nums}
+.vxsp-stat{display:grid;align-items:center;grid-template-columns:70% 30%;border-bottom:2px solid #345166;color:#c1d5d8;padding-left:30px;font:700 50px/1 ReviewDisplay,Arial,sans-serif;overflow-wrap:anywhere}
+.vxsp-stat b{height:100%;display:flex;align-items:center;justify-content:flex-end;padding-right:32px;color:#faf7ee;font:700 62px/1 ReviewInter,Arial,sans-serif;font-variant-numeric:tabular-nums}
 .vxsp-fixtures{z-index:4;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
-.vxsp-fixture{display:grid;grid-template-rows:1fr .63fr;text-align:center;color:#102233;background:#cdf0eb;font-weight:800;font-size:36px;overflow-wrap:anywhere}
+.vxsp-fixture{display:grid;grid-template-rows:1fr .63fr;text-align:center;color:#102233;background:#cdf0eb;font:700 46px/1 ReviewDisplay,Arial,sans-serif;overflow-wrap:anywhere}
 .vxsp-fixture span,.vxsp-fixture b{display:grid;place-items:center;padding:7px}
-.vxsp-fixture b{color:#fff;background:#20234e;font-size:32px}
-.vxsp-chart{height:auto;aspect-ratio:1.12;align-self:center;background:#132a40;border-radius:26px;padding:43px 32px;display:flex;flex-direction:column;min-width:0}
-.vxsp-chart h2{color:#f9f8f2;letter-spacing:-.025em;font-size:70px;margin:0 0 8px;line-height:1.02}
-.vxsp-chart p{font-size:37px;color:#aed0e8;margin:0}
+.vxsp-fixture b{color:#c3dae3;background:#102233;font-size:38px}
+.vxsp-chart{height:auto;aspect-ratio:1.18;align-self:center;background:#132a40;border-radius:26px;padding:43px 32px;display:flex;flex-direction:column;min-width:0}
+.vxsp-chart h2{color:#f9f8f2;letter-spacing:-.025em;font:700 78px/1 ReviewDisplay,Arial,sans-serif;margin:0 0 8px;line-height:1.02}
+.vxsp-chart p{font-size:35px;letter-spacing:.04em;color:#aed0e8;margin:0}
 .vxsp-chart svg{flex:1;width:100%;height:100%;overflow:visible;min-height:0;margin-top:20px}
 .vxsp-chart svg text{font-family:ReviewInter,Inter,Arial,sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
-.vxsp-note{grid-column:1/-1;border-left:8px solid #d2ad62;background:#142a49;padding:20px 32px;font-weight:750;font-size:48px;visibility:hidden}
-.vxsp-season{position:absolute;z-index:5;right:2%;bottom:22%;background:#142444;color:#e2ebfa;padding:10px 18px;font-size:29px;font-weight:750}
+.vxsp-note{grid-column:1/-1;border-left:8px solid #d2ad62;background:#142a49;padding:20px 32px;font-weight:750;font-size:52px;visibility:hidden}
+.vxsp-season{position:absolute;z-index:5;right:2%;bottom:22%;background:#142444;color:#e2ebfa;padding:10px 18px;font-size:36px;font-weight:650}
 .left > .benchPanel{position:absolute!important;left:1838px!important;top:1370px!important;width:1706px!important;height:231px!important;min-height:0!important;background:#c3e9c882!important;box-shadow:none!important;border:0!important;overflow:hidden}
-.left > .benchPanel .panelTitle{height:42px!important;min-height:0!important;font-size:28px!important;color:#2d0639!important;background:transparent!important;border:0!important;padding:0 19px!important}
+.left > .benchPanel .panelTitle{height:42px!important;min-height:0!important;font-size:28px!important;color:#142235!important;background:transparent!important;border:0!important;padding:0 19px!important}
 .left > .benchPanel .benchCards{height:176px!important;gap:36px!important;padding:0 46px!important}
 .left > .benchPanel .mini{background:#d2ecd04f!important;padding-top:0!important;border-color:#d9f8dbaf!important}
-.left > .benchPanel .miniPos{z-index:9;color:#2d0639;font-size:24px!important}
+.left > .benchPanel .miniPos{z-index:9;color:#142235;font-size:24px!important}
 .left > .benchPanel .miniPhoto{position:relative;height:91px!important;padding:0!important}
 .left > .benchPanel .miniPlayerImg{height:92px!important;max-width:100%!important}
 .left > .benchPanel .miniCrest{display:none}
 .left > .benchPanel .miniName{height:42px!important;background:#fff!important;color:#15131b!important;font-size:29px!important}
 .left > .benchPanel .miniMeta{height:41px!important;background:#e5e5e5!important;color:#15131b!important;font-size:27px!important}
-.left > .benchPanel .miniPts{bottom:auto!important;top:54px!important;right:13px!important;background:#2d0639!important;color:#fff!important;border-radius:25px;font-size:29px!important;width:51px!important;height:34px!important}
+.left > .benchPanel .miniPts{bottom:auto!important;top:54px!important;right:13px!important;background:#142235!important;color:#fff!important;border-radius:25px;font-size:29px!important;width:51px!important;height:34px!important}
+.vxsp-position{position:absolute;right:3%;width:37%;bottom:25%;height:43%;display:grid;place-items:center;font:700 220px/1 ReviewDisplay,sans-serif;align-content:center;gap:12px;color:#98cdd7;letter-spacing:-.035em;background:repeating-linear-gradient(120deg,transparent 0 24px,#bdf4ff08 24px 28px);border:3px solid #98cdd744;border-radius:26px}
+.vxsp-position small{font-size:48px;letter-spacing:.08em;color:#f4ce81}
+.vxsp-chart{position:relative}
+.vxsp-total{position:absolute;right:40px;top:56px;color:#f4ce81;font:700 57px/1 ReviewDisplay,sans-serif}
+.vxsp-stat b{transform:translateX(calc((1 - var(--reveal,1))*24px))}
+.vxsp-portrait{transform:translateX(calc((1 - var(--reveal,1))*40px))}
+.vxsp-fixture{border-radius:12px;overflow:hidden}
+.vxsp-name span{min-width:0;white-space:nowrap;transform-origin:left center}

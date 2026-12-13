@@ -51,10 +51,19 @@ def recent_settled_matches(history, fixtures, events, teams, review_gw):
     )[-6:]
 
 
-def spotlight_markup():
+def broadcast_fonts():
     directory = Path(__file__).parent
-    css = (directory / 'day1_spotlight.css').read_text(encoding='utf-8')
+    css = ''
     font = b64encode((directory / 'scene3_assets/Inter.ttf').read_bytes()).decode('ascii')
     css = "@font-face{font-family:ReviewInter;font-weight:100 900;src:url(data:font/ttf;base64," + font + ")}" + css
+    display = directory.parent / 'day3/assets/fonts/BarlowCondensed-Bold.ttf'
+    face = b64encode(display.read_bytes()).decode('ascii')
+    css = "@font-face{font-family:ReviewDisplay;font-weight:700;src:url(data:font/ttf;base64," + face + ")}" + css
+    return css
+
+
+def spotlight_markup():
+    directory = Path(__file__).parent
+    css = broadcast_fonts() + (directory / 'day1_spotlight.css').read_text(encoding='utf-8')
     js = (directory / 'day1_spotlight.js').read_text(encoding='utf-8')
     return f'<style id="vx-approved-spotlight-css">{css}</style>', f'<script id="vx-approved-spotlight-js">{js}</script>'

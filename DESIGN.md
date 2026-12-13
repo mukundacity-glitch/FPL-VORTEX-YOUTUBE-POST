@@ -13,19 +13,20 @@ presenter’s actual review as soon as the spoken agenda finishes.
 
 | Token | Value | Purpose |
 | --- | --- | --- |
-| night | #100d20 | Midnight purple broadcast background |
+| night | #09162a | Midnight navy broadcast background |
 | black | #07070d | Review background |
-| panel | #191629 | Agenda surface |
-| line | #343044 | Restrained separators |
-| cyan | #70e0ee | Active agenda / navigation |
+| panel | #132a40 | Agenda surface |
+| line | #39566a | Restrained separators |
+| cyan | #91d9de | Active agenda / navigation |
 | white | #f6f5fa | Primary copy |
-| muted | #bbb6cb | Secondary copy |
+| muted | #c1d5d8 | Secondary copy |
 | green | #a7e9b8 | Positive signals only |
 | amber | #f1c487 | Source status / caution |
 
-Display: Arial Narrow / Liberation Sans Narrow, deliberately condensed programme
-title. Body: Open Sans / Arial. Utility: monospace for Gameweeks and source stamps.
-No remotely hosted font is required to render a valid episode.
+The opening embeds Barlow Condensed for titles and numbers and Inter for
+body text. Source stamps keep their monospace face. Use warm gold (#f4ce81)
+for the active underline and the latest settled return. Negative returns
+retain a minus sign and use rose even when they are the latest result.
 
 ## Composition and behaviour
 
@@ -44,17 +45,16 @@ buttons and reach the review; all statuses include text.
 ## Day 1 episode presentation
 
 The broadcast framing in `tools/day1-broadcast` uses a 1920×1080 design grid.
-Across Scenes 1–4, match the reference proportions with a 97 px header and
-86 px social footer, a violet rim, midnight plum surfaces, white titles and
-gold gameweek badges. Keep social marks at 54 px high and the YouTube mark
-wider to preserve its shape. Use one short violet sweep at each scene entrance.
-The underlying scene sequence, metric colours and narration timing belong to
-the approved source exports.
+The 121 px header uses a navy centre, plum ends and a thin gold rule.
+Keep both original logos and the full social footer artwork. The safe content
+window begins at y=137 and ends at y=920. Frame the player and six-match
+chart together. Keep the total visible while bars settle, then introduce the
+best return. When no portrait is supplied, show the player's Gameweek points.
 
 ## Day 1 Scene 05 — Value Board
 
-The supplied Value Board reference sets the 16:9 layout. Full-width violet rails
-frame the bright striped pitch. Four position rows show the complete 2–5–5–3
+The supplied Value Board reference sets the 16:9 layout. Navy and plum rails
+frame the deep green pitch. Four position rows show the complete 2–5–5–3
 squad. Each card has the official player portrait, club crest, common FPL name,
 price and next-gameweek expected points. The original channel logo sits at the
 upper left, the gameweek and model budget sit in the centre, and social handles
