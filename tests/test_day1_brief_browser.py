@@ -1,4 +1,5 @@
 """Real Chromium checks for mobile, reduced motion, keyboard and review handoff."""
+import ast
 import base64
 import json
 import os
@@ -76,7 +77,6 @@ class BriefBrowser(unittest.TestCase):
 
     def test_scene_three_stats_survive_the_final_rail_crop(self):
         from test_day1_player_hero import example
-        from vortex.day1_broadcast import CONTENT_HEIGHT, SCENES
         from vortex.day1_player_hero import analyze, render
 
         report = analyze(*example(), 8)
@@ -112,8 +112,14 @@ class BriefBrowser(unittest.TestCase):
         self.addCleanup(context.close)
         page = context.new_page()
         page.set_content(render(report, [0, 25, 50], assets, ""))
-        _, _, top, bottom = SCENES["03_projected_goals"]
-        ratio = CONTENT_HEIGHT / (bottom - top)
+        broadcast = Path(__file__).resolve().parents[1] / "vortex" / "day1_broadcast.py"
+        wanted = {"SCENES", "CONTENT_HEIGHT"}
+        constants = {node.targets[0].id: ast.literal_eval(node.value)
+                     for node in ast.parse(broadcast.read_text()).body
+                     if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+                     and node.targets[0].id in wanted}
+        _, _, top, bottom = constants["SCENES"]["03_projected_goals"]
+        ratio = constants["CONTENT_HEIGHT"] / (bottom - top)
         for index, start in enumerate((0, 25, 50)):
             for offset in (0, .20, .70):
                 with self.subTest(profile=index, offset=offset):
