@@ -217,6 +217,11 @@ def _metadata(preview_gw: int, review_gw: int | None, plan: str, transfer_mode: 
         if review_gw
         else f"Complete GW{preview_gw} decision process."
     )
+    if snapshot and snapshot.get("review_status") == "LIVE/PARTIAL":
+        cutoff = datetime.fromisoformat(snapshot["cutoff"].replace("Z", "+00:00"))
+        review_line = (f"GW{review_gw or preview_gw - 1} results and ranks are provisional, "
+                       f"based on official data available at {cutoff:%d %b %Y %H:%M UTC}. "
+                       "Unfinished Gameweeks are excluded from the settled DEFCON training sample.")
     description = "\n".join(
         [
             f"FPL VORTEX Gameweek {preview_gw} final decision video.",

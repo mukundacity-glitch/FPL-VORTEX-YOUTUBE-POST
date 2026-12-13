@@ -1499,7 +1499,10 @@ def run_notebook(notebook_path: Path, *, status: RuntimeStatus | None = None) ->
     preflight_gw = os.environ.get("DAY3_PREFLIGHT_GW")
     expected_target = (int(preflight_gw), os.environ["DAY3_PREFLIGHT_DEADLINE"]) if preflight_gw else None
     # Never wait hours on a production runner or reuse the public preflight's dataset.
-    snapshot = capture_evidence(expected_target=expected_target, max_wait_seconds=0)
+    snapshot = capture_evidence(
+        expected_target=expected_target, max_wait_seconds=0,
+        allow_partial=os.environ.get("DAY3_ALLOW_PARTIAL") == "1",
+    )
     deadline = datetime.fromisoformat(snapshot["deadline"].replace("Z", "+00:00"))
     if datetime.now(timezone.utc) >= deadline:
         raise RuntimeError("Day 3 planning deadline passed during capture; rendering skipped")

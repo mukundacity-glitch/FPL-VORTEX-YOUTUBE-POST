@@ -24,6 +24,7 @@ env:
   OPENBLAS_NUM_THREADS: "1"
   OMP_NUM_THREADS: "1"
   FPL_ENTRY_ID: ${{ inputs.manager_id || '145784' }}
+  DAY3_ALLOW_PARTIAL: "1"
   DAY3_PLAN: ROLL
   DAY3_TRANSFER_MODE: AUTO
   DAY3_NOTEBOOK_PATH: day3/sources/day3.ipynb
@@ -87,7 +88,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Check for final statistics or report DEFERRED
+      - name: Verify official fixtures and allow a provisional review
         id: check
         run: |
           [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Run Day 3 from main"; exit 1; }
