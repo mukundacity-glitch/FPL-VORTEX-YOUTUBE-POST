@@ -60,7 +60,7 @@ def ease(frame,start,duration):
 def spring(frame,start):
     t=max(0,min(1,(frame-start+1)/11))
     if t in (0,1):return t
-    return 1-(1-t)**3*math.cos(3*math.pi*t)
+    return 1-(1-t)**3*math.cos(1.25*math.pi*t)
 
 def frame_state(frame,config):
     bounds=timeline(config)
@@ -143,8 +143,8 @@ class EdgeComparisonChart4K:
         def t(x,y,s,w,size=58,color='white',role='label',anchor='lt'):
             f.text(d,x,y,s,w,size,role,color,anchor)
         t(155,790,'TOP THREE  /  PROJECTED POINTS',1700,68,'gold','name')
-        t(1885,802,'xPts',650,54,'cyan','name')
-        t(2830,802,'npxGI / 90',800,54,'white','name')
+        t(1885,802,'xPts',650,58,'cyan','name')
+        t(2830,802,'npxGI / 90',800,58,'gold','name')
         xs=1885; bw=750; ns=2830; nw=610
         maxxp=max(p['xPts'] for p in self.rows)*1.13 or 1
         maxng=max(p['npxGI_per90'] for p in self.rows)*1.13 or 1
@@ -154,6 +154,7 @@ class EdgeComparisonChart4K:
             if index<start:continue
             # Portrait settles independently. Quantitative bars must never reverse.
             prog=ease(index,start,11)
+            metric_progress=ease(index,start+2,9)
             offset=round(30*(1-spring(index,start)))
             if index < (360,540,840)[i]:
                 d.rounded_rectangle((155,y,3685,y+205),radius=20,outline=c['cyan'],width=5)
@@ -166,11 +167,11 @@ class EdgeComparisonChart4K:
             t(535+offset,y+115,p['team'],760,56,'grey_text')
             label,fill,fg=status_marker(p)
             font=f.font('name',48); box=(1320+offset,y+66,1800+offset,y+143)
-            d.rectangle(box,fill=fill)
+            d.rounded_rectangle(box,radius=12,fill=fill)
             d.text(((box[0]+box[2])//2,(box[1]+box[3])//2),label,font=font,fill=fg,anchor='mm')
             for bx,width,value,scale,col in [(xs,bw,p['xPts'],maxxp,'cyan'),(ns,nw,p['npxGI_per90'],maxng,'gold')]:
                 d.rounded_rectangle((bx,y+99,bx+width,y+154),radius=9,fill=c['navy'])
-                end=bx+round(width*max(0,value)/scale*min(1,prog))
+                end=bx+round(width*max(0,value)/scale*(prog if bx==xs else metric_progress))
                 if end>bx:d.rounded_rectangle((bx,y+99,end,y+154),radius=8,fill=c[col])
             t(2645,y+18,fmt(p['xPts'],2),175,69,'cyan','name','rt')
             t(3650,y+18,fmt(p['npxGI_per90'],2),220,69,'gold','name','rt')

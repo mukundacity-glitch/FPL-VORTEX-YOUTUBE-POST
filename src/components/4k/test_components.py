@@ -8,6 +8,14 @@ from components import BroadcastFrame4K, EdgeComparisonChart4K, RiskAndCardChart
 
 
 class GraphicsTests(unittest.TestCase):
+    def test_animation_preserves_values_and_order(self):
+        from components import row_reveal
+        curves = [[row_reveal(t/100, i, 6) for t in range(101)] for i in range(6)]
+        for curve in curves:
+            self.assertEqual((curve[0], curve[-1]), (0, 1))
+            self.assertEqual(curve, sorted(curve))
+        self.assertGreater(curves[0][20], curves[-1][20])
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()

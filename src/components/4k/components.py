@@ -72,12 +72,21 @@ class BroadcastFrame4K:
         d.rectangle((self.x0, self.y0, self.x1, self.y0 + 5), fill=(*cyan, self.config['glow_alpha']))
         image = Image.alpha_composite(image, overlay).convert('RGB')
         d = ImageDraw.Draw(image)
-        self.text(d, self.x0+35, self.y0+25, f"GW{self.payload['meta']['gameweek']}  |  {title}", self.x1-self.x0-70, 124, 'title', 'gold')
+        self.text(d, self.x0+35, self.y0+25, f"GW{self.payload['meta']['gameweek']}  |  {title}", self.x1-self.x0-70, 124, 'title', 'white')
+        d.rectangle((self.x0+7,self.y0+25,self.x0+16,self.y0+137),fill=self.colors['gold'])
         self.text(d, self.x0+35, self.y0+165, subtitle, self.x1-self.x0-70, 54, color='grey_text')
         return image, d
 
     def line(self, draw, y):
         draw.line((self.x0+35, y, self.x1-35, y), fill=self.colors['grey'], width=3)
+
+
+def row_reveal(progress, index, count):
+    """Stagger bars inside the supplied interval and settle all rows at its end."""
+    delay = .055
+    span = 1 - delay * (count - 1)
+    phase = max(0, min(1, (progress - index * delay) / span))
+    return 1 - (1 - phase) ** 3
 
 
 class EdgeComparisonChart4K:
@@ -98,8 +107,12 @@ class EdgeComparisonChart4K:
             y = 660 + 155*i
             frame.text(d, x+35, y, f"{i+1:02d}  {p['player']}", 990, 76, 'name')
             xp = p['xPts']
+            d.rounded_rectangle((x+1070, y+24, x+1840, y+58), radius=8, fill=frame.colors['navy'])
             if xp is not None and xp > 0:
-                d.rectangle((x+1070, y+24, x+1070+int(770*xp/scale*progress), y+58), fill=frame.colors['cyan'])
+                length = int(770*xp/scale*row_reveal(progress, i, len(self.rows)))
+                if length:
+                    d.rounded_rectangle((x+1070, y+24, x+1070+length, y+58),
+                                        radius=min(8,length//2), fill=frame.colors['cyan'])
             if self.cutoff_xpts is not None:
                 cx = x+1070+int(770*self.cutoff_xpts/scale)
                 d.line((cx, y+8, cx, y+75), fill=frame.colors['gold'], width=4)
@@ -131,7 +144,7 @@ class RiskAndCardChart4K:
             center = x+1380
             d.line((center, y+2, center, y+90), fill=frame.colors['grey_text'], width=4)
             if pressure is not None and pressure != 0:
-                end = center+int(330*pressure/scale*progress)
+                end = center+int(330*pressure/scale*row_reveal(progress, i, len(self.rows)))
                 d.rectangle((min(center,end), y+24, max(center,end), y+58), fill=frame.colors['green' if pressure > 0 else 'red'])
             frame.text(d, x+2080, y+4, number(pressure, 1, '%', True), 330, 68, 'name', anchor='rt')
             yc = p.get('yellow_card_display')
