@@ -97,13 +97,17 @@ class SocialSourceTests(unittest.TestCase):
             gate.main()
         self.assertEqual(output.read_text().splitlines(), ["render=true", "gameweek=15"])
 
-    def test_repo_workflow_exposes_only_verified_social_when_scheduled(self):
+    def test_repo_workflow_is_manual_only(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/wc-fh.yml").read_text()
         self.assertNotIn("toJSON(inputs)", workflow)
         self.assertNotIn(" | tee ", workflow)
-        self.assertIn("gameweek: ${{ steps.check.outputs.gameweek }}", workflow)
-        self.assertIn("SOURCE_GW: ${{ needs.tiktok-source.outputs.gameweek }}", workflow)
-        self.assertIn("if: success() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'", workflow)
-        self.assertEqual(workflow.count("if: success() && steps.source.outcome == 'success'"), 2)
+        triggers = workflow.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        self.assertEqual([line.strip() for line in triggers.splitlines()
+                          if line.startswith("  ") and not line.startswith("   ") and line.strip()],
+                         ["workflow_dispatch:"])
+        self.assertIn("if: github.event_name == 'workflow_dispatch'", workflow)
+        self.assertNotIn("tiktok-source", workflow)
+        self.assertNotIn("actions/upload-artifact@", workflow)
+        self.assertIn("if: success() && inputs.task == 'Render and upload'", workflow)
         self.assertNotIn("actions/upload-artifact@v7\n        with:\n          name: wc-fh-squad-picker", workflow)
         self.assertNotIn("steps.restore.outcome == 'success'", workflow)
