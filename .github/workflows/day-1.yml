@@ -236,7 +236,6 @@ jobs:
           PY
 
           python -m unittest discover -s tests -p 'test_day1_narration_sync.py' -v
-          python -m unittest discover -s tests -p 'test_day1_review_contract.py' -v
           python -m unittest discover -s tests -p 'test_day1_editorial.py' -v
           python -m unittest discover -s tests -p 'test_day1_agenda.py' -v
           python -m unittest discover -s tests -p 'test_day1_brief.py' -v
@@ -317,7 +316,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_day1_market_desk.py' -v
           python -m unittest discover -s tests -p 'test_day1_fdr.py' -v
           python -m unittest discover -s tests -p 'test_day1_value_live.py' -v
-          # Broadcast imports Pillow; validate it only after Python dependencies exist.
+          # The Review chip-art test and broadcast checks use Pillow.
+          python -m unittest discover -s tests -p 'test_day1_review_contract.py' -v
           python -m unittest discover -s tests -p 'test_day1_broadcast.py' -v
 
       - name: Calculate fresh FDR locally (no external workflow)
