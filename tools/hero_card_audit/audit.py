@@ -114,24 +114,6 @@ async def main():
         await pg.goto('file://' + html)
         await pg.wait_for_function('window.__ready===true', timeout=20000)
 
-        # 1) every starter's real hero moment (hero fully in, mid-explanation)
-        for s in vx['segments']:
-            if s.get('kind') != 'starter':
-                continue
-            t = s['hero_on'] + 3.0
-            await pg.evaluate('t=>window.__auditLayout(t)', t)
-            await pg.wait_for_timeout(350)
-            res = await pg.evaluate(COLLECT)
-            ok &= check(f"starter {s['id']} t={t:.1f}", res)
-
-        # 2) pop-in and pop-out frames still never cover outside text
-        seg = vx['segments'][2]
-        for label, t in (('pop-in 40%', seg['hero_on'] + 0.13), ('pop-out 50%', seg['hero_exit_at'] + 0.17)):
-            await pg.evaluate('t=>window.__auditLayout(t)', t)
-            await pg.wait_for_timeout(350)
-            res = await pg.evaluate(COLLECT)
-            ok &= check(label, res)
-
         # Market cards remain readable after metrics and restore the review on rewind.
         for item in vx.get('market_cards', []):
             seg = next(s for s in vx['segments'] if s['id'] == item['segment_id'])
@@ -148,8 +130,10 @@ async def main():
         state = await pg.evaluate('t=>window.__auditLayout(t)', vx['metrics_t'] + 2)
         ok &= state['hero'] == 0 and state['table'] > .99
 
-        # 3) stress payloads mounted into the live hero slot
-        await pg.evaluate('t=>window.__auditLayout(t)', vx['segments'][2]['hero_on'] + 3.0)
+        # Stress the existing transfer-watchlist component, not the retired review card.
+        first_market = vx['market_cards'][0]
+        first_market_segment = next(s for s in vx['segments'] if s['id'] == first_market['segment_id'])
+        await pg.evaluate('t=>window.__auditLayout(t)', first_market_segment['t0'] + 3.0)
         stress = {
             'long name + long club': variant(name='Alexander-Arnold', first_name='Trent', surname='Alexander-Arnold', club="NOTTINGHAM FOREST", position='DEF', position_label='DEFENDER'),
             'very long single name': variant(name='Gabriel Teodoro Martinelli', first_name='', surname='Gabriel Teodoro Martinelli', club='ARSENAL'),

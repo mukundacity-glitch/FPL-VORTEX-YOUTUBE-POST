@@ -15624,7 +15624,8 @@ for pick in picks["picks"]:
         "season_ppg":float(e.get("points_per_game",0) or 0),
         "season_bonus":int(e.get("bonus",0) or 0),
         "season_bps":int(e.get("bps",0) or 0),
-        "season_penalties_saved":int(e.get("penalties_saved",0) or 0),
+        "season_penalties_saved":e.get("penalties_saved"),
+        "season_defcon":e.get("defensive_contribution"),
         # Official current-season totals for the responsive player card.
         # Frozen here so downstream cells never read preseason/shadow values.
         "season_minutes":int(e.get("minutes",0) or 0),
@@ -17618,6 +17619,28 @@ def _pc_avg_minutes_per_start(season_minutes, season_starts):
         return "—"
 
 
+from concurrent.futures import ThreadPoolExecutor
+from vortex.day1_spotlight import recent_settled_matches, spotlight_markup
+
+def _vx_review_recent_matches(player):
+    player_id = int(player["id"])
+    try:
+        with _vx_http_session() as session:
+            summary = _vx_get_json(session, f"/element-summary/{player_id}/")
+        return recent_settled_matches(
+            summary.get("history", []), all_review_fixtures,
+            boot["events"], review_teams, int(pkg["gw"]),
+        )
+    except (RuntimeError, OSError, ValueError, TypeError, AttributeError) as exc:
+        print(f"Settled match history unavailable for player {player_id}: {type(exc).__name__}")
+        return []
+
+with ThreadPoolExecutor(max_workers=5) as _vx_history_pool:
+    _vx_recent_by_player = dict(zip(
+        (int(p["id"]) for p in pkg["players"]),
+        _vx_history_pool.map(_vx_review_recent_matches, pkg["players"]),
+    ))
+
 for p in pkg["players"]:
 
     # All review-season/player fields were frozen in the single GW_REVIEW
@@ -17733,7 +17756,36 @@ for p in pkg["players"]:
     else:
         leadership = f"GW {pkg['gw']}"
 
+    defcon = vx_review_number(p.get("season_defcon"))
+    if pos == "GK":
+        spotlight_stats = [
+            ("SAVES PER 90", stats["saves_per90"]),
+            ("CLEAN SHEETS", str(season_clean_sheets)),
+            ("GOALS CONCEDED PER 90", stats["goals_conceded_per90"]),
+            ("PENALTIES SAVED", _pc_text_number(p.get("season_penalties_saved"), 0)),
+            ("MINUTES PLAYED", f"{season_minutes:,}"),
+        ]
+    elif pos == "DEF":
+        spotlight_stats = [
+            ("xG PER 90", stats["xg_per90"]), ("xA PER 90", stats["xa_per90"]),
+            ("GOALS PER 90", stats["goals_per90"]), ("ASSISTS PER 90", stats["assists_per90"]),
+            ("DEFCON PER START", f"{defcon / season_starts:.2f}" if season_starts and defcon is not None else "—"),
+        ]
+    elif pos == "MID":
+        spotlight_stats = [
+            ("xG PER 90", stats["xg_per90"]), ("xA PER 90", stats["xa_per90"]),
+            ("xGI PER 90", _pc_per90(p.get("season_xgi"), season_minutes)),
+            ("ASSISTS", str(season_assists)), ("MINUTES PLAYED", f"{season_minutes:,}"),
+        ]
+    else:
+        spotlight_stats = [
+            ("xG PER 90", stats["xg_per90"]), ("GOALS PER 90", stats["goals_per90"]),
+            ("xGI PER 90", _pc_per90(p.get("season_xgi"), season_minutes)),
+            ("GOALS", str(season_goals)), ("MINUTES PLAYED", f"{season_minutes:,}"),
+        ]
     p["card"] = {
+        "spotlight_stats": [{"label": label, "value": value} for label, value in spotlight_stats],
+        "recent_matches": _vx_recent_by_player[_pid],
         "id": p.get("id"),
         "name": p.get("name", ""),
         "full_name": p.get("full_name", ""),
@@ -17793,11 +17845,11 @@ groups = {
     for pos in ("GK","DEF","MID","FWD")
 }
 
-ys = {"GK":19, "DEF":40, "MID":62, "FWD":84}
+ys = {"GK":16, "DEF":38, "MID":58, "FWD":74}
 
 for pos, arr in groups.items():
 
-    span = 0 if pos == "GK" else 47 if pos == "FWD" else 56
+    span = {"GK": 0, "FWD": 39, "MID": 80, "DEF": 64}[pos]
 
     for i,p in enumerate(arr):
 
@@ -18400,17 +18452,6 @@ function buildReview(){
 
     const players=$v("#players");
     players.innerHTML=VX.starters.map(p=>pitchCard(p)).join("");
-    // The original football pitch remains authoritative. Each reviewed card
-    // lands in its original formation slot only after its spoken explanation.
-    // The flight overlay uses the SAME VXPlayerCard runtime as the left Hero.
-    const existingFlight=$v("#vxHeroFlight");
-    if(existingFlight) existingFlight.remove();
-    const flight=document.createElement("div");
-    flight.id="vxHeroFlight";
-    flight.style.cssText="position:fixed;z-index:98;pointer-events:none;opacity:0;transform-origin:top left;will-change:transform,opacity;visibility:hidden;";
-    document.body.appendChild(flight);
-    window.__vxFlightPlayer=null;
-
     const left=$v(".left");
 
     left.insertAdjacentHTML(
@@ -18489,29 +18530,6 @@ window.__seek=function(t){
           `translateY(${(1-pitchP)*34}px) scale(${.975+.025*pitchP})`;
     });
 
-    /* ---------- STARTING XI ---------- */
-
-    VX.segments
-      .filter(s=>s.player_id && s.kind==="starter")
-      .forEach(s=>{
-
-        const el=$v(`#vxp_${s.player_id}`);
-
-        if(!el) return;
-
-        const end=Number(s.card_end_at ?? s.speech_end_at ?? s.t1);
-        const flightSeconds=Number(timing.hero_to_pitch_duration||.56);
-        const p=ease((t-end-flightSeconds)/Number(timing.entrance_duration||.42));
-        el.style.opacity=p;
-        el.style.transform=
-          `translate(-50%,-50%) scale(${.70+.30*p})`;
-
-        el.style.filter=
-          p>0 && p<1
-          ? `brightness(${1+.45*(1-p)})`
-          : "";
-    });
-
     /* ---------- BENCH ---------- */
 
     const benchPanel=$v(".benchPanel");
@@ -18528,64 +18546,22 @@ window.__seek=function(t){
         if(!el) return;
 
         const end=Number(s.card_end_at ?? s.speech_end_at ?? s.t1);
-        const flightSeconds=Number(timing.hero_to_pitch_duration||.56);
-        const p=ease((t-end-flightSeconds)/Number(timing.entrance_duration||.42));
+        const p=ease((t-end)/Number(timing.entrance_duration||.42));
         el.style.opacity=p;
         el.style.transform=
           `translateY(${(1-p)*30}px) scale(${.85+.15*p})`;
     });
 
-    /* ---------- TEMP HERO ---------- */
-
-    // All fifteen players, including four substitutes, have a full-sized
-    // LEFT Hero Card while their named narration is being spoken.
-    const heroSeg = VX.segments
-      .filter(s => s.player_id && (s.kind==="starter" || s.kind==="bench") &&
-        t >= Math.max(s.t0, Number(s.hero_on ?? s.reveal_at)-.14) &&
-        t < Number(s.card_end_at ?? s.speech_end_at ?? s.t1))
-      .sort((a,b)=>Number(b.reveal_at)-Number(a.reveal_at))[0];
-
+    /* ---------- SEASON REVIEW SPOTLIGHT AND TRANSFER WATCHLIST ---------- */
     const spotlight = VX.segments.find(s => s.spotlight_player_id &&
       t >= Math.max(s.t0, s.reveal_at-.14) && t < Number(s.card_end_at ?? s.speech_end_at));
-    const activeHero = spotlight || (t < VX.metrics_t ? heroSeg : null);
 
     const desk = (VX.market_cards || []).find(item => VX.segments.some(
       s => s.id === item.segment_id && t >= s.t0 && t < s.t1));
     const deskSeg = desk && VX.segments.find(s => s.id === desk.segment_id);
     const hw=$v("#vxHeroWrap");
 
-    if(activeHero){
-
-        const all=[...VX.starters,...VX.bench];
-
-        const p=all.find(
-          x=>x.id===(activeHero.spotlight_player_id ?? activeHero.player_id)
-        );
-
-        if(p){
-
-            if(hw.dataset.pid != String(p.id)){
-                if(!window.VXPlayerCard || typeof window.VXPlayerCard.mount !== "function"){
-                    throw new Error("PLAYER CARD DESIGN runtime missing. Run Cell 15A before Cell 16.");
-                }
-                window.VXPlayerCard.mount(hw, p.card || p);
-                hw.dataset.pid=String(p.id);
-            }
-
-            const nameAt=Number(activeHero.hero_on ?? activeHero.reveal_at);
-            const enterAt=Math.max(activeHero.t0,nameAt-.14);
-            const ein=.18+.82*ease((t-enterAt)/.20);
-            const spokenEnd=Number(activeHero.card_end_at ?? activeHero.speech_end_at ?? activeHero.t1);
-            const eout=1-ease((t-(spokenEnd-.12))/.12);
-            const vis=Math.min(ein,eout);
-
-            hw.style.opacity=vis;
-
-            hw.style.transform=
-              `translateX(${-(1-vis)*10}px) scale(${.94+.06*vis})`;
-        }
-    }
-    else if(desk && desk.card){
+    if(desk && desk.card){
         const cacheKey=`market_${desk.action}_${desk.card.id}`;
         if(hw.dataset.pid !== cacheKey){
             window.VXPlayerCard.mount(hw, desk.card);
@@ -18599,43 +18575,6 @@ window.__seek=function(t){
     else{
         hw.style.opacity=0;
     }
-    /* ---------- HERO CARD FLIES TO ORIGINAL PITCH/BENCH SLOT ---------- */
-    const flightSeconds=Number(timing.hero_to_pitch_duration||.56);
-    const flying=VX.segments.find(s => s.player_id &&
-      t >= Number(s.card_end_at ?? s.speech_end_at ?? s.t1) &&
-      t < Number(s.card_end_at ?? s.speech_end_at ?? s.t1)+flightSeconds);
-    const flightEl=$v("#vxHeroFlight");
-    if(flying && !desk){
-        const p=[...VX.starters,...VX.bench].find(x=>x.id===flying.player_id);
-        const dest=$v(flying.kind==="bench"
-          ? `#vxb_${flying.player_id}` : `#vxp_${flying.player_id}`);
-        if(!p || !dest) throw new Error("Original Hero Card flight destination missing");
-        const from=hw.getBoundingClientRect(), to=dest.getBoundingClientRect();
-        if(window.__vxFlightPlayer!==p.id){
-            // Set exact source dimensions BEFORE mounting so VXPlayerCard
-            // measures correct text/portrait geometry on first seek frame.
-            flightEl.style.width=from.width+"px";
-            flightEl.style.height=from.height+"px";
-            const mounted=window.VXPlayerCard.mount(flightEl,p.card||p);
-            if(window.VXPlayerCard.fitText) window.VXPlayerCard.fitText(mounted);
-            window.__vxFlightPlayer=p.id;
-        }
-        const q=ease((t-Number(flying.card_end_at ?? flying.speech_end_at ?? flying.t1))/flightSeconds);
-        flightEl.style.visibility="visible";
-        flightEl.style.width=from.width+"px";
-        flightEl.style.height=from.height+"px";
-        flightEl.style.left=from.left+"px";
-        flightEl.style.top=from.top+"px";
-        flightEl.style.transform=`translate(${(to.left-from.left)*q}px,${(to.top-from.top)*q}px) scale(${1+(to.width/Math.max(1,from.width)-1)*q},${1+(to.height/Math.max(1,from.height)-1)*q})`;
-        flightEl.style.opacity=String(q>.88 ? Math.max(0,(1-q)/.12):1);
-    }else{
-        flightEl.style.visibility="hidden";
-        flightEl.style.opacity=0;
-    }
-    document.documentElement.dataset.vxSquadSettled=String(
-      VX.segments.filter(s=>s.player_id && t >=
-        Number(s.card_end_at ?? s.speech_end_at ?? s.t1)+flightSeconds).length
-    );
     if(desk) benchPanel.style.setProperty("opacity",0,"important");
     $v("#pitchGW").textContent=desk
       ? `NEXT GAMEWEEK • ${desk.action} WATCHLIST`
@@ -18743,8 +18682,12 @@ window.__auditLayout=function(t){
       title:Number($v(".pitchHeader")?.style.opacity||0),
       pitch:Number($v(".pitch")?.style.opacity||0),
       hero:Number($v("#vxHeroWrap")?.style.opacity||0),
-      heroFlight:Number($v("#vxHeroFlight")?.style.opacity||0),
-      settledSquad:Number(document.documentElement.dataset.vxSquadSettled||0),
+      spotlight:$v("#vxApprovedSpotlight")?.dataset.open==="true",
+      spotlightPlayerId:Number($v("#vxApprovedSpotlight")?.dataset.playerId||0),
+      spotlightCue:$v("#vxApprovedSpotlight")?.dataset.segmentId||"",
+      spotlightBars:$v("#vxApprovedSpotlight")?.querySelectorAll('svg text[visibility="visible"]').length||0,
+      spotlightExpected:Number($v("#vxApprovedSpotlight")?.dataset.matchCount||0),
+      pitchFocusId:Number($v(".playerCard.vx-focus")?.id.split("_")[1]||0),
       cardPlayerId:Number($v("#vxHeroWrap .vx-player-card")?.dataset.playerId||0),
       benchCards:[...document.querySelectorAll(".benchPanel .mini")]
         .filter(x=>Number(x.style.opacity)>.5).length,
@@ -18798,11 +18741,12 @@ html = re.sub(
 
 from vortex.day1_broadcast import REVIEW_PANEL_CSS
 
+_spotlight_css, _spotlight_js = spotlight_markup()
 html = html.replace(
     "</head>",
     PLAYER_CARD_CSS + "\n" + CSS + "\n<style>"
     + REVIEW_PANEL_CSS.read_text(encoding="utf-8")
-    + "</style>\n</head>"
+    + "</style>" + _spotlight_css + "\n</head>"
 )
 
 html = html.replace(
@@ -18812,7 +18756,7 @@ html = html.replace(
         "__VX_DATA__",
         json.dumps(JS_DATA,ensure_ascii=False)
     )
-    + "\n</body>"
+    + _spotlight_js + "\n</body>"
 )
 
 html = vx_polish_branding(html)
@@ -24180,6 +24124,16 @@ else:
                 raise RuntimeError(f"Invalid GW Review motion window: {window}")
             _vx17_add_motion_window(times, start, end, last_t)
 
+        # Capture both the pre-name highlight and the sequential bar build;
+        # sampling only the legacy hero entrance would freeze later bars.
+        for cue in _vx17_manifest["segments"]:
+            if cue.get("kind") not in {"starter", "bench"} and not cue.get("spotlight_player_id"):
+                continue
+            begin = float(cue.get("hero_on", cue["reveal_at"]))
+            stop = float(cue.get("card_end_at", cue.get("speech_end_at", cue["t1"])))
+            _vx17_add_motion_window(times, begin - .48, min(stop, begin + 2.6), last_t)
+            _vx17_add_motion_window(times, stop - .07, stop + .07, last_t)
+
         checkpoints = [
             0.0,
             float(_vx17_timeline["premier_league_logo_at"]) + 0.50,
@@ -24289,24 +24243,14 @@ else:
                 title_done = float(_vx17_timeline["review_title_at"]) + 0.60
                 pitch_done = float(_vx17_timeline["pitch_at"]) + 0.70
                 before_goalkeeper = (
-                    max(float(_vx17_first_segment["t0"]),
-                        float(_vx17_timeline["first_player_at"]) - .14) - 1.0 / FPS
+                    float(_vx17_timeline["first_player_at"]) - 1.0 / FPS
                 )
                 goalkeeper_done = float(_vx17_timeline["first_player_at"]) + 0.50
-                # The actual Hero opacity fades during the LAST 120 ms of
-                # measured speech, then the existing Hero Card flies into
-                # its pitch slot AFTER speech. Old hero_exit_at/hero_off
-                # metadata do not describe this live seek engine and must
-                # not be used for pitch-presence assertions.
+                # The spotlight is a clean cut from the selected pitch player
+                # and stays visible through the measured end of speech.
                 goalkeeper_speech_end = float(_vx17_first_segment.get("card_end_at", _vx17_first_segment["speech_end_at"]))
                 goalkeeper_exit_mid = goalkeeper_speech_end - 0.06
                 goalkeeper_exit_done = goalkeeper_speech_end + 0.05
-                goalkeeper_landed = (
-                    goalkeeper_speech_end
-                    + float(_vx17_timeline.get("hero_to_pitch_duration") or 0.56)
-                    + float(_vx17_timeline.get("entrance_duration") or 0.42)
-                    + 0.05
-                )
                 final_times = _vx17_final_hold_times((N_FRAMES - 1) / FPS)
 
                 checkpoint_times = {
@@ -24318,7 +24262,6 @@ else:
                     "goalkeeper_visible":goalkeeper_done,
                     "goalkeeper_exiting":goalkeeper_exit_mid,
                     "goalkeeper_hero_gone":goalkeeper_exit_done,
-                    "goalkeeper_landed":goalkeeper_landed,
                     "final_start":final_times[0],
                     "final_mid":final_times[1],
                     "final_end":final_times[2],
@@ -24345,44 +24288,27 @@ else:
 
                 pitch_state = checkpoint_states["pitch"]
                 _vx17_assert_near(pitch_state["pitch"], 1, "pitch within the first second")
-                if pitch_state["pitchPlayers"] != 0:
-                    raise RuntimeError(f"GW Review player appeared before their spoken name: {pitch_state}")
+                if pitch_state["pitchPlayers"] != 11:
+                    raise RuntimeError(f"GW Review opening XI is incomplete: {pitch_state}")
 
-                if checkpoint_states["before_goalkeeper"]["pitchPlayers"] != 0:
-                    raise RuntimeError("GW Review goalkeeper appeared before Ryan said their name.")
+                before = checkpoint_states["before_goalkeeper"]
+                first_id = int(_vx17_first_segment["player_id"])
+                # A prior named spotlight (for example the captain) may end
+                # on the first goalkeeper word. Assert pitch focus only
+                # when the pitch is the visible frame at this checkpoint.
+                if (before["spotlightCue"] == _vx17_first_segment["id"]
+                        or (not before["spotlight"] and before["pitchFocusId"] != first_id)):
+                    raise RuntimeError(f"GW Review did not highlight its goalkeeper before the spoken name: {before}")
                 goalkeeper_state = checkpoint_states["goalkeeper_visible"]
-                if goalkeeper_state["pitchPlayers"] != 0 or goalkeeper_state["hero"] < 0.88:
-                    raise RuntimeError(
-                        "GW Review goalkeeper Hero must be revealed during narration "
-                        "before its card flies back to the pitch: "
-                        f"{goalkeeper_state}"
-                    )
+                if not goalkeeper_state["spotlight"] or goalkeeper_state["spotlightPlayerId"] != first_id:
+                    raise RuntimeError(f"GW Review goalkeeper spotlight is not aligned to speech: {goalkeeper_state}")
                 exiting_state = checkpoint_states["goalkeeper_exiting"]
-                if (
-                    not (0.02 < exiting_state["hero"] < 0.98)
-                    or exiting_state["pitchPlayers"] != 0
-                    or exiting_state["heroFlight"] > 0.05
-                ):
-                    raise RuntimeError(
-                        "GW Review goalkeeper speech-end fade is not synchronized: "
-                        f"{exiting_state}"
-                    )
+                if (not exiting_state["spotlight"] or exiting_state["spotlightPlayerId"] != first_id
+                        or exiting_state["spotlightBars"] != exiting_state["spotlightExpected"]):
+                    raise RuntimeError(f"GW Review goalkeeper spotlight or settled bars ended early: {exiting_state}")
                 gone_state = checkpoint_states["goalkeeper_hero_gone"]
-                if (gone_state["hero"] > 0.05
-                        or gone_state["pitchPlayers"] != 0
-                        or gone_state["heroFlight"] < 0.1):
-                    raise RuntimeError(
-                        "GW Review goalkeeper Hero did not begin its flight after speech: "
-                        f"{gone_state}"
-                    )
-                landed_state = checkpoint_states["goalkeeper_landed"]
-                if (landed_state["pitchPlayers"] < 1
-                        or landed_state["settledSquad"] < 1
-                        or landed_state["heroFlight"] > 0.05):
-                    raise RuntimeError(
-                        "GW Review goalkeeper marker did not persist on pitch after flight: "
-                        f"{landed_state}"
-                    )
+                if gone_state["spotlight"] or gone_state["pitchPlayers"] != 11:
+                    raise RuntimeError(f"GW Review did not return to the full pitch after speech: {gone_state}")
 
                 metric_pulse = float(
                     _vx17_timeline.get("metric_highlight_duration") or 1.15
@@ -24409,7 +24335,7 @@ else:
                     sample = min(float(cue["reveal_at"]) + .12, (float(cue["reveal_at"]) + spoken_stop) / 2)
                     state = await _vx17_dom_state(page, sample)
                     expected_card = cue.get("spotlight_player_id") or cue.get("player_id")
-                    if state["cardPlayerId"] != expected_card or state["hero"] <= .1:
+                    if state["spotlightPlayerId"] != expected_card or not state["spotlight"]:
                         raise RuntimeError(f"Spoken Gameweek hero card is missing: {cue['id']}: {state}")
 
                 # Verify each post-review card in the real scene before encoding.
@@ -24431,6 +24357,7 @@ else:
                         state["pitchPlayers"] != 11
                         or state["benchCards"] != expected_bench
                         or state["hero"] > 0.05
+                        or state["spotlight"]
                         or state["table"] < 0.95
                         or state["chipsPanel"] < 0.95
                         or state["fixturePanel"] < 0.95

@@ -75,6 +75,79 @@ class BriefBrowser(unittest.TestCase):
         self.assertEqual(page.evaluate('document.querySelector("iframe").contentDocument.body.dataset.seek'),'0')
         self.assertEqual(page.locator('.agenda-card.active').inner_text().splitlines()[1],'THE VALUE BOARD')
 
+    def test_approved_spotlight_uses_named_beat_and_fits_scene_two_crop(self):
+        import subprocess
+        import sys
+        from vortex.day1_spotlight import spotlight_markup
+
+        assembly = ast.parse(Path("vortex/day1_broadcast.py").read_text())
+        slots = {node.targets[0].id: ast.literal_eval(node.value)
+                 for node in assembly.body if isinstance(node, ast.Assign)
+                 and isinstance(node.targets[0], ast.Name)
+                 and node.targets[0].id in {"CONTENT_HEIGHT", "CONTENT_TOP", "SCENES"}}
+        review_css = Path("vortex/day1_review_panels.css").read_text()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            subprocess.run([sys.executable, "tools/hero_card_audit/build_harness.py", directory],
+                           capture_output=True, check=True)
+            source = (path / "harness.html").read_text()
+            old = (path / "vx.json").read_text()
+            review = json.loads(old)
+            player = review["starters"][0]
+            player["card"]["spotlight_stats"] = [
+                {"label": "GOALS CONCEDED PER 90", "value": "0.80"},
+                {"label": "CLEAN SHEETS", "value": "7"},
+            ]
+            player["card"]["recent_matches"] = [
+                {"gw": g, "opponent": "LIV", "venue": "H", "points": value, "dnp": i == 3}
+                for i, (g, value) in enumerate(zip([5, 6, 6, 7, 8, 9], [-1, 8, 1, 0, 2, 10]))
+            ]
+            css, js = spotlight_markup()
+            actual = source.replace(old, json.dumps(review))
+            self.assertNotEqual(source, actual)
+            actual = actual.replace("</head>", f"<style>{review_css}</style>" + css + "</head>")
+            actual = actual.replace("</body>", js + "</body>")
+            page = self.browser.new_page(viewport={"width": 3840, "height": 2160})
+            self.addCleanup(page.close)
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.set_content(actual)
+            page.wait_for_function("window.__ready === true")
+            board = page.locator("#vxApprovedSpotlight")
+            page.evaluate("window.__seek(4.8)")
+            self.assertEqual(board.get_attribute("data-open"), "false")
+            self.assertEqual(page.locator(".playerCard.vx-focus").count(), 1)
+            page.evaluate("window.__seek(5.01)")
+            self.assertEqual(board.get_attribute("data-open"), "true")
+            self.assertFalse(page.locator('.vxsp-chart text[visibility="visible"]').count())
+            page.evaluate("window.__seek(8)")
+            self.assertEqual(page.locator('.vxsp-chart text[visibility="visible"]').all_text_contents(),
+                             ['-1', '8', '1', '0', '2', '10'])
+            self.assertEqual(page.locator(".vxsp-chart").get_by_text("DNP", exact=True).count(), 1)
+            self.assertIn("20 PTS TOTAL", page.locator(".vxsp-chart").text_content())
+            _, _, top, bottom = slots["SCENES"]["gw_review"]
+            for selector in ("#vxApprovedSpotlight", ".vxsp-card", ".vxsp-chart", ".vxsp-note"):
+                box = page.locator(selector).bounding_box()
+                self.assertGreaterEqual(box["y"], top * 2)
+                self.assertLessEqual(box["y"] + box["height"], bottom * 2)
+            self.assertEqual(page.evaluate("document.querySelector('.vxsp-name').innerText").upper(), "RAYA")
+            screenshots = os.environ.get("DAY1_BRIEF_SCREENSHOT_DIR")
+            if screenshots:
+                path = Path(screenshots)
+                page.screenshot(path=str(path / "day1-spotlight-4k.png"))
+                crop = page.screenshot(clip={"x": 0, "y": top*2, "width": 3840, "height": (bottom-top)*2})
+                width = 640 * slots["CONTENT_HEIGHT"] / (bottom-top)
+                height = slots["CONTENT_HEIGHT"] / 3
+                offset = slots["CONTENT_TOP"] / 3
+                small = self.browser.new_page(viewport={"width": 640, "height": 360})
+                self.addCleanup(small.close)
+                uri = "data:image/png;base64," + base64.b64encode(crop).decode()
+                small.set_content(f'<body style="margin:0;background:#09162a"><img src="{uri}" '
+                                  f'style="display:block;margin:{offset}px auto;width:{width}px;height:{height}px"></body>')
+                small.locator("img").evaluate("(e) => e.decode()")
+                small.screenshot(path=str(path / "day1-spotlight-phone.png"))
+            self.assertFalse(errors)
+
     def test_scene_three_stats_survive_the_final_rail_crop(self):
         from test_day1_player_hero import example
         from vortex.day1_player_hero import analyze, render
