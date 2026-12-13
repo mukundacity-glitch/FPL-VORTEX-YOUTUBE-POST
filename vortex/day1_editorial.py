@@ -15,6 +15,7 @@ from typing import Any
 
 
 from day3.wcfh_delivery import INTRO_PROFILE, PROFILE
+from .day1_publish_contract import FORECAST_DISCLOSURE
 
 BANNED_STOCK = (
     'elite upside', 'tactical blueprint', 'midfield matrix',
@@ -980,7 +981,10 @@ def replace_review_copy(segments, starters, bench, context, *, gameweek, points,
     set_text("editorial_routes", f"Three. Your bank is {bank:.1f} million pounds and you have {free} free transfers."
              if bank is not None and bank >= 0 and free is not None and 0 <= free <= 5 else
              "Three. Check your bank and free transfers before you act.")
-    set_text("editorial_verdict", "And remember, expected points are forecasts, not guaranteed returns. With the review done, let's look at the numbers behind these points.")
+    if "editorial_verdict" not in by_id:
+        raise ValueError("GW Review is missing the spoken forecast-disclosure segment")
+    set_text("editorial_verdict",
+             f"{FORECAST_DISCLOSURE}. With the review done, let's look at the numbers behind these points.")
 
     # Captain and best return move as complete existing cues; the data-board
     # reveal remains after the final reserve and the market card IDs stay fixed.

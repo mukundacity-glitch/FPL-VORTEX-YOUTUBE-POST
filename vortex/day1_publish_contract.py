@@ -22,7 +22,7 @@ _ANIMATION_TIMES = (
     "hero_on", "hero_exit_at", "hero_off",
 )
 _ANIMATION_FIELDS = ("id", "player_id", "spotlight_player_id", "kind", *_ANIMATION_TIMES)
-_MANDATORY_DISCLOSURE = "Expected points are forecasts, not guaranteed returns"
+FORECAST_DISCLOSURE = "Expected points are forecasts, not guaranteed returns"
 
 
 def snapshot_review_animation_segments(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -141,5 +141,5 @@ def assert_review_script_current(
     actual = file.read_text(encoding="utf-8")
     if actual != expected:
         raise ValueError("Stale/mismatched GW Review narration script; differs from current segments")
-    if _MANDATORY_DISCLOSURE not in actual:
+    if FORECAST_DISCLOSURE not in actual:
         raise ValueError("Current review script is missing its forecast disclosure")

@@ -6,7 +6,9 @@ from unittest.mock import patch
 from collections import Counter
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from vortex.day1_publish_contract import assert_review_script_current
 from vortex.day1_editorial import (
     build_editorial_review, validate_narration, review_voice_profile,
     word_timed_vtt, measured_audio_report, tighten_review_narration, replace_review_copy,
@@ -52,6 +54,11 @@ class EditorialTests(unittest.TestCase):
             gameweek=11,points=35,average=40,rank=1500,previous_rank=1800,partial=True,
             market=[],teams={},fixtures=[],next_gw=12,name_for=lambda p:p["name"])
         validate_narration(segments,player_ids=list(range(1,16)))
+        with TemporaryDirectory() as root:
+            transcript = Path(root) / "gw_review_final_script.txt"
+            transcript.write_text("\n\n".join(s["text"] for s in segments), encoding="utf-8")
+            # Exercise the actual late-stage gate against production-rewritten speech.
+            assert_review_script_current(transcript, segments)
         ids = [s["id"] for s in segments]
         self.assertLess(ids.index("metric_captain"),ids.index("player_1"))
         self.assertLess(ids.index("hero_review"),ids.index("bench_intro"))
