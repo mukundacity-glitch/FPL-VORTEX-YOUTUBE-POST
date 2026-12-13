@@ -1,4 +1,5 @@
 """Real Chromium checks for mobile, reduced motion, keyboard and review handoff."""
+import ast
 import base64
 import json
 import os
@@ -73,6 +74,76 @@ class BriefBrowser(unittest.TestCase):
         self.assertEqual(page.locator('.handoff').evaluate('(e)=>getComputedStyle(e).opacity'),'1')
         self.assertEqual(page.evaluate('document.querySelector("iframe").contentDocument.body.dataset.seek'),'0')
         self.assertEqual(page.locator('.agenda-card.active').inner_text().splitlines()[1],'THE VALUE BOARD')
+
+    def test_scene_three_stats_survive_the_final_rail_crop(self):
+        from test_day1_player_hero import example
+        from vortex.day1_player_hero import analyze, render
+
+        report = analyze(*example(), 8)
+        profiles = report["players"]
+        hero = profiles[0]
+        hero.update(name="Fernandez-Pardo", club="Newcastle United",
+                    takeaway="Goals ran ahead of chance quality. Check whether the chances recur.")
+        hero["visual_context"] = {
+            "history": [{"gw": g, "points": g} for g in range(1, 9)],
+            "fixtures": [{"gw": 9 + i // 2, "opponent": "BRE", "venue": "A", "difficulty": 4}
+                         for i in range(8)],
+            "transfers_in": 133394, "transfers_out": 103388, "season_points": 22,
+            "starts": 5, "minutes": 404,
+        }
+        stress = profiles[1]
+        stress.update(name="Long-Compound Player Surname", club="Wolverhampton Wanderers",
+                      takeaway="Goals ran ahead of chance quality in the match. Check whether the chances recur in the next run.")
+        stress["fixtures"] = [dict(hero["fixtures"][0], opponent=club)
+                              for club in ("Nottingham Forest", "Wolverhampton Wanderers")]
+        stress["breakdown"] = {"minutes": 4, "goals_scored": 5, "bonus": 3, "assists": 3,
+                               "yellow_cards": -1, "red_cards": -3}
+        stress["visual_context"] = hero["visual_context"]
+        defender = profiles[2]
+        defender["selection"]["category"] = "Defensive standout"
+        defender["metrics"].update({"Minutes played": 159, "Saves": 11, "Clean sheets": 2,
+                                    "Defensive actions": 28, "Expected goals": .42, "Expected assists": .19})
+        defender["breakdown"] = stress["breakdown"]
+        defender["fixtures"] = stress["fixtures"]
+        defender["takeaway"] = stress["takeaway"]
+        defender["visual_context"] = hero["visual_context"]
+        assets = {profile["player_id"]: ("", "") for profile in profiles}
+        context = self.browser.new_context(viewport={"width": 3840, "height": 2160})
+        self.addCleanup(context.close)
+        page = context.new_page()
+        page.set_content(render(report, [0, 25, 50], assets, ""))
+        broadcast = Path(__file__).resolve().parents[1] / "vortex" / "day1_broadcast.py"
+        wanted = {"SCENES", "CONTENT_HEIGHT"}
+        constants = {node.targets[0].id: ast.literal_eval(node.value)
+                     for node in ast.parse(broadcast.read_text()).body
+                     if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+                     and node.targets[0].id in wanted}
+        _, _, top, bottom = constants["SCENES"]["03_projected_goals"]
+        ratio = constants["CONTENT_HEIGHT"] / (bottom - top)
+        for index, start in enumerate((0, 25, 50)):
+            for offset in (0, .20, .70):
+                with self.subTest(profile=index, offset=offset):
+                    page.evaluate("(t)=>window.__seek(t)", start + offset)
+                    card = page.locator(".profile:not([hidden])")
+                    self.assertEqual(card.get_attribute("id"), f"hero-{profiles[index]['player_id']}")
+                    self.assertEqual(card.evaluate("""card => [...card.querySelectorAll(
+                        '.match,.rows div,.fx-tile b,.season-head,.identity,aside'
+                    )].filter(e => e.scrollHeight > e.clientHeight + 2 || e.scrollWidth > e.clientWidth + 2)
+                      .map(e => [e.className, e.innerText.slice(0, 120), e.scrollWidth, e.clientWidth,
+                                 e.scrollHeight, e.clientHeight])"""), [])
+                    boxes = card.evaluate("""card => [...card.querySelectorAll(
+                      'h1,h2,h3,.identity span,.returns strong,aside span,aside b,aside small,aside p'
+                    )].map(e => {const r=e.getBoundingClientRect();
+                      return [r.top,r.bottom,parseFloat(getComputedStyle(e).fontSize), e.textContent];})""")
+                    for upper, lower, size, label in boxes:
+                        self.assertGreaterEqual(upper, 2 * top, label)
+                        self.assertLessEqual(lower, 2 * bottom, label)
+                        self.assertGreaterEqual(size * ratio, 48, label)
+            if screenshots := os.environ.get("DAY1_BRIEF_SCREENSHOT_DIR"):
+                folder = Path(screenshots)
+                folder.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(folder / f"scene3-stats-{index + 1}.png"),
+                                clip={"x": 0, "y": 2 * top, "width": 3840, "height": 2 * (bottom-top)})
 
 
 if __name__=='__main__':unittest.main()

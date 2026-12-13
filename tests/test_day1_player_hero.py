@@ -107,6 +107,22 @@ class PlayerHeroTests(unittest.TestCase):
         self.assertEqual(result["players"][2]["selection"]["category"], "Defensive standout")
 
 class PlayerVisualContextTests(unittest.TestCase):
+    def test_readability_keeps_spoken_stats_and_net_points(self):
+        report = analyze(*example(), 8)
+        hero = report["players"][0]
+        hero["breakdown"] = {"minutes": 2, "goals_scored": 5, "bonus": 3, "assists": 4,
+                             "clean_sheets": 1, "yellow_cards": -1}
+        hero["metrics"].update({"Expected goals": .67, "Expected assists": 0, "Shots": 7})
+        hero["visual_context"] = {"history": [{"gw": i, "points": i} for i in range(1, 9)]}
+        html = render(report, [0, 35, 70], dict.fromkeys([4, 5, 6], ("", "")), "")
+        self.assertIn("Other actions (net)</span><b>+2</b>", html)
+        self.assertIn("<span>xG</span><b>0.67</b>", html)
+        self.assertIn("<span>xA</span><b>0</b>", html)
+        self.assertIn("Points · last 6 recorded GWs", html)
+        self.assertNotIn("<small>2</small>", html)
+        self.assertNotIn("<span>Shots</span>", html)
+        self.assertEqual(hero["metrics"]["Shots"], 7)
+
     def test_missing_optional_season_fields_and_double_gameweek(self):
         bootstrap, fixtures, live = example()
         report = analyze(bootstrap, fixtures, live, 8)
