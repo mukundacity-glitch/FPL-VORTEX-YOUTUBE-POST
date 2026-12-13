@@ -291,6 +291,57 @@ class BriefBrowser(unittest.TestCase):
                 small.screenshot(path=str(path / "day1-spotlight-phone.png"))
             self.assertFalse(errors)
 
+    def test_market_price_tables_fit_both_with_and_without_spoken_card(self):
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from test_day1_transfer_outlook import market_price_example
+        from vortex.day1_transfer_outlook import market_briefing, render
+
+        board = market_price_example()
+        _, beats = market_briefing(board, lambda p: p["name"])
+        for idx, beat in enumerate(beats):
+            beat.update(start=4 + 6*idx, end=10 + 6*idx)
+        players = [dict(player=int(beat["row"].split("-")[-1]), start=beat["start"] + 1, end=beat["end"])
+                   for beat in beats]
+        board["risers"][1]["name"] = "Fernandez-Pardo"
+        path = Path(__file__).resolve().parents[1] / "vortex" / "day1_broadcast.py"
+        constants = {node.targets[0].id: ast.literal_eval(node.value)
+                     for node in ast.parse(path.read_text()).body
+                     if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+                     and node.targets[0].id in {"SCENES", "CONTENT_HEIGHT", "CONTENT_TOP"}}
+        _, _, top, bottom = constants["SCENES"]["02_fdr"]
+        with patch.dict(sys.modules, {"vortex.day1_broadcast": SimpleNamespace(**constants)}):
+            markup = render(board, beats, {}, [], "", player_cues=players)
+        context = self.browser.new_context(viewport={"width":3840,"height":2160})
+        self.addCleanup(context.close)
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.set_content(markup)
+        page.evaluate("document.fonts.ready")
+        for moment in (0, 18, 24):
+            with self.subTest(moment=moment):
+                page.evaluate("(t)=>window.__seek(t)",moment)
+                for panel in page.locator("main > .panel").all():
+                    self.assertTrue(panel.is_visible())
+                    self.assertEqual(panel.locator(".transfers tbody tr").count(),6)
+                    self.assertEqual(panel.locator(".price-table tbody tr").count(),5)
+                    self.assertEqual(panel.evaluate("""panel => [...panel.querySelectorAll(
+                        'td,.name strong,th,h2'
+                    )].filter(e=>e.scrollWidth>e.clientWidth+2 || e.scrollHeight>e.clientHeight+2)
+                      .map(e=>[e.innerText,e.scrollWidth,e.clientWidth,e.scrollHeight,e.clientHeight])"""),[])
+                    box = panel.bounding_box()
+                    footer = page.locator("footer").bounding_box()
+                    self.assertLessEqual(box["y"] + box["height"], footer["y"])
+                    self.assertLessEqual(footer["y"] + footer["height"], 2 * bottom)
+                    self.assertGreaterEqual(page.locator("header").bounding_box()["y"], 2 * top)
+                    if moment:
+                        card = page.locator("#market-speaking-player .intro-premium-card:not([hidden])").bounding_box()
+                        self.assertLessEqual(box["x"] + box["width"], card["x"])
+                self.assertEqual(page.locator("main > .panel .active").count(), int(bool(moment)))
+        self.assertFalse(errors)
+
     def test_scene_three_stats_survive_the_final_rail_crop(self):
         from test_day1_player_hero import example
         from vortex.day1_player_hero import analyze, render

@@ -23564,14 +23564,18 @@ if "export_4k_png" not in globals():
     raise RuntimeError("Run Cell 14 first — shared 4K renderer is missing.")
 print("⏳ Rendering restored original matrix slides...")
 if SLIDE_SELECTION.get("02_fdr", True):
-    from vortex.day1_transfer_outlook import (build_outlook, narration as transfer_narration,
+    from vortex.day1_transfer_outlook import (build_outlook, market_briefing,
         render as render_transfers, spoken_card_players)
 
+    from vortex.day1_price_watch import load_price_watch
+    _vx_market_capture = datetime.fromisoformat(data_snapshot_timestamp)
+    _vx_market_price_watch = load_price_watch(data["bootstrap"], now=_vx_market_capture)
     VX_TRANSFER_OUTLOOK = build_outlook(
         data["bootstrap"], data["fixtures"].to_dict("records"), int(NEXT_GW),
-        datetime.fromisoformat(data_snapshot_timestamp),
+        _vx_market_capture,
         fdr=_vx_model_fdr_rows,
         eo_by_player=_eo_pivot.set_index("player_id").get("eo_top_10k", pd.Series(dtype=float)).to_dict(),
+        price_watch=_vx_market_price_watch,
     )
     if VX_TRANSFER_OUTLOOK["title_hook"] != VX_EARLY_THOUGHTS_HOOK:
         raise RuntimeError("Opening and title must use the same official transfer evidence")
@@ -23585,7 +23589,7 @@ if SLIDE_SELECTION.get("02_fdr", True):
     def _vx_transfer_spoken_name(row):
         return vx_narration_player({"id": row["id"], "name": row["name"]})
 
-    VX_TRANSFER_SCRIPT, VX_TRANSFER_BEATS = transfer_narration(VX_TRANSFER_OUTLOOK, _vx_transfer_spoken_name)
+    VX_TRANSFER_SCRIPT, VX_TRANSFER_BEATS = market_briefing(VX_TRANSFER_OUTLOOK, _vx_transfer_spoken_name)
     FDR_HTML_PATH.write_text(render_transfers(
         VX_TRANSFER_OUTLOOK, [], VX_TRANSFER_ASSETS, [], vortex_logo_html,
     ), encoding="utf-8")
@@ -24865,8 +24869,6 @@ else:
 
 from vortex.day1_brief import build_opening
 _vx_hook_history = []
-_vx_market_facts = {}
-_vx_narration_market = globals().get("VX_TRANSFER_OUTLOOK")
 _vx_intro_player = None
 if "00_intro" in SELECTED_SCENES:
     from vortex.day1_intro_feature import (
@@ -24877,33 +24879,16 @@ if "00_intro" in SELECTED_SCENES:
     _vx_intro_player = _vx_choose_intro_player(
         data["bootstrap"], editorial=_vx_current_intro_editorial(int(NEXT_GW)))
 _vx_hook_pid = _vx_intro_player["id"] if _vx_intro_player else None
-if _vx_narration_market or _vx_hook_pid:
-    from vortex.day1_transfer_outlook import comparison_plan, market_history_facts
-    _vx_narration_fixtures = data["fixtures"].to_dict("records")
-    _vx_history_ids = dict.fromkeys(
-        ([p["id"] for _, _, p, _ in comparison_plan(_vx_narration_market)] if _vx_narration_market else [])
-        + ([_vx_hook_pid] if _vx_hook_pid else [])
-    )
+if _vx_hook_pid:
     _vx_history_client = _fpl_module._vx_http_session()
-    for _vx_history_pid in _vx_history_ids:
-        try:
-            _vx_hook_payload = _fpl_module._vx_get_json(
-                _vx_history_client, f"/element-summary/{_vx_history_pid}/")
-        except (RuntimeError, OSError, ValueError) as exc:
-            print(f"Official narration history unavailable for player {_vx_history_pid}: {exc}")
-            continue
+    try:
+        _vx_hook_payload = _fpl_module._vx_get_json(
+            _vx_history_client, f"/element-summary/{_vx_hook_pid}/")
+    except (RuntimeError, OSError, ValueError) as exc:
+        print(f"Official narration history unavailable for player {_vx_hook_pid}: {exc}")
+    else:
         if isinstance(_vx_hook_payload, dict) and isinstance(_vx_hook_payload.get("history"), list):
-            _vx_history = _vx_hook_payload["history"]
-            if _vx_history_pid == _vx_hook_pid:
-                _vx_hook_history = _vx_history
-            if _vx_narration_market:
-                _vx_market_facts[_vx_history_pid] = market_history_facts(
-                    _vx_history, data["bootstrap"], _vx_narration_fixtures, int(REVIEW_GW))
-if _vx_narration_market:
-    from vortex.day1_transfer_outlook import extended_narration as extended_transfer_narration
-    VX_TRANSFER_SCRIPT, VX_TRANSFER_BEATS = extended_transfer_narration(
-        _vx_narration_market, _vx_transfer_spoken_name, history=_vx_market_facts,
-        current_state=globals().get("_review_transfer_state"))
+            _vx_hook_history = _vx_hook_payload["history"]
 if "00_intro" in SELECTED_SCENES:
     def _vx_intro_portrait(player):
         if not player:

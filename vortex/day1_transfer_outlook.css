@@ -100,3 +100,68 @@ main.with-spoken-player .focus-stat{font-size:26px;padding:12px}
 main.with-spoken-player .focus-stat b{font-size:34px;flex-shrink:0}
 main.with-spoken-player .focus-alt{grid-template-columns:minmax(0,1fr);gap:5px}
 main.with-spoken-player .focus-alt .decision-fixtures{grid-column:auto;grid-row:auto}
+
+/* Scene 4 dense layout: six transfer rows + five price rows per panel. */
+body{grid-template-rows:152px minmax(0,1fr) 90px;row-gap:28px;padding-top:162px;padding-bottom:116px}
+header{gap:25px;padding-bottom:16px}
+header img{width:92px;height:92px}
+header span{font-size:25px}.market-handle{font-size:23px;margin-left:14px;color:#b8aacb}
+header h1{font-size:88px}header>strong{font-size:36px}
+main{grid-template-rows:65px 80px minmax(0,1fr);column-gap:38px;row-gap:15px}
+.price-clock{grid-column:1/-1;align-self:start;display:flex;align-items:center;gap:22px;min-width:0;min-height:60px;padding:7px 22px;border:1px solid #685486;border-radius:14px;background:#171027;color:#f3eaff;font-size:35px}
+.price-clock b{flex:none;color:#87efe1;font-size:30px;letter-spacing:.065em}
+.price-clock span{min-width:0;font-size:29px;line-height:1.16;overflow-wrap:anywhere}
+.market-strip{gap:12px;padding:10px 19px;border-radius:14px}
+.market-strip small{font-size:20px}
+.market-strip strong{font-size:27px}
+main.decision-active>.price-clock{visibility:hidden}
+.panel-heading{min-height:68px;padding:8px 24px}
+.panel-heading h2{font-size:49px;line-height:1.05;white-space:nowrap}
+.panel-heading span{font-size:24px;text-align:right;line-height:1.05}
+.price-heading{border-top:2px solid #675278;background:#261934;min-height:58px}
+.price-heading h2{font-size:43px}
+.price-heading span{font-size:20px;letter-spacing:.08em;color:#e5c280}
+.transfers td,.price-table td{height:98px;font-size:37px;line-height:1.05}
+.panel th{height:50px;font-size:28px;line-height:1.05}
+.panel th,.panel td{padding:0 23px 0 9px}
+.panel th:first-child,.panel td:first-child{padding-left:23px}
+.identity{gap:12px}
+.rank{width:46px;font-size:27px}
+.avatar{width:79px;height:81px;border-radius:12px}
+.name strong{font-size:37px;line-height:1.02;text-overflow:unset;white-space:normal;overflow-wrap:anywhere}
+.name .meta{font-size:24px;line-height:1.05;margin-top:3px;white-space:nowrap}
+.meta .crest{width:26px;height:26px}
+.panel col.player{width:53%}.panel col.progress{width:23%}.panel col.trend{width:10%}.panel col.move{width:14%}
+.price-table td.price-progress{font-size:29px;line-height:1}
+.price-progress strong{display:block;color:#f5f0fb;font-variant-numeric:tabular-nums}
+.price-progress small{display:block;margin-top:3px;color:#cabada;font-size:19px;line-height:1.03}
+.price-track{margin:5px 0 0;height:8px;border-radius:8px;background:#413351;overflow:hidden}
+.price-track i{display:block;height:100%;background:var(--accent);border-radius:8px}
+.price-table td.price-trend{font-size:43px;text-align:center;color:var(--accent);padding-left:0;padding-right:0}
+.price-table td.price-move{font-size:34px;color:#f5f0fb;text-align:center;padding-left:4px;padding-right:8px}
+.price-table th:nth-child(3),.price-table th:nth-child(4){text-align:center;padding-left:0;padding-right:0;white-space:normal}
+.price-table .move small{display:block;font-size:17px}
+footer{font-size:27px}
+#caption{font-size:39px}
+/* Preserve the existing matching-size premium spoken card and keep the full
+   verified lists in a safely separated left lane during price narration. */
+main.with-spoken-player{column-gap:19px;row-gap:13px}
+main.with-spoken-player .price-clock{gap:12px;padding:8px 15px}
+main.with-spoken-player .price-clock span{font-size:23px}
+main.with-spoken-player .market-strip{padding:10px 12px;gap:9px}
+main.with-spoken-player .market-strip small{font-size:17px}
+main.with-spoken-player .market-strip strong{font-size:21px}
+main.with-spoken-player .panel-heading{gap:10px;padding:8px 12px}
+main.with-spoken-player .panel-heading h2{font-size:35px}
+main.with-spoken-player .panel-heading span{font-size:17px}
+main.with-spoken-player .transfers td,main.with-spoken-player .price-table td{font-size:26px;padding:0 8px 0 5px}
+main.with-spoken-player .panel th{font-size:20px;padding:0 8px 0 5px}
+main.with-spoken-player td:first-child,main.with-spoken-player th:first-child{padding-left:10px}
+main.with-spoken-player .identity{gap:7px}
+main.with-spoken-player .avatar{width:61px;height:72px}
+main.with-spoken-player .rank{width:32px;font-size:21px}
+main.with-spoken-player .name strong{font-size:28px}
+main.with-spoken-player .name .meta{font-size:19px;gap:4px}
+main.with-spoken-player .meta .crest{width:18px;height:18px}
+main.with-spoken-player .price-progress small{font-size:16px}
+main.with-spoken-player .price-trend{font-size:32px}

@@ -6,11 +6,11 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from vortex.day1_media import _duration, _probe, preserve_player_card_holds
-from vortex.day1_transfer_outlook import CARD_SETTLE_SECONDS, build_outlook, narration, render, comparison_plan, extended_narration
+from vortex.day1_transfer_outlook import CARD_SETTLE_SECONDS, build_outlook, market_briefing, narration, render, comparison_plan, extended_narration
 from vortex.day1_title import early_thoughts_title, select_title_hook
 
 
-def example():
+def example(price_watch=None):
     elements = [
         dict(id=i, web_name=f"Player {i}", team=1, element_type=4 if i % 2 else 2,
              now_cost=45 + i, form=str(i / 2), status="a",
@@ -24,7 +24,16 @@ def example():
                      element_types=[dict(id=4, singular_name="Forward", singular_name_short="FWD"),
                                     dict(id=2, singular_name="Defender", singular_name_short="DEF")])
     fixtures = [dict(id=61, event=11, team_h=1, team_a=2)]
-    return build_outlook(bootstrap, fixtures, 11, datetime(2026, 11, 14, tzinfo=timezone.utc))
+    return build_outlook(bootstrap, fixtures, 11, datetime(2026, 11, 14, tzinfo=timezone.utc), price_watch=price_watch)
+
+
+def market_price_example():
+    return example(dict(
+        status="Official forecast available", next_update_at="2026-11-15T00:00:00Z",
+        seconds_until_update=21456, timing_source="official_api",
+        risers=[dict(id=i, progress=112.6-i, expected_progress=(71 if i == 5 else 121.5-i)) for i in range(1,7)],
+        fallers=[dict(id=i, progress=-130.6+i, expected_progress=-140.2+i) for i in range(7,13)],
+    ))
 
 
 class TransferOutlookTests(unittest.TestCase):
@@ -44,6 +53,27 @@ class TransferOutlookTests(unittest.TestCase):
         self.assertIn("18,700", html)
         self.assertIn("-20,388", html)
         self.assertEqual(html.count('<tr id='), 12)
+
+    def test_expanded_market_has_four_names_and_timestamped_source(self):
+        board = market_price_example()
+        self.assertEqual([len(board[g]) for g in ("in","out","risers","fallers")], [6,6,5,5])
+        speech, beats = market_briefing(board, lambda player: f"named_{player['id']}_only")
+        self.assertEqual([b["row"] for b in beats], ["in-1","out-12","rise-2","fall-7"])
+        self.assertEqual(re.findall(r"named_(\d+)_only", speech), ["1","12","2","7"])
+        self.assertLess(len(speech.split()), 120)
+        for beat in beats:
+            self.assertTrue(beat["text"].startswith(beat["anchor"]))
+        html = render(board, [], {}, [], "")
+        for visible in ("TRANSFER IN", "TRANSFER OUT", "PRICE RISERS", "PRICE FALLERS",
+                        "+111.6%", "Est. +120.5%", '<td class="price-trend">↑',
+                        '<td class="price-trend">↓', "+£0.1m", "−£0.1m",
+                        "05:57:36 at capture", "00:00 UK", "Net GW transfers", ">Watch</td>"):
+            self.assertIn(visible, html)
+        self.assertEqual(html.count('<tr id='), 22)
+        self.assertIn("width:100.00%", html)
+        missing = example()
+        self.assertNotIn("at capture", render(missing, [], {}, [], ""))
+        self.assertIn("No verified forecast", market_briefing(missing, lambda p: p["name"])[0])
 
     def test_rewritten_market_uses_ordered_anchors_and_confirmed_history(self):
         board = example()
