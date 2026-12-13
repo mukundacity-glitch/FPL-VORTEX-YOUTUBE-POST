@@ -121,7 +121,7 @@ class BriefBrowser(unittest.TestCase):
         left = page.locator("#intro-chart").bounding_box()
         right = page.locator("#intro-player").bounding_box()
         self.assertLess(left["x"] + left["width"], right["x"])
-        for sel in (".intro-heading",".intro-logo","#intro-player","#intro-chart"):
+        for sel in ("#intro-early-title","#intro-brief-title",".intro-logo","#intro-player","#intro-chart"):
             box = page.locator(sel).bounding_box()
             self.assertGreaterEqual(box["y"], 300, sel)
             self.assertLessEqual(box["y"]+box["height"], 2160, sel)
