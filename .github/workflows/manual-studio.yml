@@ -1,0 +1,48 @@
+name: VORTEX Manual Studio - Input Preparation
+on:
+  workflow_dispatch:
+    inputs:
+      intro:
+        description: 'Public-safe intro/hook (or use private STUDIO_PRIVATE_INTRO secret)'
+        required: false
+        type: string
+      review:
+        description: 'Optional public-safe Gameweek commentary'
+        required: false
+        type: string
+      final:
+        description: 'Optional public-safe final thoughts'
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: vortex-manual-studio-input
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/vortex-manual-studio'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Test input and identity boundary
+        run: python -m unittest video_studio.test_episode_inputs -v
+      - name: Prepare private input manifest (no artifact or publication)
+        env:
+          STUDIO_FPL_MANAGER_ID: ${{ secrets.STUDIO_FPL_MANAGER_ID }}
+          STUDIO_PRIVATE_INTRO: ${{ secrets.STUDIO_PRIVATE_INTRO }}
+          STUDIO_PRIVATE_REVIEW: ${{ secrets.STUDIO_PRIVATE_REVIEW }}
+          STUDIO_PRIVATE_FINAL: ${{ secrets.STUDIO_PRIVATE_FINAL }}
+          STUDIO_INTRO: ${{ inputs.intro }}
+          STUDIO_REVIEW: ${{ inputs.review }}
+          STUDIO_FINAL: ${{ inputs.final }}
+        run: python -m video_studio.episode_inputs --output "$RUNNER_TEMP/studio-episode.json"
+      - name: Remove private working file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/studio-episode.json"

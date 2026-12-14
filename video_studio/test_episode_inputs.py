@@ -1,0 +1,55 @@
+import datetime as dt
+import json
+import unittest
+from video_studio.episode_inputs import build_episode, script_text, manager_secret, configured_manager_id, DEFAULT_MANAGER_ID, SECTIONS
+
+
+class InputTests(unittest.TestCase):
+    def setUp(self):
+        self.now = dt.datetime(2026, 12, 14, tzinfo=dt.timezone.utc)
+        self.secret = '987654321'
+        self.picks = [dict(element=i, position=i, multiplier=2 if i==1 else int(i<=11), is_captain=i==1, is_vice_captain=i==2) for i in range(1,16)]
+        self.payloads = {'bootstrap-static/': {'events':[dict(id=15,deadline_time='2026-12-12T12:00:00Z',data_checked=False),dict(id=16,deadline_time='2026-12-19T12:00:00Z')], 'elements':[dict(id=i,web_name=f'Player {i}') for i in range(1,16)]},
+            f'entry/{self.secret}/history/': {'current':[dict(event=14,overall_rank=2000),dict(event=15,points=55,total_points=900,overall_rank=1700,points_on_bench=7,event_transfers_cost=4)], 'entry':self.secret},
+            f'entry/{self.secret}/event/15/picks/': {'picks':self.picks,'entry':self.secret,'manager_name':'PRIVATE'}}
+
+    def build(self, intro='Welcome back!', **kwargs):
+        return build_episode(self.secret,intro,get=self.payloads.__getitem__,now=self.now,**kwargs)
+
+    def test_review_and_no_identity(self):
+        p=self.build(review='My bench decision was poor.',final='Good luck!')
+        self.assertEqual(p['target_gameweek'],16)
+        self.assertEqual(p['review']['rank_movement'],300)
+        self.assertTrue(p['review']['provisional'])
+        self.assertEqual(len(p['review']['squad']),15)
+        self.assertNotIn(self.secret,json.dumps(p))
+        self.assertNotIn('PRIVATE',json.dumps(p))
+        self.assertEqual(p['report_order'],list(SECTIONS))
+    def test_dynamic_script(self):
+        self.assertEqual(self.build('A new intro')['scripts']['intro'],'A new intro')
+    def test_missing_intro(self):
+        with self.assertRaises(ValueError): self.build(' ')
+    def test_identity_rejection(self):
+        for value in (self.secret,'987 654 321','https://fantasy.premierleague.com/entry/999/'):
+            with self.assertRaises(ValueError): self.build(value)
+    def test_invalid_secret(self):
+        for value in ('','abc','0','1/2'):
+            with self.assertRaises(ValueError): manager_secret(value)
+    def test_bad_squad(self):
+        self.picks.pop()
+        with self.assertRaises(ValueError): self.build()
+    def test_exact_user_wording(self):
+        self.assertEqual(script_text('I am not selling him.\nReally!',self.secret),'I am not selling him.\nReally!')
+
+    def test_default_manager_without_secret(self):
+        self.assertEqual(configured_manager_id({}), DEFAULT_MANAGER_ID)
+        self.assertEqual(configured_manager_id({'STUDIO_FPL_MANAGER_ID':'  '}), DEFAULT_MANAGER_ID)
+        self.assertEqual(configured_manager_id({'STUDIO_FPL_MANAGER_ID':self.secret}), self.secret)
+        with self.assertRaises(ValueError): configured_manager_id({'STUDIO_FPL_MANAGER_ID':'bad'})
+
+    def test_default_manager_identity_not_in_manifest(self):
+        payloads = {k.replace(self.secret, DEFAULT_MANAGER_ID):v for k,v in self.payloads.items()}
+        plan = build_episode(configured_manager_id({}), 'Welcome back!', get=payloads.__getitem__, now=self.now)
+        self.assertNotIn(DEFAULT_MANAGER_ID, json.dumps(plan))
+        with self.assertRaises(ValueError):
+            build_episode(DEFAULT_MANAGER_ID, 'My entry is '+DEFAULT_MANAGER_ID, get=payloads.__getitem__, now=self.now)
