@@ -112,7 +112,7 @@ async def verify_final_hold(browser):
                                             device_scale_factor=height / 2160)
         pg = await context.new_page()
         try:
-            await pg.goto(pathlib.Path(html).as_uri())
+            await pg.goto(pathlib.Path(html).as_uri(), wait_until="load")
             await pg.wait_for_function("window.__ready === true")
             # A measured emphasis may overrun the last spoken cue. Deliberately
             # exercise that boundary instead of testing an already static page.
@@ -129,22 +129,39 @@ async def verify_final_hold(browser):
             earlier = await pg.evaluate("t => window.__auditLayout(t)", hold - .1)
             assert earlier["activeMetrics"] == ["hit"], (profile, earlier)
             snapshots = []
-            for t in (hold, hold + .05, hold + 1.5, hold + 2.95, hold):
-                await pg.evaluate("t => window.__vxSeekFrame(t)", t)
+            for index, t in enumerate((hold, hold + .05, hold + 1.5, hold + 2.95, hold)):
                 state = await pg.evaluate("t => window.__auditLayout(t)", t)
+                await pg.evaluate("t => window.__vxSeekFrame(t)", t)
                 assert state["pitchPlayers"] == 11 and state["benchCards"] == 4, state
                 assert not state["spotlight"] and state["hero"] <= .05 and not state["activeMetrics"], state
                 assert all(state[key] >= .95 for key in
                            ("table", "chipsPanel", "fixturePanel", "benchPanel",
                             "plLogo", "title", "pitch", "brand", "footer")), state
-                snapshots.append(await pg.screenshot(type="jpeg", quality=94))
+                snapshots.append(await pg.screenshot(type="jpeg", quality=94,
+                    path=str(pathlib.Path(S) / f"hold-{profile}-{index}.jpg")))
+            if len(set(snapshots)) != 1:
+                import hashlib
+                from io import BytesIO
+                from PIL import Image, ImageChops
+                baseline = Image.open(BytesIO(snapshots[0])).convert("RGB")
+                for index, frame in enumerate(snapshots):
+                    actual = Image.open(BytesIO(frame)).convert("RGB")
+                    bbox = ImageChops.difference(baseline, actual).getbbox()
+                    print("HOLD FRAME", profile, index,
+                          hashlib.sha256(frame).hexdigest(), "pixel diff bounds:", bbox)
             assert len(set(snapshots)) == 1, f"{profile}: actual final hold frames differ"
             # Seeking back into the original cue must restore animation, not
             # leave the whole scene frozen or disable narration-led motion.
             rewind = await pg.evaluate("t => window.__auditLayout(t)", hold - .1)
             assert rewind["activeMetrics"] == ["hit"], rewind
             assert await pg.evaluate("document.documentElement.dataset.vxFinalHold") == "false"
-            print("PASS", profile, "independently captured final hold frames identical")
+            # A real rewind invalidates the settled cache; return to the hold
+            # and prove that an independent screenshot is still identical.
+            await pg.evaluate("t => window.__vxSeekFrame(t)", hold + 1)
+            returned = await pg.screenshot(type="jpeg", quality=94,
+                path=str(pathlib.Path(S) / f"hold-{profile}-after-rewind.jpg"))
+            assert returned == snapshots[0], f"{profile}: hold differs after rewind"
+            print("PASS", profile, "independently captured final hold frames identical, including rewind")
         finally:
             await context.close()
 
