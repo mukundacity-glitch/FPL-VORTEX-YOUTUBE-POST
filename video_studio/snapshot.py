@@ -1,20 +1,15 @@
 """Stage an immutable local edition before rendering; never change upstream repos."""
 from __future__ import annotations
 
-import gzip
 import hashlib
 import json
-import os
-import shutil
-import subprocess
 import tempfile
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from vortex.day1_master_xpts import (
-    MAX_FORECAST_BYTES, MASTER_ORIGIN, canonical_view, instant, verify_master_checkout,
-)
+from vortex.day1_master_xpts import instant
+from video_studio.independent_runtime import calculate_local_forecast
+from video_studio.local_forecast_view import local_forecast_view
 from vortex.day1_preflight import fetch_json
 
 
@@ -57,27 +52,6 @@ def validate_history(document):
     return document
 
 
-def checkout_master(destination):
-    """One read-only main checkout with full ancestry for the existing provenance gate."""
-    destination = Path(destination)
-    if destination.exists():
-        raise FileExistsError(destination)
-    for attempt in range(3):
-        try:
-            subprocess.run(
-                ["git", "clone", "--filter=blob:none", "--no-tags", "--single-branch",
-                 "--branch", "main", MASTER_ORIGIN, str(destination)],
-                check=True, timeout=240, capture_output=True,
-                env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
-            )
-            return destination / "exports" / "topic3_current"
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            if destination.exists():
-                shutil.rmtree(destination)
-            if attempt == 2:
-                raise RuntimeError("Unable to obtain current MY-FPL-DATA checkout") from None
-            time.sleep(2 ** attempt)
-
 
 def write_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, allow_nan=False,
@@ -89,8 +63,8 @@ def digest(path):
 
 
 def stage(destination, *, forecast=True, review_gameweeks=(), fetch=fetch_json,
-          master_directory=None):
-    """Build a complete local edition or leave no output. Historical-only runs need no master."""
+          provider_directory=None):
+    """Build a complete local edition or leave no output. No MY-FPL-DATA runtime link."""
     destination = Path(destination).resolve()
     if destination.exists():
         raise FileExistsError(destination)
@@ -98,11 +72,6 @@ def stage(destination, *, forecast=True, review_gameweeks=(), fetch=fetch_json,
     with tempfile.TemporaryDirectory(prefix=".studio-stage-", dir=destination.parent) as temp:
         work = Path(temp) / "edition"
         work.mkdir()
-        # Obtain the master checkout first, then one official snapshot to validate against it.
-        export = None
-        if forecast:
-            export = (Path(master_directory) if master_directory is not None
-                      else checkout_master(Path(temp) / "master"))
         bootstrap = fetch("/bootstrap-static/")
         fixtures = fetch("/fixtures/")
         if (not isinstance(bootstrap, dict) or not bootstrap.get("elements")
@@ -122,16 +91,23 @@ def stage(destination, *, forecast=True, review_gameweeks=(), fetch=fetch_json,
                     "history_gameweeks": sorted(weeks), "forecast": None}
         if forecast:
             gw = next_gameweek(bootstrap, now)
-            receipt = json.loads((export / "receipt.json").read_bytes())
-            publication = verify_master_checkout(export, receipt)
-            with gzip.open(export / "current-predictions.json.gz", "rb") as stream:
-                raw = stream.read(MAX_FORECAST_BYTES + 1)
-            verified_at = datetime.now(timezone.utc)
-            canonical_view(raw, receipt, bootstrap, fixtures, gw, now=verified_at)
+            year=int(next(e["deadline_time"] for e in bootstrap["events"] if e["id"]==1)[:4])
+            season=f"{year}-{(year+1)%100:02d}"
+            receipt, raw, provenance=calculate_local_forecast(Path(__file__).with_name("vendor"),gw,season,
+                                                              provider_root=provider_directory)
+            # Recheck the live roster and fixture schedule after the calculation, before staging.
+            latest_bootstrap, latest_fixtures=fetch("/bootstrap-static/"),fetch("/fixtures/")
+            verified_at=datetime.now(timezone.utc)
+            if next_gameweek(latest_bootstrap,verified_at)!=gw:
+                raise ValueError("Upcoming deadline changed during local calculation")
+            local_forecast_view(raw,receipt,latest_bootstrap,latest_fixtures,gw,now=verified_at)
+            # Preserve the original observed snapshot for historical reports; refuse schedule/roster drift.
+            local_forecast_view(raw,receipt,bootstrap,fixtures,gw,now=verified_at)
             (work / "forecast.json").write_bytes(raw)
             write_json(work / "receipt.json", receipt)
             manifest["forecast"] = {
-                "gameweek": gw, "publication_commit": publication,
+                "gameweek": gw, "source_mode": provenance["source_mode"],
+                "provider_commit": provenance["provider_commit"],
                 "engine_commit": receipt["engine_commit"], "run_id": receipt["run_id"],
                 "calculated_at": receipt["calculated_at"], "deadline": receipt["target_deadline"],
                 "verified_at": verified_at.isoformat(),

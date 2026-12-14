@@ -9,7 +9,7 @@ from scipy.optimize import milp, Bounds, LinearConstraint
 from scipy.sparse import coo_matrix
 from video_studio.chip_math_core import plan_reference_chips, fixture_calendar
 from video_studio.snapshot import verify_local
-from vortex.day1_master_xpts import canonical_view
+from video_studio.local_forecast_view import local_forecast_view
 
 QUOTAS={1:2,2:5,3:5,4:3}; START_MINIMUM={1:1,2:3,3:2,4:1}; BUDGET=1000
 CHIPS=('bboost','wildcard','freehit','3xc')
@@ -95,7 +95,7 @@ def from_snapshot(directory, **options):
     if not manifest['forecast']: raise ValueError('Chip planning requires a verified forecast')
     def read(name):return json.loads((root/name).read_bytes())
     bootstrap=read('bootstrap.json')
-    view=canonical_view((root/'forecast.json').read_bytes(),read('receipt.json'),bootstrap,read('fixtures.json'),manifest['forecast']['gameweek'],now=datetime.now(timezone.utc))
+    view=local_forecast_view((root/'forecast.json').read_bytes(),read('receipt.json'),bootstrap,read('fixtures.json'),manifest['forecast']['gameweek'],now=datetime.now(timezone.utc))
     return build_chip_plan(bootstrap,view,**options)
 
 

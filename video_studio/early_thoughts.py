@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 from video_studio.snapshot import stage, verify_local
-from vortex.day1_master_xpts import canonical_view
+from video_studio.local_forecast_view import local_forecast_view
 from video_studio.narration_settings import narration_contract
 
 
@@ -176,7 +176,7 @@ def build_from_snapshot(root, *, count=3):
     def read(name):
         return json.loads((root / name).read_bytes())
     bootstrap, official = read("bootstrap.json"), read("fixtures.json")
-    view = canonical_view((root / "forecast.json").read_bytes(), read("receipt.json"),
+    view = local_forecast_view((root / "forecast.json").read_bytes(), read("receipt.json"),
                           bootstrap, official, gw, now=datetime.now(timezone.utc))
     actual = {w: read(f"gw{w}-actual.json") for w in manifest["history_gameweeks"]}
     return build_story(bootstrap, view, actual, count=count)
