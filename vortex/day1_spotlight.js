@@ -131,7 +131,14 @@
   let note = null;
   let previousFocus = null;
   window.__seek = function(t) {
-    const now = originalSeek(t);
+    // The final hold is a single settled composition, not a continuation of
+    // metric pulses, card exits or any other time-dependent scene motion.
+    const requested = Math.min(Number(review.total), Math.max(0, Number(t) || 0));
+    const holdStart = Number(review.narration_end);
+    const finalHold = Number.isFinite(holdStart) && holdStart < Number(review.total)
+      && requested >= holdStart;
+    document.documentElement.dataset.vxFinalHold = String(finalHold);
+    const now = originalSeek(finalHold ? Number(review.total) : requested);
     const desk = (review.market_cards || []).some(card =>
       review.segments.some(s => s.id===card.segment_id && now>=s.t0 && now<s.t1));
     const pitchVisible = now > Number(review.timeline?.pitch_at ?? 0);
@@ -182,6 +189,17 @@
     note.style.transform = `translateX(${-28*(1-entry)**3}px)`;
     note.style.opacity = 1-(1-entry)**3;
     note.style.visibility = chart.note && elapsed>=2.35 ? 'visible' : 'hidden';
+    return now;
+  };
+
+  // Only hold captures need to wait for the settled compositor. Ordinary
+  // narration-driven frames keep their original seek and capture cadence.
+  window.__vxSeekFrame = async function(t) {
+    const now = window.__seek(t);
+    if (document.documentElement.dataset.vxFinalHold === 'true') {
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
     return now;
   };
 })();
