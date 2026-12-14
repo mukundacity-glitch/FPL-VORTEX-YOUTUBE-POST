@@ -235,12 +235,13 @@ def build_market(bootstrap, fixtures, projections, target, *, now):
         return dict(actions=actions, status=status, directory={})
     target_rows = [f for f in fixtures if f.get("event") == target]
     target_rows.sort(key=lambda f: (f.get("kickoff_time") or "9999", f.get("id", 0)))
-    matches = {}
+    matches, short_matches = {}, {}
     for f in target_rows:
         for side, other, venue in (("h", "a", "home"), ("a", "h", "away")):
             club, opponent = f.get("team_" + side), teams.get(f.get("team_" + other), {})
             if club in teams and opponent.get("name"):
                 matches.setdefault(club, []).append((opponent["name"], venue))
+                short_matches.setdefault(club, []).append((opponent.get("short_name") or opponent["name"], venue))
 
     directory = {}
     for pid, p in players.items():
@@ -252,7 +253,7 @@ def build_market(bootstrap, fixtures, projections, target, *, now):
         directory[pid] = dict(id=pid, name=p["web_name"],
                               full_name=" ".join(str(p.get(k) or "") for k in ("first_name", "second_name")).strip() or p["web_name"],
                               club=team.get("short_name") or "—", club_id=p.get("team"),
-                              fixtures=games, xpts=xpts if xpts is not None and xpts >= 0 else None,
+                              fixtures=games, short_fixtures=short_matches.get(p.get("team"), games), xpts=xpts if xpts is not None and xpts >= 0 else None,
                               price=p["now_cost"] / 10 if type(p.get("now_cost")) is int else None,
                               code=p.get("code"), team_code=team.get("code"), pos={1:"GK",2:"DEF",3:"MID",4:"FWD"}.get(p.get("element_type"), "—"))
     nxt = [e for e in bootstrap.get("events", []) if e.get("is_next") is True]
@@ -284,8 +285,8 @@ def build_market(bootstrap, fixtures, projections, target, *, now):
     return dict(actions=actions, status=status, directory=directory)
 
 
-def _fixtures(row, *, voice=False):
-    games = row.get("fixtures", [])
+def _fixtures(row, *, voice=False, compact=False):
+    games = row.get("short_fixtures", row.get("fixtures", [])) if compact else row.get("fixtures", [])
     if not games:
         return "no scheduled fixture" if voice else "BLANK"
     if voice:
@@ -352,7 +353,7 @@ def render(board, cues, duration, visual, header, footer, base_css):
         for rank, p in enumerate(rows, 1):
             v = signal(p)
             body.append(f'<div class="row" data-player="{int(p["id"])}"><span class="rank">{rank:02d}</span>'
-                        f'<div class="bio">{identity(p)}</div><span class="fixture">{_esc(_fixtures(p))}</span>'
+                        f'<div class="bio">{identity(p)}</div><span class="fixture">{_esc(_fixtures(p, compact=True))}</span>'
                         f'<b class="xpts">{pts(p)}</b><b class="signal">{_esc(v)}</b></div>')
         empty = f'<p class="empty">{_esc(missing)}</p>' if not rows else ""
         return (f'<section class="panel"><h2>{_esc(title)}</h2>'
@@ -417,7 +418,7 @@ h2{font:900 49px/.98 'Bebas Neue',Impact,sans-serif;letter-spacing:1px;color:#7b
 .colhead span:nth-child(2),.colhead span:nth-child(3){text-align:left}
 .row{height:78px;flex:none;background:#10253c;border-radius:12px;border:2px solid #28445a}
 .row.active{background:#194653;border-color:#6ef2ef}.rank{color:#7ff0ec;text-align:center;font-size:32px;font-weight:800}
-.bio,.fixture{min-width:0}.bio{display:grid;gap:2px}.name{font:900 37px/.94 'Bebas Neue',Impact,sans-serif;overflow-wrap:anywhere}
+.bio,.fixture{min-width:0}.bio{display:grid;gap:2px}.name{font:900 37px/.94 'Bebas Neue',Impact,sans-serif;display:block;white-space:nowrap;min-width:0}
 .bio small{font-size:20px;color:#a9c8d6}.fixture{font-size:25px;font-weight:650;line-height:1.08;overflow-wrap:anywhere}
 .xpts,.signal{text-align:center;white-space:nowrap;font-size:29px;color:#ffda77}.signal{color:#d4e8f1}
 .market .row,.market .colhead{grid-template-columns:34px minmax(100px,.95fr) minmax(105px,1fr) 86px 105px;gap:6px;padding-inline:6px}
@@ -454,6 +455,15 @@ SCRIPT = """<script>
    standby.style.visibility=active?'hidden':'visible';
    if(!still) requestAnimationFrame(frame);
  }
+ function fitRows(){
+   for(const name of document.querySelectorAll('.row .name')){
+     let size=37;
+     while(name.scrollWidth>name.clientWidth && size>22){
+       name.style.fontSize=(--size)+'px';
+     }
+   }
+ }
+ (document.fonts?.ready || Promise.resolve()).then(fitRows);
  frame();
 })();
 </script>"""
