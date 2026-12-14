@@ -300,17 +300,17 @@ h1{font:900 110px/.88 'Bebas Neue',Impact,sans-serif;margin:0;letter-spacing:3px
 .ranking{grid-template-columns:1fr 1fr}.market{grid-template-columns:repeat(3,minmax(0,1fr))}
 .panel{min-width:0;min-height:0;overflow:hidden;border:2px solid #315873;border-radius:20px;background:#091c30;padding:13px;display:flex;flex-direction:column;gap:6px}
 h2{font:900 49px/.98 'Bebas Neue',Impact,sans-serif;letter-spacing:1px;color:#7be8ef;margin:0;padding:10px 9px 8px}
-.market h2{min-height:64px;font-size:35px;line-height:1.02;color:#ffd886;overflow-wrap:normal}
+.market h2{min-height:64px;font-size:32px;line-height:1.05;color:#ffd886;overflow-wrap:anywhere}
 .row,.colhead{display:grid;grid-template-columns:55px minmax(150px,1.1fr) minmax(115px,1fr) 115px 155px;gap:9px;min-width:0;align-items:center;padding:2px 9px}
 .colhead{min-height:38px;letter-spacing:.3px;font-size:23px;font-weight:800;color:#a7c3d2;text-align:center}
 .colhead span:nth-child(2),.colhead span:nth-child(3){text-align:left}
 .row{height:78px;flex:none;background:#10253c;border-radius:12px;border:2px solid #28445a}
 .row.active{background:#194653;border-color:#6ef2ef}.row.parked{box-shadow:inset 5px 0 #ffd886;border-color:#ffd886}.rank{color:#7ff0ec;text-align:center;font-size:32px;font-weight:800}
 .bio,.fixture{min-width:0}.bio{display:grid;gap:2px}.name{font:900 37px/.94 'Bebas Neue',Impact,sans-serif;display:block;white-space:nowrap;min-width:0}
-.bio small{font-size:20px;color:#a9c8d6}.fixture{font-size:25px;font-weight:650;line-height:1.08;overflow-wrap:anywhere}
+.bio small{font-size:20px;color:#a9c8d6;overflow-wrap:anywhere}.fixture{font-size:25px;font-weight:650;line-height:1.08;overflow-wrap:anywhere}
 .xpts,.signal{text-align:center;white-space:nowrap;font-size:29px;color:#ffda77}.signal{color:#d4e8f1}
 .market .row,.market .colhead{grid-template-columns:34px minmax(100px,.95fr) minmax(105px,1fr) 86px 105px;gap:6px;padding-inline:6px}
-.market .row{height:93px}.market .colhead{font-size:19px}.market .signal,.market .xpts{font-size:23px}
+.market .row{height:84px}.market .colhead{font-size:19px}.market .signal,.market .xpts{font-size:23px}
 .empty{margin:16px 8px;color:#ffd886;font-size:28px;font-weight:750;line-height:1.15}
 .elite{position:absolute;left:70px;right:70px;bottom:179px;height:37px;color:#ffdc8d;font-size:27px;font-weight:750;text-align:center}
 """
@@ -325,10 +325,7 @@ SCRIPT = """<script>
  const targets=new Map(rows.map(row=>[key(row),row]));
  const beats=cards.map(el=>({el,id:key(el),start:Number(el.dataset.start),end:Number(el.dataset.end)}));
  let zero=null,lastBeat=null,lastRow=null,lastParked=null;
- function frame(){
-   if(!still&&isVideo&&!root.classList.contains('vx-run')){requestAnimationFrame(frame);return}
-   if(zero===null) zero=performance.now();
-   const t=(performance.now()-zero)/1000;
+ function draw(t){
    const current=still?beats[0]:beats.find(beat=>t>=beat.start&&t<beat.end);
    if(lastBeat!==current){if(lastBeat) lastBeat.el.style.opacity='0';lastBeat=current;}
    const row=current?targets.get(current.id):null;
@@ -349,6 +346,14 @@ SCRIPT = """<script>
    const parkedRow=parked?targets.get(parked.id):null;
    if(lastParked!==parkedRow){lastParked?.classList.remove('parked');parkedRow?.classList.add('parked');lastParked=parkedRow;}
    standby.style.visibility=current?'hidden':'visible';
+ }
+ let manual=false;
+ window.__ownershipSeek=t=>{manual=true;draw(Math.max(0,Number(t)||0));};
+ function frame(){
+   if(manual) return;
+   if(!still&&isVideo&&!root.classList.contains('vx-run')){requestAnimationFrame(frame);return}
+   if(zero===null) zero=performance.now();
+   draw((performance.now()-zero)/1000);
    if(!still) requestAnimationFrame(frame);
  }
  function fitRows(){
@@ -357,6 +362,7 @@ SCRIPT = """<script>
      while(name.scrollWidth>name.clientWidth && size>22){
        name.style.fontSize=(--size)+'px';
      }
+     if(name.scrollWidth>name.clientWidth){name.style.whiteSpace='normal';name.style.overflowWrap='anywhere';}
    }
  }
  (document.fonts?.ready || Promise.resolve()).then(fitRows);
