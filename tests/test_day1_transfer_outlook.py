@@ -233,7 +233,7 @@ class SpokenMarketCardTests(unittest.TestCase):
         self.assertAlmostEqual(right, 6.96583, places=4)
         self.assertAlmostEqual(top, 27.73620, places=4)
         card_left = 100 - right - 33.8*sx
-        # Existing left padding is 116px at 3840px; editorial lane ends at 57vw.
+        # Existing left padding is 116px at 3840px; editorial lane ends at 57% of the fixed design width.
         self.assertGreater(card_left, 57+116/3840*100)
         self.assertLess(top+59*sy, 90)
 
@@ -246,9 +246,9 @@ class SpokenMarketCardTests(unittest.TestCase):
             html = render(board, [], assets, [], "", player_cues=[{"player":1, "start":1, "end":4}])
         self.assertIn('class="intro-premium-card" id="market-player-1"', html)
         self.assertIn('15.2%', html)
-        self.assertIn('main.with-spoken-player{width:57vw}', html)
+        self.assertIn('main.with-spoken-player{width:2188.8px}', html)
         self.assertNotIn('id="market-player-2"', html)
-        self.assertIn('intro-premium-card{position:absolute;right:4.3vw;top:28vh;width:33.8vw;min-height:59vh', html)
+        self.assertIn('intro-premium-card{position:absolute;right:165.120000px;top:604.800000px;width:1297.920000px;min-height:1274.400000px', html)
 
 
 class ComparisonPlanTests(unittest.TestCase):

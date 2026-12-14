@@ -80,7 +80,7 @@ main.decision-active>.panel{visibility:hidden}
    and tables keep their content in a non-overlapping left lane. */
 #market-speaking-player .intro-premium-card{z-index:3;right:var(--card-right);top:var(--card-top);transform-origin:top right}
 #market-speaking-player .intro-premium-card[hidden]{display:none!important}
-main.with-spoken-player{width:57vw}
+main.with-spoken-player{width:2188.8px}
 main.with-spoken-player .market-strip{gap:14px;padding:18px}
 main.with-spoken-player .decision-pair{gap:18px}
 main.with-spoken-player .decision-data{padding:20px 24px}
@@ -216,3 +216,8 @@ main.with-spoken-player .price-progress small{font-size:23px}
 /* The narrated-player overlay is not a body grid row. Keep it out of flow
    so the footer occupies its reserved track and all eleven market rows fit. */
 #market-speaking-player{position:absolute;inset:0;pointer-events:none}
+
+/* Cell 20 scales the 3840x2160 body into the output viewport and resets its
+   padding. Keep the authored Market safe area in design pixels, overriding
+   only that generic reset. The outer body transform remains untouched. */
+body.market-outlook{padding:162px 116px 116px!important}
