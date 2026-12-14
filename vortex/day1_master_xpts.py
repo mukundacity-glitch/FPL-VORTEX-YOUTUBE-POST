@@ -85,6 +85,7 @@ def validate_edition(doc, bootstrap, fixtures, gw, *, now=None):
 
 def validate_coverage(doc, bootstrap, fixtures, gw):
     """Verify the actual official schedule and exact player fixture/week totals."""
+    cutoff = instant(doc["cutoff"])
     players = {int(p["id"]): p for p in bootstrap["elements"]}
     if len(players) != len(bootstrap["elements"]):
         raise ValueError("Duplicate official player ID")
