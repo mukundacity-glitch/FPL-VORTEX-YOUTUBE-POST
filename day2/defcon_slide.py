@@ -45,16 +45,31 @@ def _weekly(document):
     return packed
 
 
-def board(bootstrap, forecasts, next_gw, *, fetch):
+def _has_result(fixture):
+    return ((fixture.get("finished") is True or fixture.get("finished_provisional") is True)
+            and _integer(fixture.get("team_h_score")) is not None
+            and _integer(fixture.get("team_a_score")) is not None)
+
+
+def board(bootstrap, forecasts, next_gw, *, fetch, fixtures=()):
     weeks = completed(bootstrap)
+    candidate = (weeks[-1] if weeks else 0) + 1
+    matches = [row for row in fixtures if row.get("event") == candidate]
+    results = [row for row in matches if _has_result(row)]
+    provisional = (candidate < int(next_gw) and bool(results)
+                   and any(e.get("id") == candidate for e in bootstrap["events"]))
+    if provisional:
+        weeks.append(candidate)
     n = weeks[-1] if weeks else 0
+    meta = dict(provisional=provisional, coverage=(len(results), len(matches)) if provisional else None)
+    observed_teams = {f.get(k) for f in results for k in ("team_h", "team_a")} - {None}
     header = [f"GW1–GW{n-2}" if n > 2 else "—", f"GW{n-1}" if n > 1 else "—", f"GW{n}" if n else "—"]
     try:
         with ThreadPoolExecutor(max_workers=4) as pool:
             actual = list(pool.map(lambda week: _weekly(fetch(week)), weeks))
     except (OSError, ValueError) as error:
         print(f"[DAY 2] DEFCON official totals unavailable ({type(error).__name__})")
-        return dict(n=n, target=int(next_gw), headers=header, rows=[])
+        return dict(n=n, target=int(next_gw), headers=header, rows=[], **meta)
     rows = []
     for p in bootstrap["elements"]:
         pid, pos = p.get("id"), POSITIONS.get(p.get("element_type"))
@@ -73,11 +88,14 @@ def board(bootstrap, forecasts, next_gw, *, fetch):
         dc_past, min_past = sum(r[0] for r in past), sum(r[1] for r in past)
         f = forecasts.get(pid)
         chance = _estimate(p.get("chance_of_playing_next_round"), 100)
+        latest = records[-1] if records else None
+        if provisional and latest == (0, 0, 0) and p.get("team") not in observed_teams:
+            latest = None  # Do not display a pending fixture as a confirmed zero.
         rows.append(dict(id=pid, name=name, full_name=" ".join(str(p.get(k) or "") for k in ("first_name","second_name")).strip() or name,
                          pos=pos, price=cost / 10, status=p.get("status"), official_chance=chance,
                          average=90 * dc_past / min_past if min_past else None,
                          previous=records[-2][0] if n >= 2 and records[-2] else None,
-                         latest=records[-1][0] if records and records[-1] else None,
+                         latest=latest[0] if latest is not None else None,
                          minutes=minutes / n, starts=sum(r[2] > 0 for r in observed),
                          total_actions=actions, rate=90 * actions / minutes,
                          xmins=_estimate(getattr(f, "next_minutes", None)),
@@ -85,7 +103,7 @@ def board(bootstrap, forecasts, next_gw, *, fetch):
     # Rank by sustained official actions, so a one-minute cameo cannot top the board.
     # The displayed historical DC/90 is still an unadjusted rate over its own window.
     rows.sort(key=lambda row: (-row["total_actions"], -row["rate"], -row["minutes"], row["id"]))
-    return dict(n=n, target=int(next_gw), headers=header,
+    return dict(n=n, target=int(next_gw), headers=header, **meta,
                 rows=[dict(row, rank=i) for i, row in enumerate(rows[:20], 1)] if len(rows) >= 20 else [])
 
 
@@ -95,6 +113,10 @@ def narration(packet):
         return ("Defensive contributions and expected minutes. There is not enough settled official data to rank players yet.", [])
     start = (f"Defensive contributions and expected minutes. This table ranks players by total defensive actions "
              f"through Gameweek {n}. The last two columns of defensive data show actual counts, not point forecasts.")
+    if packet.get("provisional"):
+        played, scheduled = packet["coverage"]
+        start += (f" Gameweek {n} is provisional, with {played} of {scheduled} fixtures at full time. "
+                  "The rankings, minutes and starts include official data available so far.")
     segments, anchors = [start], []
     for row in packet["rows"][:3]:
         anchor = f"Number {('one','two','three')[row['rank']-1]} is {row['full_name']}"
@@ -127,8 +149,9 @@ def render(packet, cues, duration, visual, fonts=""):
     cuts = {i + 1: (t, cues[i + 1] if i + 1 < len(cues) else min(duration, t + 18))
             for i, t in enumerate(cues)}
     heads = 'PLAYER IDENTITY', *packet["headers"], 'MIN', 'START'
-    header = "".join(f"<b>{e(h)}" + ("<small>DC/90</small>" if i == 1 else "") + "</b>"
-                     for i, h in enumerate(heads))
+    header = "".join(f"<b>{e(h)}" + ("<small>DC/90</small>" if i == 1 else
+                     '<small style="color:#ffd05c">PROVISIONAL</small>' if i == 3 and packet.get("provisional")
+                     else "") + "</b>" for i, h in enumerate(heads))
 
     def player(r):
         fields = [_display(r["average"], ".1f"), _display(r["previous"]), _display(r["latest"]),
@@ -179,11 +202,15 @@ def render(packet, cues, duration, visual, fonts=""):
     fit = """<script>document.fonts.ready.then(()=>{for(const el of document.querySelectorAll('.name')){
       let size=46;while(el.scrollWidth>el.clientWidth&&size>20){size-=1;el.style.fontSize=size+'px';}
     }});</script>"""
+    coverage = ""
+    if packet.get("provisional"):
+        played, scheduled = packet["coverage"]
+        coverage = f' · GW{packet["n"]} provisional ({played}/{scheduled} at full time)'
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>DEFCON Players</title>'
             f'<style>{fonts}{css}</style></head><body><header><div><div class="eyebrow">FPL VORTEX / DAY 2</div>'
             '<h1>DEFCON PLAYERS &amp; EXPECTED MINUTES</h1></div>'
             f'<div class="round">GW{packet["target"]} PREVIEW</div></header><main>{groups}</main>{none}'
-            '<footer><span>Ranked by total defensive actions · GW columns are actual defensive actions · Starts count gameweeks with a start</span>'
+            f'<footer><span>Ranked by total defensive actions · Starts count gameweeks with a start{coverage}</span>'
             '<span class="source">OFFICIAL FPL / VORTEX V3</span></footer>'
             f'{fit}</body></html>')
 
@@ -226,7 +253,7 @@ def patch_cells(payload):
 from day2.shared import get_json as _vx_def_get
 if SCENE_SELECTION.get("scene_02_expected_minutes", False):
     _vx_def_data = _vx_def_board(_day2_frozen("bootstrap"), _vx_day2_math.players,
-        int(target_gw), fetch=lambda gw: _vx_def_get(f"https://fantasy.premierleague.com/api/event/{gw}/live/"))
+        int(target_gw), fixtures=_day2_frozen("fixtures"), fetch=lambda gw: _vx_def_get(f"https://fantasy.premierleague.com/api/event/{gw}/live/"))
     scene2_narration, _vx_def_anchors = _vx_def_speech(_vx_def_data)
     scene2_audio_path = os.path.join(AUDIO_DIR, "scene_02_ryan.mp3")
     asyncio.run(vx_generate_voiceover(scene2_narration, scene2_audio_path, mood="analysis", context="Scene 2 DEFCON players"))
