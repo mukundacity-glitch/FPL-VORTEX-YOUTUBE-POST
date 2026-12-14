@@ -60,3 +60,33 @@ class DefconTests(unittest.TestCase):
         self.assertEqual(packet["rows"], [])
         self.assertIn("settled official data", narration(packet)[0])
         verify(packet, [], 15)
+
+    def test_provisional_week_automatically_advances_then_settles(self):
+        b, f, fetch = sample()
+        for p in b["elements"]:
+            p["team"] = 3 if p["id"] == 22 else 1
+        fixtures = [dict(event=5, finished=False, finished_provisional=True,
+                         team_h=1, team_a=2, team_h_score=0, team_a_score=0),
+                    dict(event=5, finished=False, finished_provisional=False,
+                         team_h=3, team_a=4, team_h_score=None, team_a_score=None)]
+        def live_fetch(gw):
+            if gw != 5:
+                return fetch(gw)
+            data = fetch(4)
+            data["elements"][-1]["stats"].update(defensive_contribution=0, minutes=0, starts=0)
+            return data
+
+        # A scoreless or future fixture cannot advance the snapshot.
+        self.assertEqual(board(b, f, 6, fetch=fetch, fixtures=fixtures[1:])["n"], 4)
+        self.assertEqual(board(b, f, 5, fetch=fetch, fixtures=fixtures)["n"], 4)
+        packet = board(b, f, 6, fetch=live_fetch, fixtures=fixtures)
+        self.assertEqual(packet["headers"], ["GW1–GW3", "GW4", "GW5"])
+        self.assertEqual(packet["coverage"], (1, 2))
+        self.assertTrue(packet["provisional"])
+        self.assertIsNone(next(r for r in packet["rows"] if r["id"] == 22)["latest"])
+        self.assertIn("1 of 2 fixtures", narration(packet)[0])
+        self.assertIn("PROVISIONAL", render(packet, [8, 16, 26], 40, lambda _: {}))
+        b["events"][-1].update(finished=True, data_checked=True)
+        settled = board(b, f, 6, fetch=live_fetch, fixtures=fixtures)
+        self.assertEqual(settled["n"], 5)
+        self.assertFalse(settled["provisional"])
