@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 from html import escape
 import json
+import re
 from pathlib import Path
 
 from .day1_player_hero import number
@@ -455,6 +456,18 @@ def market_card_fit():
     return right * 100, top * 100, ix / mx, iy / my
 
 
+def market_design_css(css):
+    """Freeze shared viewport units to the native 4K canvas for Cell 20.
+
+    The intro uses the real output viewport; Market uses a transformed fixed
+    canvas. Resolve the shared card's lengths at 3840x2160 before that scale,
+    rather than shrinking them a second time on draft renders.
+    """
+    return re.sub(r"(\d+(?:\.\d+)?)(vw|vh)\b",
+                  lambda m: f"{float(m[1]) * (38.4 if m[2] == 'vw' else 21.6):.6f}px",
+                  css)
+
+
 def render(board, cues, assets, captions, logo, *, player_cues=()):
     from .day1_club_palette import club_colour
     def identity(player, index):
@@ -552,7 +565,7 @@ def render(board, cues, assets, captions, logo, *, player_cues=()):
         from .day1_intro_feature import player_card
         from .day1_spotlight import broadcast_fonts
 
-        css += broadcast_fonts() + Path(__file__).with_name("day1_premium_card.css").read_text(encoding="utf-8")
+        css += broadcast_fonts() + market_design_css(Path(__file__).with_name("day1_premium_card.css").read_text(encoding="utf-8"))
         players = spoken_card_players(board)
         cards = []
         for pid in dict.fromkeys(cue["player"] for cue in player_cues):
@@ -567,12 +580,12 @@ def render(board, cues, assets, captions, logo, *, player_cues=()):
                 price=f"£{price:.1f}m" if price is not None else "",
             ), element_id=f"market-player-{pid}"))
         right, top, fit_x, fit_y = market_card_fit()
-        spoken_cards = (f'<div id="market-speaking-player" style="--card-right:{right:.6f}vw;'
-                        f'--card-top:{top:.6f}vh;--card-fit-x:{fit_x:.8f};--card-fit-y:{fit_y:.8f}">'
+        spoken_cards = (f'<div id="market-speaking-player" style="--card-right:{right * 38.4:.6f}px;'
+                        f'--card-top:{top * 21.6:.6f}px;--card-fit-x:{fit_x:.8f};--card-fit-y:{fit_y:.8f}">'
                         + "".join(cards) + '</div>')
     payload = json.dumps({"cues": cues, "captions": captions, "playerCues": player_cues}).replace("<", "\\u003c")
     return f'''<!doctype html><html lang="en"><meta charset="utf-8"><style>{css}</style>
-    <body><header>{logo}<div><span>FPL VORTEX</span><span class="market-handle">@FPLVORTEX</span><h1>Market Outlook</h1></div>
+    <body class="market-outlook"><header>{logo}<div><span>FPL VORTEX</span><span class="market-handle">@FPLVORTEX</span><h1>Market Outlook</h1></div>
     <strong>GAMEWEEK {board['gameweek']}</strong></header>
     <main>{clock_strip}{market_strip}{table("in", "TRANSFER IN", "Highest transfer volume", "risers", "rise", "PRICE RISERS")}
     {table("out", "TRANSFER OUT", "Net-loss leaders", "fallers", "fall", "PRICE FALLERS")}{comparisons}</main>{spoken_cards}
@@ -612,7 +625,7 @@ def render(board, cues, assets, captions, logo, *, player_cues=()):
         if(active){{
           const ease=1-(1-Math.min(1,Math.max(0,(t-playerCue.start)/.22)))**3;
           card.style.opacity=String(ease);
-          card.style.transform=`translateX(${{(1-ease)*2}}vw) scale(var(--card-fit-x),var(--card-fit-y))`;
+          card.style.transform=`translateX(${{(1-ease)*76.8}}px) scale(var(--card-fit-x),var(--card-fit-y))`;
         }}
       }}
       caption.textContent=captions.find(c=>t>=c.start&&t<c.end)?.text||"";
