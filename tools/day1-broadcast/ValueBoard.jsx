@@ -58,11 +58,19 @@ function HeroCard({player, opacity, lift, elapsed}) {
   const trendProgress = interpolate(elapsed, [0, .55], [0, 1],
     {easing: revealEasing, extrapolateLeft:'clamp', extrapolateRight:'clamp'});
   return <article className="vb-hero" style={{opacity, transform: 'translateY(' + lift + 'px)'}} aria-label={player.name}>
+    <div className="vb-review-card">
     {player.portrait && <Img className="vb-hero-photo" src={staticFile(player.portrait.slice(1))} alt=""/>}
     <header className="vb-hero-title">
       {player.clubLogo && <Img src={staticFile(player.clubLogo.slice(1))} alt=""/>}
-      <div><h2>{player.name}</h2><p>{player.clubSpeechName || player.clubShortName} · {positionName[player.position]}</p></div>
+      <div><h2 style={{fontSize:Math.min(56, 800 / Math.max(1, player.name.length * .54))}}>{player.name}</h2></div>
     </header>
+    <div className="vb-review-meta">{player.clubSpeechName || player.clubShortName} · {positionName[player.position]}<span>£{player.price.toFixed(1)}m{player.ownership != null ? `  /  ${player.ownership.toFixed(1)}% owned` : ""}</span></div>
+    <div className="vb-review-metrics"><dl>{stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{typeof value === 'number' && !Number.isInteger(value) ? value.toFixed(2) : value}</dd></div>)}</dl></div>
+    {player.fixtures?.length > 0 && <ul className="vb-hero-fixtures" aria-label="Upcoming fixtures">
+      {player.fixtures.slice(0, 6).map(fixture => <li key={fixture.id} data-fdr={fixture.fdr || undefined}>
+        <span>{fixture.opponentShortName} ({fixture.venue})</span><small>GW {fixture.gw}</small></li>)}
+    </ul>}
+    </div>
     <div className="vb-hero-stats">
       <div className="vb-hero-price"><b>£{player.price.toFixed(1)}m</b><b>{player.nextGwXpts.toFixed(1)} xPts</b>
         {player.ownership != null && <b>{player.ownership.toFixed(1)}% owned</b>}</div>
@@ -71,16 +79,11 @@ function HeroCard({player, opacity, lift, elapsed}) {
         <span>EXPECTED MINUTES <b>{player.expectedMinutesNextGW == null ? '—' : Math.round(player.expectedMinutesNextGW)}</b></span>
         <span>xPts / £m <b>{player.xPtsPerMillion == null ? '—' : Number(player.xPtsPerMillion).toFixed(2)}</b></span>
       </div>
-      <dl>{stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{typeof value === 'number' && !Number.isInteger(value) ? value.toFixed(2) : value}</dd></div>)}</dl>
       <div className="vb-hero-trends">
         <TrendBars title="RECENT POINTS" rows={recent} mode="actual" progress={trendProgress} maxValue={trendMax}/>
         <TrendBars title="PROJECTED xPts" rows={projected} mode="model" progress={trendProgress} maxValue={trendMax}/>
       </div>
     </div>
-    {player.fixtures?.length > 0 && <ul className="vb-hero-fixtures" aria-label="Upcoming fixtures">
-      {player.fixtures.slice(0, 6).map(fixture => <li key={fixture.id} data-fdr={fixture.fdr || undefined}>
-        <span>{fixture.opponentShortName} ({fixture.venue})</span><small>GW {fixture.gw}</small></li>)}
-    </ul>}
   </article>;
 }
 
