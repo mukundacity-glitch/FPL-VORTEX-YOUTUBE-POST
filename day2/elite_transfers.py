@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import json
 from threading import Event, Lock
 from time import monotonic
+from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 BASE = "https://fantasy.premierleague.com/api/"
@@ -69,25 +70,37 @@ def _reader():
     mutex, stopped = Lock(), Event()
     next_request = started
 
-    def get(path):
+    def send(path):
         nonlocal next_request
+        with mutex:
+            now = monotonic()
+            if stopped.is_set() or max(now, next_request) >= started + BUDGET:
+                raise TimeoutError("Top 1K transfer read budget exhausted")
+            if stopped.wait(max(0, next_request - now)):
+                raise TimeoutError("Top 1K read stopped")
+            next_request = monotonic() + MIN_SPACING
+        with build_opener(_NoRedirect()).open(Request(BASE + path, headers={
+            "User-Agent": "FPL-Vortex-Day2", "Accept": "application/json",
+        }), timeout=8) as response:
+            raw = response.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            raise ValueError("Oversize official response")
+        return json.loads(raw)
+
+    def get(path):
         try:
-            with mutex:
-                now = monotonic()
-                if stopped.is_set() or max(now, next_request) >= started + BUDGET:
-                    raise TimeoutError("Top 1K transfer read budget exhausted")
-                if stopped.wait(max(0, next_request - now)):
-                    raise TimeoutError("Top 1K read stopped")
-                next_request = monotonic() + MIN_SPACING
-            with build_opener(_NoRedirect()).open(Request(BASE + path, headers={
-                "User-Agent": "FPL-Vortex-Day2", "Accept": "application/json",
-            }), timeout=8) as response:
-                raw = response.read(MAX_BYTES + 1)
-            if len(raw) > MAX_BYTES:
-                raise ValueError("Oversize official response")
-            return json.loads(raw)
+            try:
+                return send(path)
+            except HTTPError as error:
+                if error.code not in (500, 502, 503, 504):
+                    raise  # No retry on rate limits or missing data.
+            except (URLError, TimeoutError, ConnectionError):
+                pass
+            if stopped.wait(0.75):
+                raise TimeoutError("Top 1K read stopped")
+            return send(path)
         except (OSError, ValueError):
-            stopped.set()  # In particular, do not keep requesting after HTTP 429.
+            stopped.set()
             raise
 
     return get
