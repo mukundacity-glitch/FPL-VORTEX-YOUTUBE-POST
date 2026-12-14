@@ -2,6 +2,15 @@ name: Day 1
 
 on:
   workflow_dispatch:
+    inputs:
+      render_profile:
+        description: "Draft (480p / 10 FPS) or final (4K / 30 FPS)"
+        required: true
+        type: choice
+        default: final
+        options:
+          - draft
+          - final
   pull_request:
     paths:
       - "1_final_day1.py"
@@ -165,7 +174,7 @@ jobs:
 
     env:
       PYTHONUNBUFFERED: "1"
-      VORTEX_DAY1_RENDER_PROFILE: final
+      VORTEX_DAY1_RENDER_PROFILE: ${{ inputs.render_profile || 'final' }}
       VORTEX_DAY1_VIDEO_TARGET_SECONDS: "330"
       SOURCE_FILE: 1_final_day1.py
       VORTEX_DAY1_REVIEW_GW: ${{ needs.fpl-preflight.outputs.review }}
