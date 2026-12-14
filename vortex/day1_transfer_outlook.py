@@ -601,9 +601,12 @@ def render(board, cues, assets, captions, logo, *, player_cues=()):
       const playerCue=playerCues.find(c=>t>=c.start&&t<c.end);
       const main=document.querySelector("main");
       main.classList.toggle("decision-active",hasDecision);
-      main.classList.toggle("with-spoken-player",!!playerCue);
+      // Comparison screens already contain the complete player analysis.
+      const showSpoken = !!playerCue && !hasDecision && !!cue;
+      main.classList.toggle("with-spoken-player",showSpoken);
+      main.dataset.marketSide = showSpoken ? (/^(in|rise)-/.test(cue.row) ? "in" : "out") : "";
       for(const card of document.querySelectorAll("#market-speaking-player .intro-premium-card")){{
-        const active=card.id===`market-player-${{playerCue?.player}}`;
+        const active=showSpoken && card.id===`market-player-${{playerCue?.player}}`;
         card.hidden=!active;
         if(active){{
           const ease=1-(1-Math.min(1,Math.max(0,(t-playerCue.start)/.22)))**3;
