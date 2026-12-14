@@ -1240,6 +1240,31 @@ def _patch_hosted_edition(payload: dict, output: Path, input_root: Path, profile
         diff, shared.tokens(input_root)["fdr"]))
 
 
+def _sync_day2_agenda(payload: dict) -> None:
+    """Update the current-video agenda without touching the Day 3 teaser."""
+    cell = payload["cells"][4]
+    source = _cell_source(cell)
+    begin = source.index("scene1_agenda_items = [")
+    end = source.index("# Live Gameweek fixture strip", begin)
+    agenda = source[begin:end]
+    copy = (
+        ("TOP 20 • DEFCON AND STARTS", "TOP 20 • DEFCON, MINUTES & STARTS"),
+        ("TOP 1K EO WHEN AVAILABLE • LIVE OWNERSHIP FALLBACK", "RANK PRESSURE • BUY / SELL / HOLD"),
+        ("TOP LOW-OWNED RANK ACCELERATORS", "LOW-OWNED PICKS • MULTI-WEEK UPSIDE"),
+        ("TACTICAL AVOIDANCE • RISK BLUEPRINT", "WHERE POPULAR PICKS CARRY RISK"),
+    )
+    for before, after in copy:
+        if agenda.count(before) != 1:
+            raise ValueError("Day 2 agenda description anchor changed: " + before)
+        agenda = agenda.replace(before, after, 1)
+    source = source[:begin] + agenda + source[end:]
+    before = "defensive contributions and expected minutes, ownership pressure, "
+    after = "defensive contributions and expected minutes, ownership pressure and the buy, sell, hold board, "
+    if source.count(before) != 1:
+        raise ValueError("Day 2 agenda narration anchor changed")
+    _set_cell_source(cell, source.replace(before, after, 1))
+
+
 def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output: Path) -> dict:
     raw = notebook_path.read_bytes()
     shared.verify(raw, shared.PINS[shared.NOTEBOOK_PATH][1])
@@ -1266,6 +1291,11 @@ def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output
     patch_player_images(payload)
     from .defcon_slide import patch_cells as patch_defcon_slide
     patch_defcon_slide(payload)
+    from .ownership_attack import patch_cells as patch_ownership_attack
+    patch_ownership_attack(payload)
+    from .retired_rank_matrix import without_rank_matrix
+    without_rank_matrix(payload)
+    _sync_day2_agenda(payload)
     _audit_notebook(payload)
     return payload
 

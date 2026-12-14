@@ -5,7 +5,7 @@ from pathlib import Path
 
 SCENES = (
     "scene_01_intro", "scene_02_expected_minutes", "scene_03_split_screen",
-    "scene_04_top1k_matrix", "scene_05_top10_differentials",
+    "scene_05_top10_differentials",
     "scene_06_traps_blueprint", "scene_07_outro",
 )
 
@@ -17,6 +17,8 @@ def verify_current_scene_package(root: str | Path) -> dict:
     obj = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(obj, dict):
         raise RuntimeError("Day 2 scene data must be an object")
+    if "scene_04_top1k_matrix" in obj:
+        raise RuntimeError("Retired Day 2 Rank Matrix is still present")
     absent = [key for key in SCENES if key not in obj]
     if absent:
         raise RuntimeError("Day 2 scenes incomplete: " + ", ".join(absent))

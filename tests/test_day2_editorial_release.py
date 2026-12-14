@@ -82,15 +82,27 @@ class Day2EditorialTests(unittest.TestCase):
                          "Expert talk must not modify ranked model player cards")
         self.assertTrue(all(x["gw"] == 10 for x in got))
 
-    def test_verified_seven_scene_package(self):
+    def test_verified_six_scene_package(self):
         with TemporaryDirectory() as d:
             folder = Path(d) / "Data"
             folder.mkdir()
             (folder / "scene_data.json").write_text(json.dumps(model_data()), encoding="utf-8")
             context = verify_current_scene_package(d)
+        self.assertEqual(len(SCENES), 6)
+        self.assertNotIn("scene_04_top1k_matrix", SCENES)
         self.assertEqual(context["gameweek"], 10)
         self.assertEqual(len(context["expected_minutes_players"]), 4)
         self.assertEqual(len(context["differential_players"]), 3)
+
+    def test_stale_rank_matrix_package_fails_closed(self):
+        with TemporaryDirectory() as d:
+            folder = Path(d) / "Data"
+            folder.mkdir()
+            stale = model_data()
+            stale["scene_04_top1k_matrix"] = {"target_gw": 10}
+            (folder / "scene_data.json").write_text(json.dumps(stale), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "Retired Day 2 Rank Matrix"):
+                verify_current_scene_package(d)
 
     def test_mixed_gw_and_missing_roster_fail_closed(self):
         with TemporaryDirectory() as d:

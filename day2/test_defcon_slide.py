@@ -83,7 +83,15 @@ class DefconTests(unittest.TestCase):
         self.assertEqual(packet["headers"], ["GW1–GW3", "GW4", "GW5"])
         self.assertEqual(packet["coverage"], (1, 2))
         self.assertTrue(packet["provisional"])
-        self.assertIsNone(next(r for r in packet["rows"] if r["id"] == 22)["latest"])
+        pending = next(r for r in packet["rows"] if r["id"] == 22)
+        self.assertIsNone(pending["latest"])
+        self.assertEqual((pending["minutes"], pending["starts"], pending["minutes_weeks"]), (90, 3, 4))
+        played = next(r for r in packet["rows"] if r["id"] == 21)
+        self.assertEqual(played["minutes_weeks"], 5)
+        # A double with one played and one pending match cannot enter usage averages yet.
+        double = fixtures + [dict(event=5, finished=False, team_h=1, team_a=5)]
+        partial = board(b, f, 6, fetch=live_fetch, fixtures=double)
+        self.assertEqual(next(r for r in partial["rows"] if r["id"] == 21)["minutes_weeks"], 4)
         self.assertIn("1 of 2 fixtures", narration(packet)[0])
         self.assertIn("PROVISIONAL", render(packet, [8, 16, 26], 40, lambda _: {}))
         b["events"][-1].update(finished=True, data_checked=True)

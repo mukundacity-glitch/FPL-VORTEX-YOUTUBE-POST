@@ -63,6 +63,8 @@ def board(bootstrap, forecasts, next_gw, *, fetch, fixtures=()):
     n = weeks[-1] if weeks else 0
     meta = dict(provisional=provisional, coverage=(len(results), len(matches)) if provisional else None)
     observed_teams = {f.get(k) for f in results for k in ("team_h", "team_a")} - {None}
+    pending_teams = {f.get(k) for f in matches if not _has_result(f) for k in ("team_h", "team_a")} - {None}
+    complete_teams = observed_teams - pending_teams
     header = [f"GW1–GW{n-2}" if n > 2 else "—", f"GW{n-1}" if n > 1 else "—", f"GW{n}" if n else "—"]
     try:
         with ThreadPoolExecutor(max_workers=4) as pool:
@@ -91,18 +93,25 @@ def board(bootstrap, forecasts, next_gw, *, fetch, fixtures=()):
         latest = records[-1] if records else None
         if provisional and latest == (0, 0, 0) and p.get("team") not in observed_teams:
             latest = None  # Do not display a pending fixture as a confirmed zero.
+        minutes_window = records
+        # A pending match (also the second leg of a double) is not a zero-minute outing.
+        if provisional and (p.get("team") not in complete_teams or latest is None):
+            minutes_window = records[:-1]
+        usage = [r for r in minutes_window if r is not None]
+        sample_weeks = len(minutes_window)
         rows.append(dict(id=pid, name=name, full_name=" ".join(str(p.get(k) or "") for k in ("first_name","second_name")).strip() or name,
                          pos=pos, price=cost / 10, status=p.get("status"), official_chance=chance,
                          average=90 * dc_past / min_past if min_past else None,
                          previous=records[-2][0] if n >= 2 and records[-2] else None,
                          latest=latest[0] if latest is not None else None,
-                         minutes=minutes / n, starts=sum(r[2] > 0 for r in observed),
+                         minutes=sum(r[1] for r in usage) / sample_weeks if sample_weeks else None,
+                         starts=sum(r[2] > 0 for r in usage), minutes_weeks=sample_weeks,
                          total_actions=actions, rate=90 * actions / minutes,
                          xmins=_estimate(getattr(f, "next_minutes", None)),
                          start_probability=_estimate(getattr(f, "start_probability", None), 1)))
     # Rank by sustained official actions, so a one-minute cameo cannot top the board.
     # The displayed historical DC/90 is still an unadjusted rate over its own window.
-    rows.sort(key=lambda row: (-row["total_actions"], -row["rate"], -row["minutes"], row["id"]))
+    rows.sort(key=lambda row: (-row["total_actions"], -row["rate"], -(row["minutes"] if row["minutes"] is not None else -1), row["id"]))
     return dict(n=n, target=int(next_gw), headers=header, **meta,
                 rows=[dict(row, rank=i) for i, row in enumerate(rows[:20], 1)] if len(rows) >= 20 else [])
 
@@ -116,7 +125,7 @@ def narration(packet):
     if packet.get("provisional"):
         played, scheduled = packet["coverage"]
         start += (f" Gameweek {n} is provisional, with {played} of {scheduled} fixtures at full time. "
-                  "The rankings, minutes and starts include official data available so far.")
+                  "The ranking includes official results so far. Minutes and starts exclude the provisional round for clubs still waiting to finish.")
     segments, anchors = [start], []
     for row in packet["rows"][:3]:
         anchor = f"Number {('one','two','three')[row['rank']-1]} is {row['full_name']}"
@@ -155,7 +164,8 @@ def render(packet, cues, duration, visual, fonts=""):
 
     def player(r):
         fields = [_display(r["average"], ".1f"), _display(r["previous"]), _display(r["latest"]),
-                  f'{r["minutes"]:.0f}′', f'{r["starts"]}/{packet["n"]}']
+                  f'{r["minutes"]:.0f}′' if r["minutes"] is not None else "—",
+                  f'{r["starts"]}/{r["minutes_weeks"]}' if r["minutes_weeks"] else "—"]
         status, color = FLAGS.get(r["status"], ("", ""))
         badge = (f'<strong class="flag" style="--flag:{color}">{status}</strong>' if status else "")
         source = visual(r).get("src")
