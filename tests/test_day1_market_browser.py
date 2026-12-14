@@ -8,6 +8,25 @@ from vortex.day1_transfer_outlook import comparison_plan, render, spoken_card_pl
 
 
 class MarketBrowser(unittest.TestCase):
+    def assert_visible_market_rows_fit(self, page, expected):
+        panels = page.locator("main > .panel:visible")
+        self.assertEqual(panels.count(), expected)
+        for panel in panels.all():
+            self.assertEqual(panel.locator(".transfers tbody tr").count(), 6)
+            self.assertEqual(panel.locator(".price-table tbody tr").count(), 5)
+            # Cell-local overflow checks alone miss clipping by the parent.
+            clipped = panel.evaluate("""panel => {
+                const outer = panel.getBoundingClientRect();
+                return [...panel.querySelectorAll('thead tr,tbody tr')].filter(row => {
+                    const r = row.getBoundingClientRect();
+                    return r.top < outer.top - 1 || r.bottom > outer.bottom - 1 ||
+                           r.left < outer.left - 1 || r.right > outer.right + 1;
+                }).map(row => [row.id, row.innerText.slice(0,80),
+                    row.getBoundingClientRect().bottom, outer.bottom]);
+            }""")
+            self.assertEqual(clipped, [])
+            self.assertTrue(panel.evaluate("e=>e.scrollHeight<=e.clientHeight+2"))
+
     def test_full_width_comparison_and_separate_price_lane(self):
         from playwright.sync_api import sync_playwright
 
@@ -46,7 +65,7 @@ class MarketBrowser(unittest.TestCase):
                             page.set_content(html)
                             page.evaluate("document.fonts.ready")
                             page.evaluate("window.__seek(0)")
-                            self.assertEqual(page.locator(".panel:visible").count(), 2)
+                            self.assert_visible_market_rows_fit(page, 2)
                             if os.environ.get("DAY1_BRIEF_SCREENSHOT_DIR"):
                                 page.screenshot(path=str(folder / f"market-overview-{name}.png"))
                             page.evaluate("window.__seek(3)")
@@ -70,7 +89,7 @@ class MarketBrowser(unittest.TestCase):
                             if os.environ.get("DAY1_BRIEF_SCREENSHOT_DIR"):
                                 page.screenshot(path=str(folder / f"market-comparison-{name}.png"))
                             page.evaluate("window.__seek(7)")
-                            self.assertEqual(page.locator(".panel:visible").count(), 1)
+                            self.assert_visible_market_rows_fit(page, 1)
                             self.assertTrue(page.locator(".panel.in").is_visible())
                             card = page.locator("#market-speaking-player .intro-premium-card:visible")
                             self.assertEqual(card.count(), 1)
@@ -82,7 +101,7 @@ class MarketBrowser(unittest.TestCase):
                             if os.environ.get("DAY1_BRIEF_SCREENSHOT_DIR"):
                                 page.screenshot(path=str(folder / f"market-price-focus-{name}.png"))
                             page.evaluate("window.__seek(0)")
-                            self.assertEqual(page.locator(".panel:visible").count(), 2)
+                            self.assert_visible_market_rows_fit(page, 2)
                             self.assertEqual(page.locator(".decision-screen:visible").count(), 0)
                             self.assertFalse(errors)
                         finally:
