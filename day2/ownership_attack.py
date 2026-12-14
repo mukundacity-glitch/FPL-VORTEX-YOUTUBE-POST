@@ -76,7 +76,8 @@ def select(rows, *, safe_eo, eo_by_id, protected_ids, events, target, fetch):
             continue
         dc = [d for _, _, d in valid]
         defense = 90 * sum(dc) / total if all(type(d) is int and d >= 0 for d in dc) else None
-        attack = sum(_number(row.get(k)) or 0.0 for k in ("projected_xg", "projected_xa"))
+        threat = [_number(row.get(k)) for k in ("projected_xg", "projected_xa")]
+        attack = sum(threat) if all(x is not None for x in threat) else None
         edge = points * (1 - eo / 100)
         ranked.append(dict(row, exposure=eo, ownership_edge=None,
                            fixture_fdr=fdr, historical_avg_minutes=total / len(weeks),
@@ -87,126 +88,11 @@ def select(rows, *, safe_eo, eo_by_id, protected_ids, events, target, fetch):
     # Within comparable half-point leverage bands, prefer easier canonical FDR,
     # then the established attacking forecast and observed defensive workload.
     ranked.sort(key=lambda r: (-int(r["differential_edge"] * 2 + 1e-9), r["fixture_fdr"],
-                               -r["attack_xgi"], -(r["defense_per90"] or 0),
+                               -(r["attack_xgi"] if r["attack_xgi"] is not None else -1),
+                               -(r["defense_per90"] if r["defense_per90"] is not None else -1),
                                -r["differential_edge"], -r["historical_avg_minutes"], r["id"]))
     return ranked[:10], "TOP 1K EO · 5–7% · 75+ MIN"
 
-
-def spoken(rows, status):
-    if not rows:
-        sentence = ("Verified Top one thousand effective ownership is unavailable for this gameweek."
-                    if status.startswith("VERIFIED") else
-                    "No players can be verified against all the effective ownership and minutes rules.")
-        return sentence + (" So there is no attack recommendation this week. Overall ownership "
-                           "does not include captaincy, and it is not a substitute for effective ownership. "), []
-    sentences, triggers = [], []
-    for rank, row in enumerate(rows[:5], 1):
-        anchor = f"Attack pick {('one', 'two', 'three', 'four', 'five')[rank - 1]} is {row['full_name']}"
-        why = (f"{row['exposure']:.2f} percent effective ownership, "
-               f"{row['historical_avg_minutes']:.0f} minutes per completed gameweek, "
-               f"and {row['historical_starts']} starts across {row['completed_weeks']} gameweeks. "
-               f"The fixture rating is {row['fixture_fdr']:g} out of five, "
-               f"with {row['expected_points']:.2f} projected points.")
-        defense = row["defense_per90"]
-        why += f" The model projects {row['attack_xgi']:.2f} expected goal involvements."
-        if row.get("pos") in {"DEF", "MID"} and defense is not None:
-            why += f" He averages {defense:.1f} defensive actions per ninety minutes."
-        sentences.append(f"{anchor}. {why}")
-        triggers.append(anchor)
-    return " ".join(sentences) + " ", triggers
-
-
-def patch_cells(payload):
-    """Keep the incumbent analytical tables and left panel untouched."""
-    cells = payload["cells"]
-
-    def source(i):
-        return "".join(cells[i]["source"])
-
-    def one(s, old, new):
-        if s.count(old) != 1:
-            raise ValueError("Day 2 Ownership Pressure anchor drift: " + old[:55])
-        return s.replace(old, new, 1)
-
-    a = source(4)
-    a = one(a, '_s3_a1, _s3_a2, _s3_a3, _s3_a4, _s3_a5 = _s3_narrated_low[:5]', '''from day2.ownership_attack import select as _vx_attack_select, spoken as _vx_attack_spoken
-from day2.shared import get_json as _vx_attack_fetch
-_vx_attack_rows, _vx_attack_status = _vx_attack_select(
-    _s3_rows, safe_eo=_s3_day1_eo_safe, eo_by_id=_s3_day1_eo_by_id,
-    protected_ids=_s3_high_ids, events=events, target=int(target_gw),
-    fetch=lambda gw: _vx_attack_fetch(f"{API_BASE}/event/{gw}/live/"),
-)
-_vx_attack_speech, _vx_attack_phrases = _vx_attack_spoken(_vx_attack_rows, _vx_attack_status)
-_vx_attack_narrated = _vx_attack_rows[:5]
-print("[DAY 2] Ownership Pressure right-side selection:", _vx_attack_status,
-      [(r["name"], r["exposure"], r["historical_avg_minutes"], r["fixture_fdr"]) for r in _vx_attack_rows])''')
-    start = a.index("_s3_attack1_tradeoff = ")
-    end = a.index("scene3_narration =", start)
-    a = a[:start] + a[end:]
-    start = a.index('    + f"On the attack side,')
-    end = a.index('    + "Start with projected points,', start)
-    a = a[:start] + '    + _vx_attack_speech\n\n' + a[end:]
-    a = one(a, "SCENE3_MIN_SECONDS = 60.0",
-            "SCENE3_MIN_SECONDS = 60.0 if len(_vx_attack_narrated) == 5 else 20.0")
-    start = a.index("_s3_attack_trigger_phrases = [")
-    end = a.index("for _item, _phrase in zip(_s3_narrated_high", start)
-    a = a[:start] + '''_s3_attack_trigger_phrases = [
-    vx_full_word_narration(p, context="Scene 3 verified attack")
-    for p in _vx_attack_phrases
-]
-
-''' + a[end:]
-    a = one(a, 'zip(_s3_narrated_low, _s3_attack_trigger_phrases)',
-            'zip(_vx_attack_narrated, _s3_attack_trigger_phrases)')
-    a = one(a, 'for r in (_s3_narrated_high + _s3_narrated_low)\n]',
-            'for r in (_s3_narrated_high + _vx_attack_narrated)\n]')
-    a = one(a, 'for row in (_s3_narrated_high + _s3_narrated_low)\n}',
-            'for row in (_s3_narrated_high + _vx_attack_narrated)\n}')
-    a = one(a, '    "display_low_7": _s3_display_low,',
-            '    "display_low_7": _s3_display_low,\n    "verified_attack_rows": _vx_attack_rows,\n    "verified_attack_status": _vx_attack_status,')
-    a = one(a, '(_s3_display_high + _s3_display_low)],',
-            '(_s3_display_high + _vx_attack_rows)],')
-    a = one(a, '(_s3_narrated_high + _s3_narrated_low)],',
-            '(_s3_narrated_high + _vx_attack_narrated)],')
-
-    b = source(9)
-    b = one(b, '_s3_low = list(_s3.get("display_low_7") or list(_s3.get("low_players") or [])[:7])',
-            '_s3_low = list(_s3["verified_attack_rows"])\n_attack_status = _s3["verified_attack_status"]\n'
-            '_s3_visible_count = 7 + len(_s3_low)\n_s3_attack_spoken_count = min(5, len(_s3_low))')
-    b = one(b, 'len(_s3_low) != 7', 'not 0 <= len(_s3_low) <= 7')
-    b = one(b, 'exactly 7 + 7 visible players', 'seven protect rows and at most seven attack rows')
-    b = one(b, 'len(set(_high_ids + _low_ids)) != 14',
-            'len(set(_high_ids + _low_ids)) != _s3_visible_count')
-    b = one(b, 'expected 14 unique visible player IDs', 'expected unique visible player IDs')
-    i = b.index('        impact_label = "ΔXPTS"')
-    j = b.index('\n    edge_html', i)
-    b = b[:i] + '''        impact_label = "UPCOMING VORTEX FDR"
-        impact_value = f"{p['fixture_fdr']:g}/5"
-        compare = f"{p['historical_avg_minutes']:.0f} AVG MIN • {p['historical_starts']}/{p['completed_weeks']} GW STARTS"
-''' + b[j:]
-    b = one(b, '_s3e(_exposure_metric_label)}', "_s3e(_exposure_metric_label if protect else 'TOP 1K EO')}")
-    b = one(b, '{exposure:.1f}%', "{exposure:.{1 if protect else 2}f}%")
-    b = one(b, 'LOW EXPOSURE + XMINS / XPTS PASS', '{_s3e(_attack_status)}')
-    b = one(b, 'ATTACK VALUE = XPTS × (1 − FIELD EXPOSURE) × MINUTES SECURITY',
-            'ATTACK: XPTS × (1 − EO), THEN UPCOMING FDR WITHIN POINTS BANDS')
-    b = one(b, '7 + 7 VISIBLE • TOP 5 EACH SIDE EXPLAINED',
-            '7 + {len(_s3_low)} VISIBLE • TOP PICKS EXPLAINED')
-    b = one(b, '_disk.count(\'class="pressureRow\') != 14',
-            '_disk.count(\'class="pressureRow\') != _s3_visible_count')
-    b = one(b, 'expected 14 visible player rows.', 'visible player count does not match selection.')
-    b = one(b, 'TOP 5 EACH SIDE EXPLAINED', 'TOP PICKS EXPLAINED')
-    b = one(b, 'len(_rendered_ids) != 14 or len(set(_rendered_ids)) != 14',
-            'len(_rendered_ids) != _s3_visible_count or len(set(_rendered_ids)) != _s3_visible_count')
-    b = one(b, "'class=\"pressureRow attack narrated\"') != 5",
-            "'class=\"pressureRow attack narrated\"') != _s3_attack_spoken_count")
-    b = one(b, 'expected top five narrated rows on each side.', 'narrated rows do not match selection.')
-    b = one(b, "_disk.count('--focus-for:') != 10",
-            "_disk.count('--focus-for:') != 5 + _s3_attack_spoken_count")
-    b = one(b, 'expected ten Ryan-derived focus durations.', 'Ryan-derived focus count does not match selection.')
-    b = one(b, 'print("✅ Dynamic-data audit: 14 unique visible players • 7 protect + 7 attack • top 5 each side narrated")',
-            'print(f"✅ Dynamic-data audit: {_s3_visible_count} unique player rows with verified right-side selection")')
-    for i, s in ((4, a), (9, b)):
-        cells[i]["source"] = s.splitlines(keepends=True)
 
 LONDON = ZoneInfo("Europe/London")
 BOARD_MAX = 10
@@ -309,9 +195,11 @@ def packet(*, market, protect, strict, eo_status, target, footer, exposure_label
 
     left, right = enrich(protect), enrich(strict)
     picks = {}
-    for subset in (left[:FEATURED], right[:FEATURED], *(market["actions"][key] for key in CATEGORIES)):
+    groups = [("PROTECT", left[:FEATURED]), ("ATTACK", right[:FEATURED])]
+    groups.extend((key, market["actions"][key]) for key in CATEGORIES)
+    for group, subset in groups:
         for row in subset:
-            picks.setdefault(row["id"], row)
+            picks.setdefault(row["id"], dict(row, feature_group=group))
     return dict(gw=target, protect=left, strict=right, eo_status=eo_status,
                 actions=market["actions"], action_status=market["status"], featured=list(picks.values()),
                 footer=footer, exposure_label=exposure_label)
@@ -348,11 +236,11 @@ def render(board, cues, duration, visual, header, footer, base_css):
         return (f'<strong class="name">{_esc(p["name"])}</strong><small>{_esc(p.get("club","—"))} · {_esc(p.get("pos","—"))}'
                 + (f' · {p["historical_avg_minutes"]:.0f} AVG MIN' if "historical_avg_minutes" in p else "") + "</small>")
 
-    def panel(title, rows, signal, missing="", columns=""):
+    def panel(title, rows, signal, missing="", columns="", group=""):
         body = []
         for rank, p in enumerate(rows, 1):
             v = signal(p)
-            body.append(f'<div class="row" data-player="{int(p["id"])}"><span class="rank">{rank:02d}</span>'
+            body.append(f'<div class="row" data-group="{_esc(group)}" data-player="{int(p["id"])}"><span class="rank">{rank:02d}</span>'
                         f'<div class="bio">{identity(p)}</div><span class="fixture">{_esc(_fixtures(p, compact=True))}</span>'
                         f'<b class="xpts">{pts(p)}</b><b class="signal">{_esc(v)}</b></div>')
         empty = f'<p class="empty">{_esc(missing)}</p>' if not rows else ""
@@ -362,20 +250,20 @@ def render(board, cues, duration, visual, header, footer, base_css):
                 + "".join(body) + empty + '</section>')
 
     protected = panel("PROTECT RANK", board["protect"],
-                      lambda p: f"{p['exposure']:.1f}%", columns=board["exposure_label"])
+                      lambda p: f"{p['exposure']:.1f}%", columns=board["exposure_label"], group="PROTECT")
     attack = panel("RANK ATTACK · STRICT EO", board["strict"],
-                   lambda p: f"{p['exposure']:.2f}% / {p['fixture_fdr']:g}", board["eo_status"], "EO / FDR")
+                   lambda p: f"{p['exposure']:.2f}% / {p['fixture_fdr']:g}", board["eo_status"], "EO / 1ST FDR", group="ATTACK")
     badges = {"BUY":"IN", "SELL":"OUT", "HOLD":"FALL BAND"}
     markets = "".join(panel(key + " · " + board["action_status"][key], board["actions"][key],
-                            lambda p: p["signal"], board["action_status"][key], badges[key])
+                            lambda p: p["signal"], board["action_status"][key], badges[key], group=key)
                       for key in CATEGORIES)
     cards = []
     for p, start, end in zip(featured, ticks, [*ticks[1:], duration]):
         img = visual(p).get("src")
         img = f'<img src="{_esc(img)}" alt="">' if img else ""
         price = f"£{p['price']:.1f}m" if p.get("price") is not None else "—"
-        cards.append(f'<article class="feature" data-player="{int(p["id"])}" data-start="{start:.3f}" data-end="{end:.3f}">'
-                     f'<div class="picture">{img}</div><div class="player-name">{_esc(p["full_name"])}</div>'
+        cards.append(f'<article class="feature" data-group="{_esc(p["feature_group"])}" data-player="{int(p["id"])}" data-start="{start:.3f}" data-end="{end:.3f}">'
+                     f'<div class="feature-label">{_esc(p["feature_group"])} · GW{board["gw"]}</div><div class="picture">{img}</div><div class="player-name">{_esc(p["full_name"])}</div>'
                      f'<div class="club">{_esc(p.get("club","—"))} · {_esc(p.get("pos","—"))} · {price}</div>'
                      f'<div class="fixture-detail">{_esc(_fixtures(p))}</div>'
                      f'<div class="hero-points"><strong>{pts(p)}</strong> NEXT-GW xPTS</div></article>')
@@ -400,8 +288,8 @@ h1{font:900 110px/.88 'Bebas Neue',Impact,sans-serif;margin:0;letter-spacing:3px
 .stage{position:relative;border:2px solid #3ea7b6;border-radius:28px;background:linear-gradient(145deg,#133c4d,#081725 65%);overflow:visible}
 .standby{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#75dce4;font:900 76px/.95 'Bebas Neue',Impact,sans-serif}
 .standby p{font:700 38px/1 Inter,Arial;color:#b6d3db}
-.feature{position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr) auto auto auto auto;gap:20px;padding:48px;overflow:hidden;background:linear-gradient(165deg,#155165,#071929 70%);border-radius:28px;opacity:0;z-index:10;pointer-events:none}
-.picture{min-height:0;display:flex;justify-content:center;overflow:hidden}
+.feature{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto auto auto;gap:20px;padding:48px;overflow:hidden;background:linear-gradient(165deg,#155165,#071929 70%);border-radius:28px;opacity:0;z-index:10;pointer-events:none}
+.feature-label{font-size:30px;font-weight:900;letter-spacing:1.5px;color:#65f0dd;justify-self:start;border-bottom:2px solid #468e9c;padding-bottom:12px}.picture{min-height:0;display:flex;justify-content:center;overflow:hidden}
 .picture img{height:100%;width:100%;object-fit:contain;object-position:center bottom}
 .player-name{font:900 86px/.98 'Bebas Neue',Impact,sans-serif;overflow-wrap:anywhere;color:#fff}
 .club,.fixture-detail{font-size:48px;font-weight:750;color:#c8e7f2;line-height:1.12}
@@ -417,7 +305,7 @@ h2{font:900 49px/.98 'Bebas Neue',Impact,sans-serif;letter-spacing:1px;color:#7b
 .colhead{min-height:38px;letter-spacing:.3px;font-size:23px;font-weight:800;color:#a7c3d2;text-align:center}
 .colhead span:nth-child(2),.colhead span:nth-child(3){text-align:left}
 .row{height:78px;flex:none;background:#10253c;border-radius:12px;border:2px solid #28445a}
-.row.active{background:#194653;border-color:#6ef2ef}.rank{color:#7ff0ec;text-align:center;font-size:32px;font-weight:800}
+.row.active{background:#194653;border-color:#6ef2ef}.row.parked{box-shadow:inset 5px 0 #ffd886;border-color:#ffd886}.rank{color:#7ff0ec;text-align:center;font-size:32px;font-weight:800}
 .bio,.fixture{min-width:0}.bio{display:grid;gap:2px}.name{font:900 37px/.94 'Bebas Neue',Impact,sans-serif;display:block;white-space:nowrap;min-width:0}
 .bio small{font-size:20px;color:#a9c8d6}.fixture{font-size:25px;font-weight:650;line-height:1.08;overflow-wrap:anywhere}
 .xpts,.signal{text-align:center;white-space:nowrap;font-size:29px;color:#ffda77}.signal{color:#d4e8f1}
@@ -431,28 +319,36 @@ SCRIPT = """<script>
  const query=new URLSearchParams(location.search), root=document.documentElement;
  const still=query.has('static'), isVideo=query.has('video')||root.classList.contains('vx-video');
  const rows=[...document.querySelectorAll('.row')], cards=[...document.querySelectorAll('.feature')];
- const standby=document.querySelector('.standby');
+ const standby=document.querySelector('.standby'), reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const ease=x=>1-Math.pow(1-Math.max(0,Math.min(1,x)),3);
- let zero=null;
+ function key(node){return node.dataset.group+':'+node.dataset.player}
+ const targets=new Map(rows.map(row=>[key(row),row]));
+ const beats=cards.map(el=>({el,id:key(el),start:Number(el.dataset.start),end:Number(el.dataset.end)}));
+ let zero=null,lastBeat=null,lastRow=null,lastParked=null;
  function frame(){
    if(!still&&isVideo&&!root.classList.contains('vx-run')){requestAnimationFrame(frame);return}
    if(zero===null) zero=performance.now();
    const t=(performance.now()-zero)/1000;
-   let active=null;
-   for(const card of cards){
-     const a=Number(card.dataset.start), b=Number(card.dataset.end);
-     const visible=still?card===cards[0]:t>=a&&t<b;
-     if(!visible){card.style.opacity='0';continue}
-     active=card.dataset.player;
-     const enter=still?1:ease((t-a)/.55), exit=still?0:ease((t-(b-.52))/.52);
-     const row=rows.find(r=>r.dataset.player===active), r=row?.getBoundingClientRect(), s=card.parentElement.getBoundingClientRect();
-     const dx=r?r.left+r.width/2-(s.left+s.width/2):1300, dy=r?r.top+r.height/2-(s.top+s.height/2):0;
-     const scale=r?Math.max(.08,Math.min(.22,Math.min(r.width/s.width,r.height/s.height)*.92)):.12;
-     card.style.opacity=String(enter*(1-.9*exit));
-     card.style.transform='translate('+(-26*(1-enter)+dx*exit)+'px,'+(dy*exit)+'px) scale('+((.97+.03*enter)*(1-exit)+scale*exit)+')';
+   const current=still?beats[0]:beats.find(beat=>t>=beat.start&&t<beat.end);
+   if(lastBeat!==current){if(lastBeat) lastBeat.el.style.opacity='0';lastBeat=current;}
+   const row=current?targets.get(current.id):null;
+   if(lastRow!==row){lastRow?.classList.remove('active');row?.classList.add('active');lastRow=row;}
+   if(current){
+     const {el,start,end}=current, span=end-start;
+     const entrance=Math.min(.48,span*.25), departure=Math.min(.44,span*.25);
+     const enter=still||reduce?1:ease((t-start)/entrance);
+     const exit=still||reduce?0:ease((t-(end-departure))/departure);
+     const r=exit&&row?row.getBoundingClientRect():null;
+     const s=r?el.parentElement.getBoundingClientRect():null;
+     const dx=r?r.left+r.width/2-(s.left+s.width/2):0, dy=r?r.top+r.height/2-(s.top+s.height/2):0;
+     const scale=r?Math.max(.08,Math.min(.22,Math.min(r.width/s.width,r.height/s.height)*.92)):1;
+     el.style.opacity=String(enter*(1-.9*exit));
+     el.style.transform='translate('+(-22*(1-enter)+dx*exit)+'px,'+(dy*exit)+'px) scale('+((.98+.02*enter)*(1-exit)+scale*exit)+')';
    }
-   for(const row of rows) row.classList.toggle('active',row.dataset.player===active);
-   standby.style.visibility=active?'hidden':'visible';
+   const parked=still?null:beats.find(beat=>t>=beat.end&&t<beat.end+.42);
+   const parkedRow=parked?targets.get(parked.id):null;
+   if(lastParked!==parkedRow){lastParked?.classList.remove('parked');parkedRow?.classList.add('parked');lastParked=parkedRow;}
+   standby.style.visibility=current?'hidden':'visible';
    if(!still) requestAnimationFrame(frame);
  }
  function fitRows(){
@@ -486,6 +382,8 @@ from day2.elite_transfers import latest as _vx_mkt_elite, copy as _vx_mkt_copy
 from day2.shared import get_json as _vx_mkt_get
 _vx_mkt_boot = _day2_frozen("bootstrap")
 _vx_mkt_fixtures = _day2_frozen("fixtures")
+if not _vx_day2_math.weeks or int(target_gw) != _vx_day2_math.weeks[0]:
+    raise ValueError("Ownership Pressure market forecast gameweek does not match the selected edition")
 _vx_mkt_clock = _s3_datetime.now(_s3_timezone.utc)
 _vx_mkt_selection = SCENE_SELECTION.get("scene_03_split_screen", False)
 if _vx_mkt_selection:
