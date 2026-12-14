@@ -4,6 +4,55 @@ from functools import lru_cache
 import numpy as np
 
 
+def fixture_calendar(start, clubs, resolved, pending):
+    """Classify only validated official fixture assignments; never infer dates for TBC matches."""
+    if type(start) is not int or not 1 <= start <= 38:
+        raise ValueError('Invalid upcoming Gameweek')
+    clubs = set(clubs)
+    if not clubs:
+        raise ValueError('Empty official club roster')
+    weeks = list(range(start, 39))
+    counts = {(club, w): 0 for club in clubs for w in weeks}
+    uncertain = set()
+    seen = set()
+    for row in resolved:
+        fid, w, home, away = (row[k] for k in ('fixture_id', 'gameweek', 'home_team_id', 'away_team_id'))
+        if fid in seen or w not in weeks or home == away or not {home, away} <= clubs:
+            raise ValueError('Invalid resolved calendar fixture')
+        seen.add(fid)
+        for club in (home, away):
+            counts[club, w] += 1
+    for row in pending:
+        fid, w, home, away = (row[k] for k in ('id', 'event', 'team_h', 'team_a'))
+        if fid in seen or (w is not None and w not in weeks) or home == away or not {home, away} <= clubs:
+            raise ValueError('Invalid pending calendar fixture')
+        seen.add(fid)
+        for target in weeks if w is None else (w,):
+            uncertain.update((club, target) for club in (home, away))
+    records = []
+    for w in weeks:
+        groups = {'blank': [], 'single': [], 'double': [], 'multiple': [], 'pending': []}
+        for club in sorted(clubs):
+            n = counts[club, w]
+            kind = 'pending' if (club, w) in uncertain else ('blank', 'single', 'double')[n] if n <= 2 else 'multiple'
+            groups[kind].append(int(club))
+        records.append({'gw': w, **groups, 'confirmed_fixture_counts': {str(c): counts[c, w] for c in sorted(clubs)}})
+    cutoff = next((r['gw'] for r in records if r['pending']), 39)
+    return {'requested_weeks': weeks, 'verified_weeks': [w for w in weeks if w < cutoff],
+            'first_unresolved_gw': cutoff if cutoff < 39 else None, 'weeks': records}
+
+
+def calendar_marker(row):
+    if row['pending']:
+        return 'TBC'
+    markers = []
+    if row['double'] or row['multiple']:
+        markers.append('D' if not row['multiple'] else 'M')
+    if row['blank']:
+        markers.append('B')
+    return '/'.join(markers)
+
+
 def appearance_scenarios(fixtures, weeks, draws=1024, seed=417):
     if type(draws) is not int or draws < 128 or type(seed) is not int:
         raise ValueError('Invalid scenario settings')
@@ -79,30 +128,39 @@ def summarize_gain(delta):
 
 
 def joint_schedule(weeks, reference, windows, score, normal_move, rebuild, beam_width=24):
-    """Bounded joint reference-squad search. One current chip set, no hit/banked transfers."""
+    """Bounded joint reference-squad search across official chip windows; no hit/banked transfers."""
     if not weeks or not 1 <= beam_width <= 128:
         raise ValueError('Invalid planning horizon or beam width')
-    # (total, persistent roster, used chips, previous FH, path)
+    # Support both a single legacy window and all official windows per chip.
+    normalized = {}
+    for chip, raw in windows.items():
+        ws = [] if raw is None else [raw] if len(raw) == 2 and all(type(x) is int for x in raw) else list(raw)
+        ws = sorted(tuple(w) for w in ws)
+        if any(len(w) != 2 or not 1 <= w[0] <= w[1] <= 38 for w in ws) or any(a[1] >= b[0] for a,b in zip(ws,ws[1:])):
+            raise ValueError('Invalid or overlapping chip windows')
+        normalized[chip] = ws
+    # (total, persistent roster, used chip-window identities, previous FH, path)
     states = [(0., tuple(sorted(reference)), frozenset(), False, ())]
     for off, gw in enumerate(weeks):
         next_states = {}
         for total, roster, used, last_fh, path in states:
             ordinary = tuple(sorted(normal_move(off, roster)))
-            options = [(None, ordinary, ordinary, 'normal')]
+            options = [(None, None, ordinary, ordinary, 'normal')]
             for chip in ('bboost', '3xc', 'wildcard', 'freehit'):
-                window = windows.get(chip)
-                if chip in used or not window or not window[0] <= gw <= window[1] or (chip == 'freehit' and last_fh):
+                window = next((w for w in normalized.get(chip, ()) if w[0] <= gw <= w[1]), None)
+                token = (chip, *window) if window else None
+                if token is None or token in used or (chip == 'freehit' and last_fh):
                     continue
                 if chip in ('bboost', '3xc'):
-                    options.append((chip, ordinary, ordinary, chip))
+                    options.append((chip, token, ordinary, ordinary, chip))
                 else:
                     rebuilt = tuple(sorted(rebuild(off, chip)))
-                    options.append((chip, rebuilt, rebuilt if chip == 'wildcard' else roster, 'normal'))
-            for chip, playing, future, mode in options:
+                    options.append((chip, token, rebuilt, rebuilt if chip == 'wildcard' else roster, 'normal'))
+            for chip, token, playing, future, mode in options:
                 value = float(np.mean(score(off, playing)[mode]))
                 if not np.isfinite(value):
                     raise ValueError('Nonfinite planning score')
-                new_used = used | {chip} if chip else used
+                new_used = frozenset(t for t in (used | {token} if token else used) if t[2] > gw)
                 key = (future, frozenset(new_used), chip == 'freehit')
                 row = (total + value, future, frozenset(new_used), chip == 'freehit',
                        path + ((gw, chip, playing, future),))
@@ -152,12 +210,11 @@ def plan_reference_chips(players, fixtures, values, weeks, windows, solve, refer
     # A cheap deterministic XI+captain transfer proxy; score final paths with scenario autosubs.
     @lru_cache(maxsize=16384)
     def proxy(off, squad):
-        out = 0.
-        for row in expected[off:]:
-            b = {p: sorted((row[i] for i in squad if positions[i] == p), reverse=True) for p in (1,2,3,4)}
-            out += max(sum(x) + max(x) for d,m in product(range(3,6),range(2,6)) if 1<=10-d-m<=3
-                       for x in [b[1][:1]+b[2][:d]+b[3][:m]+b[4][:10-d-m]])
-        return out
+        b = {p: np.sort(expected[off:, [i for i in squad if positions[i] == p]], axis=1)[:, ::-1] for p in (1,2,3,4)}
+        captain = np.maximum.reduce([b[p][:, 0] for p in (1,2,3,4)])
+        totals = [b[1][:,0] + b[2][:,:d].sum(axis=1) + b[3][:,:m].sum(axis=1) + b[4][:,:10-d-m].sum(axis=1) + captain
+                  for d,m in product(range(3,6),range(2,6)) if 1<=10-d-m<=3]
+        return float(np.maximum.reduce(totals).sum())
     shortlists = [{p: sorted((i for i in active if positions[i] == p), key=lambda i: (-expected[off:,i].sum(), i))[:6]
                    for p in (1,2,3,4)} for off in range(len(weeks))]
     @lru_cache(maxsize=4096)
@@ -184,7 +241,6 @@ def plan_reference_chips(players, fixtures, values, weeks, windows, solve, refer
         chosen, _, _ = solve([players[i] for i in active], [values[i][off:stop] for i in active],
                              time_limit=10, first_week_weight=1., bench_weight=0.08)
         return legal(tuple(active[i] for i in chosen))
-    current = {c: next((w for w in ws if w[1]>=weeks[0]), None) for c,ws in windows.items()}
     def replay(actions):
         roster = reference
         samples = np.zeros(draws)
@@ -202,7 +258,7 @@ def plan_reference_chips(players, fixtures, values, weeks, windows, solve, refer
             samples += score(off, playing)[mode]
         return samples
     baseline = replay({})
-    best = joint_schedule(weeks, reference, current, score, normal_move, rebuild, beam_width)
+    best = joint_schedule(weeks, reference, windows, score, normal_move, rebuild, beam_width)
     actions = {gw: chip for gw,chip,_,_ in best[4] if chip}
     planned = replay(actions)
     if not np.isclose(best[0], planned.mean(), atol=1e-8, rtol=0):
@@ -216,16 +272,20 @@ def plan_reference_chips(players, fixtures, values, weeks, windows, solve, refer
             legal_week = any(a<=gw<=b for a,b in ws)
             rows[c].append({'gw':gw, **(summarize_gain(replay({gw:c})-baseline) if legal_week else {'xpts':None})})
     picks = {}
-    for gw, chip in actions.items():
+    picks_by_window = {c: [] for c in windows}
+    for gw, chip in sorted(actions.items()):
         reduced = {w:c for w,c in actions.items() if w!=gw}
         off = week_index[gw]
         playing = next(row[2] for row in best[4] if row[0] == gw)
         lineup = score(off, playing)
-        picks[chip] = {'gw':gw, **summarize_gain(planned-replay(reduced)),
+        window = next(w for w in windows[chip] if w[0] <= gw <= w[1])
+        pick = {'gw':gw, 'window_start':window[0], 'window_end':window[1], **summarize_gain(planned-replay(reduced)),
                        'captain_player_id': int(players[lineup['captain']]['id']),
                        'vice_player_id': int(players[lineup['vice']]['id']),
                        'bench_player_ids': [int(players[i]['id']) for i in lineup['bench']],
                        'all_bench_appearance_scenario_fraction': float(played[off, lineup['bench']].all(axis=0).mean())}
-    return {'rows':rows, 'picks':picks, 'schedule':actions, 'joint_gain':summarize_gain(planned-baseline),
+        picks.setdefault(chip, pick)
+        picks_by_window[chip].append(pick)
+    return {'rows':rows, 'picks':picks, 'picks_by_window':picks_by_window, 'schedule':actions, 'joint_gain':summarize_gain(planned-baseline),
             'horizon':list(weeks), 'draws':draws, 'seed':seed, 'beam_width':beam_width,
-            'scope':'reference squad; independent fixture appearance scenarios with conditional mean points; bounded beam and greedy free transfers; current chip set only; not calibrated outcome probability'}
+            'scope':'reference squad; independent fixture appearance scenarios with conditional mean points; bounded beam and greedy free transfers; all published chip windows assumed available; not calibrated outcome probability'}

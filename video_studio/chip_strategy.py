@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from scipy.optimize import milp, Bounds, LinearConstraint
 from scipy.sparse import coo_matrix
-from video_studio.chip_math_core import plan_reference_chips
+from video_studio.chip_math_core import plan_reference_chips, fixture_calendar
 from video_studio.snapshot import verify_local
 from vortex.day1_master_xpts import canonical_view
 
@@ -56,7 +56,10 @@ def chip_windows(chips):
 
 
 def build_chip_plan(bootstrap, view, *, draws=1024, seed=417, beam_width=24):
-    gw=view['start_gameweek']; weeks=list(range(gw,min(gw+10,39)))
+    gw=view['start_gameweek']
+    calendar=fixture_calendar(gw,[t['id'] for t in bootstrap['teams']],view['tables']['team_fixture'],view['tables']['pending_fixtures'])
+    weeks=calendar['verified_weeks']
+    if not weeks: raise ValueError('Chip plan unavailable: unresolved fixtures affect the next Gameweek; refresh after official assignments and canonical forecast publication')
     weekly={(r['player_id'],r['gameweek']):r for r in view['tables']['player_gameweek']}
     groups=defaultdict(list)
     for row in view['tables']['player_fixture']:
@@ -82,7 +85,9 @@ def build_chip_plan(bootstrap, view, *, draws=1024, seed=417, beam_width=24):
     active=[i for i,p in enumerate(players) if p.get('status') in ('a','d') and any(f['appearance_probability']>0 for f in fixtures[i])]
     if len(active)<15: raise ValueError('Insufficient active players')
     plan=plan_reference_chips(players,fixtures,values,weeks,chip_windows(bootstrap.get('chips') or ()),solve,reference,active,budget=BUDGET,draws=draws,seed=seed,beam_width=beam_width)
-    return dict(plan,gameweek=gw,season=view['season'],forecast_sha256=view['forecast_sha256'],reference_player_ids=[players[i]['id'] for i in reference])
+    for rows in plan['rows'].values():
+        rows.extend({'gw':w,'xpts':None,'pending':True} for w in calendar['requested_weeks'][:5] if w not in weeks)
+    return dict(plan,fixture_calendar=calendar,planning_through=weeks[-1],gameweek=gw,season=view['season'],forecast_sha256=view['forecast_sha256'],reference_player_ids=[int(players[i]['id']) for i in reference])
 
 
 def from_snapshot(directory, **options):
