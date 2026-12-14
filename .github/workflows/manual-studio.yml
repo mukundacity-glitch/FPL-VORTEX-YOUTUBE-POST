@@ -6,44 +6,48 @@ on:
         description: '01 - Intro & Hook'
         required: false
         type: string
+      intro_brief:
+        description: '02 - Intro Brief / Why?'
+        required: false
+        type: string
       review:
-        description: '02 - My Gameweek Review'
+        description: '03 - My Gameweek Review'
         required: false
         type: string
       team_stats:
-        description: '03 - Slide 1: Team Statistics'
+        description: '04 - Slide 1: Team Statistics'
         required: false
         type: string
       xg:
-        description: '04 - Slide 2: Top xG Players'
+        description: '05 - Slide 2: Top xG Players'
         required: false
         type: string
       defcon:
-        description: '05 - Slide 3: DEFCON Monsters'
+        description: '06 - Slide 3: DEFCON Monsters'
         required: false
         type: string
       game_state:
-        description: '06 - Slide 4: Game State Analysis'
+        description: '07 - Slide 4: Game State Analysis'
         required: false
         type: string
       opponent_exploit:
-        description: '07 - Slide 5: Opponent Exploit Matrix'
+        description: '08 - Slide 5: Opponent Exploit Matrix'
         required: false
         type: string
       ownership:
-        description: '08 - Slide 6: Transfer Market & Ownership'
+        description: '09 - Slide 6: Transfer Market & Ownership'
         required: false
         type: string
       next6_xpts:
-        description: '09 - Slide 7: Top xPts - Next 6 Gameweeks'
+        description: '10 - Slide 7: Top xPts - Next 6 Gameweeks'
         required: false
         type: string
       chip_strategy:
-        description: '10 - Slide 8: Chip Strategy'
+        description: '11 - Slide 8: Chip Strategy'
         required: false
         type: string
       final:
-        description: '11 - Final Thoughts'
+        description: '12 - Final Thoughts'
         required: false
         type: string
 permissions:
@@ -68,10 +72,8 @@ jobs:
       - name: Prepare private input manifest (no artifact or publication)
         env:
           STUDIO_FPL_MANAGER_ID: ${{ secrets.STUDIO_FPL_MANAGER_ID }}
-          STUDIO_PRIVATE_INTRO: ${{ secrets.STUDIO_PRIVATE_INTRO }}
-          STUDIO_PRIVATE_REVIEW: ${{ secrets.STUDIO_PRIVATE_REVIEW }}
-          STUDIO_PRIVATE_FINAL: ${{ secrets.STUDIO_PRIVATE_FINAL }}
           STUDIO_INTRO: ${{ inputs.intro }}
+          STUDIO_INTRO_BRIEF: ${{ inputs.intro_brief }}
           STUDIO_REVIEW: ${{ inputs.review }}
           STUDIO_TEAM_STATS: ${{ inputs.team_stats }}
           STUDIO_XG: ${{ inputs.xg }}

@@ -12,7 +12,11 @@ API = 'https://fantasy.premierleague.com/api/'
 DEFAULT_MANAGER_ID = '145784'
 SECTIONS = ('TEAM_STATS', 'xG', 'DEFCON', 'GAME_STATE', 'OPPONENT_EXPLOIT', 'OWNERSHIP', 'NEXT6_XPTS', 'CHIP_STRATEGY')
 REPORT_SCRIPT_FIELDS = ("team_stats","xg","defcon","game_state","opponent_exploit","ownership","next6_xpts","chip_strategy")
-SCRIPT_ORDER = ('intro', 'review', *REPORT_SCRIPT_FIELDS, 'final')
+SCRIPT_ORDER = ('intro', 'intro_brief', 'review', *REPORT_SCRIPT_FIELDS, 'final')
+
+
+class NoSectionsError(ValueError):
+    pass
 
 
 def manager_secret(value):
@@ -58,15 +62,17 @@ def integer(value, *, nullable=False):
     return value
 
 
-def build_episode(manager_id, intro, review='', final='', *, report_scripts=None, get=fetch, now=None):
+def build_episode(manager_id, intro='', review='', final='', *, intro_brief='', report_scripts=None, get=fetch, now=None):
     manager_id = manager_secret(manager_id)
     report_scripts = {} if report_scripts is None else report_scripts
     if set(report_scripts) - set(REPORT_SCRIPT_FIELDS):
         raise ValueError('Unknown report script field.')
-    supplied = {'intro': intro, 'review': review, 'final': final, **report_scripts}
-    scripts = {key: script_text(supplied.get(key, ''), manager_id, required=key == 'intro')
-               for key in SCRIPT_ORDER}
-    # Blank slide commentary stays blank; never invent personal opinions.
+    supplied = {'intro': intro, 'intro_brief': intro_brief, 'review': review, 'final': final, **report_scripts}
+    validated = {key: script_text(supplied.get(key, ''), manager_id) for key in SCRIPT_ORDER}
+    scripts = {key: value for key, value in validated.items() if value}
+    if not scripts:
+        raise NoSectionsError('Enter at least one section before running Studio.')
+    report_scripts = {section: scripts[key] for key, section in zip(REPORT_SCRIPT_FIELDS, SECTIONS) if key in scripts}
     now = now or dt.datetime.now(dt.timezone.utc)
     bootstrap = get('bootstrap-static/')
     events = bootstrap['events']
@@ -76,39 +82,41 @@ def build_episode(manager_id, intro, review='', final='', *, report_scripts=None
     if not future:
         raise ValueError('No upcoming FPL deadline.')
     gw = integer(future[0]['id'])
-    history = get(f'entry/{manager_id}/history/')['current']
-    history = sorted((h for h in history if type(h.get('event')) is int and h['event'] < gw), key=lambda h: h['event'])
-    if not history or len({h['event'] for h in history}) != len(history):
-        raise ValueError('No unique official manager Gameweek history.')
-    current = history[-1]
-    w = current['event']
-    event = next(e for e in events if e['id'] == w)
-    data = get(f'entry/{manager_id}/event/{w}/picks/')
-    picks = data['picks']
-    roster = {p['id']: p for p in bootstrap['elements']}
-    if (len(picks) != 15 or len({p['element'] for p in picks}) != 15
-            or sorted(p['position'] for p in picks) != list(range(1, 16))
-            or sum(p.get('is_captain') is True for p in picks) != 1
-            or sum(p.get('is_vice_captain') is True for p in picks) != 1):
-        raise ValueError('Invalid official squad data.')
-    players = []
-    for p in sorted(picks, key=lambda p: p['position']):
-        name = script_text(roster[p['element']]['web_name'], manager_id, required=True)
-        players.append({'name': name, 'slot': integer(p['position']),
-                        'multiplier': integer(p['multiplier']),
-                        'captain': p['is_captain'] is True, 'vice_captain': p['is_vice_captain'] is True})
-    previous = history[-2] if len(history) > 1 else {}
-    rank = integer(current.get('overall_rank'), nullable=True)
-    previous_rank = integer(previous.get('overall_rank'), nullable=True)
-    review_data = {'gameweek': w, 'provisional': not bool(event.get('data_checked')),
-                   'points': integer(current['points']), 'total_points': integer(current['total_points']),
-                   'overall_rank': rank, 'rank_movement': previous_rank-rank if rank is not None and previous_rank is not None else None,
-                   'bench_points': integer(current.get('points_on_bench'), nullable=True),
-                   'transfer_cost': integer(current.get('event_transfers_cost'), nullable=True), 'squad': players}
+    review_data = None
+    if 'review' in scripts:
+        history = get(f'entry/{manager_id}/history/')['current']
+        history = sorted((h for h in history if type(h.get('event')) is int and h['event'] < gw), key=lambda h: h['event'])
+        if not history or len({h['event'] for h in history}) != len(history):
+            raise ValueError('No unique official manager Gameweek history.')
+        current = history[-1]
+        w = current['event']
+        event = next(e for e in events if e['id'] == w)
+        data = get(f'entry/{manager_id}/event/{w}/picks/')
+        picks = data['picks']
+        roster = {p['id']: p for p in bootstrap['elements']}
+        if (len(picks) != 15 or len({p['element'] for p in picks}) != 15
+                or sorted(p['position'] for p in picks) != list(range(1, 16))
+                or sum(p.get('is_captain') is True for p in picks) != 1
+                or sum(p.get('is_vice_captain') is True for p in picks) != 1):
+            raise ValueError('Invalid official squad data.')
+        players = []
+        for p in sorted(picks, key=lambda p: p['position']):
+            name = script_text(roster[p['element']]['web_name'], manager_id, required=True)
+            players.append({'name': name, 'slot': integer(p['position']),
+                            'multiplier': integer(p['multiplier']),
+                            'captain': p['is_captain'] is True, 'vice_captain': p['is_vice_captain'] is True})
+        previous = history[-2] if len(history) > 1 else {}
+        rank = integer(current.get('overall_rank'), nullable=True)
+        previous_rank = integer(previous.get('overall_rank'), nullable=True)
+        review_data = {'gameweek': w, 'provisional': not bool(event.get('data_checked')),
+                       'points': integer(current['points']), 'total_points': integer(current['total_points']),
+                       'overall_rank': rank, 'rank_movement': previous_rank-rank if rank is not None and previous_rank is not None else None,
+                       'bench_points': integer(current.get('points_on_bench'), nullable=True),
+                       'transfer_cost': integer(current.get('event_transfers_cost'), nullable=True), 'squad': players}
     # No entry ID, manager name, team name, profile URL, raw payload or token survives.
     return {'schema': 'studio-episode-input-v1', 'target_gameweek': gw, 'scripts': scripts,
-            'review': review_data, 'report_order': list(SECTIONS),
-            'script_order': list(SCRIPT_ORDER), 'report_scripts': dict(zip(SECTIONS, (scripts[k] for k in REPORT_SCRIPT_FIELDS))),
+            'review': review_data, 'report_order': list(report_scripts),
+            'script_order': list(scripts), 'report_scripts': report_scripts,
             'commentary_mode': 'manual', 'voice': 'en-GB-RyanNeural',
             'status': 'inputs_prepared_not_rendered'}
 
@@ -119,15 +127,18 @@ def main():
     args = parser.parse_args()
     try:
         plan = build_episode(configured_manager_id(os.environ),
-                             os.environ.get('STUDIO_PRIVATE_INTRO', '') or os.environ.get('STUDIO_INTRO', ''),
-                             os.environ.get('STUDIO_PRIVATE_REVIEW', '') or os.environ.get('STUDIO_REVIEW', ''),
-                             os.environ.get('STUDIO_PRIVATE_FINAL', '') or os.environ.get('STUDIO_FINAL', ''),
+                             os.environ.get('STUDIO_INTRO', ''),
+                             os.environ.get('STUDIO_REVIEW', ''),
+                             os.environ.get('STUDIO_FINAL', ''),
+                             intro_brief=os.environ.get('STUDIO_INTRO_BRIEF', ''),
                              report_scripts={k: os.environ.get('STUDIO_' + k.upper(), '')
                                              for k in REPORT_SCRIPT_FIELDS})
         # Create with mode 0600, never overwrite or upload.
         fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'w', encoding='utf-8') as stream:
             json.dump(plan, stream, ensure_ascii=False, allow_nan=False, indent=2)
+    except NoSectionsError:
+        raise SystemExit('Enter at least one section before running Studio.') from None
     except Exception:
         # Do not expose exception strings; HTTP errors often contain the entry URL.
         raise SystemExit('Studio input preparation failed. Check script, manager configuration and FPL availability.') from None

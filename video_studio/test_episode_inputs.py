@@ -1,7 +1,7 @@
 import datetime as dt
 import json
 import unittest
-from video_studio.episode_inputs import build_episode, script_text, manager_secret, configured_manager_id, DEFAULT_MANAGER_ID, SECTIONS, REPORT_SCRIPT_FIELDS, SCRIPT_ORDER
+from video_studio.episode_inputs import build_episode, script_text, manager_secret, configured_manager_id, DEFAULT_MANAGER_ID, SECTIONS, REPORT_SCRIPT_FIELDS, SCRIPT_ORDER, NoSectionsError
 
 
 class InputTests(unittest.TestCase):
@@ -24,11 +24,17 @@ class InputTests(unittest.TestCase):
         self.assertEqual(len(p['review']['squad']),15)
         self.assertNotIn(self.secret,json.dumps(p))
         self.assertNotIn('PRIVATE',json.dumps(p))
-        self.assertEqual(p['report_order'],list(SECTIONS))
+        self.assertEqual(p['report_order'], [])
     def test_dynamic_script(self):
         self.assertEqual(self.build('A new intro')['scripts']['intro'],'A new intro')
-    def test_missing_intro(self):
-        with self.assertRaises(ValueError): self.build(' ')
+    def test_all_blank_fails_before_fetch(self):
+        with self.assertRaises(NoSectionsError):
+            build_episode(self.secret, ' ', get=lambda _: self.fail('Unexpected API call'), now=self.now)
+
+    def test_intro_optional(self):
+        plan = self.build(' ', intro_brief='Why this matters')
+        self.assertEqual(plan['script_order'], ['intro_brief'])
+        self.assertIsNone(plan['review'])
     def test_identity_rejection(self):
         for value in (self.secret,'987 654 321','https://fantasy.premierleague.com/entry/999/'):
             with self.assertRaises(ValueError): self.build(value)
@@ -37,7 +43,7 @@ class InputTests(unittest.TestCase):
             with self.assertRaises(ValueError): manager_secret(value)
     def test_bad_squad(self):
         self.picks.pop()
-        with self.assertRaises(ValueError): self.build()
+        with self.assertRaises(ValueError): self.build(review="Review")
     def test_exact_user_wording(self):
         self.assertEqual(script_text('I am not selling him.\nReally!',self.secret),'I am not selling him.\nReally!')
 
@@ -54,18 +60,20 @@ class InputTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_episode(DEFAULT_MANAGER_ID, 'My entry is '+DEFAULT_MANAGER_ID, get=payloads.__getitem__, now=self.now)
 
-    def test_all_eleven_script_fields(self):
+    def test_all_twelve_script_fields(self):
         values = {key: 'My commentary on ' + key for key in REPORT_SCRIPT_FIELDS}
-        plan = self.build('Intro', review='Review', final='Final', report_scripts=values)
+        plan = self.build('Intro', review='Review', final='Final', intro_brief='Brief', report_scripts=values)
         self.assertEqual(list(plan['scripts']), list(SCRIPT_ORDER))
-        self.assertEqual(len(plan['scripts']), 11)
+        self.assertEqual(len(plan['scripts']), 12)
         self.assertEqual(plan['report_scripts'], dict(zip(SECTIONS, values.values())))
         self.assertEqual(plan['commentary_mode'], 'manual')
 
     def test_blank_reports_preserved(self):
         plan = self.build(report_scripts={'xg': 'Keep this wording.'})
         self.assertEqual(plan['report_scripts']['xG'], 'Keep this wording.')
-        self.assertEqual(plan['report_scripts']['DEFCON'], '')
+        self.assertNotIn('DEFCON', plan['report_scripts'])
+        self.assertEqual(plan['report_order'], ['xG'])
+        self.assertEqual(plan['script_order'], ['intro', 'xg'])
 
     def test_reject_identity_on_any_report(self):
         for key in REPORT_SCRIPT_FIELDS:
@@ -75,3 +83,18 @@ class InputTests(unittest.TestCase):
     def test_unknown_report_rejected(self):
         with self.assertRaises(ValueError):
             self.build(report_scripts={'unknown': 'Text'})
+
+    def test_review_skipped_without_manager_requests(self):
+        def bootstrap_only(path):
+            self.assertEqual(path, 'bootstrap-static/')
+            return self.payloads[path]
+        plan = build_episode(self.secret, '', review=' \t\n', final='Good luck',
+                             report_scripts={'team_stats': ' ', 'chip_strategy': 'Chips'},
+                             get=bootstrap_only, now=self.now)
+        self.assertIsNone(plan['review'])
+        self.assertEqual(plan['script_order'], ['chip_strategy', 'final'])
+        self.assertEqual(plan['report_order'], ['CHIP_STRATEGY'])
+        self.assertEqual(plan['scripts'], {'chip_strategy': 'Chips', 'final': 'Good luck'})
+
+    def test_intro_brief_identity_rejected(self):
+        with self.assertRaises(ValueError): self.build(intro_brief=self.secret)
