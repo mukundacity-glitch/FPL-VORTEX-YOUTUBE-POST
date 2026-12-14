@@ -1,15 +1,12 @@
 # VORTEX MANUAL STUDIO — development only
 
-This branch starts the isolated Studio data layer. It does not yet expose a
-production workflow, render video or upload to YouTube. The six existing
-workflows and upstream projects remain unchanged.
+Studio contains the independent data layer and a manual-only script input preparation workflow. It does not yet render video or upload to YouTube. Existing production workflows and upstream projects remain unchanged.
+
+Open Actions → VORTEX Manual Studio - Input Preparation → Run workflow on main. See MANUAL_INPUT_WORKFLOW.md for privacy and current limitations.
 
 ## Source contract
 
-- Forecast-dependent scenes: checkout MY-FPL-DATA main once, verify the
-  publication lineage, receipt, official roster/schedule, selected model,
-  forecast hash and freshness with the existing Day 1 canonical validator.
-  Never recompute or silently substitute stale forecasts.
+- Forecast-dependent scenes: recalculate the copied original VORTEX model locally from fresh official FPL inputs and the existing raw match provider. Verify local engine provenance, receipt, official roster/schedule, selected model, forecast hash and freshness. No MY-FPL-DATA runtime checkout or published forecast export. See PLAN_1G_INDEPENDENT_MATH.md. Never silently substitute stale forecasts.
 - Historical-only scenes: use official checked, settled Gameweek data;
   no master forecast checkout required.
 - Atomically stage one local snapshot with per-file hashes. Rendering
