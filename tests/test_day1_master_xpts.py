@@ -5,13 +5,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import hashlib
-import io
+import subprocess
 import json
 import unittest
 
 from vortex.day1_master_xpts import (MASTER_COMMIT, MODEL, ENV, validate_edition,
                                     load_edition, fixture_index, presentation_frames, canonical_view,
-                                    verify_master_run, CANONICAL_REQUIRED)
+                                    verify_master_checkout, CANONICAL_REQUIRED)
 
 NOW = datetime(2026,12,12,12,tzinfo=timezone.utc)
 STAMP = "2026-12-12T11:00:00Z"
@@ -176,12 +176,29 @@ class CanonicalMasterTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"canonical master receipt"):
                     load_edition(boot,fixtures,37,now=NOW)
 
-    def test_run_provenance(self):
+    def test_contents_git_provenance(self):
         _,receipt,_,_=self.sample_master()
-        run=dict(id=123,run_attempt=1,head_sha="c"*40,head_branch="main",status="completed",
-                 conclusion="success",path=".github/workflows/live-math-forecast.yml")
-        verify_master_run(receipt,open_url=lambda *a,**k:io.BytesIO(json.dumps(run).encode()))
-        for key,value in (("head_sha","d"*40),("conclusion","failure"),("head_branch","other"),("run_attempt",2)):
-            changed=dict(run,**{key:value})
-            with self.assertRaisesRegex(ValueError,"successful main forecast run"):
-                verify_master_run(receipt,open_url=lambda *a,**k:io.BytesIO(json.dumps(changed).encode()))
+        with TemporaryDirectory() as directory:
+            root=Path(directory)
+            def git(*args):
+                return subprocess.check_output(["git","-C",str(root),*args],text=True,stderr=subprocess.DEVNULL).strip()
+            git("init")
+            git("config","user.name","github-actions[bot]")
+            git("config","user.email","41898282+github-actions[bot]@users.noreply.github.com")
+            git("remote","add","origin","https://github.com/mukundacity-glitch/MY-FPL-DATA")
+            git("commit","--allow-empty","-m","engine")
+            receipt["engine_commit"]=git("rev-parse","HEAD")
+            path=root/"exports"/"topic3_current"
+            path.mkdir(parents=True)
+            (path/"receipt.json").write_text(json.dumps(receipt))
+            (path/"current-predictions.json.gz").write_bytes(b"fixture")
+            git("add","exports")
+            git("commit","-m","Archive selected FPL forecast and settled evaluation [skip ci]")
+            self.assertEqual(verify_master_checkout(path,receipt),git("rev-parse","HEAD"))
+            (path/"receipt.json").write_text("{}")
+            with self.assertRaisesRegex(ValueError,"working tree changed"):
+                verify_master_checkout(path,receipt)
+            git("add","exports")
+            git("commit","-m","unapproved edit")
+            with self.assertRaisesRegex(ValueError,"not published together"):
+                verify_master_checkout(path,receipt)
