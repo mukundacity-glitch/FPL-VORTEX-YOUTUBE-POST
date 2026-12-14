@@ -1,4 +1,4 @@
-"""Bind Day 2 to its own verified local V3 and FDR editions."""
+"""Bind Day 2 to the verified master player edition and incumbent FDR."""
 from dataclasses import dataclass
 from math import fsum, isfinite
 from .master import load_edition
@@ -72,7 +72,7 @@ def live(bootstrap, fixtures):
     gw, = [e["id"] for e in bootstrap["events"] if e.get("is_next")]
     doc = load_edition(bootstrap, fixtures, gw)
     if doc is None:
-        raise ValueError("Missing local V3 edition")
+        raise ValueError("Missing verified master V3 edition")
     return build(doc, load_fixture_ratings(doc["season"], fixtures, range(gw, 39)))
 
 
@@ -112,16 +112,16 @@ def patch_source(source):
     one('next_fdr = _s2_int(next_fixture.get("fdr"), 3)', 'next_fdr = float(next_fixture["fdr"])')
     block('    expected_minutes = _s2_clamp(start_prob * m_start', '    outcomes = ', '''    _common = _vx_day2_math.players[pid]
     expected_minutes = _common.next_minutes
-    projection_source = "LOCAL_MASTER_V3"
+    projection_source = "CANONICAL_MASTER_V3"
 ''')
     block('    expected_points = ep_next if ep_next > 0', '    price = ', '''    expected_points = _common.total(1)
 ''')
     one('"expected_minutes_raw": expected_minutes,', '"expected_minutes_raw": expected_minutes,\n        "expected_minutes_next_gw": _common.next_minutes,')
-    block('    "projection_source": (\n        "DAY 1 PHASE 10/11 XMINS + XPTS"', '    "ranked_14":', '''    "projection_source": "LOCAL MASTER V3 XPTS AND GAMEWEEK MINUTES",''')
+    block('    "projection_source": (\n        "DAY 1 PHASE 10/11 XMINS + XPTS"', '    "ranked_14":', '''    "projection_source": "VERIFIED MASTER V3 XPTS AND GAMEWEEK MINUTES",''')
     block('    _xpts = _s3_float(_day1.get("final_gameweek_xpts"), None)', '    _season_minutes = ', '''    _common = _vx_day2_math.players[_pid]
     _xpts = _common.total(1)
     _xmins = _common.next_minutes
-    _xpts_source = _xmins_source = "LOCAL_MASTER_V3"
+    _xpts_source = _xmins_source = "CANONICAL_MASTER_V3"
 ''')
     one('_fdr = _s3_int(_fixture.get("fdr"), 3)', '_fdr = float(_fixture["fdr"])')
     one('"expected_minutes_raw": round(_xmins, 3),', '"expected_minutes_raw": round(_xmins, 3),\n        "expected_minutes_next_gw": _common.next_minutes,')
@@ -129,10 +129,10 @@ def patch_source(source):
     one('"fdr": int(_fx.get("team_a_difficulty") or 3),', '"fdr": _vx_day2_math.ratings[_fx["id"], _ta]["overall_fdr"],')
     one('"fdr": int(_fx["fdr"]),', '"fdr": float(_fx["fdr"]),')
     block('    _xpts5 = _s5_num(_day1.get("next_5_xpts"), None)', '    # Relevant-field EO', '''    _xpts5 = _vx_day2_math.players[_pid].total(5)
-    _xpts5_source = "LOCAL_MASTER_V3"
+    _xpts5_source = "CANONICAL_MASTER_V3"
 ''')
     block('    _xpts3 = _s5_num(_day1.get("next_3_xpts"), None)', '    _r["next_3_fixtures"]', '''    _xpts3 = _vx_day2_math.players[_pid].total(3)
-    _xpts3_source = "LOCAL_MASTER_V3"
+    _xpts3_source = "CANONICAL_MASTER_V3"
 ''')
     block("    _x3=_s6_num(_day1.get('next_3_xpts'),None)", '    # Recent minutes / 60-minute probability', '''    _x1 = _vx_day2_math.players[_pid].total(1)
     _x3 = _vx_day2_math.players[_pid].total(3)
