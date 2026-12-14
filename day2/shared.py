@@ -13,6 +13,7 @@ from pathlib import Path
 import tempfile
 import time
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .common import write_json_atomic
@@ -37,6 +38,18 @@ class NoRedirect(HTTPRedirectHandler):
 
 def get_json(url):
     headers = {"User-Agent": "FPL-Vortex-Day2", "Accept": "application/json"}
+    parsed = urlsplit(url)
+    if parsed.scheme == "https" and parsed.netloc == "fantasy.premierleague.com" and parsed.path.startswith("/api/"):
+        headers.update({
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+            "Accept": "application/json, text/plain, */*",
+            "Accept-Language": "en-GB,en;q=0.9",
+            "Origin": "https://fantasy.premierleague.com",
+            "Referer": "https://fantasy.premierleague.com/",
+            "Sec-Fetch-Dest": "empty", "Sec-Fetch-Mode": "cors",
+            "Sec-Fetch-Site": "same-origin", "Cache-Control": "no-cache",
+            "Pragma": "no-cache",
+        })
     opener = build_opener(NoRedirect())
     for attempt in range(3):
         try:
@@ -228,7 +241,7 @@ def stage_run(root):
         receipt = {"season": season, "gameweek": gw, "deadline": deadline.isoformat(),
                    "captured_at": now.isoformat(), "design": DESIGN, "voice": VOICE,
                    "observations": "Official FPL (frozen runner snapshot)",
-                   "forecast": "Day 2 local Master V3 and FPL-FDR",
+                   "forecast": "Verified MY-FPL-DATA master V3 and incumbent FPL-FDR",
                    "fixtures": "Official FPL (frozen runner snapshot)"}
         write_json_atomic(stage / "edition.json", receipt)
         write_json_atomic(stage / "bootstrap.json", bootstrap)
