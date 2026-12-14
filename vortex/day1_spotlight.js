@@ -130,6 +130,7 @@
   let chart = null;
   let note = null;
   let previousFocus = null;
+  let settledHoldTime = null;
   window.__seek = function(t) {
     // The final hold is a single settled composition, not a continuation of
     // metric pulses, card exits or any other time-dependent scene motion.
@@ -137,8 +138,15 @@
     const holdStart = Number(review.narration_end);
     const finalHold = Number.isFinite(holdStart) && holdStart < Number(review.total)
       && requested >= holdStart;
+    // The canonical hold is immutable until the next non-hold seek. Replaying
+    // originalSeek repeatedly clears and reapplies composited styles even
+    // though its clock is identical; avoid repainting a settled composition.
+    const terminal = Number(review.total);
+    if (finalHold && settledHoldTime === terminal &&
+        document.documentElement.dataset.vxFinalHold === 'true') return terminal;
+    settledHoldTime = null;
     document.documentElement.dataset.vxFinalHold = String(finalHold);
-    const now = originalSeek(finalHold ? Number(review.total) : requested);
+    const now = originalSeek(finalHold ? terminal : requested);
     const desk = (review.market_cards || []).some(card =>
       review.segments.some(s => s.id===card.segment_id && now>=s.t0 && now<s.t1));
     const pitchVisible = now > Number(review.timeline?.pitch_at ?? 0);
@@ -162,7 +170,10 @@
     board.dataset.playerId = String(p?.id ?? 0);
     board.dataset.segmentId = p ? active.id : "";
     board.dataset.matchCount = String(p?.card?.recent_matches?.length ?? 0);
-    if (!p) return now;
+    if (!p) {
+      if (finalHold) settledHoldTime = terminal;
+      return now;
+    }
     if (mounted !== p.id) {
       chart = chartFor(p); note = el('aside',chart.note,'vxsp-note');
       board.replaceChildren(renderCard(p),chart.panel,note);
@@ -198,6 +209,10 @@
     const now = window.__seek(t);
     if (document.documentElement.dataset.vxFinalHold === 'true') {
       await document.fonts.ready;
+      // Decode loaded artwork before the compositor settles. Broken visible
+      // player assets remain subject to the production asset validation.
+      await Promise.allSettled(Array.from(document.images, img => img.decode()));
+      document.documentElement.getBoundingClientRect();
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }
     return now;

@@ -229,9 +229,9 @@ class SpokenMarketCardTests(unittest.TestCase):
         from vortex.day1_transfer_outlook import market_card_fit
 
         right, top, sx, sy = market_card_fit()
-        self.assertAlmostEqual(sy, 952/930, places=6)
-        self.assertAlmostEqual(right, 3.19747, places=4)
-        self.assertAlmostEqual(top, 21.48196, places=4)
+        self.assertAlmostEqual(sy, 876/930, places=6)
+        self.assertAlmostEqual(right, 6.96583, places=4)
+        self.assertAlmostEqual(top, 27.73620, places=4)
         card_left = 100 - right - 33.8*sx
         # Existing left padding is 116px at 3840px; editorial lane ends at 57vw.
         self.assertGreater(card_left, 57+116/3840*100)

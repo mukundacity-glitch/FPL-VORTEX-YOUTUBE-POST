@@ -165,3 +165,54 @@ main.with-spoken-player .name .meta{font-size:19px;gap:4px}
 main.with-spoken-player .meta .crest{width:18px;height:18px}
 main.with-spoken-player .price-progress small{font-size:16px}
 main.with-spoken-player .price-trend{font-size:32px}
+
+/* Premium Market desk: full-size comparisons and a dedicated spoken-player lane. */
+body{background:radial-gradient(ellipse at 75% 0%,#19384c,#081827 70%);color:#f5f8fc}
+.panel{background:#11263a;border-color:#38576b;border-top-color:var(--accent)}
+.panel-heading{border-color:#39566a}
+.panel-heading span,.meta,.rank{color:#c1d5df}
+tbody tr:nth-child(even){background:#182f42}
+td{border-color:#304b60}
+.price-heading{background:#1b3549;border-top-color:#39566a}
+.price-clock,.market-strip{background:#102538;border-color:#39566a}
+.price-track{background:#344d61}
+main{align-items:stretch}
+.transfers td,.price-table td{height:102px;font-size:40px}
+.name strong{font-size:40px}.name .meta{font-size:27px}
+.avatar{width:92px;height:90px}
+.decision-screen{width:100%;grid-column:1/-1;grid-row:1/-1;grid-template-rows:80px minmax(0,1fr) auto;gap:22px}
+.decision-heading{font-size:54px;line-height:1.12}
+.decision-pair{width:100%;min-width:0}
+.decision-card{min-width:0;grid-template-rows:340px minmax(0,1fr);background:#102638;border-color:#39566a}
+.decision-person{background:linear-gradient(135deg,#142d40,color-mix(in srgb,var(--club) 42%,#102638))}
+.decision-person>img:not(.decision-crest){width:100%;height:100%;object-fit:contain;object-position:center bottom}
+.decision-data{min-width:0;padding:22px 30px;gap:10px;grid-template-rows:auto auto auto repeat(3,minmax(68px,1fr)) auto auto}
+.decision-data h2{margin:0;font-size:64px;line-height:1.04}
+.decision-meta{font-size:33px;line-height:1.12}
+.decision-returns>div,.decision-fixtures span{min-width:0;background:#1c384b}
+.decision-returns b{font-size:50px}
+.decision-metric{font-size:36px}.decision-metric b{font-size:44px}
+.decision-track{background:#39566a}.decision-track i{background:linear-gradient(90deg,#3e9fa8,#84e5d3)}
+.decision-fixtures small{font-size:28px}.decision-fixtures b{font-size:32px}
+.decision-transfers,.decision-note{font-size:30px;line-height:1.15}
+.focus-player,.focus-analysis{background:#102638;border-color:#39566a}
+.focus-stat,.focus-alt{background:#1c384b}
+main.with-spoken-player{grid-template-columns:minmax(0,1fr)}
+main.with-spoken-player[data-market-side="in"]>.panel.out,
+main.with-spoken-player[data-market-side="out"]>.panel.in{display:none}
+main.with-spoken-player .panel-heading h2{font-size:45px}
+main.with-spoken-player .transfers td,main.with-spoken-player .price-table td{font-size:39px;padding:0 18px 0 8px}
+main.with-spoken-player .panel th{font-size:29px}
+main.with-spoken-player .name strong{font-size:40px}
+main.with-spoken-player .name .meta{font-size:26px}
+main.with-spoken-player .avatar{width:90px;height:90px}
+main.with-spoken-player .rank{width:46px;font-size:27px}
+main.with-spoken-player .price-progress small{font-size:23px}
+
+/* A subtle deterministic entrance; the bars retain their original timed reveal. */
+.decision-screen{--enter:1}
+.decision-screen .decision-pair,.decision-screen .focus-layout{transform:translateY(calc((1 - var(--enter))*10px))}
+
+/* The narrated-player overlay is not a body grid row. Keep it out of flow
+   so the footer occupies its reserved track and all eleven market rows fit. */
+#market-speaking-player{position:absolute;inset:0;pointer-events:none}
