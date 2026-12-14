@@ -6,6 +6,8 @@ from vortex.day1_notebook_runtime import (
     BROWSER_SESSION,
     LEGACY_SESSION,
     patch_day1_fpl_session,
+    patch_day1_review_capture,
+    REVIEW_CAPTURE_PATCHES,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +46,25 @@ class Day1NotebookRuntimeTests(unittest.TestCase):
         workflow = (ROOT / ".github" / "workflows" / "day-1.yml").read_text(encoding="utf-8")
         self.assertIn("patch_day1_fpl_session(source)", workflow)
         self.assertIn("SOURCE_SHA256", workflow)
+    def test_review_capture_patch_is_scoped_and_preserves_the_real_hash_gate(self):
+        original = (ROOT / "1_final_day1.py").read_text(encoding="utf-8")
+        patched = patch_day1_review_capture(original)
+        self.assertEqual(patch_day1_review_capture(patched), patched)
+        self.assertEqual(patched.count("GW Review final three-second hold is not visually stable."), 1)
+        self.assertEqual(patched.count("if len(set(final_hashes)) != 1:"), 1)
+        for before, after in REVIEW_CAPTURE_PATCHES:
+            self.assertEqual(original.count(before), 1)
+            self.assertNotIn(before, patched)
+            self.assertEqual(patched.count(after), 1)
+        self.assertEqual((ROOT / "1_final_day1.py").read_text(encoding="utf-8"), original)
+
+    def test_review_capture_patch_refuses_unexpected_source(self):
+        with self.assertRaisesRegex(RuntimeError, "source contract changed"):
+            patch_day1_review_capture("unexpected renderer")
+
+    def test_production_applies_review_capture_patch(self):
+        workflow = (ROOT / ".github" / "workflows" / "day-1.yml").read_text(encoding="utf-8")
+        self.assertIn("source = patch_day1_review_capture(source)", workflow)
 
 
 if __name__ == "__main__":

@@ -26,6 +26,8 @@ on:
       - "vortex/day1_transfer_outlook.*"
       - "tests/test_day1_transfer_outlook.py"
       - "vortex/day1_review_panels.css"
+      - "vortex/day1_spotlight.js"
+      - "vortex/day1_spotlight.css"
       - "tests/test_day1_player_hero.py"
       - "tests/test_day1_final_scenes.py"
       - "tools/day1-broadcast/**"
@@ -598,8 +600,9 @@ jobs:
           source = source_bytes.decode("utf-8")
           # Keep the protected 33-cell notebook intact; patch its public FPL
           # session in memory to use the same browser-style headers as preflight.
-          from vortex.day1_notebook_runtime import patch_day1_fpl_session
+          from vortex.day1_notebook_runtime import patch_day1_fpl_session, patch_day1_review_capture
           source = patch_day1_fpl_session(source)
+          source = patch_day1_review_capture(source)
 
           marker = re.compile(
               r"(?m)(?=^# ={20,}\n# [^\n]*\bCELL\s+\d+[A-Za-z]?\b[^\n]*\n)"
