@@ -1,8 +1,8 @@
-"""One fresh, master-selected V3 analytical research edition for Day 1.
+"""Verified MY-FPL-DATA player forecasts for Day 1 presentation.
 
-Same player model and observation provider as MY-FPL-DATA, recalculated locally.
-No private cross-repository checkout, archived forecast or release-gate override.
-The separate FPL-FDR team display edition remains authoritative for team boards.
+Production consumes an immutable, checksum-verified master edition, not a local
+recalculation. The legacy generator remains for offline research/parity tests.
+The incumbent FPL-FDR team display model remains separate until parity is proven.
 """
 from argparse import ArgumentParser
 from collections import defaultdict
@@ -11,12 +11,18 @@ from functools import partial
 from hashlib import sha256
 from math import fsum, isfinite, prod, isclose
 from pathlib import Path
+import gzip
 import json
 import os
+import re
+from urllib.request import Request, urlopen
 
 MASTER_COMMIT = "99bbd5471c3224e43cb50a55d90f6d82e8aa65b6"
 MODEL = "VORTEX-V3-LIVE-ROLE-VERIFIED-DEFCON"
 ENV = "VORTEX_DAY1_PLAYER_EDITION"
+CANONICAL_REQUIRED = "VORTEX_DAY1_CANONICAL_REQUIRED"
+MAX_FORECAST_BYTES = 256 * 1024 * 1024
+MASTER_API = "https://api.github.com/repos/mukundacity-glitch/MY-FPL-DATA"
 
 
 def instant(value):
@@ -74,6 +80,11 @@ def validate_edition(doc, bootstrap, fixtures, gw, *, now=None):
             or not cutoff <= calculated <= now < deadline
             or now-cutoff > timedelta(hours=12)):
         raise ValueError("Stale or mismatched master V3 research edition")
+    return validate_coverage(doc, bootstrap, fixtures, gw)
+
+
+def validate_coverage(doc, bootstrap, fixtures, gw):
+    """Verify the actual official schedule and exact player fixture/week totals."""
     players = {int(p["id"]): p for p in bootstrap["elements"]}
     if len(players) != len(bootstrap["elements"]):
         raise ValueError("Duplicate official player ID")
@@ -156,16 +167,109 @@ def validate_edition(doc, bootstrap, fixtures, gw, *, now=None):
     return doc
 
 
+def canonical_view(raw, receipt, bootstrap, fixtures, gw, *, now=None):
+    """Validate a master-produced draft; never relabel it as a local calculation."""
+    now = now or datetime.now(timezone.utc)
+    if len(raw) > MAX_FORECAST_BYTES or sha256(raw).hexdigest() != receipt["forecast_sha256"]:
+        raise ValueError("Canonical master forecast checksum mismatch")
+    if receipt["schema_version"] != 1 or receipt["scope"] != "verified_live_draft_no_consumer_activation":
+        raise ValueError("Unsupported master receipt scope")
+    doc = json.loads(raw, parse_constant=lambda v: (_ for _ in ()).throw(ValueError("Nonfinite master JSON: "+v)))
+    m, tables = doc["metadata"], doc["tables"]
+    if m["scope"] != "fresh_draft_forecast_no_model_promotion":
+        raise ValueError("Unsupported master forecast scope")
+    for key in ("season","start_gameweek","through_gameweek","calculated_at",
+                "target_deadline","provider_commit","selected_math"):
+        if receipt[key] != m[key]:
+            raise ValueError("Master receipt mismatch: "+key)
+    if m["official_source_sha256"] != receipt["source_sha256"]:
+        raise ValueError("Master official source mismatch")
+    if not re.fullmatch(r"[0-9a-f]{40}",receipt["engine_commit"]):
+        raise ValueError("Invalid master engine commit")
+    if m["selected_math"]["player_forecast"] != MODEL:
+        raise ValueError("Master selected player model changed; review required")
+    if set(tables) != {"player_fixture","player_gameweek","player_horizon","team_fixture"} or receipt["rows"] != {k:len(v) for k,v in tables.items()}:
+        raise ValueError("Master forecast row counts mismatch")
+    events = {int(e["id"]): e for e in bootstrap["events"]}
+    year = int(events[1]["deadline_time"][:4])
+    cutoff = instant(m["calculated_at"])
+    deadline = instant(events[gw]["deadline_time"])
+    if (m["season"] != f"{year}-{(year+1)%100:02d}" or m["start_gameweek"] != gw
+            or m["through_gameweek"] != 38 or instant(m["target_deadline"]) != deadline
+            or not cutoff <= now < deadline or now-cutoff > timedelta(hours=12)):
+        raise ValueError("Stale or mismatched canonical master forecast")
+    roster = {p["player_id"]: (p["player_code"],p["team_id"]) for p in doc["roster"]}
+    official = {p["id"]: (p["code"],p["team"]) for p in bootstrap["elements"]}
+    if len(roster)!=len(doc["roster"]) or roster!=official:
+        raise ValueError("Canonical master roster changed")
+    # These are presentation aliases only; numerical values remain untouched.
+    view = dict(schema="day1-canonical-master-v1", season=m["season"],
+                start_gameweek=gw,through_gameweek=38,cutoff=m["calculated_at"],
+                calculated_at=m["calculated_at"],deadline=m["target_deadline"],
+                master_source_commit=receipt["engine_commit"],selected_player_model=MODEL,
+                consumer_scope="day1_research_estimates",forecast_recomputed=False,
+                production_enabled=False,forecast_sha256=receipt["forecast_sha256"],
+                master_run_id=receipt["run_id"],
+                excluded_history_gameweeks=m.get("excluded_history_gameweeks",[]),
+                tables={**tables,"pending_fixtures":doc["pending_fixtures"]})
+    return validate_coverage(view,bootstrap,fixtures,gw)
+
+
+def verify_master_run(receipt, *, open_url=urlopen):
+    run_id, attempt = str(receipt["run_id"]), str(receipt["run_attempt"])
+    if not re.fullmatch(r"[1-9][0-9]*",run_id) or not re.fullmatch(r"[1-9][0-9]*",attempt):
+        raise ValueError("Invalid master run identity")
+    request = Request(MASTER_API+"/actions/runs/"+run_id,
+                      headers={"Accept":"application/vnd.github+json","User-Agent":"fpl-vortex-day1"})
+    with open_url(request,timeout=30) as response:
+        raw = response.read(2*1024*1024+1)
+    if len(raw)>2*1024*1024:
+        raise ValueError("Oversized GitHub run metadata")
+    run = json.loads(raw)
+    if (str(run["id"]),str(run["run_attempt"]),run["head_sha"],run["head_branch"],
+            run["status"],run["conclusion"],run["path"]) != (
+            run_id,attempt,receipt["engine_commit"],"main","completed","success",
+            ".github/workflows/live-math-forecast.yml"):
+        raise ValueError("Master receipt does not match a successful main forecast run")
+
+
+def stage_master(directory, output, target_gw):
+    """Read one checked-out master export commit, verify run and official identity."""
+    from vortex.day1_preflight import fetch_json
+    directory,output = Path(directory),Path(output)
+    receipt = json.loads((directory/"receipt.json").read_bytes())
+    with gzip.open(directory/"current-predictions.json.gz","rb") as stream:
+        raw = stream.read(MAX_FORECAST_BYTES+1)
+    verify_master_run(receipt)
+    boot,fixtures = fetch_json("/bootstrap-static/"),fetch_json("/fixtures/")
+    view = canonical_view(raw,receipt,boot,fixtures,target_gw)
+    output.parent.mkdir(parents=True,exist_ok=True)
+    with output.open("xb") as stream:
+        stream.write(raw)
+    with output.with_suffix(".receipt.json").open("x") as stream:
+        json.dump(receipt,stream,sort_keys=True)
+    with output.with_suffix(".sha256").open("x") as stream:
+        stream.write(receipt["forecast_sha256"]+"\n")
+    print("Verified MY-FPL-DATA player edition:", receipt["season"], "GW",target_gw,
+          "run",receipt["run_id"],"sha256",receipt["forecast_sha256"],flush=True)
+    return view
+
+
 def load_edition(bootstrap, fixtures, gw, *, now=None):
     path = os.environ.get(ENV)
     if not path:
-        if os.environ.get("VORTEX_DAY1_MASTER_REQUIRED") == "1":
+        if os.environ.get("VORTEX_DAY1_MASTER_REQUIRED") == "1" or os.environ.get(CANONICAL_REQUIRED) == "1":
             raise ValueError("Fresh master player edition is required")
         return None
     path = Path(path)
     raw = path.read_bytes()
     if sha256(raw).hexdigest() != path.with_suffix(".sha256").read_text().strip():
         raise ValueError("Master player edition checksum mismatch")
+    receipt_path = path.with_suffix(".receipt.json")
+    if receipt_path.exists():
+        return canonical_view(raw,json.loads(receipt_path.read_bytes()),bootstrap,fixtures,gw,now=now)
+    if os.environ.get(CANONICAL_REQUIRED) == "1":
+        raise ValueError("Verified canonical master receipt is required")
     return validate_edition(json.loads(raw), bootstrap, fixtures, gw, now=now)
 
 
@@ -218,10 +322,17 @@ def presentation_frames(doc):
 def main():
     p = ArgumentParser(description=__doc__)
     p.add_argument("--output", type=Path, required=True)
-    p.add_argument("--history-cache", type=Path, required=True)
+    sources = p.add_mutually_exclusive_group(required=True)
+    sources.add_argument("--history-cache", type=Path)
+    sources.add_argument("--master-directory", type=Path)
     p.add_argument("--target-gw", type=int, required=True)
     a = p.parse_args()
-    generate(a.output,a.history_cache,a.target_gw)
+    if a.master_directory:
+        stage_master(a.master_directory,a.output,a.target_gw)
+    else:
+        if os.environ.get(CANONICAL_REQUIRED) == "1":
+            p.error("Local recalculation is disabled for canonical production")
+        generate(a.output,a.history_cache,a.target_gw)
 
 
 if __name__ == "__main__":
