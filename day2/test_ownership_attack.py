@@ -1,3 +1,5 @@
+import ast
+from pathlib import Path
 import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -53,6 +55,24 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(html.count('class="feature"'), 6)
         self.assertIn("No verified EO", html)
         self.assertNotIn("MODEL EO", html)
+
+    def test_animation_targets_the_featured_category_when_a_player_repeats(self):
+        market = build_market(*fixture(), 16, now=NOW)
+        b = packet(market=market, protect=[], strict=[], eo_status="No verified EO", target=16,
+                   footer="", exposure_label="OWNERSHIP")
+        featured = next(p for p in b["featured"] if p["id"] == 7)
+        self.assertEqual(featured["feature_group"], "SELL")
+        html = render(b, [4, 9, 14, 19, 24, 29], 35, lambda _: {}, "", "", "")
+        self.assertIn('class="row" data-group="SELL" data-player="7"', html)
+        self.assertIn('class="row" data-group="HOLD" data-player="7"', html)
+        self.assertIn('class="feature" data-group="SELL" data-player="7"', html)
+        self.assertNotIn('class="feature" data-group="HOLD" data-player="7"', html)
+
+    def test_notebook_patch_has_one_definition(self):
+        module = Path(__file__).with_name("ownership_attack.py")
+        symbols = [x.name for x in ast.parse(module.read_text(encoding="utf-8")).body
+                   if isinstance(x, ast.FunctionDef)]
+        self.assertEqual(symbols.count("patch_cells"), 1)
 
     def test_strict_eo_boundary_and_minute_reliability(self):
         rows = [dict(id=i, start_probability=85, fixture_fdr=3, expected_points=4.5,
