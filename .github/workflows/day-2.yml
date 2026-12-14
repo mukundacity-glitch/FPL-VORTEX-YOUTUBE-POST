@@ -25,6 +25,7 @@ jobs:
     env:
       PYTHONUNBUFFERED: "1"
       DAY2_QUALITY: final
+      VORTEX_DAY2_CANONICAL_REQUIRED: "1"
     name: Run isolated Day 2
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -106,7 +107,17 @@ jobs:
             "edge-tts==7.3.1"
           python -m playwright install --with-deps chromium
 
-      - name: Compute local Day 2 FDR and Master V3 player forecasts
+      - name: Checkout verified master export (read-only)
+        uses: actions/checkout@v7
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: main
+          path: .day2-master-data
+          sparse-checkout: exports/topic3_current
+          fetch-depth: 50
+          persist-credentials: false
+
+      - name: Verify master player edition and compute incumbent Day 2 FDR
         env:
           OPENBLAS_NUM_THREADS: "1"
           OMP_NUM_THREADS: "1"
@@ -117,7 +128,7 @@ jobs:
           gw="$(python -c 'from day2.shared import frozen; print(next(e["id"] for e in frozen("bootstrap")["events"] if e["is_next"]))')"
           export VORTEX_DAY2_FDR_DIR="$RUNNER_TEMP/day2-fdr"
           export VORTEX_DAY2_PLAYER_EDITION="$RUNNER_TEMP/day2-player.json"
-          python -m day2.master --target-gw "$gw" --output "$VORTEX_DAY2_PLAYER_EDITION" --history-cache "$RUNNER_TEMP/day2-history"
+          python -m day2.master --target-gw "$gw" --output "$VORTEX_DAY2_PLAYER_EDITION" --master-directory .day2-master-data/exports/topic3_current
           python -m day2.model.fdr.live --target-gw "$gw" --output "$VORTEX_DAY2_FDR_DIR" --cache "$RUNNER_TEMP/day2-fdr-cache"
           python -c 'from day2.math_alignment import live; from day2.shared import frozen; print("Validated Day 2 projections", len(live(frozen("bootstrap"), frozen("fixtures")).players))'
           echo "VORTEX_DAY2_FDR_DIR=$VORTEX_DAY2_FDR_DIR" >> "$GITHUB_ENV"
@@ -363,6 +374,24 @@ jobs:
         run: python -m pip install cryptography==46.0.5 pandas==2.3.3 "numpy==2.4.6" "scipy==1.17.1" "requests>=2.32,<3" "edge-tts==7.3.1" "Pillow>=10.4,<12" "ipython>=8.27,<10"
       - name: Verify private output, render modes, and input isolation
         run: python -m unittest discover -s day2 -p 'test_*.py' -v
+      - name: Checkout live master export for isolated integration test
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'repair/day2-canonical-master-edition'
+        uses: actions/checkout@v7
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: main
+          path: .day2-master-data
+          sparse-checkout: exports/topic3_current
+          fetch-depth: 50
+          persist-credentials: false
+      - name: Validate actual master export through Day 2 production consumer without publishing
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'repair/day2-canonical-master-edition'
+        env:
+          VORTEX_DAY2_CANONICAL_REQUIRED: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: python -m day2.verify_master_live .day2-master-data/exports/topic3_current
       - name: Compile the exact pinned private notebook in both render modes
         if: github.event.pull_request.head.repo.full_name == github.repository && github.actor == github.repository_owner
         env:
