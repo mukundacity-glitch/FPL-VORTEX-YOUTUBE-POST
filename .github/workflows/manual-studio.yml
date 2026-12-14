@@ -3,15 +3,47 @@ on:
   workflow_dispatch:
     inputs:
       intro:
-        description: 'Public-safe intro/hook (or use private STUDIO_PRIVATE_INTRO secret)'
+        description: '01 - Intro & Hook'
         required: false
         type: string
       review:
-        description: 'Optional public-safe Gameweek commentary'
+        description: '02 - My Gameweek Review'
+        required: false
+        type: string
+      team_stats:
+        description: '03 - Slide 1: Team Statistics'
+        required: false
+        type: string
+      xg:
+        description: '04 - Slide 2: Top xG Players'
+        required: false
+        type: string
+      defcon:
+        description: '05 - Slide 3: DEFCON Monsters'
+        required: false
+        type: string
+      game_state:
+        description: '06 - Slide 4: Game State Analysis'
+        required: false
+        type: string
+      opponent_exploit:
+        description: '07 - Slide 5: Opponent Exploit Matrix'
+        required: false
+        type: string
+      ownership:
+        description: '08 - Slide 6: Transfer Market & Ownership'
+        required: false
+        type: string
+      next6_xpts:
+        description: '09 - Slide 7: Top xPts - Next 6 Gameweeks'
+        required: false
+        type: string
+      chip_strategy:
+        description: '10 - Slide 8: Chip Strategy'
         required: false
         type: string
       final:
-        description: 'Optional public-safe final thoughts'
+        description: '11 - Final Thoughts'
         required: false
         type: string
 permissions:
@@ -41,6 +73,14 @@ jobs:
           STUDIO_PRIVATE_FINAL: ${{ secrets.STUDIO_PRIVATE_FINAL }}
           STUDIO_INTRO: ${{ inputs.intro }}
           STUDIO_REVIEW: ${{ inputs.review }}
+          STUDIO_TEAM_STATS: ${{ inputs.team_stats }}
+          STUDIO_XG: ${{ inputs.xg }}
+          STUDIO_DEFCON: ${{ inputs.defcon }}
+          STUDIO_GAME_STATE: ${{ inputs.game_state }}
+          STUDIO_OPPONENT_EXPLOIT: ${{ inputs.opponent_exploit }}
+          STUDIO_OWNERSHIP: ${{ inputs.ownership }}
+          STUDIO_NEXT6_XPTS: ${{ inputs.next6_xpts }}
+          STUDIO_CHIP_STRATEGY: ${{ inputs.chip_strategy }}
           STUDIO_FINAL: ${{ inputs.final }}
         run: python -m video_studio.episode_inputs --output "$RUNNER_TEMP/studio-episode.json"
       - name: Remove private working file

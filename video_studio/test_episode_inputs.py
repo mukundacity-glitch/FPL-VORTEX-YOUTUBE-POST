@@ -1,7 +1,7 @@
 import datetime as dt
 import json
 import unittest
-from video_studio.episode_inputs import build_episode, script_text, manager_secret, configured_manager_id, DEFAULT_MANAGER_ID, SECTIONS
+from video_studio.episode_inputs import build_episode, script_text, manager_secret, configured_manager_id, DEFAULT_MANAGER_ID, SECTIONS, REPORT_SCRIPT_FIELDS, SCRIPT_ORDER
 
 
 class InputTests(unittest.TestCase):
@@ -53,3 +53,25 @@ class InputTests(unittest.TestCase):
         self.assertNotIn(DEFAULT_MANAGER_ID, json.dumps(plan))
         with self.assertRaises(ValueError):
             build_episode(DEFAULT_MANAGER_ID, 'My entry is '+DEFAULT_MANAGER_ID, get=payloads.__getitem__, now=self.now)
+
+    def test_all_eleven_script_fields(self):
+        values = {key: 'My commentary on ' + key for key in REPORT_SCRIPT_FIELDS}
+        plan = self.build('Intro', review='Review', final='Final', report_scripts=values)
+        self.assertEqual(list(plan['scripts']), list(SCRIPT_ORDER))
+        self.assertEqual(len(plan['scripts']), 11)
+        self.assertEqual(plan['report_scripts'], dict(zip(SECTIONS, values.values())))
+        self.assertEqual(plan['commentary_mode'], 'manual')
+
+    def test_blank_reports_preserved(self):
+        plan = self.build(report_scripts={'xg': 'Keep this wording.'})
+        self.assertEqual(plan['report_scripts']['xG'], 'Keep this wording.')
+        self.assertEqual(plan['report_scripts']['DEFCON'], '')
+
+    def test_reject_identity_on_any_report(self):
+        for key in REPORT_SCRIPT_FIELDS:
+            with self.assertRaises(ValueError):
+                self.build(report_scripts={key: self.secret})
+
+    def test_unknown_report_rejected(self):
+        with self.assertRaises(ValueError):
+            self.build(report_scripts={'unknown': 'Text'})

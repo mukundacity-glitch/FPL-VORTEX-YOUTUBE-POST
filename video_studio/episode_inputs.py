@@ -11,6 +11,8 @@ API = 'https://fantasy.premierleague.com/api/'
 # User-approved public FPL entry reference; never include in render metadata.
 DEFAULT_MANAGER_ID = '145784'
 SECTIONS = ('TEAM_STATS', 'xG', 'DEFCON', 'GAME_STATE', 'OPPONENT_EXPLOIT', 'OWNERSHIP', 'NEXT6_XPTS', 'CHIP_STRATEGY')
+REPORT_SCRIPT_FIELDS = ("team_stats","xg","defcon","game_state","opponent_exploit","ownership","next6_xpts","chip_strategy")
+SCRIPT_ORDER = ('intro', 'review', *REPORT_SCRIPT_FIELDS, 'final')
 
 
 def manager_secret(value):
@@ -56,10 +58,15 @@ def integer(value, *, nullable=False):
     return value
 
 
-def build_episode(manager_id, intro, review='', final='', *, get=fetch, now=None):
+def build_episode(manager_id, intro, review='', final='', *, report_scripts=None, get=fetch, now=None):
     manager_id = manager_secret(manager_id)
-    scripts = {key: script_text(value, manager_id, required=key == 'intro')
-               for key, value in (('intro', intro), ('review', review), ('final', final))}
+    report_scripts = {} if report_scripts is None else report_scripts
+    if set(report_scripts) - set(REPORT_SCRIPT_FIELDS):
+        raise ValueError('Unknown report script field.')
+    supplied = {'intro': intro, 'review': review, 'final': final, **report_scripts}
+    scripts = {key: script_text(supplied.get(key, ''), manager_id, required=key == 'intro')
+               for key in SCRIPT_ORDER}
+    # Blank slide commentary stays blank; never invent personal opinions.
     now = now or dt.datetime.now(dt.timezone.utc)
     bootstrap = get('bootstrap-static/')
     events = bootstrap['events']
@@ -100,7 +107,9 @@ def build_episode(manager_id, intro, review='', final='', *, get=fetch, now=None
                    'transfer_cost': integer(current.get('event_transfers_cost'), nullable=True), 'squad': players}
     # No entry ID, manager name, team name, profile URL, raw payload or token survives.
     return {'schema': 'studio-episode-input-v1', 'target_gameweek': gw, 'scripts': scripts,
-            'review': review_data, 'report_order': list(SECTIONS), 'voice': 'en-GB-RyanNeural',
+            'review': review_data, 'report_order': list(SECTIONS),
+            'script_order': list(SCRIPT_ORDER), 'report_scripts': dict(zip(SECTIONS, (scripts[k] for k in REPORT_SCRIPT_FIELDS))),
+            'commentary_mode': 'manual', 'voice': 'en-GB-RyanNeural',
             'status': 'inputs_prepared_not_rendered'}
 
 
@@ -112,7 +121,9 @@ def main():
         plan = build_episode(configured_manager_id(os.environ),
                              os.environ.get('STUDIO_PRIVATE_INTRO', '') or os.environ.get('STUDIO_INTRO', ''),
                              os.environ.get('STUDIO_PRIVATE_REVIEW', '') or os.environ.get('STUDIO_REVIEW', ''),
-                             os.environ.get('STUDIO_PRIVATE_FINAL', '') or os.environ.get('STUDIO_FINAL', ''))
+                             os.environ.get('STUDIO_PRIVATE_FINAL', '') or os.environ.get('STUDIO_FINAL', ''),
+                             report_scripts={k: os.environ.get('STUDIO_' + k.upper(), '')
+                                             for k in REPORT_SCRIPT_FIELDS})
         # Create with mode 0600, never overwrite or upload.
         fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'w', encoding='utf-8') as stream:
