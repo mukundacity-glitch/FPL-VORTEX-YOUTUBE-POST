@@ -1047,6 +1047,15 @@ jobs:
               assert page.locator("h1").text_content() == "Day 1 renderer validation"
               browser.close()
           PY
+      - name: Render actual Value Board draft and 4K stills without publishing
+        run: node tools/day1-broadcast/render-layout-qa.cjs day1-value-layout-qa
+      - name: Save Value Board visual evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: day1-value-board-layout
+          path: day1-value-layout-qa
+          retention-days: 7
       - name: Generate and validate original public media without publishing
         shell: bash
         run: |
