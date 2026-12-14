@@ -110,7 +110,7 @@ def stage(destination, *, forecast=True, review_gameweeks=(), fetch=fetch_json,
             raise ValueError("Official FPL snapshot missing roster, teams or fixtures")
         now = datetime.now(timezone.utc)
         settled = completed_gameweeks(bootstrap, fixtures)
-        weeks = set(review_gameweeks)
+        weeks = (set(sorted(settled)[-6:]) if review_gameweeks is None else set(review_gameweeks))
         if any(type(gw) is not int or gw not in settled for gw in weeks):
             raise ValueError("Requested historical Gameweek is not officially settled")
         write_json(work / "bootstrap.json", bootstrap)
