@@ -21,12 +21,12 @@ function TrendBars({title, rows, mode, progress, maxValue}) {
         const value = Number(row.value) || 0;
         const delay = index * 0.045;
         const reveal = interpolate(progress, [delay, 1], [0, 1], {extrapolateLeft: 'clamp'});
-        const height = 27 * (Math.abs(value) / max) * reveal;
-        const top = value >= 0 ? 29 - height : 29;
+        const height = 47 * (Math.abs(value) / max) * reveal;
+        const top = value >= 0 ? 50 - height : 50;
         const label = mode === 'actual' ? Math.round(value) : value.toFixed(1);
         return <div className="vb-trend-item" key={row.gameweek + '-' + index}
           aria-label={'Gameweek ' + row.gameweek + ': ' + label + ' ' + (mode === 'actual' ? 'actual points' : 'projected points')}>
-          <div className="vb-trend-track"><i style={{height, top, background: value < 0 ? "#ff887d" : undefined}}/></div>
+          <div className="vb-trend-track"><i style={{height: `${height}%`, top: `${top}%`, background: value < 0 ? "#ff887d" : undefined}}/></div>
           <b>{label}</b><small>GW{row.gameweek}</small>
         </div>;
       })}
@@ -72,8 +72,7 @@ function HeroCard({player, opacity, lift, elapsed}) {
     </ul>}
     </div>
     <div className="vb-hero-stats">
-      <div className="vb-hero-price"><b>£{player.price.toFixed(1)}m</b><b>{player.nextGwXpts.toFixed(1)} xPts</b>
-        {player.ownership != null && <b>{player.ownership.toFixed(1)}% owned</b>}</div>
+      <div className="vb-hero-price"><span>NEXT GAMEWEEK</span><b>{player.nextGwXpts.toFixed(1)} xPts</b></div>
       <div className="vb-hero-quality">
         <span>SAMPLE COVERAGE <b>{player.modelSignal || 'LIMITED'}</b></span>
         <span>EXPECTED MINUTES <b>{player.expectedMinutesNextGW == null ? '—' : Math.round(player.expectedMinutesNextGW)}</b></span>
