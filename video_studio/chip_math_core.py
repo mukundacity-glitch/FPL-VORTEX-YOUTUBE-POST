@@ -218,7 +218,14 @@ def plan_reference_chips(players, fixtures, values, weeks, windows, solve, refer
     picks = {}
     for gw, chip in actions.items():
         reduced = {w:c for w,c in actions.items() if w!=gw}
-        picks[chip] = {'gw':gw, **summarize_gain(planned-replay(reduced))}
+        off = week_index[gw]
+        playing = next(row[2] for row in best[4] if row[0] == gw)
+        lineup = score(off, playing)
+        picks[chip] = {'gw':gw, **summarize_gain(planned-replay(reduced)),
+                       'captain_player_id': int(players[lineup['captain']]['id']),
+                       'vice_player_id': int(players[lineup['vice']]['id']),
+                       'bench_player_ids': [int(players[i]['id']) for i in lineup['bench']],
+                       'all_bench_appearance_scenario_fraction': float(played[off, lineup['bench']].all(axis=0).mean())}
     return {'rows':rows, 'picks':picks, 'schedule':actions, 'joint_gain':summarize_gain(planned-baseline),
             'horizon':list(weeks), 'draws':draws, 'seed':seed, 'beam_width':beam_width,
             'scope':'reference squad; independent fixture appearance scenarios with conditional mean points; bounded beam and greedy free transfers; current chip set only; not calibrated outcome probability'}
