@@ -1268,6 +1268,8 @@ def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output
     patch_defcon_slide(payload)
     from .ownership_attack import patch_cells as patch_ownership_attack
     patch_ownership_attack(payload)
+    from .retired_rank_matrix import without_rank_matrix
+    without_rank_matrix(payload)
     _audit_notebook(payload)
     return payload
 
