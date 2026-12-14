@@ -10,7 +10,7 @@ from pathlib import Path
 
 from video_studio.snapshot import stage, verify_local
 from vortex.day1_master_xpts import canonical_view
-from vortex.day1_voice import VOICE, PROFILE, INTRO_PROFILE
+from video_studio.narration_settings import narration_contract
 
 
 def num(value):
@@ -163,7 +163,7 @@ def build_story(bootstrap, view, actual_by_week, *, count=3):
             "gameweek": gw, "season": view["season"], "forecast_cutoff": view["cutoff"],
             "forecast_sha256": view["forecast_sha256"], "weeks": weeks, "history_weeks": history_weeks,
             "selection": "available_players_ranked_by_verified_horizon_xpts",
-            "voice": {"name": VOICE, "profile": PROFILE, "intro_profile": INTRO_PROFILE},
+            "voice": narration_contract(),
             "cards": cards, "scenes": scenes, "render_status": "storyboard_only_not_rendered"}
 
 

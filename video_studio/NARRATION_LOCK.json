@@ -1,0 +1,66 @@
+{
+  "source_commit": "91fbeab3b3a615c00d818625298930ee03984743",
+  "source_notebook_blob": "c9eee5d807ce9e8bca407e6db650d61aa50236ac",
+  "source_status": "repository_backup_verified_private_drive_current_not_accessible",
+  "provider": "Microsoft speech",
+  "voice": "en-GB-RyanNeural",
+  "edge_tts_requirement": ">=7.3.1,<8",
+  "speech_normalizer_version": "spoken-fpl-v7-audio-exact-web-name",
+  "profiles": {
+    "standard": {
+      "rate": "+7%",
+      "pitch": "+0Hz",
+      "volume": "+0%"
+    },
+    "enhanced": {
+      "rate": "+16%",
+      "pitch": "+4Hz",
+      "volume": "+0%"
+    }
+  },
+  "enhanced_wc_visual_types": [
+    "wc_blueprint",
+    "fh_blueprint",
+    "wc_analysis",
+    "fixture_heatmap",
+    "wc_squad_plan"
+  ],
+  "natural_pause_wc_visual_types": [
+    "wc_blueprint",
+    "wc_analysis",
+    "fixture_heatmap",
+    "wc_squad_plan"
+  ],
+  "pause_limit": {
+    "revision": "max-one-second-pauses-v2",
+    "max_seconds": 1,
+    "threshold_db": -50,
+    "interior_detection_seconds": 0.5,
+    "retained_silence_seconds": 0.25
+  },
+  "transport": {
+    "min_gap_seconds": 3,
+    "max_attempts": 6,
+    "request_timeout_seconds": 90,
+    "respect_retry_after": true,
+    "alternate_voice": false
+  },
+  "audio": {
+    "sample_rate": 48000,
+    "channels": 2,
+    "body_music_gain": 0.03,
+    "final_mix_codec": "aac",
+    "final_mix_bitrate": "192k",
+    "music_fade_max_seconds": 1
+  },
+  "studio_scene_mapping": {
+    "opening": "wc_blueprint",
+    "player_analysis": "wc_squad_plan",
+    "fixture_analysis": "fixture_heatmap",
+    "comparison": "standard"
+  },
+  "studio_word_boundaries": "all_animated_segments_with_post_processing_alignment",
+  "studio_final_hold_minimum_seconds": 6,
+  "private_notebook_parity_gate": "pending",
+  "runtime_audio_parity_gate": "pending"
+}
