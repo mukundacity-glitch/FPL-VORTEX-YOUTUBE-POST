@@ -188,3 +188,11 @@
 .vb-trend-item small{font-size:20px}
 .vb-pitch{background:radial-gradient(ellipse at 50% 10%,#397d66,#174e40 72%)}
 .vb-pitch::before{opacity:.25}
+
+.vb-hero-price{justify-content:space-between;align-items:baseline;color:#c1d5d8;font-size:24px;font-weight:700}
+.vb-hero-price b{color:#f4ce81;font-size:48px;line-height:1}
+.vb-trend-item{height:100%;min-height:0}
+.vb-trend-track{height:auto;flex:1;min-height:42px}
+.vb-trend-track::after{top:50%}
+.vb-trend-track i{background:linear-gradient(180deg,#f4ce81,#4fa9b8);box-shadow:none}
+.vb-trend-group>strong{margin-bottom:10px}
