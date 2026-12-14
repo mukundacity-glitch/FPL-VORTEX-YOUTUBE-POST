@@ -126,6 +126,10 @@ def patch_cells(payload):
     a = source(4)
     a = one(a, '_s3_a1, _s3_a2, _s3_a3, _s3_a4, _s3_a5 = _s3_narrated_low[:5]', '''from day2.ownership_attack import select as _vx_attack_select, spoken as _vx_attack_spoken
 from day2.shared import get_json as _vx_attack_fetch
+from day2.elite_transfers import latest as _vx_elite_latest, copy as _vx_elite_copy
+_vx_elite_packet = (_vx_elite_latest(_day2_frozen("bootstrap"))
+                    if SCENE_SELECTION.get("scene_03_split_screen", False) else {"state": "NOT SELECTED"})
+_vx_elite_label, _vx_elite_speech = _vx_elite_copy(_vx_elite_packet)
 _vx_attack_rows, _vx_attack_status = _vx_attack_select(
     _s3_rows, safe_eo=_s3_day1_eo_safe, eo_by_id=_s3_day1_eo_by_id,
     protected_ids=_s3_high_ids, events=events, target=int(target_gw),
@@ -140,7 +144,7 @@ print("[DAY 2] Ownership Pressure right-side selection:", _vx_attack_status,
     a = a[:start] + a[end:]
     start = a.index('    + f"On the attack side,')
     end = a.index('    + "Start with projected points,', start)
-    a = a[:start] + '    + _vx_attack_speech\n\n' + a[end:]
+    a = a[:start] + '    + _vx_attack_speech\n    + _vx_elite_speech\n\n' + a[end:]
     a = one(a, "SCENE3_MIN_SECONDS = 60.0",
             "SCENE3_MIN_SECONDS = 60.0 if len(_vx_attack_narrated) == 5 else 20.0")
     start = a.index("_s3_attack_trigger_phrases = [")
@@ -158,7 +162,7 @@ print("[DAY 2] Ownership Pressure right-side selection:", _vx_attack_status,
     a = one(a, 'for row in (_s3_narrated_high + _s3_narrated_low)\n}',
             'for row in (_s3_narrated_high + _vx_attack_narrated)\n}')
     a = one(a, '    "display_low_7": _s3_display_low,',
-            '    "display_low_7": _s3_display_low,\n    "verified_attack_rows": _vx_attack_rows,\n    "verified_attack_status": _vx_attack_status,')
+            '    "display_low_7": _s3_display_low,\n    "verified_attack_rows": _vx_attack_rows,\n    "verified_attack_status": _vx_attack_status,\n    "elite_transfer_label": _vx_elite_label,\n    "elite_transfer": _vx_elite_packet,')
     a = one(a, '(_s3_display_high + _s3_display_low)],',
             '(_s3_display_high + _vx_attack_rows)],')
     a = one(a, '(_s3_narrated_high + _s3_narrated_low)],',
@@ -183,7 +187,12 @@ print("[DAY 2] Ownership Pressure right-side selection:", _vx_attack_status,
     b = one(b, '{exposure:.1f}%', "{exposure:.{1 if protect else 2}f}%")
     b = one(b, 'LOW EXPOSURE + XMINS / XPTS PASS', '{_s3e(_attack_status)}')
     b = one(b, 'ATTACK VALUE = XPTS × (1 − FIELD EXPOSURE) × MINUTES SECURITY',
-            'ATTACK: XPTS × (1 − EO), THEN UPCOMING FDR WITHIN POINTS BANDS')
+            'ATTACK: XPTS × (1 − EO), THEN UPCOMING FDR')
+    b = one(b, '<div class="formulaStrip">{_s3e(_formula_text)}</div>',
+            '<div class="formulaStrip" style="gap:26px">'
+            '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis">{_s3e(_formula_text)}</span>'
+            '<span style="max-width:46%;flex:none;overflow:hidden;text-overflow:ellipsis;color:#ffd393">'
+            '{_s3e(_s3["elite_transfer_label"])}</span></div>')
     b = one(b, '7 + 7 VISIBLE • TOP 5 EACH SIDE EXPLAINED',
             '7 + {len(_s3_low)} VISIBLE • TOP PICKS EXPLAINED')
     b = one(b, '_disk.count(\'class="pressureRow\') != 14',
