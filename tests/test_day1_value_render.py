@@ -46,3 +46,22 @@ class Day1ValueRenderTests(TestCase):
     def test_fails_closed_when_neither_read_fits_including_tail_and_mux_margin(self):
         with self.assertRaisesRegex(RuntimeError, "full=123.0s, compact=112.5s"):
             self.fit((123.0, 112.5), 113.5)
+
+    def test_scene_five_keeps_audio_bytes_and_uses_measured_wordboundaries(self):
+        class MeasuredVoice:
+            def __init__(self, text, *, boundary, **kwargs):
+                if boundary != "WordBoundary":
+                    raise AssertionError(boundary)
+
+            async def stream(self):
+                yield {"type":"audio","data":b"MP3 sample"}
+                for offset, word in ((1_300_000,"Fixture"),(2_900_000,"difficulty"),(4_400_000,"two.")):
+                    yield {"type":"WordBoundary","offset":offset,"text":word}
+
+        with TemporaryDirectory() as work, patch.object(render.edge_tts, "Communicate", MeasuredVoice), \
+             patch.object(render, "duration", side_effect=[1,1,2]), patch.object(render, "run"):
+            _, cues, total = asyncio.run(render.render_voice([(1,"First"),(2,"Second")], Path(work)))
+            self.assertEqual((Path(work)/"voice-01.mp3").read_bytes(),b"MP3 sample")
+        self.assertEqual(total,2)
+        self.assertEqual([c["readouts"][0]["topic"] for c in cues],["fdr","fdr"])
+        self.assertEqual([c["readouts"][0]["start"] for c in cues],[.13,1.13])

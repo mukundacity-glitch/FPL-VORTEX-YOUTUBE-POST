@@ -24,7 +24,7 @@ def _count(value):
     return int(parsed) if parsed is not None and parsed >= 0 and parsed.is_integer() else None
 
 
-def build_outlook(bootstrap, fixtures, gameweek, captured_at, *, fdr=(), eo_by_player=None, price_watch=None):
+def build_outlook(bootstrap, fixtures, gameweek, captured_at, *, fdr=(), eo_by_player=None, price_watch=None, hero_weekly=None):
     next_event = [event["id"] for event in bootstrap["events"] if event.get("is_next")]
     if next_event != [gameweek]:
         raise ValueError("Transfer snapshot does not match the official upcoming gameweek")
@@ -60,6 +60,7 @@ def build_outlook(bootstrap, fixtures, gameweek, captured_at, *, fdr=(), eo_by_p
             "form": number(element.get("form")), "status": element.get("status"),
             "chance": number(element.get("chance_of_playing_next_round")),
             "opponents": opponents, "element": element,
+            "hero_weekly": (hero_weekly or {}).get(element["id"], {}),
             "season_points": number(element.get("total_points")),
             "season_rank": (1 + sum(v > number(element.get("total_points")) for v in ranked_points)
                             if number(element.get("total_points")) is not None else None),
@@ -455,7 +456,7 @@ def market_card_fit():
     return right * 100, top * 100, ix / mx, iy / my
 
 
-def render(board, cues, assets, captions, logo, *, player_cues=()):
+def render(board, cues, assets, captions, logo, *, player_cues=(), hero_readouts=()):
     from .day1_club_palette import club_colour
     def identity(player, index):
         portrait, crest = assets.get(player["id"], ("",""))
@@ -515,7 +516,12 @@ def render(board, cues, assets, captions, logo, *, player_cues=()):
           <tbody>{price_rows(price_group,price_key)}</tbody></table></section>'''
 
     from .day1_early_thoughts import comparison_cards
-    comparisons = comparison_cards(board, assets)
+    # The original row and player cues still determine the active screen.
+    # Add a focused screen if a narrated transfer is outside the comparison shortlist.
+    valid = {str(c.get("row")) for c in cues}
+    extras = [(side,None,p,None) for side in ("in","out") for p in board.get(side, ())
+              if f"{side}-{p['id']}" in valid]
+    comparisons = comparison_cards(board, assets, extra_transfers=extras)
     leaders = []
     for key, label in (("rise", "PRICE RISE"), ("fall", "PRICE FALL"), ("in", "MOST TRANSFERRED IN"), ("out", "MOST TRANSFERRED OUT")):
         rows = board.get("categories", {}).get(key, [])
@@ -547,38 +553,19 @@ def render(board, cues, assets, captions, logo, *, player_cues=()):
     market_strip = '<section class="market-strip">' + "".join(leaders) + "</section>"
     stamp = datetime.fromisoformat(board["captured"]).strftime("%d %b %Y · %H:%M UTC")
     css = Path(__file__).with_suffix(".css").read_text(encoding="utf-8")
-    spoken_cards = ""
-    if player_cues:
-        from .day1_intro_feature import player_card
-        from .day1_spotlight import broadcast_fonts
-
-        css += broadcast_fonts() + Path(__file__).with_name("day1_premium_card.css").read_text(encoding="utf-8")
-        players = spoken_card_players(board)
-        cards = []
-        for pid in dict.fromkeys(cue["player"] for cue in player_cues):
-            row = players[pid]
-            portrait, badge = assets.get(pid, ("", ""))
-            owned = number((row.get("element") or {}).get("selected_by_percent"))
-            price = row.get("price")
-            cards.append(player_card(dict(
-                name=row["name"], club=row.get("club_name") or row.get("club") or "",
-                position=row["position"], photo=portrait, badge=badge,
-                ownership=f"{owned:g}%" if owned is not None and 0 <= owned <= 100 else "",
-                price=f"£{price:.1f}m" if price is not None else "",
-            ), element_id=f"market-player-{pid}"))
-        right, top, fit_x, fit_y = market_card_fit()
-        spoken_cards = (f'<div id="market-speaking-player" style="--card-right:{right:.6f}vw;'
-                        f'--card-top:{top:.6f}vh;--card-fit-x:{fit_x:.8f};--card-fit-y:{fit_y:.8f}">'
-                        + "".join(cards) + '</div>')
-    payload = json.dumps({"cues": cues, "captions": captions, "playerCues": player_cues}).replace("<", "\\u003c")
+    from .day1_hero_card import hero_css, hero_runtime
+    from .day1_spotlight import broadcast_fonts
+    css += broadcast_fonts() + hero_css()
+    payload = json.dumps({"cues": cues, "captions": captions, "readouts": hero_readouts, "players": player_cues}).replace("<", r"\u003c")
     return f'''<!doctype html><html lang="en"><meta charset="utf-8"><style>{css}</style>
     <body><header>{logo}<div><span>FPL VORTEX</span><span class="market-handle">@FPLVORTEX</span><h1>Market Outlook</h1></div>
     <strong>GAMEWEEK {board['gameweek']}</strong></header>
     <main>{clock_strip}{market_strip}{table("in", "TRANSFER IN", "Highest transfer volume", "risers", "rise", "PRICE RISERS")}
-    {table("out", "TRANSFER OUT", "Net-loss leaders", "fallers", "fall", "PRICE FALLERS")}{comparisons}</main>{spoken_cards}
+    {table("out", "TRANSFER OUT", "Net-loss leaders", "fallers", "fall", "PRICE FALLERS")}{comparisons}</main>
     <footer><span>OFFICIAL FPL · {stamp} · *Net GW transfers</span><span id="caption"></span></footer>
     <script>
-    const {{cues,captions,playerCues}}={payload};
+    {hero_runtime()}
+    const {{cues,captions,readouts,players}}={payload};
     const rows=[...document.querySelectorAll("tbody tr")];
     const caption=document.getElementById("caption");
     window.__seek=t=>{{
@@ -591,30 +578,19 @@ def render(board, cues, assets, captions, logo, *, player_cues=()):
       }}
       let hasDecision=false;
       for(const panel of document.querySelectorAll(".decision-screen")){{
-        const active=cue?.row===panel.dataset.row;
+        const id=Number(panel.dataset.row.split("-").at(-1));
+        const spoken=cue && players.find(p=>p.player===id && p.start>=cue.start && p.start<cue.end);
+        const active=cue?.row===panel.dataset.row && (!players.length || (spoken && t>=spoken.start));
         panel.hidden=!active;
         if(active){{
           hasDecision=true;
-          panel.style.setProperty("--enter", 1-(1-Math.min(1,Math.max(0,(t-cue.start)/.24)))**3);
-          panel.style.setProperty("--fill", Math.max(0,Math.min(1,(t-cue.start-{BAR_DELAY_SECONDS})/{BAR_FILL_SECONDS})));
+          window.VXHero.syncHeroReadout(panel,readouts,t,cue.start,cue.end);
+          const began=spoken?.start??cue.start;
+          panel.style.setProperty("--enter", 1-(1-Math.min(1,Math.max(0,(t-began)/.24)))**3);
+          panel.style.setProperty("--fill", Math.max(0,Math.min(1,(t-began-{BAR_DELAY_SECONDS})/{BAR_FILL_SECONDS})));
         }}
       }}
-      const playerCue=playerCues.find(c=>t>=c.start&&t<c.end);
-      const main=document.querySelector("main");
-      main.classList.toggle("decision-active",hasDecision);
-      // Comparison screens already contain the complete player analysis.
-      const showSpoken = !!playerCue && !hasDecision && !!cue;
-      main.classList.toggle("with-spoken-player",showSpoken);
-      main.dataset.marketSide = showSpoken ? (/^(in|rise)-/.test(cue.row) ? "in" : "out") : "";
-      for(const card of document.querySelectorAll("#market-speaking-player .intro-premium-card")){{
-        const active=showSpoken && card.id===`market-player-${{playerCue?.player}}`;
-        card.hidden=!active;
-        if(active){{
-          const ease=1-(1-Math.min(1,Math.max(0,(t-playerCue.start)/.22)))**3;
-          card.style.opacity=String(ease);
-          card.style.transform=`translateX(${{(1-ease)*2}}vw) scale(var(--card-fit-x),var(--card-fit-y))`;
-        }}
-      }}
+      document.querySelector("main").classList.toggle("decision-active",hasDecision);
       caption.textContent=captions.find(c=>t>=c.start&&t<c.end)?.text||"";
     }};
     window.__seek(0);

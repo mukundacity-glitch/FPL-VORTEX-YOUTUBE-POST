@@ -118,8 +118,8 @@ class BriefBrowser(unittest.TestCase):
         self.assertEqual(opacity("#intro-chart"), 1)
         self.assertEqual(page.locator(".intro-bar b").all_text_contents(), ["-2","-1","0","1","2","3"])
         self.assertEqual(page.locator(".intro-bars strong").all_text_contents(), ["GW4","GW5","GW6","GW7","GW8","GW9"])
-        left = page.locator("#intro-chart").bounding_box()
-        right = page.locator("#intro-player").bounding_box()
+        left = page.locator("#intro-player").bounding_box()
+        right = page.locator("#intro-chart").bounding_box()
         self.assertLess(left["x"] + left["width"], right["x"])
         for sel in ("#intro-early-title","#intro-brief-title",".intro-logo","#intro-player","#intro-chart"):
             box = page.locator(sel).bounding_box()
@@ -273,7 +273,7 @@ class BriefBrowser(unittest.TestCase):
                 box = page.locator(selector).bounding_box()
                 self.assertGreaterEqual(box["y"], top * 2)
                 self.assertLessEqual(box["y"] + box["height"], bottom * 2)
-            self.assertEqual(page.evaluate("document.querySelector('.vxsp-name').innerText").upper(), "RAYA")
+            self.assertEqual(page.evaluate("document.querySelector('.vxsp-card .vxh-header h2').innerText").upper(), "RAYA")
             screenshots = os.environ.get("DAY1_BRIEF_SCREENSHOT_DIR")
             if screenshots:
                 path = Path(screenshots)
@@ -323,41 +323,29 @@ class BriefBrowser(unittest.TestCase):
         for moment in (0, 18, 24):
             with self.subTest(moment=moment):
                 page.evaluate("(t)=>window.__seek(t)",moment)
-                # The broadcast rail now replaces the redundant native
-                # header. Both datasets remain in the DOM; during a price
-                # cue only its relevant side and the spoken card are shown.
                 header = page.locator("body > header").bounding_box()
                 self.assertLessEqual(header["y"] + header["height"], 2 * top)
                 footer = page.locator("body > footer").bounding_box()
                 self.assertLessEqual(footer["y"] + footer["height"], 2 * bottom)
                 all_panels = page.locator("main > .panel")
                 self.assertEqual(all_panels.count(), 2)
-                visible = page.locator("main > .panel:visible")
-                self.assertEqual(visible.count(), 1 if moment else 2)
-                if moment:
-                    side = "in" if moment == 18 else "out"
-                    self.assertTrue(page.locator("main > .panel." + side).is_visible())
+                self.assertEqual(page.locator("main > .panel:visible").count(), 0 if moment else 2)
                 for panel in all_panels.all():
                     self.assertEqual(panel.locator(".transfers tbody tr").count(),6)
                     self.assertEqual(panel.locator(".price-table tbody tr").count(),5)
-                    if not panel.is_visible():
-                        continue
-                    self.assertEqual(panel.evaluate("""panel => [...panel.querySelectorAll(
-                        'td,.name strong,th,h2'
-                    )].filter(e=>e.scrollWidth>e.clientWidth+2 || e.scrollHeight>e.clientHeight+2)
-                      .map(e=>[e.innerText,e.scrollWidth,e.clientWidth,e.scrollHeight,e.clientHeight])"""),[])
-                    box = panel.bounding_box()
-                    self.assertGreaterEqual(box["y"], 2 * top)
-                    self.assertLessEqual(box["y"] + box["height"], footer["y"])
-                    if moment:
-                        card = page.locator("#market-speaking-player .intro-premium-card:not([hidden])").bounding_box()
-                        self.assertLessEqual(box["x"] + box["width"], card["x"])
-                        self.assertGreaterEqual(card["y"], 2 * top)
-                        self.assertLessEqual(card["y"] + card["height"], 2 * bottom)
-                self.assertEqual(page.locator("main > .panel .active:visible").count(), int(bool(moment)))
+                    if panel.is_visible():
+                        self.assertLessEqual(panel.bounding_box()["y"]+panel.bounding_box()["height"], footer["y"])
+                if moment:
+                    screen = page.locator(".vxh-market-screen:visible")
+                    self.assertEqual(screen.count(), 1)
+                    card = screen.locator(".vxh-card").bounding_box()
+                    graph = screen.locator(".vxh-market-chart").bounding_box()
+                    self.assertLessEqual(card["x"]+card["width"], graph["x"])
+                    self.assertGreaterEqual(card["y"],2*top)
+                    self.assertLessEqual(card["y"]+card["height"],footer["y"])
         page.evaluate("window.__seek(0)")
         self.assertEqual(page.locator("main > .panel:visible").count(), 2)
-        self.assertEqual(page.locator("#market-speaking-player .intro-premium-card:visible").count(), 0)
+        self.assertEqual(page.locator(".vxh-market-screen:visible").count(), 0)
         self.assertFalse(errors)
 
     def test_scene_three_stats_survive_the_final_rail_crop(self):

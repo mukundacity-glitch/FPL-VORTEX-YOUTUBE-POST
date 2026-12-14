@@ -237,18 +237,17 @@ class SpokenMarketCardTests(unittest.TestCase):
         self.assertGreater(card_left, 57+116/3840*100)
         self.assertLess(top+59*sy, 90)
 
-    def test_card_style_is_shared_and_unspoken_players_are_not_added(self):
+    def test_market_uses_the_shared_hero_identity_not_the_extra_spoken_overlay(self):
         from unittest.mock import patch
         board = example()
         board["in"][0]["element"]["selected_by_percent"] = "15.2"
         assets = dict.fromkeys(range(1, 13), ("", ""))
         with patch("vortex.day1_spotlight.broadcast_fonts", return_value=""):
             html = render(board, [], assets, [], "", player_cues=[{"player":1, "start":1, "end":4}])
-        self.assertIn('class="intro-premium-card" id="market-player-1"', html)
-        self.assertIn('15.2%', html)
-        self.assertIn('main.with-spoken-player{width:57vw}', html)
-        self.assertNotIn('id="market-player-2"', html)
-        self.assertIn('intro-premium-card{position:absolute;right:4.3vw;top:28vh;width:33.8vw;min-height:59vh', html)
+        self.assertIn('class="decision-screen vxh-market-screen"', html)
+        self.assertIn("15.2%", html)
+        self.assertIn('function heroMarkup', html)
+        self.assertNotIn('id="market-speaking-player"', html)
 
 
 class ComparisonPlanTests(unittest.TestCase):

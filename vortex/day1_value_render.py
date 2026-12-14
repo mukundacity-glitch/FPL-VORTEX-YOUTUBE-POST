@@ -294,12 +294,20 @@ async def render_voice(parts, work):
     pieces, times, elapsed = [], [], 0.0
     for index, (player_id, text) in enumerate(parts):
         target = work / f"voice-{index:02d}.mp3"
-        voice = edge_tts.Communicate(text, voice=VOICE, **PROFILE)
-        await voice.save(str(target))
+        from .day1_hero_card import readout_cues
+        voice = edge_tts.Communicate(text, voice=VOICE, boundary="WordBoundary", **PROFILE)
+        words = []
+        with target.open("wb") as stream:
+            async for packet in voice.stream():
+                if packet["type"] == "audio":
+                    stream.write(packet["data"])
+                elif packet["type"] == "WordBoundary":
+                    words.append({"start":elapsed + packet["offset"] / 10_000_000, "text":packet["text"]})
         seconds = duration(target)
         pieces.append(target)
         times.append({"playerId": player_id, "start": round(elapsed, 3),
-                      "end": round(elapsed + seconds, 3), "text": text})
+                      "end": round(elapsed + seconds, 3), "text": text,
+                      "readouts":readout_cues(words, elapsed, elapsed+seconds)})
         elapsed += seconds
     playlist = work / "voices.txt"
     playlist.write_text("".join("file '" + p.as_posix().replace("'", "'\\''") + "'\n" for p in pieces))
@@ -422,7 +430,8 @@ def integrate(output_root, *, remotion_root):
         )
         local_assets(board, assets)
         shutil.copy2(voice, assets / "scene-5-narration.mp3")
-        board["narrationCues"] = [dict(playerId=c["playerId"], start=c["start"], end=c["end"])
+        board["narrationCues"] = [dict(playerId=c["playerId"], start=c["start"], end=c["end"],
+                                      readouts=c.get("readouts", []))
                                  for c in cues if c["playerId"] is not None]
         props = {"board": board,
                  "durationInFrames": int(math.ceil((voice_duration + .5) * fps)), "fps": fps}

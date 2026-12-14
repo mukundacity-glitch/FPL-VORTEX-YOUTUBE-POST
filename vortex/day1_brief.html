@@ -60,6 +60,18 @@ body.video.live-intro .captions{left:5%;right:5%;bottom:2.5%}
 .intro-matchup img{height:23vh;width:100%;object-fit:contain}
 .intro-matchup img+img{border-left:1px solid #385167;padding-left:1.6vw}
 #intro-analysis{position:absolute;margin:0;right:4.3vw;top:88vh;padding:.7vh 1.1vw;border-right:4px solid #81f5ed;background:#091727;color:#84eee8;font:800 clamp(13px,1.2vw,46px)/1.08 ReviewDisplay,sans-serif;letter-spacing:.15em}
+/* Unified identity at left; settled-match graph and spoken evidence at right. */
+.intro-premium-card{position:absolute;left:5vw;top:28vh;width:43vw;height:55vh;opacity:0}
+#intro-chart,#intro-signal,#intro-league,#intro-readout{left:50vw;width:45vw}
+#intro-chart{top:28vh;height:33vh}
+#intro-chart>span,.intro-bar-group>strong{font-size:1.18vw}
+.intro-bar b{font-size:1.42vw}
+.intro-bar:not(.negative){background:linear-gradient(180deg,#9ceedf,#358d9e)}
+#intro-signal{top:62.5vh;min-height:11vh;max-height:17vh;overflow:hidden}
+#intro-signal p{max-height:4.8vh;overflow:hidden}
+#intro-league{top:29vh;height:31vh}
+#intro-readout{position:absolute;top:78vh;font-size:1.55vw;z-index:3}
+#intro-question{top:88vh}
 </style></head><body>
 <main>
 <section class="broadcast" aria-label="The Gameweek Brief agenda">
@@ -72,7 +84,7 @@ body.video.live-intro .captions{left:5%;right:5%;bottom:2.5%}
 <div class="early-board" aria-label="FPL VORTEX EARLY THOUGHTS">
 <h2 class="intro-heading" id="intro-early-title">FPL VORTEX <span>EARLY THOUGHTS</span></h2>
 <h2 class="intro-heading" id="intro-brief-title">THE GAMEWEEK <span>BRIEF</span></h2>
-__INTRO_LOGO____INTRO_PLAYER____INTRO_NOTES____INTRO_CHART____INTRO_REVIEW_PLAYER__
+__INTRO_LOGO____INTRO_PLAYER____INTRO_NOTES____INTRO_CHART____INTRO_REVIEW_PLAYER__<div id="intro-readout"><div class="vxh-readout" aria-hidden="true"><small></small><b></b></div></div>
 <div id="intro-brief-side"><p><span>See what drove</span><span>the points.</span></p><p><span>Plan your moves</span><span>for the deadline.</span></p></div>
 <div id="intro-matchups">__INTRO_MATCHUPS__</div><p id="intro-analysis">VORTEX ANALYSIS</p>
 <p id="intro-question">__HOOK_TEXT__</p><div id="intro-deadline">__DEADLINE__</div>
@@ -88,7 +100,7 @@ __INTRO_LOGO____INTRO_PLAYER____INTRO_NOTES____INTRO_CHART____INTRO_REVIEW_PLAYE
 </section>
 </main>
 <div class="handoff" aria-hidden="true"></div><div class="cinematic" aria-hidden="true"><div class="sweep"></div><div class="lion">__LOGO__</div></div><div class="captions" aria-live="off"><span></span></div>
-<script>
+<!--VX_HERO_RUNTIME--><script>
 const BRIEF = __PAYLOAD__;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let runtime=BRIEF.timeline, raf=null, frame=null;
@@ -138,6 +150,7 @@ window.__seek=function(t){
   reveal('#intro-brief-side',reviewOn||fixturesOn?Infinity:runtime.title,{dy:1.4});
 
   reveal('#intro-signal',cues.signal,{exit:runtime.brand,dx:-1.7});
+  window.VXHero?.syncHeroReadout($('#intro-readout'),runtime.heroReadouts,t,cues.player ?? 0,runtime.brand);
   const chart=reveal('#intro-chart',cues.chart,{exit:runtime.brand,dy:2});
   document.querySelectorAll('.intro-bar').forEach((bar,i)=>{
    const progress=reduced?1:ease((cues.chart??Infinity)+i*.09,.52);

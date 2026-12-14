@@ -196,3 +196,12 @@
 .vb-trend-track::after{top:50%}
 .vb-trend-track i{background:linear-gradient(180deg,#f4ce81,#4fa9b8);box-shadow:none}
 .vb-trend-group>strong{margin-bottom:10px}
+
+.vb-hero{grid-template-columns:minmax(0,1.04fr) minmax(0,1fr)}
+.vb-hero .vxh-readout{font-size:27px;margin-top:10px}
+.vb-hero .vb-trend-item b{font-size:28px}
+.vb-hero .vb-trend-item small{font-size:23px}
+.vb-hero .vb-trend-track i{background:linear-gradient(180deg,#a1efe3,#388e9d)}
+.vb-hero .vb-trend-group:nth-child(2) .vb-trend-track i{background:linear-gradient(180deg,#fae0a0,#ac8542)}
+@font-face{font-family:ReviewInter;src:url('../../vortex/scene3_assets/Inter.ttf') format('truetype');font-weight:100 900;font-display:swap}
+@font-face{font-family:ReviewDisplay;src:url('../../day3/assets/fonts/BarlowCondensed-Bold.ttf') format('truetype');font-weight:700 900;font-display:swap}
