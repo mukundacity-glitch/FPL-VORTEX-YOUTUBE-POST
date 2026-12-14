@@ -5,11 +5,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import hashlib
+import io
 import json
 import unittest
 
 from vortex.day1_master_xpts import (MASTER_COMMIT, MODEL, ENV, validate_edition,
-                                    load_edition, fixture_index, presentation_frames)
+                                    load_edition, fixture_index, presentation_frames, canonical_view,
+                                    verify_master_run, CANONICAL_REQUIRED)
 
 NOW = datetime(2026,12,12,12,tzinfo=timezone.utc)
 STAMP = "2026-12-12T11:00:00Z"
@@ -116,3 +118,70 @@ class MasterEditionTests(unittest.TestCase):
         self.assertIn("player_model_rows=_vx_player_fixture.to_dict",notebook)
         self.assertIn("fixture_index(master, weeks)",board)
         self.assertIn("VORTEX_DAY1_MASTER_REQUIRED=1",workflow)
+
+class CanonicalMasterTests(unittest.TestCase):
+    def sample_master(self):
+        legacy,boot,fixtures=sample()
+        metadata=dict(season=legacy["season"],start_gameweek=37,through_gameweek=38,
+                      calculated_at=STAMP,target_deadline=legacy["deadline"],
+                      provider_commit="a"*40,selected_math={"player_forecast":MODEL},
+                      official_source_sha256={"bootstrap-static/":"b"*64},
+                      scope="fresh_draft_forecast_no_model_promotion",
+                      excluded_history_gameweeks=[36])
+        tables=dict(legacy["tables"])
+        pending=tables.pop("pending_fixtures")
+        tables["player_horizon"]=[]
+        doc=dict(metadata=metadata,tables=tables,pending_fixtures=pending,
+                 roster=[dict(player_id=p["id"],player_code=p["code"],team_id=p["team"])
+                         for p in boot["elements"]])
+        receipt=dict(schema_version=1,scope="verified_live_draft_no_consumer_activation",
+                     engine_commit="c"*40,run_id="123",run_attempt="1",
+                     source_sha256=metadata["official_source_sha256"],
+                     rows={k:len(v) for k,v in tables.items()},
+                     **{k:metadata[k] for k in ("season","start_gameweek","through_gameweek",
+                         "calculated_at","target_deadline","provider_commit","selected_math")})
+        raw=json.dumps(doc).encode()
+        receipt["forecast_sha256"]=hashlib.sha256(raw).hexdigest()
+        return raw,receipt,boot,fixtures
+
+    def test_canonical_forecast_exact_unrounded_and_no_local_calculation(self):
+        raw,receipt,boot,fixtures=self.sample_master()
+        view=canonical_view(raw,receipt,boot,fixtures,37,now=NOW)
+        self.assertFalse(view["forecast_recomputed"])
+        self.assertEqual(view["master_run_id"],"123")
+        self.assertEqual(view["excluded_history_gameweeks"],[36])
+        self.assertEqual(fixture_index(view,(37,))[(1,101,1,37,7)],(4.123456789,80.))
+        self.assertEqual(view["master_source_commit"],"c"*40)
+
+    def test_canonical_rejects_checksum_metadata_staleness_and_roster_drift(self):
+        raw,receipt,boot,fixtures=self.sample_master()
+        with self.assertRaisesRegex(ValueError,"checksum"):
+            canonical_view(raw+b" ",receipt,boot,fixtures,37,now=NOW)
+        with self.assertRaisesRegex(ValueError,"receipt mismatch"):
+            canonical_view(raw,dict(receipt,season="2025-26"),boot,fixtures,37,now=NOW)
+        with self.assertRaisesRegex(ValueError,"Stale"):
+            canonical_view(raw,receipt,boot,fixtures,37,now=datetime(2026,12,14,tzinfo=timezone.utc))
+        boot["elements"][0]["team"]=2
+        with self.assertRaisesRegex(ValueError,"roster changed"):
+            canonical_view(raw,receipt,boot,fixtures,37,now=NOW)
+
+    def test_production_never_accepts_local_legacy_forecast(self):
+        legacy,boot,fixtures=sample()
+        raw=json.dumps(legacy).encode()
+        with TemporaryDirectory() as directory:
+            p=Path(directory)/"edition.json"
+            p.write_bytes(raw)
+            p.with_suffix(".sha256").write_text(hashlib.sha256(raw).hexdigest())
+            with patch.dict("os.environ",{ENV:str(p),CANONICAL_REQUIRED:"1"}):
+                with self.assertRaisesRegex(ValueError,"canonical master receipt"):
+                    load_edition(boot,fixtures,37,now=NOW)
+
+    def test_run_provenance(self):
+        _,receipt,_,_=self.sample_master()
+        run=dict(id=123,run_attempt=1,head_sha="c"*40,head_branch="main",status="completed",
+                 conclusion="success",path=".github/workflows/live-math-forecast.yml")
+        verify_master_run(receipt,open_url=lambda *a,**k:io.BytesIO(json.dumps(run).encode()))
+        for key,value in (("head_sha","d"*40),("conclusion","failure"),("head_branch","other"),("run_attempt",2)):
+            changed=dict(run,**{key:value})
+            with self.assertRaisesRegex(ValueError,"successful main forecast run"):
+                verify_master_run(receipt,open_url=lambda *a,**k:io.BytesIO(json.dumps(changed).encode()))
