@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import json
 import os
@@ -183,13 +184,31 @@ class LiveValueTests(unittest.TestCase):
         self.assertEqual(board["projections"][-1]["xpts"], 0.0)
 
     def test_scene_five_uses_the_same_conversational_ryan_delivery(self):
-        path = Path(__file__).resolve().parents[1] / "vortex" / "day1_value_render.py"
-        source = path.read_text(encoding="utf-8")
-        self.assertIn(
-            'edge_tts.Communicate(text, voice=VOICE, **PROFILE)',
-            source,
-        )
-        self.assertIn("from day3.wcfh_delivery import PROFILE, VOICE", source)
+        from day3.wcfh_delivery import PROFILE, VOICE
+        from vortex import day1_value_render as renderer
+
+        async def stream():
+            yield {"type": "audio", "data": b"sample audio"}
+            yield {"type": "WordBoundary", "offset": 2_500_000, "text": "Projected"}
+            yield {"type": "WordBoundary", "offset": 5_000_000, "text": "points."}
+
+        communicate = renderer.edge_tts.Communicate
+
+        def offline_communicate(*args, **kwargs):
+            voice = communicate(*args, **kwargs)
+            voice.stream = stream
+            return voice
+
+        line = "Projected points."
+        with tempfile.TemporaryDirectory() as tmp:
+            with (patch.object(renderer.edge_tts, "Communicate", side_effect=offline_communicate) as voice,
+                  patch.object(renderer, "duration", return_value=2.0),
+                  patch.object(renderer, "run")):
+                _, cues, _ = asyncio.run(renderer.render_voice([(42, line)], Path(tmp)))
+        voice.assert_called_once_with(line, voice=VOICE, boundary="WordBoundary", **PROFILE)
+        self.assertEqual(cues[0]["playerId"], 42)
+        self.assertEqual([(cue["topic"], cue["start"]) for cue in cues[0]["readouts"]],
+                         [("forecast", 0.25)])
 
     def test_playing_keeper_filter_and_hero_narration(self):
         snap = snapshot()
