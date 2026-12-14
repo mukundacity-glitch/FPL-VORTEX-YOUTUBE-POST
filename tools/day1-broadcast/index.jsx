@@ -12,11 +12,11 @@ function Broadcast({scene, media = false}) {
   const {fps} = useVideoConfig();
   const value = scene.number === 5 && scene.valueBoard;
   const sourceHeight = scene.bottom - scene.top;
-  const scale = Math.min(1, 783 / sourceHeight);
+  const scale = Math.min(1, 876 / sourceHeight);
   const light = interpolate(frame, [0, fps * 1.15], [-35, 112], {extrapolateRight: 'clamp'});
   return <AbsoluteFill className={`canvas ${value ? "canvas--value-board" : ""}`}>
     {media && scene.number === 5 && scene.valueBoard && <><ValueBoard board={scene.valueBoard}/><Audio src={staticFile(scene.narrationAudio || `scene-${scene.number}.mp4`)}/></>}
-    {media && !(scene.number === 5 && scene.valueBoard) && <div className="scene-window" style={{width:1920*scale,height:sourceHeight*scale,left:(1920-1920*scale)/2,top:137+(783-sourceHeight*scale)/2}}>
+    {media && !(scene.number === 5 && scene.valueBoard) && <div className="scene-window" style={{width:1920*scale,height:sourceHeight*scale,left:(1920-1920*scale)/2,top:104+(876-sourceHeight*scale)/2}}>
       <OffthreadVideo src={staticFile(`scene-${scene.number}.mp4`)} style={{position:'absolute',top:-scene.top*scale,width:1920*scale,height:1080*scale}}/>
     </div>}
     <header className="rail header">
