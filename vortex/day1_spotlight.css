@@ -55,3 +55,12 @@
 .vxsp-portrait{transform:translateX(calc((1 - var(--reveal,1))*40px))}
 .vxsp-fixture{border-radius:12px;overflow:hidden}
 .vxsp-name span{min-width:0;white-space:nowrap;transform-origin:left center}
+
+/* The declared final hold must not depend on browser wall-clock animations.
+   This rule is inactive during every spoken/animated scene beat. */
+html[data-vx-final-hold="true"] *,
+html[data-vx-final-hold="true"] *::before,
+html[data-vx-final-hold="true"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
