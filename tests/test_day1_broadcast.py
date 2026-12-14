@@ -39,11 +39,14 @@ class Day1BroadcastTests(unittest.TestCase):
         self.assertIn("src={vortexLogo}", rails)
         self.assertIn("src={leagueLogo}", rails)
         self.assertIn("src={footerArtwork}", rails)
-        self.assertIn("font-size: 53px; font-weight: 800", css)
-        self.assertIn("font-size: 32px; font-weight: 600", css)
-        self.assertIn("#230b36", css)
+        self.assertIn("font-size: 40px; font-weight: 800", css)
+        self.assertIn("font-size: 22px; font-weight: 600", css)
+        self.assertIn("#0c1c2d", css)
         from vortex.day1_broadcast import CONTENT_TOP, CONTENT_HEIGHT
-        self.assertEqual(CONTENT_TOP + CONTENT_HEIGHT, 920)
+        self.assertEqual((CONTENT_TOP, CONTENT_HEIGHT), (104, 876))
+        self.assertEqual(CONTENT_TOP + CONTENT_HEIGHT, 980)
+        self.assertIn("vb-review-card", (root / "tools/day1-broadcast/ValueBoard.jsx").read_text())
+        self.assertIn("876 / sourceHeight", rails)
 
     def test_current_labels_and_media_durations(self):
         for review in (10, 24):
