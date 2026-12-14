@@ -400,6 +400,19 @@ class EarlyThoughtsTests(unittest.TestCase):
         self.assertIn('data-position="1"',page)
         self.assertIn('FPL VORTEX <span>EARLY THOUGHTS</span>',page)
 
+    def test_jersey_color_is_dynamic_and_only_applies_to_opening_popup(self):
+        from vortex.day1_intro_feature import markup, player_card
+        base = dict(name="Example player", club="Example Club", position="Forward",
+                    news="", signal="Example signal", rank=None, bars=[])
+        for team, expected in (("CHE","#1453a4"),("AVL","#781a40"),("LEE","#e3e8ec"),("MCI","#83bce3"),("UNKNOWN","#8095a8")):
+            with self.subTest(team=team):
+                data = dict(base, clubShort=team)
+                _, popup, _, _ = markup(data, "")
+                self.assertIn("#intro-player{--intro-jersey:"+expected+"}", popup)
+                agenda = player_card(data, element_id="intro-review-player")
+                self.assertNotIn("intro-jersey", agenda)
+        self.assertEqual(markup({}, "")[1], "")
+
     def test_missing_player_skips_cues_without_losing_intro(self):
         boot, fixtures, _ = _early_sample()
         brief = build_brief(snapshot(), next_gw=10, now=NOW)

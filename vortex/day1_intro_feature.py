@@ -157,7 +157,7 @@ def feature(bootstrap, fixtures, player, history, *, review, name_for,
         # A unique phrase avoids a name collision with the player or agenda.
         cues["league"] = f"{club_name} sit in position"
         spoken.append(f"{cues['league']} {rank}" + (", based on completed match results." if side != "LEAGUE POSITION" else "."))
-    return dict(name=name, club=club_name, position=POSITIONS[player["element_type"]],
+    return dict(name=name, club=club_name, clubShort=club.get("short_name"), position=POSITIONS[player["element_type"]],
                 ownership=f"{own:g}%", price=f"£{price / 10:.1f}m" if price and price > 0 else "",
                 signal=signal, news=note, bars=points, rank=rank, rankLabel=side,
                 photo=photo, badge=badge, cues=cues, speech=spoken)
@@ -174,7 +174,9 @@ def markup(data, logo):
     mark = ('<div class="intro-logo">' + (logo or '<b>FPL<br>VORTEX</b>') + '</div>')
     if not data.get("name"):
         return mark, "", "", ""
-    card = player_card(data, image=image, esc=esc)
+    from .day1_club_palette import club_colour
+    jersey = club_colour(data.get("clubShort") or data["club"])
+    card = f"<style>#intro-player{{--intro-jersey:{jersey}}}</style>" + player_card(data, image=image, esc=esc)
     note = f'<p>{esc(data["news"])}</p>' if data["news"] else ""
     signal = f'<div id="intro-signal"><span>{"OFFICIAL TEAM NEWS" if note else "THE WATCH POINT"}</span><strong>{esc(data["signal"])}</strong>{note}</div>'
     rank = (f'<div id="intro-league">{image(data["badge"], data["club"], "intro-rank-crest")}'

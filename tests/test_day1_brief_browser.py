@@ -88,6 +88,7 @@ class BriefBrowser(unittest.TestCase):
         picked = choose_player(boot, now=NOW)
         live = feature(boot, fixtures, picked, history, review=9, now=NOW,
                        name_for=lambda p: p["name"], photo=png, badge=png)
+        live.update(clubShort="MCI", fixtures=[dict(gw=10, opponent="TOT", venue="H", rating=2)], weekly={10:4.7})
         _, agenda = build_opening(brief, cards(), bootstrap=boot, fixtures=fixtures,
                                   hook={"gameweek": 10}, live_feature=live,
                                   agenda_motion={"reviewPlayer":dict(live, points=12),
@@ -109,8 +110,29 @@ class BriefBrowser(unittest.TestCase):
         opacity = lambda sel: float(page.locator(sel).evaluate("(e)=>getComputedStyle(e).opacity"))
         seek(.98)
         self.assertEqual(opacity("#intro-player"), 0)
+        self.assertEqual(page.locator(".early-board > .intro-logo").count(), 1)
         seek(1.7)
         self.assertEqual(opacity("#intro-player"), 1)
+        photo = page.locator("#intro-player .intro-popup-photo")
+        self.assertEqual(photo.evaluate("e=>getComputedStyle(e).backgroundColor"), "rgb(131, 188, 227)")
+        self.assertEqual(photo.evaluate("e=>getComputedStyle(e).overflow"), "hidden")
+        crest = photo.locator(".intro-popup-watermark").bounding_box()
+        player = photo.locator(".vxh-portrait").bounding_box()
+        block = photo.bounding_box()
+        for box in (crest, player):
+            self.assertGreaterEqual(box["x"], block["x"]-1)
+            self.assertGreaterEqual(box["y"], block["y"]-1)
+            self.assertLessEqual(box["x"]+box["width"], block["x"]+block["width"]+1)
+            self.assertLessEqual(box["y"]+box["height"], block["y"]+block["height"]+1)
+        mark = page.locator("#intro-player .intro-popup-brand img")
+        self.assertEqual(mark.get_attribute("alt"), "FPL Vortex logo")
+        title = page.locator("#intro-player .vxh-header h2").bounding_box()
+        self.assertGreater(mark.bounding_box()["x"], title["x"] + title["width"])
+        self.assertEqual(page.locator(".early-board > .intro-logo").count(), 0)
+        tile = page.locator("#intro-player .vxh-fixture")
+        self.assertEqual(tile.inner_text().splitlines(), ["GW10","TOT[H]","2","XPts 4.7"])
+        self.assertEqual(tile.evaluate("e=>getComputedStyle(e).backgroundColor"), "rgb(135, 223, 189)")
+        self.assertEqual(page.locator("#intro-review-player .intro-popup-photo").count(),0)
         self.assertEqual(opacity("#intro-signal"), 0)
         seek(5.99)
         self.assertEqual(opacity("#intro-chart"), 0)
@@ -144,6 +166,7 @@ class BriefBrowser(unittest.TestCase):
         seek(16.5)
         self.assertEqual(opacity("#intro-player"), 1)
         seek(20.4)
+        self.assertEqual(page.locator(".early-board > .intro-logo").count(), 1)
         self.assertEqual(opacity("#intro-review-player"),1)
         self.assertEqual(opacity("#intro-brief-side"),0)
         seek(22.0)
@@ -159,6 +182,10 @@ class BriefBrowser(unittest.TestCase):
         self.assertEqual(opacity("#intro-player"), 0)
         self.assertEqual(opacity("#intro-brief-title"), 1)
         self.assertEqual(page.locator("#intro-analysis").inner_text(), "VORTEX ANALYSIS")
+        seek(.3)
+        self.assertEqual(page.locator(".early-board > .intro-logo").count(), 1)
+        seek(5.2)
+        self.assertEqual(page.locator("#intro-player .intro-popup-brand .intro-logo").count(), 1)
         self.assertFalse(errors)
 
     def test_review_metrics_chip_art_and_pitch_stay_in_video_crop(self):

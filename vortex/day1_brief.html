@@ -72,6 +72,48 @@ body.video.live-intro .captions{left:5%;right:5%;bottom:2.5%}
 #intro-league{top:29vh;height:31vh}
 #intro-readout{position:absolute;top:78vh;font-size:1.55vw;z-index:3}
 #intro-question{top:88vh}
+
+/* Opening pop-up only: keep the unified card and FDR tokens underneath. */
+#intro-player .intro-popup-card{grid-template-rows:auto minmax(0,1fr) auto auto}
+#intro-player .vxh-header:has(>.intro-popup-brand){
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,23%);align-items:center;column-gap:1cqw
+}
+#intro-player .vxh-header>small,#intro-player .vxh-header>h2{grid-column:1}
+#intro-player .intro-popup-brand{grid-column:2;grid-row:1/3;min-width:0;display:grid;justify-items:end;align-items:center}
+#intro-player .intro-popup-brand>.intro-logo{position:static;width:100%;height:5.4cqw;padding:0;border:0;background:none;border-radius:0;font-size:2.5cqw}
+#intro-player .intro-popup-brand>.intro-logo img,#intro-player .intro-popup-brand>.intro-logo svg{height:100%;width:100%;max-height:5.4cqw;object-fit:contain}
+#intro-player .vxh-body.intro-popup-body{grid-template-columns:minmax(0,46fr) minmax(0,54fr);gap:1.4cqw}
+#intro-player .intro-popup-photo{
+ position:relative;isolation:isolate;overflow:hidden;min-height:0;min-width:0;border-radius:.85cqw;
+ background:var(--intro-jersey,#8095a8)
+}
+#intro-player .intro-popup-photo>.intro-popup-watermark{
+ position:absolute;inset:8% 10%;width:80%;height:84%;max-width:none;max-height:none;object-fit:contain;
+ opacity:.17;filter:grayscale(1) drop-shadow(0 0 .2cqw #0b1628);pointer-events:none
+}
+#intro-player .intro-popup-photo>.vxh-portrait{
+ position:absolute;inset:0;max-width:100%;max-height:100%;object-position:50% 100%;
+ filter:drop-shadow(0 .35cqw .48cqw #08131e66)
+}
+#intro-player .intro-popup-photo>.vxh-avatar{
+ position:absolute;inset:32% 26%;background:#102438;color:#f6f8f7;border-radius:.75cqw
+}
+#intro-player .intro-popup-identity{
+ display:flex;flex-direction:column;justify-content:center;gap:.85cqw;min-width:0;padding:1cqw 1.1cqw
+}
+#intro-player .intro-popup-identity>strong{
+ color:#fcf9f0;font:800 4.3cqw/1.08 ReviewDisplay,"Arial Narrow",Arial,sans-serif;overflow-wrap:anywhere
+}
+#intro-player .intro-popup-identity>b{
+ color:#c6e0e9;font-weight:700;font-size:2.32cqw;line-height:1.15;overflow-wrap:anywhere
+}
+#intro-player .intro-popup-data>.vxh-meta{border-top:1px solid #44697f}
+#intro-player .intro-popup-data>.vxh-meta .vxh-market{margin:0}
+#intro-player .intro-popup-stats{margin:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.6cqw}
+#intro-player .intro-popup-stats>div{padding:.65cqw;border-bottom:1px solid #44697f}
+#intro-player .intro-popup-stats dt{font-size:1.6cqw;font-weight:750;color:#c6e0e9;overflow-wrap:anywhere}
+#intro-player .intro-popup-stats dd{margin:0;color:#80ebd9;font-size:2.25cqw;font-weight:850;font-variant-numeric:tabular-nums}
+
 </style></head><body>
 <main>
 <section class="broadcast" aria-label="The Gameweek Brief agenda">
@@ -105,9 +147,45 @@ const BRIEF = __PAYLOAD__;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let runtime=BRIEF.timeline, raf=null, frame=null;
 const $=s=>document.querySelector(s), cards=[...document.querySelectorAll('.agenda-card')];
+
+/* Rearrange the hydrated intro identity only; other scenes keep the shared DOM. */
+function setupIntroPopup(){
+ const card=$('#intro-player .vxh-card'), frameLogo=$('.early-board > .intro-logo');
+ const body=card?.querySelector('.vxh-body'), meta=card?.querySelector('.vxh-meta');
+ const stats=body?.querySelector('dl'), portrait=body?.querySelector('.vxh-portrait,.vxh-avatar');
+ const header=card?.querySelector('.vxh-header'), title=header?.querySelector('h2');
+ const fixtures=card?.querySelector('.vxh-fixtures');
+ if(!card||!body||!meta||!stats||!portrait||!title||!fixtures)return ()=>{};
+ const photo=document.createElement('div');photo.className='intro-popup-photo';
+ const crest=meta.querySelector('.vxh-crest');
+ if(crest){crest.className='intro-popup-watermark';crest.alt='';crest.setAttribute('aria-hidden','true');photo.append(crest)}
+ photo.append(portrait);
+ const identity=document.createElement('div');identity.className='intro-popup-identity';
+ const name=document.createElement('strong');name.textContent=title.textContent;name.setAttribute('aria-hidden','true');
+ identity.append(name);
+ const club=meta.querySelector(':scope > div > b');
+ if(club)identity.append(club);
+ card.classList.add('intro-popup-card');
+ body.classList.add('intro-popup-body');body.replaceChildren(photo,identity);
+ const data=document.createElement('div');data.className='intro-popup-data';
+ if(meta.querySelector('.vxh-market')?.childElementCount)data.append(meta);else meta.remove();
+ if(stats.childElementCount){stats.classList.add('intro-popup-stats');data.append(stats)}
+ if(!data.childElementCount)data.hidden=true;
+ fixtures.before(data);
+ if(!frameLogo)return ()=>{};
+ const home=document.createComment('intro brand position');
+ frameLogo.before(home);
+ const logoHost=document.createElement('div');logoHost.className='intro-popup-brand';header.append(logoHost);
+ return active=>{
+  if(active&&frameLogo.parentNode!==logoHost)logoHost.append(frameLogo);
+  if(!active&&frameLogo.previousSibling!==home)home.after(frameLogo);
+ };
+}
+const syncIntroPopupBrand=setupIntroPopup();
+
 $('#limitations').textContent=BRIEF.brief.nextTeamStatus+'. '+Object.values(BRIEF.brief.projections).filter(x=>x.freshnessStatus!=='fresh').map(x=>x.missingLabel).filter((v,i,a)=>a.indexOf(v)===i).join(' · ');
 if(BRIEF.reviewUri){frame=document.createElement('iframe');frame.title='Verified Gameweek Review';frame.srcdoc=new TextDecoder().decode(Uint8Array.from(atob(BRIEF.reviewUri.split(',')[1]),c=>c.charCodeAt(0)));$('.handoff').append(frame)}
-function toReview(){cancelAnimationFrame(raf);document.body.classList.remove('video','live-intro');$('.handoff').style.display='none';$('.cinematic').style.display='none';['.brand','.title-row','.agendaWrap'].forEach(s=>$(s).style.opacity=1);cards.forEach(c=>{c.style.opacity=1;c.style.visibility='visible';c.style.transform='none'});$('#gameweek-review').scrollIntoView({behavior:'instant'});$('#gameweek-review').focus()}
+function toReview(){syncIntroPopupBrand(false);cancelAnimationFrame(raf);document.body.classList.remove('video','live-intro');$('.handoff').style.display='none';$('.cinematic').style.display='none';['.brand','.title-row','.agendaWrap'].forEach(s=>$(s).style.opacity=1);cards.forEach(c=>{c.style.opacity=1;c.style.visibility='visible';c.style.transform='none'});$('#gameweek-review').scrollIntoView({behavior:'instant'});$('#gameweek-review').focus()}
 cards.forEach((card,i)=>card.addEventListener('click',()=>{cards.forEach(c=>c.classList.remove('active'));card.classList.add('active');toReview()}));
 $('#skip').addEventListener('click',toReview);
 $('#play').addEventListener('click',()=>{if(!runtime||reduced){toReview();return}document.body.classList.add('video');document.body.classList.toggle('live-intro',BRIEF.brief.earlyThoughts===true);scrollTo(0,0);const start=performance.now();function tick(now){let t=(now-start)/1000;window.__seek(t);if(t<runtime.end)raf=requestAnimationFrame(tick);else toReview()}raf=requestAnimationFrame(tick)});
@@ -135,7 +213,8 @@ window.__seek=function(t){
   };
   reveal('#intro-early-title',0,{exit:runtime.title,span:.18});
   reveal('#intro-brief-title',runtime.title,{span:.28});
-  reveal('#intro-player',cues.player,{exit:runtime.title,dx:4});
+  const popupOpacity=reveal('#intro-player',cues.player,{exit:runtime.title,dx:4});
+  syncIntroPopupBrand(popupOpacity>0);
   const [reviewIn,reviewOut]=runtime.agendaReview||[Infinity,Infinity];
   const [fixturesIn,fixturesOut]=runtime.agendaFixtures||[Infinity,Infinity];
   const reviewOn=t>=reviewIn&&t<reviewOut;
