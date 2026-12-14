@@ -1266,6 +1266,8 @@ def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output
     patch_player_images(payload)
     from .defcon_slide import patch_cells as patch_defcon_slide
     patch_defcon_slide(payload)
+    from .ownership_attack import patch_cells as patch_ownership_attack
+    patch_ownership_attack(payload)
     _audit_notebook(payload)
     return payload
 
