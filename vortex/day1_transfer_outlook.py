@@ -335,10 +335,185 @@ def extended_narration(board, name_for, *, history=None, current_state=None):
     return " ".join([intro, *(b["text"] for b in beats), close]), beats
 
 
-def market_briefing(board, name_for):
-    """A fixed four-slot spoken briefing, independent from all other scenes."""
+def _market_lookback(rows, settled):
+    """Use only unique, officially finished appearances in the frozen fixture list."""
+    if not isinstance(rows, list):
+        return []
+    result = {}
+    rejected = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        fixture = _count(row.get("fixture"))
+        week = _count(row.get("round"))
+        if fixture not in settled or settled[fixture][0] != week:
+            continue
+        if fixture in result:
+            rejected.add(fixture)
+            continue
+        minutes = _count(row.get("minutes"))
+        points = number(row.get("total_points"))
+        if minutes is None or minutes > 90 or points is None or not points.is_integer():
+            continue
+        xgi = [number(row.get(key)) for key in ("expected_goals", "expected_assists")]
+        result[fixture] = dict(minutes=minutes, points=int(points),
+                               xgi=sum(xgi) if all(x is not None and x >= 0 for x in xgi) else None,
+                               home=row.get("was_home"), order=(settled[fixture][1], week, fixture))
+    return sorted((row for fixture, row in result.items() if fixture not in rejected),
+                  key=lambda row: row["order"])
+
+
+def _transfer_case(player, other, side, name, rows, opponents, price_risk):
+    """Five evidence angles; omit missing metrics rather than padding with guesses."""
+    element = player.get("element") or {}
+    buy = side == "in"
+    label = "buy" if buy else "sell"
+    price = player.get("price")
+    title = f"{name} is the {label} to assess"
+    if price is not None:
+        title += f" at {price:.1f} million pounds"
+    parts = [title + "."]
+    recent = rows[-5:]
+    buy_support = False
+    sell_support = False
+
+    # Role for buys; sustainability for sells. Penalty order is a listing, not a guarantee.
+    if buy and _count(element.get("penalties_order")) == 1:
+        buy_support = True
+        parts.append("FPL lists him first for club penalties, which adds a scoring route.")
+    elif not buy:
+        goals = player.get("goals")
+        xg = number(element.get("expected_goals"))
+        if goals is not None and xg is not None and xg >= 0 and goals - xg >= 1.5:
+            sell_support = True
+            parts.append(f"{goals} goals from {xg:.2f} expected goals: finishing has run ahead of chance quality, so don't bank on that rate continuing.")
+        if len(rows) >= 6:
+            older, newer = rows[-6:-3], rows[-3:]
+            if all(r["xgi"] is not None for r in older + newer):
+                before, after = sum(r["xgi"] for r in older), sum(r["xgi"] for r in newer)
+                if before - after >= .50:
+                    sell_support = True
+                parts.append(f"Expected goal involvement fell from {before:.2f} to {after:.2f} across the two three-match samples.")
+
+    form = player.get("form")
+    points = player.get("season_points")
+    if form is not None and (buy or not recent):
+        buy_support = buy_support or (buy and form >= 4.5)
+        sell_support = sell_support or (not buy and form <= 3)
+        form_line = f"His FPL form is {form:g} points per match"
+        if buy and points is not None:
+            form_line += f", with {points:g} points this season"
+        parts.append(form_line + ".")
+    if not buy and recent:
+        if len(rows) >= 6 and recent[-1]["points"] >= 8 and recent[-1]["points"] > max(r["points"] for r in rows[-6:-1]):
+            previous = ", ".join(str(r["points"]) for r in rows[-6:-1])
+            parts.append(f"The latest haul was {recent[-1]['points']} points. The five matches before it returned {previous}.")
+        else:
+            points_run = ", ".join(str(r["points"]) for r in recent)
+            parts.append(f"His points in the last {len(recent)} completed matches, oldest first: {points_run}.")
+
+    chance = number(player.get("chance"))
+    status = AVAILABILITY.get(player.get("status"))
+    if status:
+        sell_support = True
+        parts.append(f"The {label} candidate is listed by FPL as {status}.")
+    elif chance is not None and 0 <= chance < 100:
+        sell_support = True
+        parts.append(f"FPL gives the {label} candidate a {chance:g} percent chance of playing.")
+    if len(recent) >= 3:
+        avg = round(sum(r["minutes"] for r in recent) / len(recent))
+        before, after = recent[0]["minutes"], recent[-1]["minutes"]
+        if not buy and before - after >= 15:
+            sell_support = True
+            parts.append(f"Minutes went from {before} to {after} across those matches, so the role is worth checking.")
+        else:
+            verb = "Buy-side minutes check" if buy else "Sell-side minutes check"
+            parts.append(f"{verb}: {avg} minutes per match over the last {len(recent)} completed fixtures.")
+    elif (minutes := player.get("season_minutes")) is not None and minutes > 0:
+        starts = player.get("season_starts")
+        suffix = f" and {starts} starts" if starts is not None else ""
+        label = "For the buy" if buy else "On the sell side"
+        parts.append(f"{label}, the season record is {minutes:,} league minutes{suffix}.")
+
+    next_matches, ratings = [], []
+    for fixture in player.get("fixture_run", [])[:3]:
+        rival = opponents.get(fixture.get("opponent"), fixture.get("opponent"))
+        if not rival:
+            continue
+        venue = {"H": " at home", "A": " away"}.get(fixture.get("venue"), "")
+        rating = number(fixture.get("rating"))
+        if rating is not None and 1 <= rating <= 5:
+            ratings.append(rating)
+        else:
+            rating = None
+        next_matches.append(f"{rival}{venue}" + (f", rated {rating:g}" if rating is not None else ""))
+    if next_matches:
+        rating_label = " on the Vortex difficulty scale" if any(", rated " in m for m in next_matches) else ""
+        label = "For the buy" if buy else "For the sale"
+        parts.append(f"{label}, the next fixtures are {'; '.join(next_matches)}{rating_label}.")
+        if len(ratings) == len(next_matches) and len(ratings) >= 2:
+            buy_support = buy_support or sum(ratings)/len(ratings) <= 2.5
+            sell_support = sell_support or sum(ratings)/len(ratings) >= 3.5
+    elif player.get("opponents"):
+        label = "The incoming target" if buy else "The outgoing target"
+        parts.append(f"{label} next faces {' and '.join(player['opponents'])}.")
+
+    if buy and price and points is not None:
+        parts.append(f"That's {points / price:.1f} season points per million at today's price.")
+    if buy and price is not None and other and other.get("position") == player.get("position") and other.get("price") is not None:
+        saving = round(other["price"] - price, 1)
+        if saving > 0:
+            parts.append(f"The switch frees {saving:.1f} million at list prices, before your actual selling price.")
+    if not buy and price_risk is not None and price_risk <= -100:
+        parts.append(f"The official price-drop signal has crossed its forecast threshold, not a confirmed drop.")
+    own = number(element.get("selected_by_percent"))
+    ownership = f" at {own:g} percent overall ownership" if own is not None and 0 <= own <= 100 else ""
+    parts.append(f"The market tally: {_say_count(player[side])} transfers {side}{ownership}.")
+    if buy and len(rows) >= 6:
+        sample = rows[-10:]
+        home = [r["points"] for r in sample if r["home"] is True]
+        away = [r["points"] for r in sample if r["home"] is False]
+        if len(home) >= 3 and len(away) >= 3:
+            h, a = sum(home)/len(home), sum(away)/len(away)
+            if h - a >= 2:
+                parts.append(f"One caveat: he averaged {h:.1f} at home versus {a:.1f} away in that recent sample.")
+    if not buy and not sell_support:
+        parts.append("The evidence doesn't make this a clear sell; don't move him just because others have.")
+    if buy and (status or player.get("status") == "d" or (chance is not None and 0 <= chance < 100)):
+        parts.append("Wait for the team update before making the buy.")
+    elif buy and not buy_support:
+        parts.append("That interest alone doesn't make him a clear buy.")
+    return " ".join(parts)
+
+
+def market_briefing(board, name_for, *, fixtures=(), teams=(), fetch_history=None):
+    """Four existing cues; only the transfer narration uses the extra evidence."""
     beats = []
     already = set()
+    transfer_pair = {}
+    for side in ("in", "out"):
+        choices = board.get(side) or []
+        candidate = next((p for p in choices if p["id"] not in already), choices[0] if choices else None)
+        if candidate:
+            transfer_pair[side] = candidate
+            already.add(candidate["id"])
+    already.clear()
+    settled = {fixture["id"]: (fixture["event"], fixture.get("kickoff_time") or "")
+               for fixture in fixtures if fixture.get("finished") is True
+               and type(fixture.get("event")) is int and fixture["event"] < board["gameweek"]}
+    opponents = {team["short_name"]: full_club_name(team, speech=True) for team in teams
+                 if team.get("short_name")}
+    histories = {}
+    if settled and fetch_history:
+        for player in transfer_pair.values():
+            pid = player["id"]
+            if pid not in histories:
+                try:
+                    payload = fetch_history(pid)
+                except (RuntimeError, OSError, ValueError):
+                    payload = None
+                histories[pid] = _market_lookback(payload.get("history"), settled) if isinstance(payload, dict) else []
+    fallers = {p["id"]: number(p.get("expected_progress")) for p in board.get("fallers") or []}
     selections = (("in", "Transfer in focus", "in"),
                   ("out", "Transfer out focus", "out"),
                   ("risers", "Price rise watch", "rise"),
@@ -358,9 +533,9 @@ def market_briefing(board, name_for):
         already.add(player["id"])
         name = name_for(player)
         if group in ("in","out"):
-            body = f"{name} has {_say_count(player[group])} transfers {group} this Gameweek."
-            body += (" Check his expected minutes before following the crowd."
-                     if group == "in" else " Check his availability before selling.")
+            body = _transfer_case(player, transfer_pair.get("out" if group == "in" else "in"),
+                                  group, name, histories.get(player["id"], []), opponents,
+                                  fallers.get(player["id"]))
         else:
             direction = "rise" if group=="risers" else "fall"
             reading = player.get("expected_progress")

@@ -23589,7 +23589,16 @@ if SLIDE_SELECTION.get("02_fdr", True):
     def _vx_transfer_spoken_name(row):
         return vx_narration_player({"id": row["id"], "name": row["name"]})
 
-    VX_TRANSFER_SCRIPT, VX_TRANSFER_BEATS = market_briefing(VX_TRANSFER_OUTLOOK, _vx_transfer_spoken_name)
+    _vx_market_history_session = _fpl_module._vx_http_session()
+    try:
+        VX_TRANSFER_SCRIPT, VX_TRANSFER_BEATS = market_briefing(
+            VX_TRANSFER_OUTLOOK, _vx_transfer_spoken_name,
+            fixtures=data["fixtures"].to_dict("records"), teams=data["bootstrap"]["teams"],
+            fetch_history=lambda pid: _fpl_module._vx_get_json(
+                _vx_market_history_session, f"/element-summary/{pid}/"),
+        )
+    finally:
+        _vx_market_history_session.close()
     FDR_HTML_PATH.write_text(render_transfers(
         VX_TRANSFER_OUTLOOK, [], VX_TRANSFER_ASSETS, [], vortex_logo_html,
     ), encoding="utf-8")

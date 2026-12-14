@@ -60,7 +60,7 @@ class TransferOutlookTests(unittest.TestCase):
         speech, beats = market_briefing(board, lambda player: f"named_{player['id']}_only")
         self.assertEqual([b["row"] for b in beats], ["in-1","out-12","rise-2","fall-7"])
         self.assertEqual(re.findall(r"named_(\d+)_only", speech), ["1","12","2","7"])
-        self.assertLess(len(speech.split()), 120)
+        self.assertLess(len(speech.split()), 200)
         for beat in beats:
             self.assertTrue(beat["text"].startswith(beat["anchor"]))
         html = render(board, [], {}, [], "")
@@ -74,6 +74,47 @@ class TransferOutlookTests(unittest.TestCase):
         missing = example()
         self.assertNotIn("at capture", render(missing, [], {}, [], ""))
         self.assertIn("No verified forecast", market_briefing(missing, lambda p: p["name"])[0])
+
+    def test_market_reasons_use_only_live_facts_for_current_candidates(self):
+        board = market_price_example()
+        buy, sell = board["in"][0], board["out"][0]
+        buy.update(price=6.4, season_points=72, form=6.6, element={"penalties_order": 1, "selected_by_percent": "26"})
+        sell.update(price=7.1, goals=8, element={"expected_goals": "5.70", "selected_by_percent": "31"})
+        board["fallers"][0] = dict(sell, expected_progress=-118.2)
+        board["gameweek"] = 16
+        calls = []
+        fixtures = [dict(id=i, event=i, finished=i < 7) for i in range(1,8)]
+        def load_history(pid):
+            calls.append(pid)
+            return {"history": [dict(fixture=i, round=i, minutes=(90 if pid == buy["id"] else 85 if i < 6 else 59),
+                                total_points=(8 if i <= 3 else 1) if pid == buy["id"] else (17 if i == 6 else 2),
+                                expected_goals=".70" if i <= 3 else ".20", expected_assists="0",
+                                was_home=i <= 3)
+                                for i in range(1,8)]}
+        speech, beats = market_briefing(board, lambda p:p["name"], fixtures=fixtures, fetch_history=load_history)
+        self.assertEqual(calls, [buy["id"], sell["id"]])
+        self.assertEqual([b["row"] for b in beats[:2]], [f"in-{buy['id']}", f"out-{sell['id']}"])
+        for expected in ("first for club penalties", "6.6 points per match", "90 minutes per match",
+                         "11.2 season points per million", "8.0 at home versus 1.0 away"):
+            self.assertIn(expected, beats[0]["text"])
+        for expected in ("8 goals from 5.70 expected goals", "latest haul was 17 points",
+                         "85 to 59", "2.10 to 0.60", "price-drop signal"):
+            self.assertIn(expected, beats[1]["text"])
+        self.assertNotIn("Jackson", speech)
+        self.assertNotIn("Calvert-Lewin", speech)
+
+    def test_no_penalty_or_minutes_trend_inferred_from_missing_data(self):
+        board = market_price_example()
+        player = board["in"][0]
+        player["element"] = {"penalties_order": 2}
+        def fail(pid):
+            raise OSError("history unavailable")
+        speech, beats = market_briefing(board, lambda p:p["name"],
+                                       fixtures=[dict(id=1, event=1, finished=True)], fetch_history=fail)
+        self.assertNotIn("first for club penalties", speech)
+        self.assertNotIn("completed fixtures", speech)
+        self.assertIn("transfers in", beats[0]["text"])
+        self.assertIn("transfers out", beats[1]["text"])
 
     def test_market_briefing_passes_the_actual_notebook_sentence_gate(self):
         source = (Path(__file__).resolve().parents[1] / "1_final_day1.py").read_text(encoding="utf-8")
