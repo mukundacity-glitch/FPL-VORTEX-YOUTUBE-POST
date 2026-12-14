@@ -208,3 +208,7 @@ main.with-spoken-player .name .meta{font-size:26px}
 main.with-spoken-player .avatar{width:90px;height:90px}
 main.with-spoken-player .rank{width:46px;font-size:27px}
 main.with-spoken-player .price-progress small{font-size:23px}
+
+/* A subtle deterministic entrance; the bars retain their original timed reveal. */
+.decision-screen{--enter:1}
+.decision-screen .decision-pair,.decision-screen .focus-layout{transform:translateY(calc((1 - var(--enter))*10px))}
