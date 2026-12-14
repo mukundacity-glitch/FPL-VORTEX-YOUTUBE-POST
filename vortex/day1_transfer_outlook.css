@@ -177,7 +177,7 @@ td{border-color:#304b60}
 .price-clock,.market-strip{background:#102538;border-color:#39566a}
 .price-track{background:#344d61}
 main{align-items:stretch}
-.transfers td,.price-table td{height:106px;font-size:40px}
+.transfers td,.price-table td{height:102px;font-size:40px}
 .name strong{font-size:40px}.name .meta{font-size:27px}
 .avatar{width:92px;height:90px}
 .decision-screen{width:100%;grid-column:1/-1;grid-row:1/-1;grid-template-rows:80px minmax(0,1fr) auto;gap:22px}
@@ -212,3 +212,7 @@ main.with-spoken-player .price-progress small{font-size:23px}
 /* A subtle deterministic entrance; the bars retain their original timed reveal. */
 .decision-screen{--enter:1}
 .decision-screen .decision-pair,.decision-screen .focus-layout{transform:translateY(calc((1 - var(--enter))*10px))}
+
+/* The narrated-player overlay is not a body grid row. Keep it out of flow
+   so the footer occupies its reserved track and all eleven market rows fit. */
+#market-speaking-player{position:absolute;inset:0;pointer-events:none}
