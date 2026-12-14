@@ -104,6 +104,51 @@ def variant(**kw):
     base.update(kw)
     return base
 
+async def verify_final_hold(browser):
+    """Exercise the original review JS and real spotlight wrapper at both output sizes."""
+    root = pathlib.Path(__file__).resolve().parents[2]
+    for profile, height in (("draft", 480), ("final", 2160)):
+        context = await browser.new_context(viewport={"width": 3840, "height": 2160},
+                                            device_scale_factor=height / 2160)
+        pg = await context.new_page()
+        try:
+            await pg.goto(pathlib.Path(html).as_uri())
+            await pg.wait_for_function("window.__ready === true")
+            # A measured emphasis may overrun the last spoken cue. Deliberately
+            # exercise that boundary instead of testing an already static page.
+            hold = await pg.evaluate("""() => {
+                const r = window.VX;
+                r.narration_end = r.segments.at(-1).t1 + 0.7;
+                r.total = r.narration_end + 3;
+                r.metric_times.hit = [r.narration_end - .2, r.narration_end + .5];
+                return r.narration_end;
+            }""")
+            await pg.add_style_tag(path=str(root / "vortex/day1_review_panels.css"))
+            await pg.add_style_tag(path=str(root / "vortex/day1_spotlight.css"))
+            await pg.add_script_tag(path=str(root / "vortex/day1_spotlight.js"))
+            earlier = await pg.evaluate("t => window.__auditLayout(t)", hold - .1)
+            assert earlier["activeMetrics"] == ["hit"], (profile, earlier)
+            snapshots = []
+            for t in (hold, hold + .05, hold + 1.5, hold + 2.95, hold):
+                await pg.evaluate("t => window.__vxSeekFrame(t)", t)
+                state = await pg.evaluate("t => window.__auditLayout(t)", t)
+                assert state["pitchPlayers"] == 11 and state["benchCards"] == 4, state
+                assert not state["spotlight"] and state["hero"] <= .05 and not state["activeMetrics"], state
+                assert all(state[key] >= .95 for key in
+                           ("table", "chipsPanel", "fixturePanel", "benchPanel",
+                            "plLogo", "title", "pitch", "brand", "footer")), state
+                snapshots.append(await pg.screenshot(type="jpeg", quality=94))
+            assert len(set(snapshots)) == 1, f"{profile}: actual final hold frames differ"
+            # Seeking back into the original cue must restore animation, not
+            # leave the whole scene frozen or disable narration-led motion.
+            rewind = await pg.evaluate("t => window.__auditLayout(t)", hold - .1)
+            assert rewind["activeMetrics"] == ["hit"], rewind
+            assert await pg.evaluate("document.documentElement.dataset.vxFinalHold") == "false"
+            print("PASS", profile, "independently captured final hold frames identical")
+        finally:
+            await context.close()
+
+
 async def main():
     ok = True
     async with async_playwright() as p:
@@ -155,6 +200,7 @@ async def main():
             await pg.screenshot(path=f"{S}/{tag}_stress_{label.split(' ')[0].replace('+','')}.png")
         print('page errors:', errs[:3])
         ok &= not errs
+        await verify_final_hold(b)
         await b.close()
     print('ALL PASS' if ok else 'FAILURES PRESENT')
     sys.exit(0 if ok else 1)
