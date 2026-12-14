@@ -1,6 +1,6 @@
 # PLAN 1C — VORTEX MANUAL STUDIO: Elite Typography, Editorial Hierarchy and Data Visualization
 
-Status: revised under user instruction (revision 2); single-line heading and structured content requirements locked; implementation and visual acceptance pending.
+Status: revised under user instruction (revision 3); single-line headings, structured content and Studio-only branding requirements locked; implementation and visual acceptance pending.
 Depends on [Plan 1A](PLAN_1A.md) and [Plan 1B](PLAN_1B.md), which remain unchanged.
 Scope: new Studio only. This plan supersedes the earlier provisional suggestion to label the scene director as Plan 1C; scene direction remains a later implementation stage.
 
@@ -42,6 +42,15 @@ Use verified real player portraits and club crests from Plan 1A, preserving aspe
 ### Additional acceptance gates
 
 At native 3840×2160 and scaled draft output, measure loaded-font text geometry: heading must have a single rendered line and fit inside its zone, subheading must remain distinct and single-line, all text/graphics must stay inside assigned zones, and no glyph may clip or overlap. Test short/long titles, wide characters, accented names, currency, numbers, logos, GW badges and dense content. Verify that any editorial shortening preserves meaning and leaves exact narration unchanged. Capture and inspect complete frames plus 320×180 and 640×360 previews for clear hierarchy, legibility and visual appeal. Reject a scene or revise the visual layout when these checks fail. A passing character count alone is insufficient.
+
+## Approved Studio-only brand header and social footer (revision 3)
+
+- Use the exact user-uploaded transparent crowned lion and embedded metallic FPL VORTEX wordmark. Preserve the original PNG pixels, aspect ratio, color and alpha; do not redraw, crop the artwork, recolor, distort, upscale unnecessarily or add separate channel name text. The distinct filename is **FPL_VORTEX_STUDIO_LOGO.png**; intended repository path `video_studio/assets/FPL_VORTEX_STUDIO_LOGO.png`. Do not replace, rename or alter the existing root `1.png` used by Day 1.
+- Exact approved upload: 2172 × 724 RGBA, 2,078,267 bytes, SHA-256 `bda4ae61281583668842afb1bc84060f7822a92eed257af283bb45871eda0393`, Git blob SHA-1 `996b460801bbd83492f7881b4a1bb8d60b72f42f`. Saved original in the user's Library folder FPL VORTEX Manual Studio. Binary transfer into the GitHub repository remains pending; do not use the older root asset as if it were this upload.
+- Top left: only this logo. Render sharp and prominent, approximately 10–15% taller in visible artwork than the section heading where feasible; use object-fit contain, native proportions and no duplicate wordmark. Reserve adequate width and height. For new Studio layouts only, allow a taller header rail (proposed y=160–430 at 4K), heading y=450–700, subtitle y=715–805, content y=840–1690. These are initial design targets subject to measured glyph and image bounds; existing canonical safe margins, typography minimums, action and footer clearances remain mandatory. No changes to upstream tokens or current production slides. No overlaps or reduction below heading minimum.
+- Top right: authentic official Premier League logo (verified approved asset or official brand source, staged locally), and directly beneath it a high-contrast season label in YYYY/YYYY form, e.g. 2026/2027. Resolve season from the validated official season context, never hardcode an example or current calendar year. Keep Gameweek indicator separate if used. No stylized counterfeit league logo.
+- Footer: authentic platform marks beside verified handles only; no extra channel-name text. The canonical token file confirms YouTube @FPLVORTEX and X @FPLVORTEXM. Additional platforms require verified channel handles and original approved icon assets; no guessed handles, no generic substitutes. Source/as-of footer stays distinct and unobtrusive.
+- On scaled views, preserve image proportions, visual hierarchy, one-line heading and subheading, footer legibility and safe zones. Inspect native 4K, 480p and phone-scale captures. Validate PNG hash and alpha, exact season, authentic logos and handles, image and glyph bounding boxes, no collisions, no duplicate brand text. Do not claim implementation or rendered approval until the Studio-only asset is actually present and tests run.
 
 ## Graphical representation registry
 
