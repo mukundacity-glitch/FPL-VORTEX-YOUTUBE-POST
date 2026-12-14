@@ -15,14 +15,14 @@ import gzip
 import json
 import os
 import re
-from urllib.request import Request, urlopen
+import subprocess
 
 MASTER_COMMIT = "99bbd5471c3224e43cb50a55d90f6d82e8aa65b6"
 MODEL = "VORTEX-V3-LIVE-ROLE-VERIFIED-DEFCON"
 ENV = "VORTEX_DAY1_PLAYER_EDITION"
 CANONICAL_REQUIRED = "VORTEX_DAY1_CANONICAL_REQUIRED"
 MAX_FORECAST_BYTES = 256 * 1024 * 1024
-MASTER_API = "https://api.github.com/repos/mukundacity-glitch/MY-FPL-DATA"
+MASTER_ORIGIN = "https://github.com/mukundacity-glitch/MY-FPL-DATA"
 
 
 def instant(value):
@@ -216,22 +216,50 @@ def canonical_view(raw, receipt, bootstrap, fixtures, gw, *, now=None):
     return validate_coverage(view,bootstrap,fixtures,gw)
 
 
-def verify_master_run(receipt, *, open_url=urlopen):
-    run_id, attempt = str(receipt["run_id"]), str(receipt["run_attempt"])
-    if not re.fullmatch(r"[1-9][0-9]*",run_id) or not re.fullmatch(r"[1-9][0-9]*",attempt):
-        raise ValueError("Invalid master run identity")
-    request = Request(MASTER_API+"/actions/runs/"+run_id,
-                      headers={"Accept":"application/vnd.github+json","User-Agent":"fpl-vortex-day1"})
-    with open_url(request,timeout=30) as response:
-        raw = response.read(2*1024*1024+1)
-    if len(raw)>2*1024*1024:
-        raise ValueError("Oversized GitHub run metadata")
-    run = json.loads(raw)
-    if (str(run["id"]),str(run["run_attempt"]),run["head_sha"],run["head_branch"],
-            run["status"],run["conclusion"],run["path"]) != (
-            run_id,attempt,receipt["engine_commit"],"main","completed","success",
-            ".github/workflows/live-math-forecast.yml"):
-        raise ValueError("Master receipt does not match a successful main forecast run")
+def verify_master_checkout(directory, receipt):
+    """Authenticate the trusted main Contents handoff using pinned Git lineage.
+
+    The master evaluation job publishes these two files together only after
+    validating its successful forecast artifact. This deliberately needs
+    Contents read access, not the cross-repo Actions API or a new secret.
+    """
+    directory = Path(directory).resolve()
+    root = directory.parents[1]
+    expected = root / "exports" / "topic3_current"
+    if directory != expected:
+        raise ValueError("Unexpected master export path")
+    def git(*args):
+        try:
+            return subprocess.check_output(["git","-C",str(root),*args],text=True,
+                                           stderr=subprocess.DEVNULL).strip()
+        except subprocess.CalledProcessError as exc:
+            raise ValueError("Master export Git provenance unavailable: "+args[0]) from exc
+    if Path(git("rev-parse","--show-toplevel")).resolve()!=root:
+        raise ValueError("Master export must be in its own Git checkout")
+    if git("remote","get-url","origin").removesuffix(".git") != MASTER_ORIGIN:
+        raise ValueError("Unexpected master repository origin")
+    engine=receipt["engine_commit"]
+    if not re.fullmatch(r"[0-9a-f]{40}",engine):
+        raise ValueError("Invalid master engine commit")
+    for key in ("run_id","run_attempt"):
+        if not re.fullmatch(r"[1-9][0-9]*",str(receipt[key])):
+            raise ValueError("Invalid master run identity")
+    paths=["exports/topic3_current/receipt.json","exports/topic3_current/current-predictions.json.gz"]
+    git("ls-files","--error-unmatch","--",*paths)
+    if git("status","--porcelain","--",*paths):
+        raise ValueError("Master export working tree changed")
+    publications=[git("log","-1","--format=%H","--",p) for p in paths]
+    if not publications[0] or publications[0]!=publications[1]:
+        raise ValueError("Master receipt and forecast were not published together")
+    publication=publications[0]
+    if git("show","-s","--format=%s",publication)!="Archive selected FPL forecast and settled evaluation [skip ci]":
+        raise ValueError("Master export was not published by the expected archive workflow")
+    if git("show","-s","--format=%ae",publication)!="41898282+github-actions[bot]@users.noreply.github.com":
+        raise ValueError("Unexpected master export commit author")
+    if publication==engine:
+        raise ValueError("Master publication must follow its engine commit")
+    git("merge-base","--is-ancestor",engine,publication)
+    return publication
 
 
 def stage_master(directory, output, target_gw):
@@ -241,7 +269,7 @@ def stage_master(directory, output, target_gw):
     receipt = json.loads((directory/"receipt.json").read_bytes())
     with gzip.open(directory/"current-predictions.json.gz","rb") as stream:
         raw = stream.read(MAX_FORECAST_BYTES+1)
-    verify_master_run(receipt)
+    publication=verify_master_checkout(directory,receipt)
     boot,fixtures = fetch_json("/bootstrap-static/"),fetch_json("/fixtures/")
     view = canonical_view(raw,receipt,boot,fixtures,target_gw)
     output.parent.mkdir(parents=True,exist_ok=True)
@@ -252,7 +280,7 @@ def stage_master(directory, output, target_gw):
     with output.with_suffix(".sha256").open("x") as stream:
         stream.write(receipt["forecast_sha256"]+"\n")
     print("Verified MY-FPL-DATA player edition:", receipt["season"], "GW",target_gw,
-          "run",receipt["run_id"],"sha256",receipt["forecast_sha256"],flush=True)
+          "run",receipt["run_id"],"export commit",publication,"sha256",receipt["forecast_sha256"],flush=True)
     return view
 
 
