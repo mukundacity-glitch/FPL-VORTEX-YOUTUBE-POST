@@ -75,6 +75,34 @@ class TransferOutlookTests(unittest.TestCase):
         self.assertNotIn("at capture", render(missing, [], {}, [], ""))
         self.assertIn("No verified forecast", market_briefing(missing, lambda p: p["name"])[0])
 
+    def test_market_briefing_passes_the_actual_notebook_sentence_gate(self):
+        source = (Path(__file__).resolve().parents[1] / "1_final_day1.py").read_text(encoding="utf-8")
+        start = source.index("_scene_sentence_sets={}")
+        end = source.index("# Cell 0 controls which shared scenes", start)
+        gate = compile(source[start:end], "Day 1 production sentence gate", "exec")
+        base = market_price_example()
+        def price_rows(player, state, sign):
+            if state == "empty":
+                return []
+            progress = None if state == "unquantified" else sign * 115
+            return [dict(player, expected_progress=progress, progress=progress)]
+        for rise in ("empty", "unquantified", "quantified"):
+            for fall in ("empty", "unquantified", "quantified"):
+                for incoming in (False, True):
+                    for outgoing in (False, True):
+                        with self.subTest(rise=rise, fall=fall, incoming=incoming, outgoing=outgoing):
+                            board = dict(base, risers=price_rows(base["risers"][0], rise, 1),
+                                         fallers=price_rows(base["fallers"][0], fall, -1))
+                            if not incoming:
+                                board["in"] = []
+                            if not outgoing:
+                                board["out"] = []
+                            speech, beats = market_briefing(board, lambda p: p["name"])
+                            exec(gate, {"re": re, "scripts": {"02_fdr": speech}})
+                            self.assertEqual(len(beats), 4)
+                            self.assertEqual(speech.count("Price forecasts are not guarantees."),
+                                             int(rise != "empty" or fall != "empty"))
+
     def test_rewritten_market_uses_ordered_anchors_and_confirmed_history(self):
         board = example()
         for p in board["out"]:
