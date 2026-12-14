@@ -431,7 +431,7 @@ def player_card_cues(words, board, row_cues, duration, *, name_for, normalize):
 
 
 def market_card_fit():
-    """Mirror the unchanged broadcast crops so the edited 4K cards match on screen."""
+    """Match the intro card geometry in the current broadcast content windows."""
     from .day1_broadcast import CONTENT_HEIGHT, CONTENT_TOP, SCENES
 
     width, height = 3840, 2160
@@ -595,6 +595,7 @@ def render(board, cues, assets, captions, logo, *, player_cues=()):
         panel.hidden=!active;
         if(active){{
           hasDecision=true;
+          panel.style.setProperty("--enter", 1-(1-Math.min(1,Math.max(0,(t-cue.start)/.24)))**3);
           panel.style.setProperty("--fill", Math.max(0,Math.min(1,(t-cue.start-{BAR_DELAY_SECONDS})/{BAR_FILL_SECONDS})));
         }}
       }}
