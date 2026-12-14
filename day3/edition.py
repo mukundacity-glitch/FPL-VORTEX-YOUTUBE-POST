@@ -1,38 +1,48 @@
-"""Local V3 predictions and FDR display values from one checked episode."""
+"""Verified master player forecasts, fresh observed history and incumbent FDR."""
 from functools import partial
 from pathlib import Path
 import hashlib
 import json
 import os
 
-from .model import forecast, stage4b, stage4c
 from .model.live_observations import capture_observations
 from .model.fdr.live import generate
-from .master import MASTER_COMMIT, MODEL, validate_edition
+from .master import read_master, validate_coverage, instant
+from .model.ingestion.live_model_inputs import player_observations
+from datetime import datetime, timezone, timedelta
 from .ratings import canonical_team_projection, load_fixture_ratings
 
 
-def compute(directory):
+def compute(directory, *, master_directory=None):
     root = Path(directory)
-    captured = capture_observations()
-    source = captured["official"]
-    prepared = stage4b.run(history_cache=root/"history", capture=lambda: captured)
-    doc = stage4c.run_live_pipeline(
-        history_cache=root/"history", prepare=lambda **_: prepared,
-        predict=partial(forecast.calculate_predictions, notebook=None))
-    doc.update(master_source_commit=MASTER_COMMIT, selected_player_model=MODEL,
-               consumer_scope="day1_research_estimates")
+    master_directory = master_directory or os.environ.get("VORTEX_DAY3_MASTER_DIRECTORY")
+    if not master_directory:
+        raise ValueError("Verified MY-FPL-DATA export directory is required")
+    source = capture_observations()["official"]
+    boot, fixtures, gw = source["bootstrap"], source["official_fixtures"], source["target_gw"]
+    doc = read_master(master_directory, boot, fixtures, gw)
+    # Observed roster/history are presentation evidence, not a second forecast.
+    roster, history, _, _ = player_observations(source)
     directory = root/"ratings"
-    generate(directory, root/"cache", doc["start_gameweek"],
-             validated_v3=partial(validate_edition, doc))
+    def validated_v3(current_boot, current_fixtures, current_gw):
+        checked = read_master(master_directory, current_boot, current_fixtures, current_gw)
+        if checked["forecast_sha256"] != doc["forecast_sha256"]:
+            raise ValueError("Canonical master changed within the episode")
+        return checked
+    generate(directory, root/"cache", gw, validated_v3=validated_v3)
     os.environ["VORTEX_DAY3_FDR_DIR"] = str(directory)
-    return bind(doc, source, prepared["model_inputs"])
+    return bind(doc, source, {"player_rows": roster, "gameweek_rows": history})
 
 
 def bind(doc, source, inputs):
     gw = doc["start_gameweek"]
     boot, fixtures = source["bootstrap"], source["official_fixtures"]
-    validate_edition(doc, boot, fixtures, gw)
+    if doc["forecast_recomputed"] is not False or doc["schema"] != "day3-canonical-master-v1":
+        raise ValueError("Day 3 requires a verified canonical master edition")
+    now = datetime.now(timezone.utc)
+    if not instant(doc["cutoff"]) <= now < instant(doc["deadline"]) or now-instant(doc["cutoff"]) > timedelta(hours=12):
+        raise ValueError("Day 3 canonical edition expired")
+    validate_coverage(doc, boot, fixtures, gw)
     ratings = load_fixture_ratings(doc["season"], fixtures, range(gw, 39))
     if not ratings:
         raise ValueError("Missing local fixture ratings")
@@ -48,6 +58,8 @@ def bind(doc, source, inputs):
                   player_history=inputs["gameweek_rows"])
     receipt = dict(season=doc["season"], start_gameweek=gw,
                    target_deadline=doc["deadline"], calculated_at=doc["calculated_at"],
+                   master_forecast_sha256=doc["forecast_sha256"], master_run_id=doc["master_run_id"],
+                   master_source_commit=doc["master_source_commit"],
                    forecast_sha256=hashlib.sha256(json.dumps(
                        result, sort_keys=True, allow_nan=False).encode()).hexdigest())
     return result, receipt, boot
