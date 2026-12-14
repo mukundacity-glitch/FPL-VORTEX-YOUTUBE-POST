@@ -1,6 +1,6 @@
 # PLAN 1C — VORTEX MANUAL STUDIO: Elite Typography, Editorial Hierarchy and Data Visualization
 
-Status: requirements recorded under user instruction; implementation and visual acceptance pending.
+Status: revised under user instruction (revision 2); single-line heading and structured content requirements locked; implementation and visual acceptance pending.
 Depends on [Plan 1A](PLAN_1A.md) and [Plan 1B](PLAN_1B.md), which remain unchanged.
 Scope: new Studio only. This plan supersedes the earlier provisional suggestion to label the scene director as Plan 1C; scene direction remains a later implementation stage.
 
@@ -20,13 +20,28 @@ Read and locally stage the same verified MY-FPL-DATA premium_4k/tokens.json, fon
 | FDR tile | Inter 700 or approved token family | 56 px |
 | Legend, source, footer | Inter 400/500 | 48 px |
 
-These are native-canvas minimums from the inspected canonical tokens; fit long copy by editing on-screen labels, wrapping or splitting into separate beats rather than reducing text below the relevant minimum. Do not alter the exact narration to fit graphics. Font role choices are Studio design defaults; canonical token updates require compatibility review. Use tabular numerals, consistent units, decimal precision and aligned numeric columns. Explicitly test fallback glyph coverage (accents, currency, punctuation), kerning, line-height, long names and all weights. Do not distribute standalone font files through chat.
+These are native-canvas minimums from the inspected canonical tokens; fit long copy by editing on-screen labels or splitting into separate beats rather than reducing text below the relevant minimum. Main headings and subheadings must never wrap; supporting body text may wrap within its assigned zone. Do not alter the exact narration to fit graphics. Font role choices are Studio design defaults; canonical token updates require compatibility review. Use tabular numerals, consistent units, decimal precision and aligned numeric columns. Explicitly test fallback glyph coverage (accents, currency, punctuation), kerning, line-height, long names and all weights. Do not distribute standalone font files through chat.
 
 ## Editorial and spatial hierarchy
 
 One strong heading, one central question or analytical claim, one dominant visualization and a concise evidence-backed takeaway per beat. Use the approved 12-column grid, 160px safe margins and 40px gutters; align headers, charts, badges, source notes and footer to a consistent baseline. Retain the original brand logo, dark theme and exact FDR palette. Distinguish primary figures (white/cyan), emphasis (gold), positive/negative changes and neutral/missing states using labels and icons as well as color. No unnecessary panels, tiny disclaimers, multiple competing titles, stock illustrations in place of analytical work, or subtitle-only slides. No excessive all-caps body copy. Keep headings short and meaningful, preserve script intent, and keep full narration separate from short visual copy.
 
 Use verified real player portraits and club crests from Plan 1A, preserving aspect ratios and identity. Make graphs and player cards legible in a phone-size 16:9 preview (320x180 and 640x360), on TV, and after video compression. Split dense tables into successive full-board beats if necessary. Keep actual data and its units visible while they are discussed.
+
+## Mandatory single-row headings and structured screen content (revision 2)
+
+- Every main slide heading must occupy exactly one horizontal line, with no line breaks, wrapping, clipping, ellipsis, or horizontal compression. Use the approved display font at the canonical minimum (220px at native 4K). Respect the measured available width after logo, margins and Gameweek badge; these are separate reserved brand/header elements and must never overlap the title.
+- Rewrite only the on-screen heading into a shorter, faithful phrase (target 3–6 words, at most 28 characters by default); preserve the user's original heading and narration in the source record. Character count is an editorial aid, not the acceptance test: measure actual glyph width with the loaded font. If it still cannot fit, split the topic into successive scenes with concise one-line headings; never silently shrink below the approved minimum.
+- Place one distinct subheading immediately below the heading on its own line, at the canonical 80px minimum, preferably one concise phrase describing the metric, timeframe or comparison. Move any additional context into the content zone rather than stacking titles. Do not repeat the main heading in the subheading.
+- Keep heading and subheading left-aligned to the same grid line on normal analytical boards. Preserve the canonical header, title, subtitle, content, action, disclaimer and footer zones. Use consistent vertical rhythm and clear separation; center titles only in approved opening/chapter/outro variants, still on one line.
+- In the main content zone, use one dominant data graphic, player identity where relevant, large labelled numbers, short supporting text, and a concise evidence-backed insight. Select the chart form based on the script and data. Do not put narration paragraphs on screen; place short contextual text next to the related visual, with clear reading order and semantic color.
+- A player-led analysis may use a left identity block and a larger right analytical board; a fixture matrix, pitch or mathematics explanation may use the full content width. Avoid forced card grids, repeated panels, excessive borders, visual noise and decorative graphics without information value.
+- Use a consistent narrative hierarchy: heading (what), subheading (scope), graphic (evidence), context (why), takeaway (decision or insight), and unobtrusive source/time footer. Keep supporting context to a few short lines; split long content into successive full-board beats, not a smaller font or scrolling text. Use motion to direct attention to the current evidence while keeping headings stable during each beat.
+- Football Charts reference review supports structured comparisons, form/goal timing, league position and probability displays; it remains design inspiration only. No external figures, model or new runtime dependency enter the locked Plan 1A data path.
+
+### Additional acceptance gates
+
+At native 3840×2160 and scaled draft output, measure loaded-font text geometry: heading must have a single rendered line and fit inside its zone, subheading must remain distinct and single-line, all text/graphics must stay inside assigned zones, and no glyph may clip or overlap. Test short/long titles, wide characters, accented names, currency, numbers, logos, GW badges and dense content. Verify that any editorial shortening preserves meaning and leaves exact narration unchanged. Capture and inspect complete frames plus 320×180 and 640×360 previews for clear hierarchy, legibility and visual appeal. Reject a scene or revise the visual layout when these checks fail. A passing character count alone is insufficient.
 
 ## Graphical representation registry
 
