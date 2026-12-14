@@ -347,8 +347,12 @@ def market_briefing(board, name_for):
         choices = board.get(group) or []
         player = next((p for p in choices if p["id"] not in already), choices[0] if choices else None)
         if not player:
-            reason = ("No verified forecast is available on this side."
-                      if group in ("risers","fallers") else "No qualifying transfer activity in this snapshot.")
+            reason = {
+                "in": "No qualifying transfers in were recorded.",
+                "out": "No qualifying transfers out were recorded.",
+                "risers": "No verified forecast shows a price rise.",
+                "fallers": "No verified forecast shows a price fall.",
+            }[group]
             beats.append(dict(anchor=anchor, row=f"{row_key}-unavailable", text=f"{anchor}. {reason}"))
             continue
         already.add(player["id"])
@@ -364,12 +368,13 @@ def market_briefing(board, name_for):
                 reading = player.get("progress")
             body = f"{name} is one to watch for a potential price {direction}."
             if reading is not None:
-                body += f" The official indication is {abs(reading):.1f} percent of the threshold."
+                body += f" The official {direction} signal is at {abs(reading):.1f} percent of its threshold."
             else:
-                body += " The exact progress is not available."
-            body += " That move is not guaranteed."
+                body += f" Exact progress toward a {direction} is unavailable."
         beats.append(dict(anchor=anchor, row=f"{row_key}-{player['id']}", text=f"{anchor}. {body}"))
     intro = f"Gameweek {board['gameweek']} Market Outlook. Four calls: two transfer moves and two price signals."
+    if board.get("risers") or board.get("fallers"):
+        intro += " Price forecasts are not guarantees."
     return " ".join([intro, *(beat["text"] for beat in beats),
                      "Now let's see what the Value Board does with it."]), beats
 
