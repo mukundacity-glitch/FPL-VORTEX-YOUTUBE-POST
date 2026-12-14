@@ -1,7 +1,7 @@
 import datetime as dt
 import json
 import unittest
-from video_studio.episode_inputs import build_episode, script_text, manager_secret, SECTIONS
+from video_studio.episode_inputs import build_episode, script_text, manager_secret, configured_manager_id, DEFAULT_MANAGER_ID, SECTIONS
 
 
 class InputTests(unittest.TestCase):
@@ -40,3 +40,16 @@ class InputTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.build()
     def test_exact_user_wording(self):
         self.assertEqual(script_text('I am not selling him.\nReally!',self.secret),'I am not selling him.\nReally!')
+
+    def test_default_manager_without_secret(self):
+        self.assertEqual(configured_manager_id({}), DEFAULT_MANAGER_ID)
+        self.assertEqual(configured_manager_id({'STUDIO_FPL_MANAGER_ID':'  '}), DEFAULT_MANAGER_ID)
+        self.assertEqual(configured_manager_id({'STUDIO_FPL_MANAGER_ID':self.secret}), self.secret)
+        with self.assertRaises(ValueError): configured_manager_id({'STUDIO_FPL_MANAGER_ID':'bad'})
+
+    def test_default_manager_identity_not_in_manifest(self):
+        payloads = {k.replace(self.secret, DEFAULT_MANAGER_ID):v for k,v in self.payloads.items()}
+        plan = build_episode(configured_manager_id({}), 'Welcome back!', get=payloads.__getitem__, now=self.now)
+        self.assertNotIn(DEFAULT_MANAGER_ID, json.dumps(plan))
+        with self.assertRaises(ValueError):
+            build_episode(DEFAULT_MANAGER_ID, 'My entry is '+DEFAULT_MANAGER_ID, get=payloads.__getitem__, now=self.now)

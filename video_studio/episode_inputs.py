@@ -8,14 +8,21 @@ import urllib.request
 from pathlib import Path
 
 API = 'https://fantasy.premierleague.com/api/'
+# User-approved public FPL entry reference; never include in render metadata.
+DEFAULT_MANAGER_ID = '145784'
 SECTIONS = ('TEAM_STATS', 'xG', 'DEFCON', 'GAME_STATE', 'OPPONENT_EXPLOIT', 'OWNERSHIP', 'NEXT6_XPTS', 'CHIP_STRATEGY')
 
 
 def manager_secret(value):
     value = value.strip()
     if not re.fullmatch(r'[1-9][0-9]{0,11}', value):
-        raise ValueError('Configure the private Studio manager secret.')
+        raise ValueError('Invalid Studio manager ID.')
     return value
+
+
+def configured_manager_id(environ):
+    """Optional environment override; no secret setup required."""
+    return manager_secret(environ.get('STUDIO_FPL_MANAGER_ID', '').strip() or DEFAULT_MANAGER_ID)
 
 
 def script_text(value, manager_id, *, required=False):
@@ -102,7 +109,7 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     try:
-        plan = build_episode(os.environ.get('STUDIO_FPL_MANAGER_ID', ''),
+        plan = build_episode(configured_manager_id(os.environ),
                              os.environ.get('STUDIO_PRIVATE_INTRO', '') or os.environ.get('STUDIO_INTRO', ''),
                              os.environ.get('STUDIO_PRIVATE_REVIEW', '') or os.environ.get('STUDIO_REVIEW', ''),
                              os.environ.get('STUDIO_PRIVATE_FINAL', '') or os.environ.get('STUDIO_FINAL', ''))
@@ -112,7 +119,7 @@ def main():
             json.dump(plan, stream, ensure_ascii=False, allow_nan=False, indent=2)
     except Exception:
         # Do not expose exception strings; HTTP errors often contain the entry URL.
-        raise SystemExit('Studio input preparation failed. Check private secret, script and FPL availability.') from None
+        raise SystemExit('Studio input preparation failed. Check script, manager configuration and FPL availability.') from None
     print('Studio inputs prepared. No video rendered or uploaded.')
 
 
