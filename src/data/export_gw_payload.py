@@ -1,4 +1,4 @@
-"""Day 3 Topic 1: normalize the local V3 and FDR edition; no video code."""
+"""Day 3 Topic 1: normalize the verified master V3 and FDR edition; no video code."""
 import argparse
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
@@ -156,7 +156,9 @@ def export(output, manager_id):
         observations = list(market_snapshot(boot))
         provenance = dict(commit=os.environ.get("GITHUB_SHA", "local"),
                           forecast_sha256=receipt["forecast_sha256"],
-                          observations_as_of=doc["cutoff"], source="Local V3 and FPL-FDR")
+                          master_forecast_sha256=receipt["master_forecast_sha256"],
+                          master_run_id=receipt["master_run_id"], master_source_commit=receipt["master_source_commit"],
+                          observations_as_of=doc["cutoff"], source="MY-FPL-DATA and incumbent FPL-FDR")
         manager, media = resolve_inputs(doc,receipt,manager_id,output.parent/'topic3-media')
         audit = manager.pop('media_audit')
         payload=build_payload(doc,receipt,observations,provenance,datetime.now(timezone.utc),manager,media)
