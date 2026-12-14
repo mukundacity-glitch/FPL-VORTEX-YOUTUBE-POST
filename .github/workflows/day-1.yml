@@ -39,6 +39,7 @@ on:
       - "tests/test_day1_intro_voice_gate.py"
       - "tests/test_day1_runner_diagnostics.py"
       - "tests/test_day1_fdr.py"
+      - "tests/test_day1_fdr_transport.py"
       - "tests/test_day1_publish_contract.py"
       - "tests/test_day1_player_card.py"
       - "vortex/day1_publish_contract.py"
@@ -320,6 +321,30 @@ jobs:
           python -m unittest discover -s tests -p 'test_day1_review_contract.py' -v
           python -m unittest discover -s tests -p 'test_day1_broadcast.py' -v
 
+      - name: Read the current MY-FPL-DATA export (no upstream writes)
+        uses: actions/checkout@v7
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: main
+          path: .day1-master-data
+          sparse-checkout: exports/topic3_current
+          fetch-depth: 50
+          persist-credentials: false
+
+      - name: Verify and stage the master player forecast without recalculation
+        shell: bash
+        env:
+          VORTEX_DAY1_CANONICAL_REQUIRED: "1"
+        run: |
+          set -euo pipefail
+          edition="${RUNNER_TEMP}/day1-master-player.json"
+          echo "Master export commit: $(git -C .day1-master-data rev-parse HEAD)"
+          python -m vortex.day1_master_xpts --master-directory .day1-master-data/exports/topic3_current \
+            --target-gw "${VORTEX_DAY1_PREVIEW_GW}" --output "$edition"
+          echo "VORTEX_DAY1_PLAYER_EDITION=$edition" >> "$GITHUB_ENV"
+          echo "VORTEX_DAY1_MASTER_REQUIRED=1" >> "$GITHUB_ENV"
+          echo "VORTEX_DAY1_CANONICAL_REQUIRED=1" >> "$GITHUB_ENV"
+
       - name: Calculate fresh FDR locally (no external workflow)
         shell: bash
         env:
@@ -332,20 +357,6 @@ jobs:
           python -m day1_math.fdr.live --output "$fdr_dir" --cache "$RUNNER_TEMP/day1-fdr-cache" \
             --target-gw "$VORTEX_DAY1_PREVIEW_GW"
           echo "VORTEX_DAY1_FDR_DIR=$fdr_dir" >> "$GITHUB_ENV"
-
-      - name: Recompute master V3 player xPts from current observations
-        shell: bash
-        env:
-          OPENBLAS_NUM_THREADS: "1"
-          OMP_NUM_THREADS: "1"
-          MKL_NUM_THREADS: "1"
-        run: |
-          set -euo pipefail
-          edition="${RUNNER_TEMP}/day1-master-player.json"
-          python -m vortex.day1_master_xpts --history-cache "${RUNNER_TEMP}/day1-master-history" \
-            --target-gw "${VORTEX_DAY1_PREVIEW_GW}" --output "$edition"
-          echo "VORTEX_DAY1_PLAYER_EDITION=$edition" >> "$GITHUB_ENV"
-          echo "VORTEX_DAY1_MASTER_REQUIRED=1" >> "$GITHUB_ENV"
 
       - name: Verify YouTube OAuth grant and private channel before rendering
         run: python -m vortex.youtube_private_upload --check-credentials
@@ -963,7 +974,41 @@ jobs:
         run: |
           python -m unittest discover -s day1_math/tests -v
           python -m unittest discover -s tests -p 'test_day1_master_xpts.py' -v
+          python -m unittest discover -s tests -p 'test_day1_fdr_transport.py' -v
           python -m compileall -q day1_math vortex/day1_master_xpts.py
+      - name: Checkout live master data for non-publishing contract smoke test
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'repair/day1-verified-master-input'
+        uses: actions/checkout@v7
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: main
+          path: .day1-master-data
+          sparse-checkout: exports/topic3_current
+          fetch-depth: 50
+          persist-credentials: false
+      - name: Validate real master edition and incumbent FDR without publishing
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'repair/day1-verified-master-input'
+        shell: bash
+        env:
+          VORTEX_DAY1_CANONICAL_REQUIRED: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: |
+          set -euo pipefail
+          gw="$(python - <<'PY'
+          from datetime import datetime, timezone
+          from vortex.day1_preflight import fetch_json
+          from vortex.day1_master_xpts import instant
+          now = datetime.now(timezone.utc)
+          events = fetch_json("/bootstrap-static/")["events"]
+          print(min(e["id"] for e in events if instant(e["deadline_time"]) > now))
+          PY
+          )"
+          python -m vortex.day1_master_xpts --master-directory .day1-master-data/exports/topic3_current \
+            --target-gw "$gw" --output "$RUNNER_TEMP/day1-master-player.json"
+          python -m day1_math.fdr.live --output "$RUNNER_TEMP/day1-fdr-smoke" \
+            --cache "$RUNNER_TEMP/day1-fdr-smoke-cache" --target-gw "$gw"
       - uses: actions/setup-node@v7
         with:
           node-version: "22.23.5"

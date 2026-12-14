@@ -62,29 +62,41 @@ class Client:
     def request(self, url: str, *, params: dict | None = None, binary: bool = False) -> Any:
         """Retry transient failures and respect Retry-After; never log URLs containing keys."""
         safe = urlsplit(url).netloc + urlsplit(url).path
+        parsed = urlsplit(url)
+        headers = {}
+        if parsed.scheme == "https" and parsed.netloc == "fantasy.premierleague.com" and parsed.path.startswith("/api/"):
+            from vortex.day1_preflight import FPL_REQUEST_HEADERS
+            headers = dict(FPL_REQUEST_HEADERS)
         for attempt in range(self.config["attempts"]):
+            response = None
             with self.lock:
                 time.sleep(max(0, self.config["request_interval_seconds"] - (time.monotonic() - self.last_call)))
                 self.last_call = time.monotonic()
+            delay = self.config["backoff_seconds"] * 2 ** attempt
             try:
-                response = self.session.get(url, params=params, timeout=self.config["timeout_seconds"])
+                response = self.session.get(url, params=params, timeout=self.config["timeout_seconds"], headers=headers)
                 if response.status_code in (429, 500, 502, 503, 504):
-                    delay = self.config["backoff_seconds"] * 2 ** attempt
                     retry = response.headers.get("Retry-After")
                     if retry:
                         try:
                             delay = max(delay, float(retry))
                         except ValueError:
-                            delay = max(delay, (parsedate_to_datetime(retry) - datetime.now(timezone.utc)).total_seconds())
-                    if attempt + 1 < self.config["attempts"]:
-                        time.sleep(max(0, delay))
-                        continue
+                            try:
+                                retry_at = parsedate_to_datetime(retry)
+                                if retry_at.tzinfo is None:
+                                    retry_at = retry_at.replace(tzinfo=timezone.utc)
+                                delay = max(delay, (retry_at - datetime.now(timezone.utc)).total_seconds())
+                            except (ValueError, TypeError, OverflowError):
+                                pass
                 response.raise_for_status()
                 return response.content if binary else response.json()
-            except (requests.RequestException, ValueError):
-                if attempt + 1 == self.config["attempts"] or ("response" in locals() and 400 <= response.status_code < 500 and response.status_code != 429):
-                    raise RuntimeError(f"Feed unavailable: {safe}") from None
-                time.sleep(self.config["backoff_seconds"] * 2 ** attempt)
+            except (requests.RequestException, ValueError) as exc:
+                status = response.status_code if response is not None else None
+                detail = f"HTTP {status}" if status is not None and status >= 400 else type(exc).__name__
+                permanent = status is not None and 400 <= status < 500 and status != 429
+                if permanent or attempt + 1 == self.config["attempts"] or delay > 60:
+                    raise RuntimeError(f"Feed unavailable: {safe}; {detail} (attempt {attempt+1})") from None
+                time.sleep(max(0, delay))
         raise RuntimeError(f"Feed unavailable: {safe}")
 
     def feed(self, name: str, url: str, kind: str, validate: Callable, *, params: dict | None = None, allow_stale: bool = True, force_refresh: bool = False) -> Feed:
@@ -114,10 +126,13 @@ class Client:
             observed = datetime.now(timezone.utc).isoformat()
             result = Feed(data,observed,False,url,fetched_at_utc=observed,
                           available_at_utc=observed,availability_evidence='observed_fetch')
-        except (RuntimeError, ValueError, KeyError, TypeError):
-            self.errors.append(f"{name}: live payload unavailable or invalid")
+        except (RuntimeError, ValueError, KeyError, TypeError) as exc:
+            # Only request() constructs sanitized messages; schema failures can
+            # contain arbitrary payload values, so expose their type only.
+            detail = str(exc) if isinstance(exc, RuntimeError) and str(exc).startswith("Feed unavailable: ") else type(exc).__name__
+            self.errors.append(f"{name}: live payload unavailable or invalid: {detail}")
             if not cached or not allow_stale or age > self.config["max_stale_seconds"]:
-                raise RuntimeError(f"No usable last-good payload for {name}") from None
+                raise RuntimeError(f"No usable last-good payload for {name}: {detail}") from None
             result = self._from_cache(cached,True,url)
         return self._observe(name,result,path)
 
