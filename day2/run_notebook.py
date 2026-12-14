@@ -1264,6 +1264,8 @@ def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output
     graphics = graphics.replace('int(_fx.get("fdr") or 3)', 'float(_fx.get("fdr") or 3):g')
     _set_cell_source(payload["cells"][13], graphics)
     patch_player_images(payload)
+    from .defcon_slide import patch_cells as patch_defcon_slide
+    patch_defcon_slide(payload)
     _audit_notebook(payload)
     return payload
 
