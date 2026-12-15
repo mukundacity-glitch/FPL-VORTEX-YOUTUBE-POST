@@ -12,10 +12,12 @@ import hashlib
 import io
 from math import isfinite
 import re
+import subprocess
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from video_studio.game_state_math import _timeline_from_verified_goals
+from video_studio.report_observations import reporting_period
 from video_studio.opponent_exploit_math import matchup_percentiles, POSITIONS, MIN_MINUTES
 
 BASE='https://raw.githubusercontent.com/olbauday/FPL-Core-Insights/'
@@ -77,8 +79,12 @@ def matched_fixtures(official, rows, teams):
     return matched
 
 
-def build_archive_reports(document,bootstrap,fixtures,batches,*,source_sha256=None):
+def build_archive_reports(document,bootstrap,fixtures,batches,*,source_sha256=None,observed_period=None):
     meta=document['metadata'];history=meta['settled_history_gameweeks'];gw=meta['start_gameweek']
+    if observed_period is not None:
+        if observed_period['target_gameweek']!=gw or observed_period['gameweek']!=gw-1:
+            raise ValueError('Positional archive observation cutoff mismatch')
+        history=sorted({f['event'] for f in observed_period['fixtures']})
     teams={t['id']:t for t in bootstrap['teams']}
     official_codes={p['id']:p['code'] for p in bootstrap['elements']}
     roster={}
@@ -91,9 +97,13 @@ def build_archive_reports(document,bootstrap,fixtures,batches,*,source_sha256=No
     state=defaultdict(Counter);state_invalid=False;total_xg=linked_xg=0.;fixture_count=0
     shot_bins=defaultdict(Counter);shot_counts=Counter()
     for w in history:
-        expected=[f for f in fixtures if f['event']==w and f.get('finished') is True]
-        # A settled model round may not be silently reduced to a partial one.
-        if not expected or len(expected)!=sum(f['event']==w for f in fixtures):raise ValueError('Canonical settled round conflicts with official fixtures')
+        if observed_period is None:
+            expected=[f for f in fixtures if f['event']==w and f.get('finished') is True]
+            # A settled model round may not be silently reduced to a partial one.
+            if not expected or len(expected)!=sum(f['event']==w for f in fixtures):raise ValueError('Canonical settled round conflicts with official fixtures')
+        else:
+            expected=[f for f in observed_period['fixtures'] if f['event']==w]
+            if not expected:raise ValueError('Empty observed round')
         group=batches[w];matched=matched_fixtures(expected,group['matches'],teams);fixture_count+=len(matched)
         goals=defaultdict(list);covered_shots=set();covered_minutes=set();appearances=set();seen_shots=set()
         for mid,f in matched.items():
@@ -149,6 +159,9 @@ def build_archive_reports(document,bootstrap,fixtures,batches,*,source_sha256=No
     if not fixture_count:raise ValueError('Empty canonical match history')
     provenance={'provider_commit':meta['provider_commit'],'settled_gameweeks':history,
                 'verified_fixture_count':fixture_count,'source_sha256':source_sha256 or {}}
+    if observed_period is not None:
+        provenance['observed_period']={k:v for k,v in observed_period.items() if k!='fixtures'}
+        provenance.pop('settled_gameweeks',None)
     reports={};blocked={}
     if state_invalid or set(state)!=set(teams):
         blocked['GAME_STATE']='At least one scoring timeline does not reproduce the official match score'
@@ -187,13 +200,14 @@ def build_archive_reports(document,bootstrap,fixtures,batches,*,source_sha256=No
     return reports,blocked,maps
 
 
-def load_archive_reports(document,bootstrap,fixtures,*,get=read_csv):
+def load_archive_reports(document,bootstrap,fixtures,*,get=read_csv,observed_period=None):
     meta=document['metadata'];commit=meta['provider_commit'];season=meta['season']
     if not re.fullmatch(r'[0-9a-f]{40}',commit) or not re.fullmatch(r'20\d{2}-\d{2}',season):raise ValueError('Invalid pinned provider identity')
     year=int(season[:4]);prefix=f'{BASE}{commit}/data/{year}-{year+1}/'
     names={'matches':'matches.csv','shots':'shots.csv','appearances':'playermatchstats.csv'}
     paths={('players',None):'players.csv'}
-    for w in meta['settled_history_gameweeks']:
+    history=meta['settled_history_gameweeks'] if observed_period is None else sorted({f['event'] for f in observed_period['fixtures']})
+    for w in history:
         if type(w) is not int or not 1<=w<meta['start_gameweek']:raise ValueError('Invalid settled round')
         for key,name in names.items():paths[(w,key)]=f'By Tournament/Premier League/GW{w}/{name}'
     def load(item):
@@ -204,4 +218,19 @@ def load_archive_reports(document,bootstrap,fixtures,*,get=read_csv):
             hashes[path]=digest
             if key[0]=='players':batches['players']=rows
             else:batches.setdefault(key[0],{})[key[1]]=rows
-    return build_archive_reports(document,bootstrap,fixtures,batches,source_sha256=hashes)
+    return build_archive_reports(document,bootstrap,fixtures,batches,source_sha256=hashes,observed_period=observed_period)
+
+
+def load_current_observed_reports(document,bootstrap,fixtures,*,get=read_csv,resolve=None):
+    """Pin the newest observational archive independently of the forecast commit."""
+    period=reporting_period(bootstrap,fixtures)
+    if period['target_gameweek']!=document['metadata']['start_gameweek'] or period['gameweek']!=period['target_gameweek']-1:
+        raise ValueError('Previous Gameweek observations unavailable')
+    if resolve is None:
+        resolve=lambda:subprocess.check_output(['git','ls-remote','--exit-code',
+            'https://github.com/olbauday/FPL-Core-Insights.git','refs/heads/main'],
+            text=True,timeout=30,stderr=subprocess.DEVNULL).split()[0]
+    revision=resolve()
+    if not re.fullmatch(r'[0-9a-f]{40}',revision):raise ValueError('Invalid observational source revision')
+    observed_doc={**document,'metadata':{**document['metadata'],'provider_commit':revision}}
+    return load_archive_reports(observed_doc,bootstrap,fixtures,get=get,observed_period=period)
