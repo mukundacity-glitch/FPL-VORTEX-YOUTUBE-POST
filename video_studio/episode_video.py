@@ -150,7 +150,7 @@ def encode_scene(renderer, section, panels, audio, directory, seconds, *, cues=N
             if sync_audit is not None:sync_audit.append({'source':panel['source'],**focus})
             visual_stages=[({**panel,'active_rank':rank},1.,hold) for rank,hold in stages]
         else:
-            visual_stages=[(panel,p,hold) for p,hold in stage_times(length,fps,panel['type'] in ('player','report','shot_heatmap','next6_fixtures','transfer_market'))]
+            visual_stages=[(panel,p,hold) for p,hold in stage_times(length,fps,panel['type'] in ('intro_player','player','report','shot_heatmap','next6_fixtures','transfer_market'))]
         for visual,progress,hold in visual_stages:
             if hold<=0:continue
             frame=directory/f'frame-{n:05d}.png';n+=1
@@ -182,7 +182,7 @@ def prepare_all_speech(episode,bindings,plans,*,final=False):
     prepared={}
     for plan in plans:
         section=plan['section']
-        ids=[panel['row']['player_id'] for panel in plan['panels'] if panel['type']=='player']
+        ids=[panel['row']['player_id'] for panel in plan['panels'] if panel['type'] in ('player','intro_player')]
         item=episode['sections'][section]
         prepared[section]=prepare_voice_review(item['script'],bindings['speech_roster'],ids,draft=not final)
         require_speech_only(prepared[section][0])
