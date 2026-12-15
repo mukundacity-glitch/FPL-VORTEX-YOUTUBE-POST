@@ -79,7 +79,7 @@ def spoken_plain(text):
 def label_line(line):
     # Icons/emoji, Markdown headings, emphasis and an optional descriptive
     # parenthesis are common in pasted production scripts.
-    clean = re.sub(r'^\s*(?:#{1,6}\s*)?(?:[-•]\s*)?', '', line)
+    clean = re.sub(r'^\s*(?:>\s*)?(?:#{1,6}\s*)?(?:[-•]\s*)?', '', line)
     clean = re.sub(r'^[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F\s]+', '', clean)
     clean = re.sub(r'^(\*\*|__)([^*_\n]+?)\1(?=\s|:|$)', r'\2', clean)
     clean = re.sub(r'^[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F\s]+', '', clean)
