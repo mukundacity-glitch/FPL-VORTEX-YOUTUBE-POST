@@ -365,3 +365,24 @@ interactive views. The share dialog discloses this distinction.
 No changes to incumbent equations, promotion policy, forecast model identity,
 other content workflows, credentials, or schedules. Evidence-dependent
 conclusions remain unavailable until verified observations exist.
+
+
+## Fifth board: market-implied goals and clean-sheet intelligence
+
+`05-market-intelligence.png` and its caption are included in the existing
+annual delivery; the dashboard now has five tabs and eleven managed files.
+The two ten-team panels are ranked by market-implied projected goals.
+The third panel lists each official next-deadline PL fixture once, home first,
+with its modal scoreline. Blank/double rounds follow the official schedule.
+All artwork and fill bands use the established VORTEX presentation.
+
+This board reuses the existing `ODDS_API_KEY` collection; no second odds request,
+new secret, paid endpoint, or VORTEX strength prior is used. The original
+de-vigged bookmaker 1X2 and 2.5-total consensus is fitted independently to
+Poisson goal rates with zero team-model regularization. Goals, clean-sheet
+probabilities and modal scoreline derive from that single fitted distribution.
+Missing, stale or rejected quotes display unavailable values rather than
+incumbent estimates. The displayed scoreline is not a quoted correct-score
+market or a guaranteed outcome. The analytical X caption is generated from
+the actual accepted quotes; the existing three hashtags remain within 280
+characters. The current schedule and other production workflows are unchanged.
