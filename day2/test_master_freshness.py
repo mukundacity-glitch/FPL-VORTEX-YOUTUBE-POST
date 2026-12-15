@@ -1,1 +1,46 @@
-IiIiUmVsZWFzZSBmcmVzaG5lc3MgY2hlY2tzIGZvciBEYXkgMidzIGNhbm9uaWNhbCBwbGF5ZXIgZWRpdGlvbi4iIiIKZnJvbSBkYXRldGltZSBpbXBvcnQgZGF0ZXRpbWUsIHRpbWVkZWx0YSwgdGltZXpvbmUKZnJvbSBoYXNobGliIGltcG9ydCBzaGEyNTYKaW1wb3J0IGpzb24KaW1wb3J0IHVuaXR0ZXN0Cgpmcm9tIGRheTIubWFzdGVyIGltcG9ydCBNT0RFTCwgY2Fub25pY2FsX3ZpZXcKCgpjbGFzcyBDYW5vbmljYWxGcmVzaG5lc3NUZXN0cyh1bml0dGVzdC5UZXN0Q2FzZSk6CiAgICBkZWYgc2V0VXAoc2VsZik6CiAgICAgICAgc2VsZi5jdXRvZmYgPSBkYXRldGltZSgyMDI2LCAxMiwgMTUsIDEsIDU2LCB0emluZm89dGltZXpvbmUudXRjKQogICAgICAgIHNlbGYudGFyZ2V0ID0gKHNlbGYuY3V0b2ZmICsgdGltZWRlbHRhKGRheXM9NCkpLmlzb2Zvcm1hdCgpCiAgICAgICAgc2VsZi5ib290c3RyYXAgPSB7ImV2ZW50cyI6IFt7ImlkIjogMSwgImRlYWRsaW5lX3RpbWUiOiAiMjAyNi0wOC0xNVQxMTowMDowMFoifSwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIHsiaWQiOiAxNiwgImRlYWRsaW5lX3RpbWUiOiBzZWxmLnRhcmdldH1dLAogICAgICAgICAgICAgICAgICAgICAgICAgICJlbGVtZW50cyI6IFtdfQogICAgICAgIHNlbGYudGFibGVzID0ge2tleTogW10gZm9yIGtleSBpbiAoInBsYXllcl9maXh0dXJlIiwgInBsYXllcl9nYW1ld2VlayIsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAicGxheWVyX2hvcml6b24iLCAidGVhbV9maXh0dXJlIil9CgogICAgZGVmIHZhbGlkYXRlKHNlbGYsIG5vdywgKiwgZm9yZWNhc3RfZ3c9MTYpOgogICAgICAgIG1ldGFkYXRhID0gZGljdChzZWFzb249IjIwMjYtMjciLCBzdGFydF9nYW1ld2Vlaz1mb3JlY2FzdF9ndywgdGhyb3VnaF9nYW1ld2Vlaz0zOCwKICAgICAgICAgICAgICAgICAgICAgICAgY2FsY3VsYXRlZF9hdD1zZWxmLmN1dG9mZi5pc29mb3JtYXQoKSwgdGFyZ2V0X2RlYWRsaW5lPXNlbGYudGFyZ2V0LAogICAgICAgICAgICAgICAgICAgICAgICBwcm92aWRlcl9jb21taXQ9ImIiICogNDAsIHNlbGVjdGVkX21hdGg9eyJwbGF5ZXJfZm9yZWNhc3QiOiBNT0RFTH0pCiAgICAgICAgcmF3ID0ganNvbi5kdW1wcyhkaWN0KG1ldGFkYXRhPWRpY3QobWV0YWRhdGEsIHNjb3BlPSJmcmVzaF9kcmFmdF9mb3JlY2FzdF9ub19tb2RlbF9wcm9tb3Rpb24iLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBvZmZpY2lhbF9zb3VyY2Vfc2hhMjU2PXt9KSwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgdGFibGVzPXNlbGYudGFibGVzLCByb3N0ZXI9W10sIHBlbmRpbmdfZml4dHVyZXM9W10pKS5lbmNvZGUoKQogICAgICAgIHJlY2VpcHQgPSBkaWN0KG1ldGFkYXRhLCBzY2hlbWFfdmVyc2lvbj0xLCBzY29wZT0idmVyaWZpZWRfbGl2ZV9kcmFmdF9ub19jb25zdW1lcl9hY3RpdmF0aW9uIiwKICAgICAgICAgICAgICAgICAgICAgICBzb3VyY2Vfc2hhMjU2PXt9LCBlbmdpbmVfY29tbWl0PSJhIiAqIDQwLCBydW5faWQ9IjEyMyIsCiAgICAgICAgICAgICAgICAgICAgICAgcm93cz17a2V5OiAwIGZvciBrZXkgaW4gc2VsZi50YWJsZXN9LCBmb3JlY2FzdF9zaGEyNTY9c2hhMjU2KHJhdykuaGV4ZGlnZXN0KCkpCiAgICAgICAgcmV0dXJuIGNhbm9uaWNhbF92aWV3KHJhdywgcmVjZWlwdCwgc2VsZi5ib290c3RyYXAsIFtdLCAxNiwgbm93PW5vdykKCiAgICBkZWYgdGVzdF9leGFjdGx5X3R3ZWx2ZV9ob3Vyc19wYXNzZXMoc2VsZik6CiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChzZWxmLnZhbGlkYXRlKHNlbGYuY3V0b2ZmICsgdGltZWRlbHRhKGhvdXJzPTEyKSlbInN0YXJ0X2dhbWV3ZWVrIl0sIDE2KQoKICAgIGRlZiB0ZXN0X2V4cGlyZWRfZXhwb3J0X3N0b3BzX3dpdGhfYWN0aW9uYWJsZV9tZXNzYWdlKHNlbGYpOgogICAgICAgIHdpdGggc2VsZi5hc3NlcnRSYWlzZXNSZWdleChWYWx1ZUVycm9yLCByIkdXMTYuKjE0XC41IGhvdXJzIG9sZC4qMTItaG91ciBsaW1pdC4qcmVmcmVzaGVkIik6CiAgICAgICAgICAgIHNlbGYudmFsaWRhdGUoc2VsZi5jdXRvZmYgKyB0aW1lZGVsdGEoaG91cnM9MTQsIG1pbnV0ZXM9MzApKQoKICAgIGRlZiB0ZXN0X3dyb25nX2dhbWV3ZWVrX2lzX25vdF9yZXBvcnRlZF9hc19zdGFsZShzZWxmKToKICAgICAgICB3aXRoIHNlbGYuYXNzZXJ0UmFpc2VzUmVnZXgoVmFsdWVFcnJvciwgImRvZXMgbm90IG1hdGNoIHRoZSBjdXJyZW50IEZQTCIpOgogICAgICAgICAgICBzZWxmLnZhbGlkYXRlKHNlbGYuY3V0b2ZmICsgdGltZWRlbHRhKGhvdXJzPTEpLCBmb3JlY2FzdF9ndz0xNSkKCiAgICBkZWYgdGVzdF9mdXR1cmVfY3V0b2ZmX2FuZF9jbG9zZWRfZGVhZGxpbmVfZmFpbChzZWxmKToKICAgICAgICBmb3Igbm93IGluIChzZWxmLmN1dG9mZiAtIHRpbWVkZWx0YShzZWNvbmRzPTEpLCBkYXRldGltZS5mcm9taXNvZm9ybWF0KHNlbGYudGFyZ2V0KSk6CiAgICAgICAgICAgIHdpdGggc2VsZi5zdWJUZXN0KG5vdz1ub3cpLCBzZWxmLmFzc2VydFJhaXNlc1JlZ2V4KFZhbHVlRXJyb3IsICJkb2VzIG5vdCBtYXRjaCIpOgogICAgICAgICAgICAgICAgc2VsZi52YWxpZGF0ZShub3cpCg==
+"""Release freshness checks for Day 2's canonical player edition."""
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+import json
+import unittest
+
+from day2.master import MODEL, canonical_view
+
+
+class CanonicalFreshnessTests(unittest.TestCase):
+    def setUp(self):
+        self.cutoff = datetime(2026, 12, 15, 1, 56, tzinfo=timezone.utc)
+        self.target = (self.cutoff + timedelta(days=4)).isoformat()
+        self.bootstrap = {"events": [{"id": 1, "deadline_time": "2026-08-15T11:00:00Z"},
+                                     {"id": 16, "deadline_time": self.target}],
+                          "elements": []}
+        self.tables = {key: [] for key in ("player_fixture", "player_gameweek",
+                                           "player_horizon", "team_fixture")}
+
+    def validate(self, now, *, forecast_gw=16):
+        metadata = dict(season="2026-27", start_gameweek=forecast_gw, through_gameweek=38,
+                        calculated_at=self.cutoff.isoformat(), target_deadline=self.target,
+                        provider_commit="b" * 40, selected_math={"player_forecast": MODEL})
+        raw = json.dumps(dict(metadata=dict(metadata, scope="fresh_draft_forecast_no_model_promotion",
+                                          official_source_sha256={}),
+                              tables=self.tables, roster=[], pending_fixtures=[])).encode()
+        receipt = dict(metadata, schema_version=1, scope="verified_live_draft_no_consumer_activation",
+                       source_sha256={}, engine_commit="a" * 40, run_id="123",
+                       rows={key: 0 for key in self.tables}, forecast_sha256=sha256(raw).hexdigest())
+        return canonical_view(raw, receipt, self.bootstrap, [], 16, now=now)
+
+    def test_exactly_twelve_hours_passes(self):
+        self.assertEqual(self.validate(self.cutoff + timedelta(hours=12))["start_gameweek"], 16)
+
+    def test_expired_export_stops_with_actionable_message(self):
+        with self.assertRaisesRegex(ValueError, r"GW16.*14\.5 hours old.*12-hour limit.*refreshed"):
+            self.validate(self.cutoff + timedelta(hours=14, minutes=30))
+
+    def test_wrong_gameweek_is_not_reported_as_stale(self):
+        with self.assertRaisesRegex(ValueError, "does not match the current FPL"):
+            self.validate(self.cutoff + timedelta(hours=1), forecast_gw=15)
+
+    def test_future_cutoff_and_closed_deadline_fail(self):
+        for now in (self.cutoff - timedelta(seconds=1), datetime.fromisoformat(self.target)):
+            with self.subTest(now=now), self.assertRaisesRegex(ValueError, "does not match"):
+                self.validate(now)
