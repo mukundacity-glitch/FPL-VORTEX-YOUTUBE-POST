@@ -14,11 +14,12 @@ from video_studio.colab_report_bindings import build_colab_observations
 from video_studio.xg_player_stats import build_xg_player_stats
 from video_studio.owned_game_state import load_game_state
 from video_studio.official_assets import stage_assets
+from video_studio.player_history import historical_points
 from video_studio.archive_reports import load_current_observed_reports
 from vortex.day1_master_xpts import canonical_view, verify_master_checkout, MAX_FORECAST_BYTES
 
 
-def bind_model(plan, bootstrap, fixtures, view, receipt, *, reports=None, blocked=None, observations=None, shot_maps=None):
+def bind_model(plan, bootstrap, fixtures, view, receipt, *, reports=None, blocked=None, observations=None, shot_maps=None, point_history=None):
     if plan['target_gameweek'] != view['start_gameweek']:
         raise ValueError('Script and model target Gameweeks differ')
     if view['forecast_recomputed'] is not False or view['forecast_sha256'] != receipt['forecast_sha256']:
@@ -37,7 +38,12 @@ def bind_model(plan, bootstrap, fixtures, view, receipt, *, reports=None, blocke
     shot_maps = shot_maps or {}
     if plan.get('review') is not None:
         reports['MANAGER_REVIEW'] = plan['review']
+    roster={p['id']:p for p in bootstrap['elements']}
     for row in all_players:
+        p=roster[row['player_id']]
+        row['full_name']=' '.join(str(p.get(k) or '') for k in ('first_name','second_name')).strip() or row['name']
+        row['ownership_pct']=float(p['selected_by_percent']) if p.get('selected_by_percent') is not None else None
+        row['historical_points']=(point_history or {}).get(row['player_id'],[])
         row['observed'] = observations.get(row['player_id'])
         row['shot_heatmap'] = shot_maps.get(row['player_id'])
     scenes = []
@@ -164,8 +170,9 @@ def main():
             raise ValueError('Chip timing forecast provenance mismatch')
         reports['CHIP_STRATEGY']['reference_timing']=timing
         print('Original Colab reference-chip schedule calculated from verified canonical forecast.')
+        point_history=historical_points(bootstrap,fixtures,plan['target_gameweek'],fetch)
         bindings = bind_model(plan, bootstrap, fixtures, view, receipt, reports=reports,
-                              blocked=blocked, observations=observations, shot_maps=maps)
+                              blocked=blocked, observations=observations, shot_maps=maps, point_history=point_history)
         bindings['speech_roster'] = {'elements': [{k: p.get(k) for k in ('id','first_name','second_name','web_name')} for p in bootstrap['elements']],
                                      'teams': [{k: t.get(k) for k in ('id','short_name','name')} for t in bootstrap['teams']]}
         if args.require_ranked_reports:
