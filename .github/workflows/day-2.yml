@@ -79,6 +79,32 @@ jobs:
         with:
           python-version: "3.11"
 
+      - run: python -m pip install cryptography==46.0.5
+      - name: Restore local Day 2 inputs and freeze official FPL observations
+        shell: bash
+        env:
+          DAY2_PROFILE_KEY: ${{ secrets.DAY2_PROFILE_KEY }}
+        run: bash day2/run_private_step.sh master-inputs python -m day2.shared "${DAY2_SHARED_ROOT}"
+
+      - name: Checkout verified master export (read-only)
+        uses: actions/checkout@v7
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: main
+          path: .day2-master-data
+          sparse-checkout: exports/topic3_current
+          fetch-depth: 50
+          persist-credentials: false
+
+      - name: Verify fresh canonical Day 2 player forecast
+        shell: bash
+        run: |
+          set -euo pipefail
+          gw="$(python -c 'from day2.shared import frozen; print(next(e["id"] for e in frozen("bootstrap")["events"] if e["is_next"]))')"
+          edition="$RUNNER_TEMP/day2-player.json"
+          python -m day2.master --target-gw "$gw" --output "$edition" --master-directory .day2-master-data/exports/topic3_current
+          echo "VORTEX_DAY2_PLAYER_EDITION=$edition" >> "$GITHUB_ENV"
+
       - name: Install Day 2 media tools
         shell: bash
         run: |
@@ -88,13 +114,6 @@ jobs:
       - name: Test isolated Day 2 logo recovery
         shell: bash
         run: python -m unittest discover -s day2 -p 'test_asset_recovery.py' -v
-
-      - run: python -m pip install cryptography==46.0.5
-      - name: Restore local Day 2 inputs and freeze official FPL observations
-        shell: bash
-        env:
-          DAY2_PROFILE_KEY: ${{ secrets.DAY2_PROFILE_KEY }}
-        run: bash day2/run_private_step.sh master-inputs python -m day2.shared "${DAY2_SHARED_ROOT}"
 
       - name: Install fresh Day 2 render dependencies
         shell: bash
@@ -107,17 +126,7 @@ jobs:
             "edge-tts==7.3.1"
           python -m playwright install --with-deps chromium
 
-      - name: Checkout verified master export (read-only)
-        uses: actions/checkout@v7
-        with:
-          repository: mukundacity-glitch/MY-FPL-DATA
-          ref: main
-          path: .day2-master-data
-          sparse-checkout: exports/topic3_current
-          fetch-depth: 50
-          persist-credentials: false
-
-      - name: Verify master player edition and compute incumbent Day 2 FDR
+      - name: Compute incumbent Day 2 FDR
         env:
           OPENBLAS_NUM_THREADS: "1"
           OMP_NUM_THREADS: "1"
@@ -127,12 +136,9 @@ jobs:
           set -euo pipefail
           gw="$(python -c 'from day2.shared import frozen; print(next(e["id"] for e in frozen("bootstrap")["events"] if e["is_next"]))')"
           export VORTEX_DAY2_FDR_DIR="$RUNNER_TEMP/day2-fdr"
-          export VORTEX_DAY2_PLAYER_EDITION="$RUNNER_TEMP/day2-player.json"
-          python -m day2.master --target-gw "$gw" --output "$VORTEX_DAY2_PLAYER_EDITION" --master-directory .day2-master-data/exports/topic3_current
           python -m day2.model.fdr.live --target-gw "$gw" --output "$VORTEX_DAY2_FDR_DIR" --cache "$RUNNER_TEMP/day2-fdr-cache"
           python -c 'from day2.math_alignment import live; from day2.shared import frozen; print("Validated Day 2 projections", len(live(frozen("bootstrap"), frozen("fixtures")).players))'
           echo "VORTEX_DAY2_FDR_DIR=$VORTEX_DAY2_FDR_DIR" >> "$GITHUB_ENV"
-          echo "VORTEX_DAY2_PLAYER_EDITION=$VORTEX_DAY2_PLAYER_EDITION" >> "$GITHUB_ENV"
 
       - name: Generate shared 16:9 media from FPL-SHORTS-1 and Creative Claw
         shell: bash
