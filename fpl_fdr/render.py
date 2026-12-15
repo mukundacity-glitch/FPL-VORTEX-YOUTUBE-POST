@@ -138,10 +138,11 @@ def rolling_table(payload, weeks, assets, config, mode):
         rows = [r for r in payload['rows'] if r['team_id']==team['id'] and r['gameweek'] in weeks]
         values = [rating(r,mode) for r in rows if rating(r,mode) is not None]
         avg = mean(values) if values else None
-        goals = sum(r['projected_goals'] for r in rows) if rows else None
         if payload.get('pl_six_view'):
             from .horizon_totals import total
             goals = total(rows, 'projected_goals')
+        else:
+            goals = sum(r['projected_goals'] for r in rows) if rows else None
         avg_goals = goals / len(rows) if rows and goals is not None else None
         cs = mean(r['cs_probability'] for r in rows) if rows else None
         expected_cs = total(rows, 'cs_probability') if payload.get('pl_six_view') else None
@@ -523,6 +524,8 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     if background:
         css += ':root{--approved-template:url("' + background + '")}'
     canvas_class = (' competition-six' if kind=='calendar' and payload.get('display_next_matches') else '') + (' full-season' if kind=='season' and (len(weeks)>15 or payload.get('display_next_matches')) else '') + (' wide' if (width or config['width'])>1920 else '')
+    if payload.get('pl_six_view'):
+        canvas_class += ' pl-six'
     if background:
         canvas_class += ' approved-template'
     state='STALE INPUTS · ' if payload.get('stale') else ''
