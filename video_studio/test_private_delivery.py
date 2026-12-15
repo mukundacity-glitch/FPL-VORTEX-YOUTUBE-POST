@@ -4,7 +4,7 @@ from unittest.mock import patch, Mock
 
 from video_studio.episode_boards import TITLES, REPORTS, FIELDS
 from video_studio.release_contract import review_identity,release_blockers,REVIEW_FLAGS
-from video_studio.private_delivery import upload
+from video_studio.private_delivery import upload, checked_draft, delivery_package
 
 
 class PrivateDeliveryTests(unittest.TestCase):
@@ -63,3 +63,49 @@ class PrivateDeliveryTests(unittest.TestCase):
     def test_invalid_final_never_calls_youtube(self,check):
         with self.assertRaises(ValueError):self.deliver()
         self.api.assert_not_called()
+
+    def deliver_draft(self):
+        return upload('video.mp4',self.receipt,self.episode,self.bindings,None,self.journal,
+            service=self.api,verify_channel=self.channel,find=self.find,insert=self.insert,
+            confirm=self.confirm,persist=self.persist,season_lookup=self.season,draft_review=True)
+
+    @patch('video_studio.private_delivery.checked_draft',return_value='b'*64)
+    @patch('video_studio.private_delivery.checked_final',side_effect=AssertionError('unexpected final path'))
+    def test_private_draft_label_and_deduplication(self,final_check,draft_check):
+        self.episode['render_profile']['name']='draft'
+        self.receipt['identity']=review_identity(self.episode,self.bindings)
+        self.assertEqual(self.deliver_draft(),'abcdefghijk')
+        package=self.insert.call_args.args[1]
+        self.assertIn('DRAFT REVIEW',package['metadata']['title'])
+        self.assertIn('Not approved for publication',package['metadata']['description'])
+        self.assertTrue(any('manual-studio-draft-review' in t for t in package['upload_tags']))
+        self.assertEqual(self.deliver_draft(),'abcdefghijk')
+        self.assertEqual(self.insert.call_count,1)
+        self.assertEqual(self.confirm.call_count,2)
+
+    def test_draft_rejects_final_and_incomplete_scene_receipt(self):
+        with self.assertRaisesRegex(ValueError,'draft profile'):
+            checked_draft('video.mp4',self.receipt,self.episode,self.bindings)
+        self.episode['render_profile']['name']='draft'
+        receipt={'status':'draft_rendered_not_published',
+                 'identity':review_identity(self.episode,self.bindings),'scenes':[]}
+        with self.assertRaisesRegex(ValueError,'incomplete or out of order'):
+            checked_draft('video.mp4',receipt,self.episode,self.bindings)
+
+    @patch('video_studio.private_delivery.checked_draft',side_effect=ValueError('bad draft'))
+    def test_invalid_draft_never_calls_youtube(self,check):
+        with self.assertRaises(ValueError):self.deliver_draft()
+        self.api.assert_not_called()
+
+    def test_seo_metadata_both_profiles(self):
+        for draft in (False,True):
+            package=delivery_package('video.mp4',self.episode,'2026-2027','test-marker',draft_review=draft)
+            meta=package['metadata']
+            self.assertLessEqual(len(meta['title']),100)
+            self.assertLessEqual(len(meta['description']),5000)
+            self.assertIn('#FantasyPremierLeague',meta['description'])
+            self.assertIn('#FPLGW16',meta['description'])
+            self.assertIn('Expected points over the next six gameweeks',meta['description'])
+            self.assertIn('test-marker',package['upload_tags'])
+            self.assertLessEqual(sum(len(t)+1+(2 if ' ' in t else 0) for t in package['upload_tags']),500)
+            self.assertEqual('DRAFT REVIEW' in meta['title'],draft)
