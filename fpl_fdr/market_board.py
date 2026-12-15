@@ -12,18 +12,22 @@ TITLE = "MARKET-IMPLIED GOALS & CLEAN SHEET INTELLIGENCE"
 
 
 def infer(quote, probability, market):
-    """Fit independent Poisson rates to de-vigged 1X2 + O/U probabilities only."""
+    """Fit independent Poisson rates from market probabilities only."""
     target = np.asarray(quote["probabilities"], dtype=float)
-    if (target.shape != (4,) or not np.isfinite(target).all()
+    if (target.shape not in ((3,),(4,)) or not np.isfinite(target).all()
             or np.any(target <= 0) or np.any(target >= 1)
             or abs(target[:3].sum()-1)>1e-6):
+        return None
+    line = quote.get('total_line',market['total_line']) if len(target)==4 else None
+    if len(target)==4 and (not isinstance(line,(int,float)) or not isfinite(line) or line%1!=.5 or not .5<=line<=8.5):
         return None
     lo, hi = np.log([market["min_rate"], market["max_rate"]])
     def objective(log_rates):
         m = score_matrix(*np.exp(log_rates), 0., probability)
         s = summary(m)
         x, y = np.indices(m.shape)
-        p = [s["home_win"],s["draw"],s["away_win"],m[x+y>market["total_line"]].sum()]
+        p = [s["home_win"],s["draw"],s["away_win"]]
+        if line is not None:p.append(m[x+y>line].sum())
         return float(np.sum((np.asarray(p)-target)**2))
     starts = ((1.3,1.3), (2.2,.7), (.7,2.2))
     fits = [minimize(objective,np.clip(np.log(start),lo,hi),method="L-BFGS-B",
@@ -39,16 +43,18 @@ def infer(quote, probability, market):
     h,a = map(int,np.unravel_index(np.argmax(matrix),matrix.shape))
     return dict(home_goals=s["home_xg"],away_goals=s["away_xg"],
                 home_cs=s["home_cs"],away_cs=s["away_cs"],
-                score=[h,a],score_probability=float(matrix[h,a]),fit_loss=float(fit.fun))
+                score=[h,a],score_probability=float(matrix[h,a]),fit_loss=float(fit.fun),
+                method='1X2_ONLY' if line is None else '1X2_AND_TOTALS',total_line=line)
 
 
-def build(teams, events, fixtures, quotes, now, config):
+def build(teams, events, fixtures, quotes, now, config, *, diagnostics=None):
     """Official data supplies schedule/identities only. Missing quotes stay null."""
     pending = [e["id"] for e in events if not e.get("finished") and e.get("deadline_time")
                and instant(e["deadline_time"]) > now]
     gw = min(pending,default=None)
     clubs = {t["id"]:t for t in teams}
     games, by_team = [], {tid:[] for tid in clubs}
+    diagnostics=diagnostics or {}
     for f in sorted(fixtures,key=lambda r:(r.get("kickoff_time") or "~",r["id"])):
         if gw is None or f.get("event") != gw or f.get("started") or f.get("finished"):
             continue
@@ -61,7 +67,8 @@ def build(teams, events, fixtures, quotes, now, config):
             age = (now-instant(q["as_of_utc"])).total_seconds()
             if 0 <= age <= config["market"]["max_age_seconds"]:
                 result = infer(q,config["probability"],config["market"])
-        game = dict(fixture_id=f["id"],home=h,away=a,
+        reason='accepted' if result else 'market_fit_rejected_or_stale' if q else diagnostics.get(f['id'],'no_fresh_market')
+        game = dict(fixture_id=f["id"],home=h,away=a,coverage_status=reason,
                     estimate=result,quote_as_of=q["as_of_utc"] if result else None,
                     books=q.get("books") if result else None)
         games.append(game)
@@ -76,9 +83,11 @@ def build(teams, events, fixtures, quotes, now, config):
                          goals=sum(g["estimate"][side+"_goals"] for g,side in matches) if complete else None,
                          cs=sum(g["estimate"][side+"_cs"] for g,side in matches)/len(matches) if complete else None))
     rows.sort(key=lambda r:(r["goals"] is None,-(r["goals"] or 0),r["code"]))
-    return dict(gameweek=gw,rows=rows,matches=games,covered=sum(g["estimate"] is not None for g in games),
+    complete=bool(games) and all(g['estimate'] is not None for g in games) and all(r['goals'] is not None and r['cs'] is not None for r in rows)
+    return dict(gameweek=gw,rows=rows,matches=games,covered=sum(g["estimate"] is not None for g in games),complete=complete,
+                three_way_only=sum(bool(g['estimate'] and g['estimate']['method']=='1X2_ONLY') for g in games),
                 as_of_utc=now.isoformat(),quote_as_of=min((g["quote_as_of"] for g in games if g["quote_as_of"]),default=None),
-                method="POWER DE-VIG 1X2 + O/U 2.5; MARKET-ONLY POISSON FIT; MODAL SCORE")
+                method="POWER DE-VIG 1X2 + AVAILABLE HALF-GOAL TOTALS; 1X2-ONLY WHEN TOTALS MISSING; MARKET-ONLY POISSON FIT; MODAL SCORE")
 
 
 def caption(data, config):
@@ -86,8 +95,9 @@ def caption(data, config):
     ranked = [r for r in data["rows"] if r["goals"] is not None]
     best = max(ranked,key=lambda r:r["cs"]) if ranked else None
     lead = f"{ranked[0]['code']} {ranked[0]['goals']:.2f} PROJ GOALS; {best['code']} {best['cs']:.0%} CS. " if ranked else "NO VALID FRESH QUOTES. "
+    basis=f"{data.get('three_way_only',0)} 1X2-ONLY FITS; " if data.get('three_way_only') else 'DE-VIGGED 1X2 + TOTALS; '
     text = (f"FPL VORTEX {gw} MARKET INTELLIGENCE: "+lead+
-            f"{data['covered']}/{len(data['matches'])} FIXTURES COVERED. DE-VIGGED 1X2 + TOTALS; MODAL SCORES, NOT GUARANTEES. NO MODEL BLEND. "+config["hashtags"])
+            f"{data['covered']}/{len(data['matches'])} FIXTURES COVERED. "+basis+"MODAL SCORES, NOT GUARANTEES. NO MODEL BLEND. "+config["hashtags"])
     if len(text)>config["caption_limit"]:
         raise ValueError("Market caption exceeds X limit")
     return text
@@ -125,4 +135,4 @@ def page(data, teams, assets, config, *, capture=False):
     bg=assets.get("background")
     style=f' style="--market-bg:url(&quot;{e(bg)}&quot;)"' if bg else ''
     css=Path(__file__).with_name("style.css").read_text()
-    return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{TITLE}</title><style>{css}</style></head><body class="{"capture" if capture else ""}"><main class="market-board"{style}><header><h1>{TITLE}</h1><p>{gw} · {data["covered"]}/{len(data["matches"])} FIXTURES COVERED · MARKET ONLY</p></header><div class="market-grid">{block(data["rows"][:mid],"ATTACK RANK · 01–10")}{block(data["rows"][mid:],"ATTACK RANK · 11–20")}<section class="market-block"><h2>MOST LIKELY SCORELINES</h2><table><thead><tr><th>HOME</th><th>SCORE</th><th>AWAY</th></tr></thead><tbody>{"".join(scores)}</tbody></table></section></div><div class="market-note">DE-VIGGED 1X2 + OVER/UNDER TOTALS · CS % = PER-FIXTURE PROBABILITY · GOALS SUMMED IN DGW · — = NO VALID QUOTE / NO FIXTURE · MODAL SCORE NOT GUARANTEED<br>OLDEST ACCEPTED QUOTE: {e(quote)} · NO VORTEX MODEL BLEND</div></main></body></html>'
+    return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{TITLE}</title><style>{css}</style></head><body class="{"capture" if capture else ""}"><main class="market-board"{style}><header><h1>{TITLE}</h1><p>{gw} · {data["covered"]}/{len(data["matches"])} FIXTURES COVERED · MARKET ONLY</p></header><div class="market-grid">{block(data["rows"][:mid],"ATTACK RANK · 01–10")}{block(data["rows"][mid:],"ATTACK RANK · 11–20")}<section class="market-block"><h2>MOST LIKELY SCORELINES</h2><table><thead><tr><th>HOME</th><th>SCORE</th><th>AWAY</th></tr></thead><tbody>{"".join(scores)}</tbody></table></section></div><div class="market-note">DE-VIGGED 1X2 + AVAILABLE TOTALS · {data.get("three_way_only",0)} 1X2-ONLY FITS · CS % = PER-FIXTURE PROBABILITY · GOALS SUMMED IN DGW · — = NO VALID QUOTE / NO FIXTURE · MODAL SCORE NOT GUARANTEED<br>OLDEST ACCEPTED QUOTE: {e(quote)} · NO VORTEX MODEL BLEND</div></main></body></html>'
