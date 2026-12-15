@@ -57,7 +57,7 @@ class DisplayWindowTests(unittest.TestCase):
         self.assertTrue(all(r["rest_days"]==2.5 for r in view["rows"]))
         self.assertEqual(p,original)
 
-    def test_annual_folder_only_three_original_boards(self):
+    def test_annual_folder_four_approved_boards(self):
         d=Drive.__new__(Drive);d.root="root";d.year="2026";d.files=Mock()
         d.folder=Mock(side_effect=lambda parent,name:name)
         d.find=Mock(return_value=None);d.execute=Mock()
@@ -72,7 +72,7 @@ class DisplayWindowTests(unittest.TestCase):
             (out/"forecasts.json").write_text("{}")
             result=d.publish_planning(out,"2026-27",state,summary_report={},stems=STEMS,combined_caption=True)
             annual=[c.args[1].name for c in d.upload.call_args_list if c.args[0]=="2026"]
-            self.assertEqual(len(annual),7)
+            self.assertEqual(len(annual),9)
             self.assertEqual(set(annual),{s+x for s in STEMS for x in (".png","-caption.txt")} | {"FPL-FDR.html"})
             self.assertEqual(result["delivery_contract"],"elite-dashboard-v4")
 
