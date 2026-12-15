@@ -20,6 +20,7 @@ from video_studio.episode_boards import BoardRenderer, scene_panels, TITLES, FIE
 from video_studio.media_packager import assemble, probe, stream, duration, run
 from video_studio.narration_settings import narration_contract
 from video_studio.voice_runtime import prepare_voice_review
+from video_studio.speech_text import require_speech_only
 from video_studio.release_contract import require_release,review_identity,digest_json
 
 
@@ -66,6 +67,7 @@ def boundary_audit(spoken, cues):
 
 
 async def speech(text, settings, target):
+    require_speech_only(text)
     import edge_tts
     if settings['voice']!='en-GB-RyanNeural':
         raise ValueError('Unapproved narrator')
@@ -166,6 +168,18 @@ def encode_scene(renderer, section, panels, audio, directory, seconds):
     return result
 
 
+def prepare_all_speech(episode,bindings,plans,*,final=False):
+    """Validate every chapter's narration before requesting any audio."""
+    prepared={}
+    for plan in plans:
+        section=plan['section']
+        ids=[panel['row']['player_id'] for panel in plan['panels'] if panel['type']=='player']
+        item=episode['sections'][section]
+        prepared[section]=prepare_voice_review(item['script'],bindings['speech_roster'],ids,draft=not final)
+        require_speech_only(prepared[section][0])
+    return prepared
+
+
 def render_episode(episode,bindings,work,design,media_root,*,speak=speech,approval=None):
     final=episode['render_profile']['name']=='final'
     if final:require_release(episode,bindings,approval)
@@ -174,12 +188,13 @@ def render_episode(episode,bindings,work,design,media_root,*,speak=speech,approv
     renderer=BoardRenderer(episode,bindings,design,Path(media_root)/'1.png')
     plans=scene_panels(episode,bindings)
     verify_scene_coverage(episode,plans)
+    prepared_speech=prepare_all_speech(episode,bindings,plans,final=final)
+    print('Studio narration preflight completed for all twelve chapters.',flush=True)
     clips=[];audit=[];body_clock=0.
     for i,plan in enumerate(plans):
         section=plan['section'];item=episode['sections'][section]
         audio=work/f'voice-{i:02d}.mp3'
-        ids=[panel['row']['player_id'] for panel in plan['panels'] if panel['type']=='player']
-        spoken, voice_review=prepare_voice_review(item['script'],bindings['speech_roster'],ids,draft=not final)
+        spoken, voice_review=prepared_speech[section]
         if not voice_review['validation_passed']:
             print(f"::warning::Studio draft scene {i+1}: pronunciation review required ({voice_review['unresolved_count']} unresolved tokens); not approved for final release.",flush=True)
         cues=asyncio.run(speak(spoken,item['narration'],audio))
