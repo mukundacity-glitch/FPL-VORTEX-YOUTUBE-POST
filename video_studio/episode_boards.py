@@ -53,6 +53,8 @@ def scene_panels(episode, bindings):
                 panels.append({'type':'unavailable','title':source,'reason':bindings.get('blocked_reports',{}).get(source,'Verified source not available')})
             else:
                 panels.append({'type':'report','source':source,'data':report})
+                if source=='NEXT6_XPTS' and section=='next6_xpts' and report['rows'] and report['rows'][0].get('weeks'):
+                    panels.append({'type':'next6_fixtures','data':report})
         for row in (scene['player_cards'] if section not in REPORTS else []):
             panels.append({'type':'player','row':row})
             if row.get('shot_heatmap'):
@@ -99,6 +101,15 @@ class BoardRenderer:
                  crest=checked_asset(a['crest']),logo=self.logo,opponent_crests=self.crests,
                  name_font=self.bold,body_font=self.body,club_color=club_colour(a['club']),club_abbreviation=a['club'],
                  elapsed=max(0,min(20,20*progress)),observed=row.get('observed'))
+            # Preserve the approved hero layout; identify the actual chapter in
+            # the otherwise unused header area.
+            draw=ImageDraw.Draw(image)
+            size=64
+            while size>=36:
+                font=ImageFont.truetype(str(self.bold),max(1,round(size*self.h/2160)))
+                if draw.textlength(TITLES[section],font=font)<=self.w*.62:break
+                size-=2
+            draw.text((self.w/2,round(82*self.h/2160)),TITLES[section],font=font,fill=GOLD,anchor='mt')
             return image
         im=Image.new('RGB',(self.w,self.h),self.colors['navy']);d=ImageDraw.Draw(im)
         X=lambda x:round(x*self.w/3840);Y=lambda y:round(y*self.h/2160)
@@ -205,6 +216,41 @@ class BoardRenderer:
         elif kind=='editorial':
             text(160,730,'FPL VORTEX',220,GOLD,True,limit=3520)
             line(160,1100,'Gameweek analysis • manager decisions • verified model data')
+        elif kind=='next6_fixtures':
+            data=panel['data'];weeks=data['weeks'];rows=ranked_rows(data)
+            if not 1<=len(weeks)<=6:raise ValueError('Invalid canonical fixture window')
+            line(160,465,'FIXTURE DIFFICULTY · OPPONENT / H-A / FDR / xPts')
+            tile_w=1110/len(weeks)
+            for col in range(2):
+                x=160+1800*col
+                for j,w in enumerate(weeks):
+                    text(x+590+(j+.5)*tile_w,575,f'GW{w}',52,MUTED,True,'mt')
+            for i,row in enumerate(rows):
+                if progress < (i+1)/max(len(rows),1)*.65:continue
+                x,y=row_slot(i)
+                rect((x,y,x+1720,y+145),self.colors['navy_end'])
+                text(x+25,y+45,i+1,66,GOLD,True,limit=70)
+                row_identity(row,x+100,y+2)
+                text(x+275,y+45,row['name'],56,WHITE,True,limit=290,min_size=34)
+                if [week['gw'] for week in row['weeks']]!=weeks:
+                    raise ValueError('Player fixture horizon differs from report')
+                for j,week in enumerate(row['weeks']):
+                    tx=x+590+j*tile_w
+                    fixtures=week['fixtures']
+                    if not fixtures:
+                        rect((tx+4,y+7,tx+tile_w-4,y+138),PANEL)
+                        text(tx+tile_w/2,y+51,'BGW',44,MUTED,True,'mt')
+                        continue
+                    sub=tile_w/len(fixtures)
+                    for k,fixture in enumerate(fixtures):
+                        left=tx+k*sub;mid=left+sub/2
+                        rect((left+3,y+7,left+sub-3,y+138),fixture['fill'],8)
+                        fg=fixture['foreground']
+                        label=fixture['opponent']+'['+fixture['venue']+']'
+                        text(mid,y+16,label,42,fg,True,'mt',limit=sub-8,min_size=28)
+                        text(mid,y+57,fixture['fdr_text'],42,fg,True,'mt',limit=sub-8,min_size=28)
+                        text(mid,y+99,value_text(fixture['xpts'],1),42,fg,True,'mt',limit=sub-8,min_size=28)
+            line(160,1950,'Canonical fixture xPts · double fixtures remain separate')
         elif kind=='report':
             source=panel['source'];data=panel['data']
             if source in FIELDS:
