@@ -205,5 +205,13 @@ if __name__ == "__main__":
         if line is not None:
             frames.append(f"notebook-cell-19:{line}")
         print("Pinned Day 2 notebook verification failed: " + kind + " " + " -> ".join(frames))
+        # Only the static audit's Python identifier list is public; never print
+        # arbitrary exception messages, notebook contents or runtime values.
+        detail = str(error)
+        prefix = "Final audit failed: possible undefined globals:\n- "
+        if line is not None and detail.startswith(prefix):
+            rows = detail[len(prefix):].split("\n- ")
+            if all(re.fullmatch(r"cell (?:[0-9]|1[0-9]|20): [A-Za-z_][A-Za-z0-9_]*(?:, [A-Za-z_][A-Za-z0-9_]*)*", row) for row in rows):
+                print("Static undefined identifiers: " + "; ".join(rows))
         raise SystemExit(1) from None
     print("Pinned Day 2 notebook: old audit failure reproduced, corrected complete 21-cell audit and six scene mappings passed in both profiles; DEFCON browser gate and draft/4K MP4 replays passed.")
