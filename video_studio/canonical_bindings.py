@@ -64,6 +64,8 @@ def report_asset_ids(bindings):
                 teams.add(row['team_id'])
         for row in report.get('squad',[]):
             if 'player_id' in row:players.add(row['player_id'])
+        for key in ('wildcard_view','free_hit_view'):
+            for row in (report.get(key) or {}).get('squad',[]):players.add(row['player_id'])
     return players,teams
 
 
