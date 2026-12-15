@@ -460,8 +460,19 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     css=Path(__file__).with_name('style.css').read_text()
     css+=f':root{{--body:{config["body_font_px"]}px;--canvas-w:{width or config["width"]}px;--canvas-h:{height or config["height"]}px}}'
     if kind=='season':css+=':root{--fixture-width:84px}'
-    controls='' if capture or kind in ('cs','goals','calendar','timeline') else '<nav aria-label="Table controls">'+''.join(f'<button data-mode="{m}" aria-pressed="{str(m=="overall").lower()}">{label}</button>' for m,label in [('overall','VORTEX overall'),('attack','Attack'),('defence','Defence'),('official','Official FPL')])+'<label>Team <input id="team-filter" placeholder="Filter clubs"></label><label>Sort <select id="sort"><option value="fdr">Easiest first</option><option value="goals">Most projected goals</option><option value="cs">Highest CS odds</option><option value="name">Club name</option></select></label></nav>'
-    modes=['overall'] if capture else (['overall'] if kind in ('cs','goals','calendar','timeline') else ['overall','attack','defence','official'])
+    # Calendar ranks are computed only from dated PL fixtures, never cup matches.
+    modes = (['overall'] if capture or kind in ('cs','goals','timeline') else
+             ['overall','attack','defence'] if kind == 'calendar' and payload.get('display_next_matches') else
+             ['overall'] if kind == 'calendar' else ['overall','attack','defence','official'])
+    labels = {'overall':'VORTEX overall','attack':'Attack','defence':'Defence','official':'Official FPL'}
+    controls = ''
+    if len(modes) > 1:
+        buttons = ''.join(f'<button data-mode="{m}" aria-pressed="{str(m=="overall").lower()}">{labels[m]}</button>' for m in modes)
+        options = '<option value="fdr">Easiest first</option>'
+        if kind != 'calendar':
+            options += '<option value="goals">Most projected goals</option><option value="cs">Highest CS odds</option>'
+        options += '<option value="name">Club name</option>'
+        controls = '<nav aria-label="Table controls">'+buttons+'<label>Team <input id="team-filter" placeholder="Filter clubs"></label><label>Sort <select id="sort">'+options+'</select></label></nav>'
     grid=''.join(f'<section data-panel="{mode}" {"hidden" if mode!="overall" else ""}>'+table(payload,weeks,assets,config,kind,mode)+'</section>' for mode in modes)
     odds=payload.get('odds_updated_utc');odds='Odds updated '+odds[:19].replace('T',' ')+' UTC' if odds else 'ODDS UNAVAILABLE · MODEL ONLY'
     context=('RANKED BY REMAINING FIXTURES · HISTORICAL FORECASTS RECONSTRUCTED · FT AVAILABLE IN TOOLTIP' if kind=='season' else '20 CLUBS / RANKED BY AVERAGE FDR / GOALS SUMMED · FDR & CS PER FIXTURE' if kind=='rolling' else html.escape(payload.get('schedule_status','PL-only: supplemental fixtures unavailable')) if kind in ('schedule','calendar','timeline') else '8-GW HORIZON · PER-FIXTURE MODEL ESTIMATES · ALL CLUBS')
