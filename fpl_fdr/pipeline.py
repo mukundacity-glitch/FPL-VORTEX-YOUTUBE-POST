@@ -414,8 +414,16 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
                'market_fixtures_applied':len({r['fixture_id'] for r in rows if r.get('market_weight',0)>0}),
                'stale':any(f.stale for f in client.feeds.values()), 'warnings':warnings+client.errors, 'market_status':market_status}
     from .market_board import build as build_market_board
+    from .market_coverage import collect_board
+    # Reuse the exact same live response: no extra request or incumbent-model changes.
+    extra, market_diagnostics = collect_board(client.feeds.get('market_odds'),boot['teams'],boot['events'],fixture_rows,
+        now,config['market'],model._vx_norm_team_name) if not snapshot else ({},{})
+    board_quotes={**extra,**market}
     payload['market_intelligence'] = build_market_board(boot['teams'],boot['events'],fixture_rows,
-        market,recorded_at if not snapshot else now,config)
+        board_quotes,recorded_at if not snapshot else now,config,diagnostics=market_diagnostics)
+    board=payload['market_intelligence']
+    if board['gameweek'] is not None and not board['complete']:
+        warnings.append(f"Market board incomplete: {board['covered']}/{len(board['matches'])} fixtures; no complete-board delivery.")
     (output/'market_intelligence.json').write_text(json.dumps(payload['market_intelligence'],indent=2))
     (output/'forecasts.json').write_text(json.dumps(payload,indent=2))
     stage('Generate Excel, HTML, images and captions')
@@ -442,9 +450,11 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     (output/'manifest.json').write_text(json.dumps({'model_version':config['model_version'],'season':season,'as_of_utc':source_stamp,'sha256':checksums},indent=2))
     summary_report = {'status':'generated', 'season':season, 'rows_written':len(rows), 'images':len(images), 'html_views':1 if (output/'FPL-FDR.html').is_file() else 0, 'html_tabs':len(STEMS) if (output/'FPL-FDR.html').is_file() else 0,
                       'feeds_stale':[name for name,f in client.feeds.items() if f.stale], 'errors':client.errors, 'warnings':warnings,
-                      'selected_model':report['selected'], 'forward_promotion_passed':False, 'archive':archive_receipt, 'backtest_fixtures':len(baseline), 'market_fixtures':len(market), 'supplemental_events':len(supplement.get('events',[])), 'schedule_status':schedule_status, 'competition_sources':supplement.get('source_status',{}), 'wall_seconds':round(time.monotonic()-started,2)}
+                      'selected_model':report['selected'], 'forward_promotion_passed':False, 'archive':archive_receipt, 'backtest_fixtures':len(baseline), 'market_fixtures':len(market), 'market_board_covered':board['covered'], 'market_board_expected':len(board['matches']), 'market_board_complete':board['complete'], 'supplemental_events':len(supplement.get('events',[])), 'schedule_status':schedule_status, 'competition_sources':supplement.get('source_status',{}), 'wall_seconds':round(time.monotonic()-started,2)}
     (output/'run_summary.json').write_text(json.dumps(summary_report,indent=2))
     if drive:
+        if board['gameweek'] is not None and not board['complete']:
+            raise RuntimeError(f"Market board incomplete: {board['covered']}/{len(board['matches'])} fixtures; previous presentation retained; inspect market_intelligence.json for rejection reasons")
         stage('Upload and verify dedicated Google Drive outputs')
         next_events = [e['id'] for e in boot['events'] if deadlines[e['id']] > now]
         gw = min(next_events) if next_events else max(events)
