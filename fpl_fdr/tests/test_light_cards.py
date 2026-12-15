@@ -132,12 +132,24 @@ class LightCards(unittest.TestCase):
             for i, event in enumerate(payload['supplemental_schedule']['events']):
                 event.setdefault('id', 'test-'+str(i))
             tomorrow_output=Path(directory)/'tomorrow'
+            from fpl_fdr.market_board import build as market_build
+            from fpl_fdr.probabilities import score_matrix, summary
+            import numpy as np
+            full=load()
+            m=score_matrix(2.0,.8,0.,full['probability'])
+            s=summary(m)
+            x,y=np.indices(m.shape)
+            quotes={i:{'probabilities':[s['home_win'],s['draw'],s['away_win'],float(m[x+y>2.5].sum())],
+                       'as_of_utc':'2026-12-04T17:55:00Z','books':3} for i in range(1,11)}
+            games=[dict(id=i,event=16,team_h=2*i-1,team_a=2*i,kickoff_time='2026-12-05T15:00:00Z') for i in range(1,11)]
+            payload['market_intelligence']=market_build(teams,[dict(id=16,deadline_time='2026-12-05T13:00:00Z')],games,quotes,datetime(2026,12,4,18,tzinfo=timezone.utc),full)
+            self.assertEqual(payload['market_intelligence']['covered'],10)
             future=export(payload,assets,tomorrow_output,config,tomorrow_only=True)
-            self.assertEqual({x['file'] for x in future},{'01-full-season.png','02-rotation-fdr.png','03-all-competitions.png','04-pl-six-gw.png'})
+            self.assertEqual({x['file'] for x in future},{'01-full-season.png','02-rotation-fdr.png','03-all-competitions.png','04-pl-six-gw.png','05-market-intelligence.png'})
             self.assertEqual(future[0]['weeks'],list(range(1,39)))
             self.assertEqual(future[1]['weeks'],list(range(16,24)))
             self.assertIn('ROTATION FDR',(tomorrow_output/'FPL-FDR.html').read_text())
-            self.assertEqual(len(list(tomorrow_output.glob('*-caption.txt'))),4)
+            self.assertEqual(len(list(tomorrow_output.glob('*-caption.txt'))),5)
             self.assertFalse(list(tomorrow_output.glob('*-hashtags.txt')))
             for caption_path in tomorrow_output.glob('*-caption.txt'):
                 self.assertEqual(caption_path.read_text().count('#'),3)
@@ -171,7 +183,10 @@ class LightCards(unittest.TestCase):
                 browser = play.chromium.launch(**options)
                 dashboard=browser.new_page(viewport={'width':1440,'height':900},accept_downloads=True)
                 dashboard.goto((tomorrow_output/'FPL-FDR.html').resolve().as_uri())
-                self.assertEqual(dashboard.get_by_role('tab').count(),4)
+                self.assertEqual(dashboard.get_by_role('tab').count(),5
+                dashboard.get_by_role('tab',name='Market intelligence').click()
+                self.assertEqual(dashboard.locator('#panel-05-market-intelligence [data-market-team]').count(),20)
+                self.assertEqual(dashboard.locator('#panel-05-market-intelligence [data-market-match]').count(),10))
                 dashboard.get_by_role('tab',name='PL next 6 GWs').click()
                 self.assertEqual(dashboard.locator('#panel-04-pl-six-gw section[data-panel="overall"] .gw-head').count(),6)
                 dashboard.get_by_role('tab',name='Rotation FDR').click()
