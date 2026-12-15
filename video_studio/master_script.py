@@ -89,8 +89,13 @@ def label_line(line):
     clean = re.sub(r'^(\*\*|__)([^*_\n]+?)\1(?=\s|:|$)', r'\2', clean)
     clean = re.sub(r'^((?:'+LABELS+r'))\s*\([^)\n]+\)(?=\s*:|\s*$)', r'\1', clean, flags=re.I)
     clean = re.sub(r'^((?:'+LABELS+r'))\s*[-–—]\s*(?=\S)', r'\1: ', clean, flags=re.I)
-    # Explicitly formatted label without colon and with inline words.
-    inline = re.match(r'^\s*(?:#{1,6}\s*)?(?:[-•]\s*)?(?:[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F\s]*)?(?:\*\*|__)('+LABELS+r')(?:\*\*|__)\s+(\S.*)
+    inline = re.match(r'^\s*(?:#{1,6}\s*)?(?:[-•]\s*)?(?:[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F\s]*)?(?:\*\*|__)('+LABELS+r')(?:\*\*|__)\s+(\S.*)$', line, re.I)
+    if inline and not inline[2].startswith(':'):
+        clean = inline[1]+': '+inline[2]
+    return clean
+
+
+def production_heading(line):
     clean = re.sub(r'^\s*(?:#{1,6}\s*)?(?:[-•]\s*)?', '', line).strip()
     clean = clean.strip('*_ ').strip()
     # Cue headings may include time followed by a visual/action description.
