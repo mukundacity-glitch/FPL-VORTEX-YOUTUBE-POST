@@ -53,6 +53,8 @@ def scene_panels(episode, bindings):
                 panels.append({'type':'unavailable','title':source,'reason':bindings.get('blocked_reports',{}).get(source,'Verified source not available')})
             else:
                 panels.append({'type':'report','source':source,'data':report})
+                if source=='CHIP_STRATEGY' and report.get('reference_timing'):
+                    panels.append({'type':'chip_timing','data':report['reference_timing']})
                 if source=='OWNERSHIP' and section=='ownership' and report.get('transfer_counters_available'):
                     panels.append({'type':'transfer_market','data':report})
                 if source=='NEXT6_XPTS' and section=='next6_xpts' and report['rows'] and report['rows'][0].get('weeks'):
@@ -218,6 +220,29 @@ class BoardRenderer:
         elif kind=='editorial':
             text(160,730,'FPL VORTEX',220,GOLD,True,limit=3520)
             line(160,1100,'Gameweek analysis • manager decisions • verified model data')
+        elif kind=='chip_timing':
+            data=panel['data']
+            line(160,465,f"REFERENCE SQUAD · GW{data['gameweek']}–GW{data['planning_through']} · EXPECTED GAINS")
+            order=(('bboost','BENCH BOOST'),('wildcard','WILDCARD'),('freehit','FREE HIT'),('3xc','TRIPLE CAPTAIN'))
+            weeks=list(range(data['gameweek'],min(39,data['gameweek']+5)))
+            for i,(chip,label) in enumerate(order):
+                y=620+i*315
+                rect((160,y,3680,y+290),self.colors['navy_end'])
+                text(200,y+23,label,74,GOLD,True,limit=680)
+                choices=data['picks_by_window'].get(chip,[])
+                for j,pick in enumerate(choices[:2]):
+                    text(200,y+112+j*70,f"GW{pick['gw']} · {pick['xpts']:+.1f} xPts",52,WHITE,True,limit=680)
+                if not choices:text(200,y+125,'NO JOINT PICK',50,MUTED,True,limit=680)
+                by_gw={r['gw']:r for r in data['rows'][chip]}
+                for j,w in enumerate(weeks):
+                    x=960+j*530
+                    row=by_gw.get(w,{})
+                    value=row.get('xpts')
+                    rect((x,y+32,x+485,y+250),PANEL)
+                    text(x+242,y+55,f'GW{w}',53,MUTED,True,'mt')
+                    text(x+242,y+130,'TBC' if value is None else f'{value:+.1f}',82,
+                         MUTED if value is None else GREEN if value>=0 else self.colors.get('red',MUTED),True,'mt',limit=460)
+            line(160,1950,'Standalone weekly gains · left: joint schedule marginal gains · reference squad, not personal advice')
         elif kind=='transfer_market':
             data=panel['data']
             line(160,465,'EVENT TRANSFERS · '+str(data['calculated_at'])[:16].replace('T',' ')+' UTC')
