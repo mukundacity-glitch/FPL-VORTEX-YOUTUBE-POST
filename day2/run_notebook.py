@@ -1288,7 +1288,8 @@ def _patch_final_audit_runtime_bindings(payload: dict) -> None:
     cell = payload["cells"][19]
     source = _cell_source(cell)
     old = '_known = set(dir(builtins)) | {"get_ipython", "display"}'
-    new = '_known = set(dir(builtins)) | {"get_ipython", "display", "_vx_day2_math"}'
+    # The hosted namespace also supplies the official season footer fields.
+    new = '_known = set(dir(builtins)) | {"get_ipython", "display", "_vx_day2_math", "_vx_season_start", "_vx_season_end"}'
     if source.count(old) != 1:
         raise RuntimeError("Day 2 final audit namespace anchor changed")
     _set_cell_source(cell, source.replace(old, new, 1))
