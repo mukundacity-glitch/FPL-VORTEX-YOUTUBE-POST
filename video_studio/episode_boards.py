@@ -1,15 +1,17 @@
 """Studio scene layouts. Display only bound values; missing evidence stays visible."""
 from pathlib import Path
+import json
+from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont
 from video_studio.production_preflight import approved_font, checked_asset
 from video_studio.master_player_card import draw_master_card
 from vortex.day1_club_palette import club_colour
 from video_studio.player_board import value_text
 
-TITLES={'intro':'INTRO & HOOK','intro_brief':'TRANSFER ANALYSIS','review':'MY GAMEWEEK REVIEW',
+TITLES={'intro':'INTRO & HOOK','intro_brief':'INTRO BRIEF / WHY?','review':'MY GAMEWEEK REVIEW',
 'team_stats':'TEAM STATISTICS','xg':'TOP xG PLAYERS','defcon':'DEFCON MONSTERS',
 'game_state':'GAME STATE ANALYSIS','opponent_exploit':'OPPONENT EXPLOIT MATRIX',
-'ownership':'TRANSFER MARKET & OWNERSHIP','next6_xpts':'TOP xPts · NEXT 6 GAMEWEEKS',
+'ownership':'TRANSFER MARKET & OWNERSHIP','next6_xpts':'TOP xPts – NEXT 6 GAMEWEEKS',
 'chip_strategy':'CHIP STRATEGY','final':'FINAL THOUGHTS'}
 REPORTS={'review':'MANAGER_REVIEW','team_stats':'TEAM_STATS','xg':'xG','defcon':'DEFCON',
 'game_state':'GAME_STATE','opponent_exploit':'OPPONENT_EXPLOIT','ownership':'OWNERSHIP',
@@ -21,7 +23,18 @@ FIELDS={'TEAM_STATS':[('fpl_points_per_match','FPL PTS / MATCH',2),('goals_per_m
 'OPPONENT_EXPLOIT':[('npxg_per90','npxG / 90',2),('vulnerability_pct','VULNERABILITY %',1),('opportunity_score','OPPORTUNITY',2)],
 'OWNERSHIP':[('ownership_pct','OWNERSHIP %',1),('price','PRICE £m',1)],
 'NEXT6_XPTS':[('avg_xpts','xPts / GW',2),('total_xpts','TOTAL xPts',1),('total_xmins','xMins',0),('price','PRICE £m',1)]}
-BG='#0B1521'; PANEL='#152438'; GOLD='#F5C542'; GREEN='#77D9AA'; WHITE='#FFFFFF'; MUTED='#CBD5E1'
+BG='#070D1F'; PANEL='#0B1B3A'; GOLD='#F5C542'; GREEN='#22C55E'; WHITE='#FFFFFF'; MUTED='#CBD5E1'
+BOARD_ROWS=16
+SHORT_LABELS={'FPL PTS / MATCH':'FPL PTS','GOALS / MATCH':'G/M','xG / MATCH':'xG/M','DC HITS / MATCH':'DC/M','OWNERSHIP %':'OWN %','VULNERABILITY %':'VULN %','OPPORTUNITY':'SCORE','TOTAL xPts':'xPts','PRICE £m':'£m','WINNING %':'WIN %','DRAWING %':'DRAW %','LOSING %':'LOSS %','DC HIT %':'DC %','MIN / APP':'MIN/APP'}
+
+
+def ranked_rows(data):
+    return data['rows'][:BOARD_ROWS]
+
+
+def row_slot(index):
+    if not 0<=index<BOARD_ROWS:raise ValueError('Invalid ranked row index')
+    return (160+1800*(index//8), 650+160*(index%8))
 
 
 def scene_panels(episode, bindings):
@@ -32,7 +45,7 @@ def scene_panels(episode, bindings):
     output=[]
     for section in episode['script_order']:
         scene=scenes[section]
-        sources=list(dict.fromkeys(([REPORTS[section]] if section in REPORTS else [])+scene['sources']))
+        sources=[REPORTS[section]] if section in REPORTS else list(dict.fromkeys(scene['sources']))
         panels=[]
         for source in sources:
             report=bindings['next6_xpts'] if source=='NEXT6_XPTS' else reports.get(source)
@@ -40,11 +53,11 @@ def scene_panels(episode, bindings):
                 panels.append({'type':'unavailable','title':source,'reason':bindings.get('blocked_reports',{}).get(source,'Verified source not available')})
             else:
                 panels.append({'type':'report','source':source,'data':report})
-        for row in scene['player_cards']:
+        for row in (scene['player_cards'] if section not in REPORTS else []):
             panels.append({'type':'player','row':row})
             if row.get('shot_heatmap'):
                 panels.append({'type':'shot_heatmap','row':row})
-        if scene['missing_player_ids'] or scene['ambiguous_players']:
+        if (scene['missing_player_ids'] or scene['ambiguous_players']) and section not in REPORTS:
             panels.append({'type':'unavailable','title':'PLAYER IDENTITY','reason':'Unresolved player or missing verified forecast'})
         if not panels:
             panels.append({'type':'editorial'})
@@ -62,6 +75,17 @@ class BoardRenderer:
         self.body=approved_font(design,'barlow/Barlow-SemiBold.ttf')
         self.crests={int(k):checked_asset(v) for k,v in bindings['official_assets']['crests'].items()}
         self.w,self.h=self.profile['width'],self.profile['height']
+        self.colors=json.loads((Path(design)/'tokens.json').read_bytes())['colors']
+        self.player_assets=bindings['official_assets']['players']
+        self.team_codes=bindings.get('team_codes',{})
+
+    @staticmethod
+    @lru_cache(maxsize=512)
+    def asset_image(path,width,height):
+        with Image.open(path) as source:
+            image=source.convert('RGBA')
+        image.thumbnail((width,height),Image.Resampling.LANCZOS)
+        return image
 
     def render(self, section,panel,progress=1.):
         if panel['type']=='player':
@@ -75,7 +99,7 @@ class BoardRenderer:
                  name_font=self.bold,body_font=self.body,club_color=club_colour(a['club']),club_abbreviation=a['club'],
                  elapsed=max(0,min(20,20*progress)),observed=row.get('observed'))
             return image
-        im=Image.new('RGB',(self.w,self.h),BG);d=ImageDraw.Draw(im)
+        im=Image.new('RGB',(self.w,self.h),self.colors['navy']);d=ImageDraw.Draw(im)
         X=lambda x:round(x*self.w/3840);Y=lambda y:round(y*self.h/2160)
         def text(x,y,s,size=72,fill=WHITE,bold=False,anchor='lt',limit=None):
             s=str(s);fontpath=self.bold if bold else self.body
@@ -88,11 +112,25 @@ class BoardRenderer:
             d.rounded_rectangle((X(b[0]),Y(b[1]),X(b[2]),Y(b[3])),radius=Y(r),fill=color)
         def line(x,y,s,limit=3400):
             text(x,y,s,64,MUTED,limit=limit)
-        text(160,90,'FPL VORTEX',96,GOLD,True)
+        def image_asset(path,x,y,width,height):
+            pic=self.asset_image(str(path),max(1,X(width)),max(1,Y(height)))
+            im.paste(pic,(X(x)+(X(width)-pic.width)//2,Y(y)+(Y(height)-pic.height)//2),pic)
+        def row_identity(row,x,y):
+            if 'player_id' in row:
+                record=self.player_assets[str(row['player_id'])]
+                image_asset(checked_asset(record['portrait']),x,y,130,140)
+                image_asset(checked_asset(record['crest']),x+98,y+80,62,62)
+                return 175
+            code=self.team_codes[str(row['team_id'])]
+            image_asset(self.crests[code],x+12,y+12,115,115)
+            return 145
+        image_asset(self.logo,160,65,340,125)
+        text(530,82,'FPL VORTEX',102,GOLD,True)
         text(3680,90,f"GAMEWEEK {self.episode['target_gameweek']}",82,GOLD,True,'rt')
-        text(160,290,TITLES[section],140,WHITE,True,limit=3520)
-        text(160,2010,'FPL VORTEX  ·  PREMIER LEAGUE ANALYTICS',58,MUTED)
-        text(3680,2010,'DRAFT · DATA / TIMING REVIEW' if self.profile['name']=='draft' else 'PRIVATE REVIEW',58,GOLD,anchor='rt')
+        d.line((X(160),Y(220),X(3680),Y(220)),fill=self.colors['gold'],width=max(1,Y(5)))
+        text(160,275,TITLES[section],145,WHITE,True,limit=3520)
+        text(160,2020,'@FPLVORTEX  ·  @FPLVORTEXM',58,MUTED)
+        text(3680,2020,'DRAFT · REVIEW' if self.profile['name']=='draft' else 'PRIVATE REVIEW',58,GOLD,anchor='rt')
         kind=panel['type']
         if kind=='unavailable':
             rect((160,650,3680,1500),PANEL)
@@ -132,31 +170,44 @@ class BoardRenderer:
         elif kind=='report':
             source=panel['source'];data=panel['data']
             if source in FIELDS:
-                rows=data['rows'][:5]; fields=FIELDS[source]; n=len(fields)
-                width=2050/n
+                rows=ranked_rows(data);fields=FIELDS[source];n=len(fields)
+                metric_width=1015/n
                 title={'xG':'SETTLED PLAYER xG','DEFCON':'SETTLED DEFCON HIT RATE',
                     'TEAM_STATS':'SETTLED CLUB STATISTICS','OWNERSHIP':'OVERALL OWNERSHIP',
                     'NEXT6_XPTS':'CANONICAL EXPECTED POINTS','GAME_STATE':'VERIFIED REGULATION GAME STATE',
                     'OPPONENT_EXPLOIT':'POSITION & VENUE ADJUSTED npxG'}[source]
-                line(160,520,title)
+                scope=title
                 if data.get('settled_gameweeks'):
-                    line(160,610,f"Settled through GW{max(data['settled_gameweeks'])}")
+                    scope+=f" · Through GW{max(data['settled_gameweeks'])}"
                 if source=='NEXT6_XPTS':
-                    line(160,610,'Forecast GWs '+', '.join(str(w) for w in data['weeks']))
+                    scope+=' · GWs '+', '.join(str(w) for w in data['weeks'])
                 if source=='OWNERSHIP' and not data.get('transfer_counters_available'):
-                    line(160,610,'Transfer counters unavailable · not effective ownership')
-                text(230,760,'PLAYER / CLUB',56,MUTED,True)
-                for i,(_,label,_) in enumerate(fields):
-                    text(1600+(i+1)*width-24,760,label,54,MUTED,True,'rt',limit=width-35)
+                    scope+=' · Not effective ownership'
+                line(160,465,scope)
+                for column in range(2):
+                    x=160+1800*column
+                    rect((x,555,x+1720,635),self.colors['navy_end'])
+                    text(x+50,570,'#',54,MUTED,True)
+                    text(x+235,570,'PLAYER / CLUB',54,MUTED,True,limit=480)
+                    for j,(_,label,_) in enumerate(fields):
+                        text(x+680+(j+1)*metric_width-16,570,SHORT_LABELS.get(label,label),48,MUTED,True,'rt',limit=metric_width-20)
                 for i,row in enumerate(rows):
-                    y=850+i*200
                     if progress < (i+1)/max(len(rows),1)*.65:continue
-                    rect((160,y,3680,y+172),PANEL)
-                    text(220,y+46,str(i+1),90,GOLD,True)
-                    text(420,y+48,row['name'],94,WHITE,True,limit=1100)
+                    x,y=row_slot(i)
+                    rect((x,y,x+1720,y+145),self.colors['navy_end'])
+                    if i<5:
+                        rect((x,y,x+12,y+145),GOLD,4)
+                    text(x+26,y+37,str(i+1),70,GOLD,True,limit=72)
+                    offset=row_identity(row,x+102,y+2)
+                    name=str(row['name'])
+                    text(x+102+offset,y+42,name,62,WHITE,True,limit=680-102-offset-12)
                     for j,(field,_,precision) in enumerate(fields):
-                        text(1600+(j+1)*width-24,y+48,value_text(row.get(field),precision),90,GREEN,True,'rt',limit=width-35)
-                if not rows:line(160,1000,'No eligible verified rows')
+                        val=row.get(field)
+                        text(x+680+(j+1)*metric_width-16,y+40,value_text(val,precision),65,GREEN if val is not None else MUTED,True,'rt',limit=metric_width-20)
+                if not rows:
+                    line(160,1000,'No eligible verified rows')
+                else:
+                    line(160,1950,f'{len(rows)} verified rows · Gold accent = top five discussed',3400)
             elif source=='MANAGER_REVIEW':
                 line(160,515,f"GW{data['gameweek']} · "+('PROVISIONAL' if data['provisional'] else 'SETTLED'))
                 rect((160,650,3680,930),PANEL)
@@ -169,9 +220,14 @@ class BoardRenderer:
                 for i,p in enumerate(data['squad']):
                     x=160+(i%5)*704;y=1010+(i//5)*260
                     rect((x,y,x+666,y+215),PANEL)
-                    text(x+25,y+20,p['name'],70,WHITE,True,limit=616)
+                    if 'player_id' in p:
+                        row_identity(p,x+12,y+25)
+                        name_x=x+200
+                    else:
+                        name_x=x+25
+                    text(name_x,y+20,p['name'],64,WHITE,True,limit=x+641-name_x)
                     tag='CAPTAIN' if p['captain'] else 'VICE' if p['vice_captain'] else 'BENCH' if p['slot']>11 else 'XI'
-                    text(x+25,y+115,tag,54,GOLD)
+                    text(name_x,y+115,tag,54,GOLD)
             elif source=='CHIP_STRATEGY':
                 line(160,540,'Generic model squads · not personalized chip timing')
                 for i,(key,label) in enumerate([('wildcard','WILDCARD'),('free_hit','FREE HIT')]):
