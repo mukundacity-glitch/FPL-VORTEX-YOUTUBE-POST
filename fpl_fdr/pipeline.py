@@ -425,6 +425,11 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     # Keep the original valid 2.5-market estimates where available.
     board = build_market_board(boot['teams'],boot['events'],fixture_rows,
         market_only,recorded_at if not snapshot else now,config)
+    from .market_comparison import compare as compare_last_market
+    board['last_market'] = compare_last_market(
+        boot['teams'], boot['events'], fixture_rows, training,
+        client.snapshots if not snapshot else None, recorded_at if not snapshot else now,
+        config, model._vx_norm_team_name)
     payload['market_intelligence'] = board
     missing = [g['fixture_id'] for g in board['matches'] if g['estimate'] is None]
     market_diagnostics.update(gameweek=board['gameweek'],covered=board['covered'],
