@@ -184,7 +184,7 @@ class Drive:
         return result
 
     def publish_planning(self, output: Path, season: str, state_path: Path, *, summary_report: dict, stems=None, combined_caption=False) -> dict:
-        """Annual folder contains only approved PNG/HTML/TXT; preserve engine state separately."""
+        """Annual folder contains approved PNG/HTML/TXT and the linked Excel workbook; preserve engine state separately."""
         import tempfile
         from .planning import VIEWS
         target = self.folder(self.root, self.year)
@@ -203,7 +203,7 @@ class Drive:
         allowed = {f'{slug}{suffix}' for slug in selected_stems for suffix in suffixes}
         if combined_caption:
             from .dashboard import DASHBOARD_NAME
-            allowed.add(DASHBOARD_NAME)
+            allowed.update({DASHBOARD_NAME, "FPL-FDR.xlsx"})
         if not all((output / name).is_file() and (output / name).stat().st_size for name in allowed):
             raise ValueError('Incomplete FPL-FDR presentation set')
         obsolete = list({(item['id'],item['name']):item for item in prior.get('files', [])}.values())
