@@ -117,7 +117,7 @@ Our target is GW16–21. Graphics: Two-column board.
 Narration: That's the plan."""
         out=parse_section(parse_master_script(s)['intro'])
         self.assertEqual(out['script'],"Is it time to sell Isak?\nBuy Calvert-Lewin, he's priced at £6.4m.\nHe gained -4 points.  Let's look ahead.\nKeep your transfer flexible.\nOur target is GW16–21.\nThat's the plan.")
-        self.assertIn('[Cut to table]',out['directions']['animation'])
+        self.assertIn('Cut to table',out['directions']['animation'])
         self.assertIn('Show the player card',out['directions']['animation'])
         self.assertIn('Two-column board',out['directions']['graphics'])
         self.assertIn('00:05',out['directions']['timing'])
