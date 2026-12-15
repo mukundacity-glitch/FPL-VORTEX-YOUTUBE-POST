@@ -27,7 +27,7 @@ jobs:
   prepare:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/vortex-manual-studio'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
         with:
@@ -36,9 +36,9 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install Studio rendering test dependencies
-        run: python -m pip install numpy==2.2.6 Pillow==11.3.0
+        run: python -m pip install numpy==2.2.6 Pillow==11.3.0 'edge-tts>=7.3.1,<8'
       - name: Test input and identity boundary
-        run: python -m unittest video_studio.test_episode_inputs video_studio.test_scene_routing video_studio.test_render_contract video_studio.test_master_script video_studio.test_master_script_editor video_studio.test_canonical_bindings video_studio.test_master_player_card video_studio.test_next6_xpts video_studio.test_master_reports video_studio.test_official_assets video_studio.test_production_preflight -v
+        run: python -m unittest video_studio.test_episode_inputs video_studio.test_scene_routing video_studio.test_render_contract video_studio.test_master_script video_studio.test_master_script_editor video_studio.test_canonical_bindings video_studio.test_master_player_card video_studio.test_next6_xpts video_studio.test_master_reports video_studio.test_official_assets video_studio.test_production_preflight video_studio.test_episode_production video_studio.test_media_packager -v
       - name: Select master script and prepare input manifest
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -139,8 +139,17 @@ jobs:
             --directory "$RUNNER_TEMP/studio-player-previews" \
             --design .studio-master-data/design_system/premium_4k \
             --logo 1.png
+      - name: Render narrated draft MP4 in private runner workspace
+        if: github.event_name == 'workflow_dispatch' && inputs.render_profile == 'draft'
+        run: |
+          python -m video_studio.episode_video \
+            --episode "$RUNNER_TEMP/studio-episode.json" \
+            --bindings "$RUNNER_TEMP/studio-model-bindings.json" \
+            --work "$RUNNER_TEMP/studio-video" \
+            --design .studio-master-data/design_system/premium_4k \
+            --media-root .
       - name: Remove private working file
         if: always() && github.event_name == 'workflow_dispatch'
         run: |
           rm -f "$RUNNER_TEMP/studio-episode.json" "$RUNNER_TEMP/studio-model-bindings.json"
-          rm -rf "$RUNNER_TEMP/studio-official-assets" "$RUNNER_TEMP/studio-player-previews"
+          rm -rf "$RUNNER_TEMP/studio-official-assets" "$RUNNER_TEMP/studio-player-previews" "$RUNNER_TEMP/studio-video"
