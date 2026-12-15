@@ -1,4 +1,4 @@
-"""Verify the real pinned notebook, privately, without rendering or publishing."""
+"""Check the pinned notebook and its browser start gate without publishing."""
 import ast
 import os
 import contextlib
@@ -35,6 +35,42 @@ def verify_outro_timeline(source):
         if result[key] != expected:
             raise ValueError(f"Day 2 outro {key} timing does not match visible cards")
 
+def verify_recording_start(source, root):
+    """Use the actual notebook init script with a real DEFCON page, not a mocked renderer."""
+    from playwright.sync_api import sync_playwright
+    from .defcon_slide import render
+
+    scripts = [
+        node.args[0].value for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "add_init_script" and node.args
+        and isinstance(node.args[0], ast.Constant)
+        and isinstance(node.args[0].value, str) and "vx-video" in node.args[0].value
+    ]
+    if len(scripts) != 1:
+        raise ValueError("Expected one Day 2 recording init script")
+    path = root / "defcon-gate-fixture.html"
+    sample = dict(rows=[dict(id=1, rank=1, price=5.0, pos="DEF", name="Fixture player",
+                             average=10.0, previous=12, latest=14, minutes=89.0,
+                             starts=15, minutes_weeks=15, status="a")],
+                  headers=["GW1–GW13", "GW14", "GW15"], target=16)
+    path.write_text(render(sample, [1.0], 10.0, lambda row: {}), encoding="utf-8")
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(type(error).__name__))
+        page.add_init_script(scripts[0])
+        page.goto(path.as_uri() + "?video=1")
+        paused = page.locator(".focus").evaluate("el => getComputedStyle(el).animationPlayState")
+        if errors or paused != "paused" or page.locator("html.vx-video:not(.vx-run)").count() != 1:
+            raise RuntimeError("Day 2 DEFCON recording start gate was not armed")
+        page.evaluate("document.documentElement.classList.add('vx-run')")
+        if page.locator(".focus").evaluate("el => getComputedStyle(el).animationPlayState") != "running":
+            raise RuntimeError("Day 2 DEFCON recording start gate did not release")
+        browser.close()
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
@@ -50,6 +86,8 @@ def main():
             payload = prepare_notebook(root / shared.NOTEBOOK_PATH, mode, root, root / "output")
             source = _cell_source(payload["cells"][4])
             verify_outro_timeline(source)
+            if mode == "FINAL":
+                verify_recording_start(_cell_source(payload["cells"][1]), root)
             if source.count("_vx_day2_math.players") < 6:
                 raise ValueError("Canonical forecast anchors missing")
             if "LIVE FIVE-GW FIXTURE-ADJUSTED XPTS" in source:
@@ -73,4 +111,4 @@ if __name__ == "__main__":
             frames.append(f"notebook-cell-{cell[1]}:{error.lineno}")
         print("Pinned Day 2 notebook verification failed: " + kind + " " + " -> ".join(frames))
         raise SystemExit(1) from None
-    print("Pinned Day 2 notebook compiled: DRAFT and FINAL, 21 cells each.")
+    print("Pinned Day 2 notebook compiled in both modes; DEFCON browser start gate passed.")
