@@ -16,13 +16,14 @@ TITLES={'intro':'INTRO & HOOK','intro_brief':'INTRO BRIEF / WHY?','review':'MY G
 REPORTS={'review':'MANAGER_REVIEW','team_stats':'TEAM_STATS','xg':'xG','defcon':'DEFCON',
 'game_state':'GAME_STATE','opponent_exploit':'OPPONENT_EXPLOIT','ownership':'OWNERSHIP',
 'next6_xpts':'NEXT6_XPTS','chip_strategy':'CHIP_STRATEGY'}
-FIELDS={'TEAM_STATS':[('fpl_points_per_match','FPL PTS / MATCH',2),('goals_per_match','GOALS / MATCH',2),('xg_per_match','xG / MATCH',2),('clean_sheet_pct','CS %',1),('defcon_hits_per_match','DC HITS / MATCH',2)],
-'xG':[('expected_goals_per90','xG / 90',2),('average_minutes','MIN / APP',0),('points_per90','PTS/90',2),('goals_per90','G/90',2),('expected_assists_per90','xA/90',2)],
+FIELDS={'TEAM_STATS':[('matches_played','MP',0),('fpl_points_per_match','FPL PTS / MATCH',2),('goals_per_match','GOALS / MATCH',2),('xg_per_match','xG / MATCH',2),('clean_sheets','CS',0),('clean_sheet_pct','CS %',1),('defcon_hits_per_match','DC HITS / MATCH',2)],
+'xG':[('expected_goals_per90','xG / 90',2),('average_minutes','MIN / APP',0),('points_per90','PTS/90',2),('goals_per90','G/90',2),('expected_assists_per90','xA/90',2),('chances_created_per90','CC/90',2),('penalties_scored','PENS',0)],
 'DEFCON':[('defcon_hit_pct','DC HIT %',1),('defcon_threshold_hits','HITS',0),('average_minutes','MIN / APP',0),('points_per90','PTS/90',2),('defensive_contribution_per90','DC / 90',2),('clean_sheets','CS',0)],
 'GAME_STATE':[('winning','WINNING %',1),('drawing','DRAWING %',1),('losing','LOSING %',1),('matches','MATCHES',0)],
 'OPPONENT_EXPLOIT':[('npxg_per90','npxG / 90',2),('vulnerability_pct','VULNERABILITY %',1),('opportunity_score','OPPORTUNITY',2)],
 'OWNERSHIP':[('ownership_pct','OWNERSHIP %',1),('price','PRICE £m',1),('transfers_in','IN',0),('net_transfers','NET',0)],
 'NEXT6_XPTS':[('avg_xpts','xPts / GW',2),('total_xpts','TOTAL xPts',1),('total_xmins','xMins',0),('price','PRICE £m',1)]}
+OPTIONAL_FIELDS={'xG':{'chances_created_per90','penalties_scored'}}
 BG='#070D1F'; PANEL='#0B1B3A'; GOLD='#F5C542'; GREEN='#22C55E'; WHITE='#FFFFFF'; MUTED='#CBD5E1'
 BOARD_ROWS=16
 SHORT_LABELS={'FPL PTS / MATCH':'FPL PTS','GOALS / MATCH':'G/M','xG / MATCH':'xG/M','DC HITS / MATCH':'DC/M','OWNERSHIP %':'OWN %','VULNERABILITY %':'VULN %','OPPORTUNITY':'SCORE','TOTAL xPts':'xPts','PRICE £m':'£m','WINNING %':'WIN %','DRAWING %':'DRAW %','LOSING %':'LOSS %','DC HIT %':'DC %','MIN / APP':'MIN/APP','DC / 90':'DC/90','xG / 90':'xG/90','npxG / 90':'npxG/90','xPts / GW':'xPts/GW','MATCHES':'M'}
@@ -350,7 +351,9 @@ class BoardRenderer:
                 if not rows:
                     line(160,1000,'No eligible verified rows')
                 else:
-                    line(160,1950,f'{len(rows)} verified rows · Top five ranked · Narration focus when matched',3400)
+                    footer=f'{len(rows)} verified rows · Top five ranked · Narration focus when matched'
+                    if source=='xG':footer='CC = chances created · PENS = penalties scored · N/A = unverified'
+                    line(160,1950,footer,3400)
             elif source=='MANAGER_REVIEW':
                 line(160,465,f"GW{data['gameweek']} · "+('PROVISIONAL' if data['provisional'] else 'SETTLED'))
                 pitch_board(data['squad'],160,580,2350,1320)
