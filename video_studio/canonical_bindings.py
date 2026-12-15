@@ -161,7 +161,7 @@ def main():
         bindings = bind_model(plan, bootstrap, fixtures, view, receipt, reports=reports,
                               blocked=blocked, observations=observations, shot_maps=maps)
         bindings['speech_roster'] = {'elements': [{k: p.get(k) for k in ('id','first_name','second_name','web_name')} for p in bootstrap['elements']],
-                                     'teams': [{k: t.get(k) for k in ('short_name','name')} for t in bootstrap['teams']]}
+                                     'teams': [{k: t.get(k) for k in ('id','short_name','name')} for t in bootstrap['teams']]}
         if args.require_ranked_reports:
             issues=coverage_issues(bindings)
             if issues:
