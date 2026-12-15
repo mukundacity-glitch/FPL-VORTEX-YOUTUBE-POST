@@ -46,7 +46,7 @@ jobs:
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
       - name: Test input and identity boundary
-        run: python -m unittest video_studio.test_episode_inputs video_studio.test_scene_routing video_studio.test_render_contract video_studio.test_master_script video_studio.test_master_script_editor video_studio.test_canonical_bindings video_studio.test_master_player_card video_studio.test_next6_xpts video_studio.test_master_reports video_studio.test_official_assets video_studio.test_production_preflight video_studio.test_episode_production video_studio.test_media_packager video_studio.test_archive_reports video_studio.test_private_delivery -v
+        run: python -m unittest video_studio.test_episode_inputs video_studio.test_scene_routing video_studio.test_render_contract video_studio.test_master_script video_studio.test_master_script_editor video_studio.test_canonical_bindings video_studio.test_master_player_card video_studio.test_next6_xpts video_studio.test_master_reports video_studio.test_official_assets video_studio.test_production_preflight video_studio.test_episode_production video_studio.test_media_packager video_studio.test_archive_reports video_studio.test_private_delivery video_studio.test_voice_runtime -v
       - name: Select master script and prepare input manifest
         if: github.event_name == 'workflow_dispatch'
         env:
