@@ -150,6 +150,13 @@ def main():
             reports['GAME_STATE']=load_game_state(args.history_directory,bootstrap,fixtures,plan['target_gameweek'])
             blocked.pop('GAME_STATE',None)
             print('Owned game-state archive reconciled against current official fixture scores and timelines.')
+        # Reuse the original joint reference-chip planner on the verified forecast.
+        from video_studio.chip_strategy import build_chip_plan
+        timing=build_chip_plan(bootstrap,view)
+        if timing['forecast_sha256']!=receipt['forecast_sha256'] or timing['gameweek']!=plan['target_gameweek']:
+            raise ValueError('Chip timing forecast provenance mismatch')
+        reports['CHIP_STRATEGY']['reference_timing']=timing
+        print('Original Colab reference-chip schedule calculated from verified canonical forecast.')
         bindings = bind_model(plan, bootstrap, fixtures, view, receipt, reports=reports,
                               blocked=blocked, observations=observations, shot_maps=maps)
         bindings['speech_roster'] = {'elements': [{k: p.get(k) for k in ('id','first_name','second_name','web_name')} for p in bootstrap['elements']],
