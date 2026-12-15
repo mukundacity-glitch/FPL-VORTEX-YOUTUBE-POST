@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from fpl_fdr.config import load
-from fpl_fdr.market_comparison import compare
+from fpl_fdr.market_comparison import closing_rates, compare
 from fpl_fdr.market_board import page
 from fpl_fdr.temporal import Snapshots
 
@@ -58,13 +58,36 @@ class MarketComparisonTests(TestCase):
             self.assertEqual(self.replay(store, actuals=[dict(ACTUAL, home_xg=float("inf"))])["deltas"], {})
             self.assertEqual(self.replay(store, games=[GAME, dict(GAME, id=42, kickoff_time="2026-12-13T15:00:00Z")])["deltas"], {})
 
+    def test_complete_closing_source_prefers_consistent_closing_baseline(self):
+        raw = ("Div,Date,Time,HomeTeam,AwayTeam,FTHG,FTAG,AvgCH,AvgCD,AvgCA,AvgC>2.5,AvgC<2.5\n"
+               "E0,12/12/2026,15:00,Alpha,Beta,1,0,2.1,3.4,3.6,1.9,2.0\n").encode()
+        self.assertEqual(set(closing_rates(raw, TEAMS, [GAME], load(), str.lower)), {41})
+        wrong = raw.replace(b"15:00", b"15:05")
+        self.assertEqual(closing_rates(wrong, TEAMS, [GAME], load(), str.lower), {})
+        with TemporaryDirectory() as root:
+            store = Snapshots(Path(root))
+            snapshot(store)
+            seen = []
+            def download(url):
+                seen.append(url)
+                return raw
+            result = compare(TEAMS, EVENTS, [GAME], [ACTUAL], store, NOW, load(), str.lower, closing=download)
+        self.assertEqual(seen, ["https://www.football-data.co.uk/mmz4281/2627/E0.csv"])
+        self.assertEqual(result["source"], "Football-Data.co.uk closing consensus")
+        self.assertEqual(len(result["deltas"]), 2)
+
     def test_only_the_club_panels_receive_the_new_column(self):
         data = dict(gameweek=16, rows=[dict(team_id=i, fixtures=0, covered=0, goals=None, cs=None) for i in (1,2)],
                     matches=[], covered=0, quote_as_of=None, one_x_two_only=0,
-                    last_market=dict(gameweek=15, covered=1, expected=2, deltas={"1": 0.3}))
+                    last_market=dict(gameweek=15, covered=1, expected=1,
+                                     deltas={"1": 0.3, "2": -0.4}, source="Example closing consensus"))
         markup = page(data, TEAMS, {"badges": {}}, load()["presentation"], capture=True)
         self.assertEqual(markup.count("GW15 xG<br>vs market"), 2)
         self.assertIn("+0.30", markup)
-        self.assertIn('market-delta no-compare">—', markup)
-        self.assertIn("1/2 matches", markup)
+        self.assertIn("−0.40", markup)
+        self.assertIn("1/1 matches", markup)
         self.assertNotIn("market-delta", markup.split("Most likely scorelines", 1)[1])
+        data["last_market"].update(source=None, covered=0, deltas={})
+        pending = page(data, TEAMS, {"badges": {}}, load()["presentation"], capture=True)
+        self.assertNotIn("GW15 xG<br>vs market", pending)
+        self.assertIn("GW15 xG comparison pending", pending)
