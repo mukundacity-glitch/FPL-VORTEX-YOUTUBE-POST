@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 from video_studio.master_player_card import draw_master_card
+from vortex.day1_club_palette import club_colour
 
 
 def checked_asset(record):
@@ -53,7 +54,7 @@ def render_player_previews(bindings, episode, directory, design, logo):
             image=draw_master_card(row,profile=episode['render_profile']['name'],
                     portrait=checked_asset(asset['portrait']),crest=checked_asset(asset['crest']),
                     logo=logo,opponent_crests=opponent_crests,name_font=name_font,
-                    body_font=body_font,club_color='#152438',
+                    body_font=body_font,club_color=club_colour(asset['club']),
                     club_abbreviation=asset['club'],elapsed=20.,observed=row.get('observed'))
             path=directory/f'player-{pid}.png'
             image.save(path,format='PNG')
@@ -73,8 +74,7 @@ def blockers(bindings, episode):
     if any(s['player_cards'] for s in bindings['scenes']):
         out.append('Actual player kit visual approval pending')
     # Never misrepresent preparation or PNG previews as a rendered episode.
-    out.extend(['Full narrated scene assembly not yet connected',
-                'Final video QA and private YouTube upload not yet connected'])
+    out.append('Final episode, visual and audio review evidence not recorded at PNG preflight')
     return out
 
 

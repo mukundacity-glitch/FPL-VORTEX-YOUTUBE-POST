@@ -27,7 +27,7 @@ jobs:
   prepare:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/vortex-manual-studio'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
         with:
@@ -36,9 +36,17 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install Studio rendering test dependencies
-        run: python -m pip install numpy==2.2.6 Pillow==11.3.0
+        run: python -m pip install numpy==2.2.6 Pillow==11.3.0 'edge-tts>=7.3.1,<8' 'google-api-python-client>=2.147,<3' 'google-auth>=2.35,<3' 'google-auth-httplib2>=0.2,<1'
+      - name: Install and verify FFmpeg media tools
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
       - name: Test input and identity boundary
-        run: python -m unittest video_studio.test_episode_inputs video_studio.test_scene_routing video_studio.test_render_contract video_studio.test_master_script video_studio.test_master_script_editor video_studio.test_canonical_bindings video_studio.test_master_player_card video_studio.test_next6_xpts video_studio.test_master_reports video_studio.test_official_assets video_studio.test_production_preflight -v
+        run: python -m unittest video_studio.test_episode_inputs video_studio.test_scene_routing video_studio.test_render_contract video_studio.test_master_script video_studio.test_master_script_editor video_studio.test_canonical_bindings video_studio.test_master_player_card video_studio.test_next6_xpts video_studio.test_master_reports video_studio.test_official_assets video_studio.test_production_preflight video_studio.test_episode_production video_studio.test_media_packager video_studio.test_archive_reports video_studio.test_private_delivery video_studio.test_voice_runtime -v
       - name: Select master script and prepare input manifest
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -130,8 +138,8 @@ jobs:
             --observation-directory .studio-master-observations \
             --asset-directory "$RUNNER_TEMP/studio-official-assets" \
             --output "$RUNNER_TEMP/studio-model-bindings.json"
-      - name: Render native official-asset player card previews and check final readiness
-        if: github.event_name == 'workflow_dispatch'
+      - name: Render native official-asset player card previews
+        if: github.event_name == 'workflow_dispatch' && inputs.render_profile == 'draft'
         run: |
           python -m video_studio.production_preflight \
             --episode "$RUNNER_TEMP/studio-episode.json" \
@@ -139,8 +147,36 @@ jobs:
             --directory "$RUNNER_TEMP/studio-player-previews" \
             --design .studio-master-data/design_system/premium_4k \
             --logo 1.png
+      - name: Render narrated MP4 in private runner workspace
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          STUDIO_RELEASE_APPROVAL: ${{ secrets.STUDIO_RELEASE_APPROVAL }}
+        run: |
+          python -m video_studio.episode_video \
+            --episode "$RUNNER_TEMP/studio-episode.json" \
+            --bindings "$RUNNER_TEMP/studio-model-bindings.json" \
+            --work "$RUNNER_TEMP/studio-video" \
+            --design .studio-master-data/design_system/premium_4k \
+            --media-root .
+      - name: Verify and deliver reviewed final MP4 to YouTube privately
+        if: github.event_name == 'workflow_dispatch' && inputs.render_profile == 'final'
+        env:
+          STUDIO_RELEASE_APPROVAL: ${{ secrets.STUDIO_RELEASE_APPROVAL }}
+          STUDIO_UPLOAD_JOURNAL: ${{ secrets.STUDIO_UPLOAD_JOURNAL }}
+          STUDIO_SAVE_TOKEN: ${{ secrets.STUDIO_SCRIPT_SAVE_TOKEN }}
+          YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
+          YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
+          YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
+          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+        run: |
+          python -m video_studio.private_delivery \
+            --episode "$RUNNER_TEMP/studio-episode.json" \
+            --bindings "$RUNNER_TEMP/studio-model-bindings.json" \
+            --work "$RUNNER_TEMP/studio-video"
       - name: Remove private working file
         if: always() && github.event_name == 'workflow_dispatch'
         run: |
           rm -f "$RUNNER_TEMP/studio-episode.json" "$RUNNER_TEMP/studio-model-bindings.json"
-          rm -rf "$RUNNER_TEMP/studio-official-assets" "$RUNNER_TEMP/studio-player-previews"
+          rm -rf "$RUNNER_TEMP/studio-official-assets" "$RUNNER_TEMP/studio-player-previews" "$RUNNER_TEMP/studio-video"

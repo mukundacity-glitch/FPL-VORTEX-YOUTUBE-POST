@@ -1,29 +1,16 @@
-# VORTEX MANUAL STUDIO — development only
+# VORTEX MANUAL STUDIO
 
-Studio contains the independent data layer and a manual-only script input preparation workflow. It does not yet render video or upload to YouTube. Existing production workflows and upstream projects remain unchanged.
+Manual-only, single saved master script. Open Actions → VORTEX MANUAL STUDIO → Run workflow on main. Blank script reuses the privately saved script; pasting a replacement updates it through the existing save token. Do not enter confidential text in a public-repository workflow dispatch.
 
-Open Actions → VORTEX Manual Studio - Input Preparation → Run workflow on main. See MANUAL_INPUT_WORKFLOW.md for privacy and current limitations.
+## Current runtime
+- Read canonical, verified MY-FPL-DATA forecasts and the matching observation export. No independent model. Missing or stale observed data is blocked, not zero-filled.
+- Render the actual native player card with official roster-linked portraits and opponent crests; no generated or legacy player images.
+- Draft: render the twelve supported section layouts in script order, synthesize Ryan speech with the recorded settings, measure actual audio, animate panel reveals, encode scene MP4s, and assemble/decode-check the complete 480p draft. The current timeline uses scene-duration budgets; arbitrary production directions and narration-specific panel boundaries remain subject to review.
+- All unpublished media stays in the runner's temporary workspace and is removed. A completed draft is not a public artifact and is not uploaded automatically.
+- Game state and positional vulnerability read the original model provider archive at the exact forecast provider commit; official fixture and score reconciliation, linked-shot coverage and source hashes are mandatory. The positional map shows observed shot locations, not fabricated movement.
+- Final: native 3840×2160/30fps rendering and isolated private-only YouTube delivery are wired. Release requires complete verified report evidence and an independent review record bound to the exact scene plan, model and assets (`STUDIO_RELEASE_APPROVAL`). No approval is automatically fabricated. Existing save-token storage persists upload intent and prevents duplicate inserts. An unreviewed or incomplete video must not be delivered as final.
+- Ryan uses the pinned WC/FH speech literal and approved pronunciation compatibility, with measured word timings. Actual listening, exact per-cue animation alignment and private notebook runtime parity still require review.
+- Other workflows, posting schedules, credentials and repositories are unchanged.
 
-## Source contract
-
-- Forecast-dependent scenes: recalculate the copied original VORTEX model locally from fresh official FPL inputs and the existing raw match provider. Verify local engine provenance, receipt, official roster/schedule, selected model, forecast hash and freshness. No MY-FPL-DATA runtime checkout or published forecast export. See PLAN_1G_INDEPENDENT_MATH.md. Never silently substitute stale forecasts.
-- Historical-only scenes: use official checked, settled Gameweek data;
-  no master forecast checkout required.
-- Atomically stage one local snapshot with per-file hashes. Rendering
-  adapters must read this snapshot, not individually fetch data.
-- A cross-run cache is not implemented in this change. A future cached
-  forecast must pass the same live validation before use.
-- Asset recovery is a separate gate: approved local branding/fonts/music,
-  official ID/code-based portraits and club crests, verified local cache,
-  bounded retry, no incorrect player/logo substitution. Do not publish
-  final media with missing required assets.
-- This repository is public: do not log scripts, upload private script
-  artifacts, or store unpublished video files here.
-
-Next stages: script parsing and correction, explicit scene registry, verified
-asset staging, adapters for existing graphics, measured Ryan speech timing,
-draft and final rendering, independent private upload and deduplication.
-Do not merge or treat this as production-ready before end-to-end tests.
-
-Offline test command from repository root:
-`python -m unittest video_studio.test_snapshot -v`
+## Tests
+The manual workflow's pull-request job runs the input, routing, canonical forecast, report, asset, native-card and actual FFmpeg media tests. Synthetic fixtures exercise encoding without private scripts or network access. These tests do not establish live Ryan or YouTube parity.

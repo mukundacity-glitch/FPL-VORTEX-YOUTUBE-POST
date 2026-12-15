@@ -10,10 +10,11 @@ from video_studio.episode_inputs import fetch
 from video_studio.next6_xpts import build_next6_xpts
 from video_studio.master_reports import build_reports, load_observations
 from video_studio.official_assets import stage_assets
+from video_studio.archive_reports import load_archive_reports
 from vortex.day1_master_xpts import canonical_view, verify_master_checkout, MAX_FORECAST_BYTES
 
 
-def bind_model(plan, bootstrap, fixtures, view, receipt, *, reports=None, blocked=None, observations=None):
+def bind_model(plan, bootstrap, fixtures, view, receipt, *, reports=None, blocked=None, observations=None, shot_maps=None):
     if plan['target_gameweek'] != view['start_gameweek']:
         raise ValueError('Script and model target Gameweeks differ')
     if view['forecast_recomputed'] is not False or view['forecast_sha256'] != receipt['forecast_sha256']:
@@ -28,10 +29,12 @@ def bind_model(plan, bootstrap, fixtures, view, receipt, *, reports=None, blocke
     reports = dict(reports or {})
     blocked = dict(blocked or {})
     observations = observations or {}
+    shot_maps = shot_maps or {}
     if plan.get('review') is not None:
         reports['MANAGER_REVIEW'] = plan['review']
     for row in leaderboard['rows']:
         row['observed'] = observations.get(row['player_id'])
+        row['shot_heatmap'] = shot_maps.get(row['player_id'])
     scenes = []
     for scene in plan['scene_routes']:
         ids = scene['player_ids']
@@ -72,9 +75,24 @@ def main():
                 players, clubs, commit = load_observations(args.observation_directory)
             except (ValueError, KeyError, OSError, RuntimeError, TypeError, subprocess.CalledProcessError):
                 print('Master observations unavailable or failed integrity checks; affected reports blocked.')
-        reports, blocked, observations = build_reports(json.loads(raw), players, clubs, observation_commit=commit)
+        document = json.loads(raw)
+        reports, blocked, observations = build_reports(document, players, clubs, observation_commit=commit)
+        maps = {}
+        if document['metadata']['provider_commit'] != receipt['provider_commit']:
+            raise ValueError('Forecast and observation provider commit differ')
+        try:
+            historical, unavailable, maps = load_archive_reports(document, bootstrap, fixtures)
+            reports.update(historical)
+            for source in historical:
+                blocked.pop(source, None)
+            blocked.update(unavailable)
+            print('Pinned historical match archive checked against canonical settled fixtures.')
+        except (ValueError, KeyError, OSError, RuntimeError, TypeError):
+            print('Pinned historical match archive unavailable or failed coverage checks; no substitute inserted.')
         bindings = bind_model(plan, bootstrap, fixtures, view, receipt, reports=reports,
-                              blocked=blocked, observations=observations)
+                              blocked=blocked, observations=observations, shot_maps=maps)
+        bindings['speech_roster'] = {'elements': [{k: p.get(k) for k in ('id','first_name','second_name','web_name')} for p in bootstrap['elements']],
+                                     'teams': [{k: t.get(k) for k in ('short_name','name')} for t in bootstrap['teams']]}
         if args.asset_directory is not None:
             # The same roster used to validate the forecast supplies every image identity.
             cards = [row for scene in bindings['scenes'] for row in scene['player_cards']]
