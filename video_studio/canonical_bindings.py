@@ -13,7 +13,7 @@ from video_studio.master_reports import build_reports, load_observations
 from video_studio.colab_report_bindings import build_colab_observations
 from video_studio.owned_game_state import load_game_state
 from video_studio.official_assets import stage_assets
-from video_studio.archive_reports import load_archive_reports
+from video_studio.archive_reports import load_current_observed_reports
 from vortex.day1_master_xpts import canonical_view, verify_master_checkout, MAX_FORECAST_BYTES
 
 
@@ -135,16 +135,17 @@ def main():
         if document['metadata']['provider_commit'] != receipt['provider_commit']:
             raise ValueError('Forecast and observation provider commit differ')
         try:
-            historical, unavailable, maps = load_archive_reports(document, bootstrap, fixtures)
+            historical, unavailable, maps = load_current_observed_reports(document, bootstrap, fixtures)
             reports.update(historical)
             for source in historical:
                 blocked.pop(source, None)
             blocked.update(unavailable)
-            print('Pinned historical match archive checked against canonical settled fixtures.')
-        except (ValueError, KeyError, OSError, RuntimeError, TypeError) as exc:
+            print('Pinned current observational match archive checked against completed fixtures.')
+        except (ValueError, KeyError, OSError, RuntimeError, TypeError, subprocess.SubprocessError) as exc:
             # Only audited static messages from the archive validator are safe.
             import traceback
             locations=[f'{Path(frame.filename).name}:{frame.lineno}' for frame in traceback.extract_tb(exc.__traceback__) if Path(frame.filename).name in ('archive_reports.py','game_state_math.py','opponent_exploit_math.py')]
+            blocked['OPPONENT_EXPLOIT']='Current completed-fixture positional shot or appearance evidence incomplete; older cutoff prohibited'
             print('Pinned historical match archive unavailable or failed coverage checks; no substitute inserted. '+type(exc).__name__+' at '+' -> '.join(locations))
         if args.history_directory is not None:
             reports['GAME_STATE']=load_game_state(args.history_directory,bootstrap,fixtures,plan['target_gameweek'])
