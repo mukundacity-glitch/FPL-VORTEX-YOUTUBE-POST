@@ -1,5 +1,5 @@
 import unittest
-from video_studio.master_script import parse_master_script, TITLES
+from video_studio.master_script import parse_master_script, TITLES, require_locked_sections
 from video_studio.render_contract import parse_section
 
 
@@ -60,3 +60,30 @@ class MasterScriptTests(unittest.TestCase):
         p = parse_section(parse_master_script('INTRO\nNarration: Hello.\n[Cut to table]\nUse model data.\nNarration: Next.')['intro'])
         self.assertEqual(p['script'], 'Hello.\nNext.')
         self.assertIn('Cut to table', p['directions']['graphics'])
+
+    def test_markdown_standalone_labels_and_production_cues(self):
+        text = """## 1. INTRO & HOOK 25 second
+**Timestamp:** 00:00–00:25
+**NARRATION**
+Is it time to sell **Isak**?
+**00:03 · Player card exits**
+Reveal a player image and animate the numbers.
+### Animation Style
+Show six fixtures.
+**Narration:**
+Buy **Calvert-Lewin** &amp; climb the ranks.
+**Graphics Layout**
+Two columns, 8 left and 8 right."""
+        result = parse_section(parse_master_script(text)['intro'])
+        self.assertEqual(result['script'], 'Is it time to sell Isak?\nBuy Calvert-Lewin & climb the ranks.')
+        self.assertIn('Reveal a player image', result['directions']['animation'])
+        self.assertIn('Two columns', result['directions']['graphics'])
+        self.assertNotIn('*', result['script'])
+
+    def test_all_locked_sections_required_before_workflow(self):
+        full = '\n'.join(f'## {i}. {title}\n**NARRATION**\nWords {i}.' for i,title in enumerate(TITLES,1))
+        self.assertEqual(list(require_locked_sections(parse_master_script(full))),list(TITLES.values()))
+        with self.assertRaisesRegex(ValueError,'all 12'):
+            require_locked_sections(parse_master_script('INTRO\nNarration: Hello.'))
+        with self.assertRaisesRegex(ValueError,'check order'):
+            require_locked_sections(dict(reversed(list(parse_master_script(full).items()))))
