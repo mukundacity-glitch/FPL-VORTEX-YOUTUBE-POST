@@ -9,6 +9,7 @@ import asyncio
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -16,6 +17,7 @@ import subprocess
 from video_studio.episode_boards import BoardRenderer, scene_panels
 from video_studio.media_packager import assemble, probe, stream, duration, run
 from video_studio.narration_settings import narration_contract
+from video_studio.release_contract import require_release,review_identity
 
 
 async def speech(text, settings, target):
@@ -94,7 +96,7 @@ def encode_scene(renderer, section, panels, audio, directory, seconds):
     lengths=intervals(seconds,len(panels),fps)
     manifest=[];n=0
     for panel,length in zip(panels,lengths):
-        for progress,hold in stage_times(length,fps,panel['type'] in ('player','report')):
+        for progress,hold in stage_times(length,fps,panel['type'] in ('player','report','shot_heatmap')):
             if hold<=0:continue
             frame=directory/f'frame-{n:05d}.png';n+=1
             renderer.render(section,panel,progress).save(frame,format='PNG')
@@ -119,7 +121,9 @@ def encode_scene(renderer, section, panels, audio, directory, seconds):
     return result
 
 
-def render_episode(episode,bindings,work,design,media_root,*,speak=speech):
+def render_episode(episode,bindings,work,design,media_root,*,speak=speech,approval=None):
+    final=episode['render_profile']['name']=='final'
+    if final:require_release(episode,bindings,approval)
     work=Path(work)
     work.mkdir(parents=True,exist_ok=False)
     renderer=BoardRenderer(episode,bindings,design,Path(media_root)/'1.png')
@@ -151,7 +155,8 @@ def render_episode(episode,bindings,work,design,media_root,*,speak=speech):
     with result.open('rb') as handle:
         digest=hashlib.file_digest(handle,'sha256').hexdigest()
     report.update({'sha256':digest,
-        'scenes':audit,'status':'draft_rendered_not_published'})
+        'scenes':audit,'identity':review_identity(episode,bindings),
+        'status':'final_rendered_not_published' if final else 'draft_rendered_not_published'})
     (work/'render-receipt.json').write_text(json.dumps(report,indent=2,allow_nan=False))
     return report
 
@@ -163,12 +168,13 @@ def main():
     args=p.parse_args()
     try:
         episode=json.loads(args.episode.read_bytes());bindings=json.loads(args.bindings.read_bytes())
-        if episode['render_profile']['name']!='draft':
-            raise ValueError('Final production requires content and visual QA')
-        report=render_episode(episode,bindings,args.work,args.design,args.media_root)
+        approval=json.loads(os.environ.get('STUDIO_RELEASE_APPROVAL') or 'null')
+        if episode['render_profile']['name']=='final':
+            require_release(episode,bindings,approval)
+        report=render_episode(episode,bindings,args.work,args.design,args.media_root,approval=approval)
     except (ValueError,KeyError,OSError,RuntimeError,subprocess.SubprocessError,TypeError,StopIteration):
         raise SystemExit('Studio render failed or production blocked. No upload attempted.') from None
-    print(f"Draft MP4 assembled and decoded successfully: {len(report['scenes'])} narrated scenes.")
+    print(f"Native {episode['render_profile']['name']} MP4 assembled and decoded successfully: {len(report['scenes'])} narrated scenes.")
     print('No unpublished media was uploaded to public Actions artifacts.')
 
 
