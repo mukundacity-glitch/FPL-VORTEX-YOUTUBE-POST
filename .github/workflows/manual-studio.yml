@@ -36,7 +36,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install Studio rendering test dependencies
-        run: python -m pip install numpy==2.2.6 Pillow==11.3.0 'edge-tts>=7.3.1,<8' 'google-api-python-client>=2.147,<3' 'google-auth>=2.35,<3' 'google-auth-httplib2>=0.2,<1'
+        run: python -m pip install numpy==2.2.6 scipy==1.15.3 Pillow==11.3.0 'edge-tts>=7.3.1,<8' 'google-api-python-client>=2.147,<3' 'google-auth>=2.35,<3' 'google-auth-httplib2>=0.2,<1'
       - name: Install and verify FFmpeg media tools
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
@@ -162,6 +162,7 @@ jobs:
                   panels=[{'type':'report','source':source,'data':data}]
                   if source=='NEXT6_XPTS':panels.append({'type':'next6_fixtures','data':data})
                   if source=='OWNERSHIP':panels.append({'type':'transfer_market','data':data})
+                  if source=='CHIP_STRATEGY':panels.append({'type':'chip_timing','data':data['reference_timing']})
                   for panel in panels:
                       print(f'Studio native board QA: {profile} {section} {panel["type"]}',flush=True)
                       image=renderer.render(section,panel,1.0)
