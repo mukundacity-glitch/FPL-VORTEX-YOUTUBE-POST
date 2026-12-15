@@ -3,69 +3,25 @@ on:
   workflow_dispatch:
     inputs:
       render_profile:
-        description: 'Render quality: Draft 480p / 10 FPS or Final native 4K / 30 FPS'
+        description: 'Draft 480p / 10 FPS or Final native 4K / 30 FPS (uses saved master script)'
         required: true
         type: choice
         default: draft
         options:
           - draft
           - final
-      intro:
-        description: '01 - Intro & Hook'
-        required: false
-        type: string
-      intro_brief:
-        description: '02 - Intro Brief / Why?'
-        required: false
-        type: string
-      review:
-        description: '03 - My Gameweek Review'
-        required: false
-        type: string
-      team_stats:
-        description: '04 - Slide 1: Team Statistics'
-        required: false
-        type: string
-      xg:
-        description: '05 - Slide 2: Top xG Players'
-        required: false
-        type: string
-      defcon:
-        description: '06 - Slide 3: DEFCON Monsters'
-        required: false
-        type: string
-      game_state:
-        description: '07 - Slide 4: Game State Analysis'
-        required: false
-        type: string
-      opponent_exploit:
-        description: '08 - Slide 5: Opponent Exploit Matrix'
-        required: false
-        type: string
-      ownership:
-        description: '09 - Slide 6: Transfer Market & Ownership'
-        required: false
-        type: string
-      next6_xpts:
-        description: '10 - Slide 7: Top xPts - Next 6 Gameweeks'
-        required: false
-        type: string
-      chip_strategy:
-        description: '11 - Slide 8: Chip Strategy'
-        required: false
-        type: string
-      final:
-        description: '12 - Final Thoughts'
-        required: false
-        type: string
+  pull_request:
+    paths:
+      - 'video_studio/**'
+      - '.github/workflows/manual-studio.yml'
 permissions:
   contents: read
 concurrency:
-  group: vortex-manual-studio-input
+  group: vortex-manual-studio-input-${{ github.event_name == 'pull_request' && github.ref || 'manual' }}
   cancel-in-progress: false
 jobs:
   prepare:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/vortex-manual-studio'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/vortex-manual-studio'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -76,24 +32,14 @@ jobs:
         with:
           python-version: '3.11'
       - name: Test input and identity boundary
-        run: python -m unittest video_studio.test_episode_inputs video_studio.test_scene_routing video_studio.test_render_contract -v
+        run: python -m unittest video_studio.test_episode_inputs video_studio.test_scene_routing video_studio.test_render_contract video_studio.test_master_script video_studio.test_master_script_editor -v
       - name: Prepare private input manifest (no artifact or publication)
+        if: github.event_name == 'workflow_dispatch'
         env:
           STUDIO_FPL_MANAGER_ID: ${{ secrets.STUDIO_FPL_MANAGER_ID }}
           STUDIO_RENDER_PROFILE: ${{ inputs.render_profile }}
-          STUDIO_INTRO: ${{ inputs.intro }}
-          STUDIO_INTRO_BRIEF: ${{ inputs.intro_brief }}
-          STUDIO_REVIEW: ${{ inputs.review }}
-          STUDIO_TEAM_STATS: ${{ inputs.team_stats }}
-          STUDIO_XG: ${{ inputs.xg }}
-          STUDIO_DEFCON: ${{ inputs.defcon }}
-          STUDIO_GAME_STATE: ${{ inputs.game_state }}
-          STUDIO_OPPONENT_EXPLOIT: ${{ inputs.opponent_exploit }}
-          STUDIO_OWNERSHIP: ${{ inputs.ownership }}
-          STUDIO_NEXT6_XPTS: ${{ inputs.next6_xpts }}
-          STUDIO_CHIP_STRATEGY: ${{ inputs.chip_strategy }}
-          STUDIO_FINAL: ${{ inputs.final }}
-        run: python -m video_studio.episode_inputs --output "$RUNNER_TEMP/studio-episode.json"
+          STUDIO_MASTER_SCRIPT: ${{ secrets.STUDIO_MASTER_SCRIPT }}
+        run: python -m video_studio.master_script --output "$RUNNER_TEMP/studio-episode.json"
       - name: Remove private working file
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch'
         run: rm -f "$RUNNER_TEMP/studio-episode.json"

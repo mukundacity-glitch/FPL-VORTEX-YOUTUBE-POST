@@ -38,7 +38,7 @@ def script_text(value, manager_id, *, required=False):
     value = value.strip()
     if required and not value:
         raise ValueError('An intro and hook are required.')
-    if len(value) > 12000 or any(ord(c) < 32 and c not in '\n\r\t' for c in value):
+    if any(ord(c) < 32 and c not in '\n\r\t' for c in value):
         raise ValueError('Invalid script text.')
     # Reject accidental disclosure instead of sending it to a voice service.
     compact = re.sub(r'[^0-9]', '', value)
