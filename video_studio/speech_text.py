@@ -35,7 +35,7 @@ def clean_spoken(text):
         line=re.sub(r'(?<=\d)\s*\*\s*(?=\d)',' times ',line)
         line=line.replace('*','').replace('`','')
         line=re.sub(r'(?<!\w)_{1,2}(?=\S)|(?<=\S)_{1,2}(?!\w)','',line)
-        line=re.sub(r'(?<!\S)[–—-]+(?!\S)',', ',line)
+        line=re.sub(r'[ \t]+[–—-]+[ \t]+',', ',line)
         line=re.sub(r'(?<=\w)—(?=\w)',', ',line)
         line=re.sub(r'\s+,',',',line)
         lines.append(line.rstrip())
@@ -48,6 +48,7 @@ def require_speech_only(text):
     if INLINE_CUE.search(text) or re.search(r'[\x60*]|(?:https?://)|<[^>\n]+>|(?m:^\s*\|.*\|)',text):
         raise ValueError('Production markup remains in spoken narration')
     for line in text.splitlines():
-        if CUE_START.match(decorative_prefix(line)):
+        candidate=decorative_prefix(line)
+        if CUE_START.match(candidate) or re.match(r'(?i)^(?:narration|voice[- ]?over|spoken text|script)\s*:',candidate):
             raise ValueError('Production direction remains in spoken narration')
     return text
