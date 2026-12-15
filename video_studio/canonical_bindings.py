@@ -11,6 +11,7 @@ from video_studio.episode_inputs import fetch
 from video_studio.next6_xpts import build_next6_xpts
 from video_studio.master_reports import build_reports, load_observations
 from video_studio.colab_report_bindings import build_colab_observations
+from video_studio.owned_game_state import load_game_state
 from video_studio.official_assets import stage_assets
 from video_studio.archive_reports import load_archive_reports
 from vortex.day1_master_xpts import canonical_view, verify_master_checkout, MAX_FORECAST_BYTES
@@ -100,6 +101,7 @@ def main():
     parser.add_argument('--master-directory', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--observation-directory', type=Path)
+    parser.add_argument('--history-directory', type=Path)
     parser.add_argument('--asset-directory', type=Path)
     parser.add_argument('--require-ranked-reports', action='store_true')
     args = parser.parse_args()
@@ -144,6 +146,10 @@ def main():
             import traceback
             locations=[f'{Path(frame.filename).name}:{frame.lineno}' for frame in traceback.extract_tb(exc.__traceback__) if Path(frame.filename).name in ('archive_reports.py','game_state_math.py','opponent_exploit_math.py')]
             print('Pinned historical match archive unavailable or failed coverage checks; no substitute inserted. '+type(exc).__name__+' at '+' -> '.join(locations))
+        if args.history_directory is not None:
+            reports['GAME_STATE']=load_game_state(args.history_directory,bootstrap,fixtures,plan['target_gameweek'])
+            blocked.pop('GAME_STATE',None)
+            print('Owned game-state archive reconciled against current official fixture scores and timelines.')
         bindings = bind_model(plan, bootstrap, fixtures, view, receipt, reports=reports,
                               blocked=blocked, observations=observations, shot_maps=maps)
         bindings['speech_roster'] = {'elements': [{k: p.get(k) for k in ('id','first_name','second_name','web_name')} for p in bootstrap['elements']],
