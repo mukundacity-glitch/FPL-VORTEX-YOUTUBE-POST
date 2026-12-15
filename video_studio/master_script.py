@@ -126,7 +126,8 @@ def heading(line, headings):
     def remove_time(match):
         timing.append(match.group(1))
         return ''
-    candidate = re.sub(r'\s*[-|:–—]?\s*(?:timestamp|timing)\s*:\s*(' + RANGE + r')\s* + r')\s*[\])]?\s*[-|:–—]?\s*',
+    candidate = re.sub(r'\s*[-|:–—]?\s*(?:timestamp|timing)\s*:\s*(' + RANGE + r')\s*$', remove_time, candidate, count=1, flags=re.I)
+    candidate = re.sub(r'^\s*[\[(]?\s*(' + RANGE + r')\s*[\])]?\s*[-|:–—]?\s*',
                        remove_time, candidate, count=1, flags=re.I)
     candidate = re.sub(r'\s*[-|:–—]?\s*[\[(]?\s*(' + RANGE + r')\s*[\])]?\s*$',
                        remove_time, candidate, count=1, flags=re.I)
