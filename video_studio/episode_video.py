@@ -1,0 +1,174 @@
+"""Create a private-workspace narrated MP4 from the saved Studio episode.
+
+Drafts use measured speech duration and native rendered PNG stages. Final
+delivery requires separate content, timing, kit and audio review evidence.
+No script, audio, PNG or video is written to a public Actions artifact.
+"""
+import argparse
+import asyncio
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import subprocess
+import time
+
+from video_studio.episode_boards import BoardRenderer, scene_panels
+from video_studio.media_packager import assemble, probe, stream, duration, run
+from video_studio.narration_settings import narration_contract
+
+
+async def speech(text, settings, target):
+    import edge_tts
+    if settings['voice']!='en-GB-RyanNeural':
+        raise ValueError('Unapproved narrator')
+    config=narration_contract()['transport']
+    # Exact user wording; this is a draft voice path, not a claim of the
+    # private WC/FH notebook's full pronunciation and pause parity.
+    for attempt in range(config['max_attempts']):
+        await asyncio.sleep(config['min_gap_seconds'] if not attempt else min(60,3*2**attempt))
+        cues=[]
+        pending=target.with_suffix('.partial')
+        try:
+            async def receive():
+                client=edge_tts.Communicate(text,settings['voice'],
+                    rate=settings['rate'],pitch=settings['pitch'],volume=settings['volume'],
+                    boundary='WordBoundary')
+                with pending.open('wb') as output:
+                    async for chunk in client.stream():
+                        if chunk['type']=='audio':
+                            output.write(chunk['data'])
+                        elif chunk['type']=='WordBoundary':
+                            cues.append({'start':chunk['offset']/1e7,'duration':chunk['duration']/1e7,'text':chunk['text']})
+            await asyncio.wait_for(receive(),timeout=config['request_timeout_seconds'])
+            if not cues or not pending.stat().st_size or not stream(probe(pending),'audio'):
+                raise ValueError('Speech or word timing missing')
+            pending.replace(target)
+            return cues
+        except Exception:
+            pending.unlink(missing_ok=True)
+            if attempt+1==config['max_attempts']:
+                raise RuntimeError('Ryan speech generation failed; no alternate voice used') from None
+
+
+def clock(value):
+    parts=[float(x) for x in value.split(':')]
+    if len(parts) not in (2,3) or any(not math.isfinite(x) or x<0 for x in parts) or any(x>=60 for x in parts[1:]):
+        raise ValueError('Invalid timestamp')
+    return sum(x*60**i for i,x in enumerate(reversed(parts)))
+
+
+def requested_window(directions):
+    raw=directions.get('timing','').strip()
+    if not raw:return None
+    token=r'\d{1,3}:\d{2}(?::\d{2})?(?:\.\d+)?'
+    match=re.fullmatch(r'\s*('+token+r')\s*(?:-|–|—|to|→)\s*('+token+r')\s*',raw,re.I)
+    if not match:return None
+    a,b=map(clock,match.groups())
+    if b<=a:raise ValueError('Nonpositive scene timestamp range')
+    return a,b
+
+
+def intervals(seconds,count,fps):
+    # Every panel gets at least one frame; never trim narration to fit.
+    frames=max(count,math.ceil(seconds*fps))
+    edges=[round(i*frames/count) for i in range(count+1)]
+    return [(edges[i+1]-edges[i])/fps for i in range(count)]
+
+
+def stage_times(seconds,fps,animate):
+    frames=round(seconds*fps)
+    if frames<1:raise ValueError('Panel has no frames')
+    if not animate:return [(1.,frames/fps)]
+    # Sample the reveal over the first 80% and hold the completed board.
+    n=min(48,max(1,math.floor(frames*.8)))
+    return [(i/n,1/fps) for i in range(n)] + [(1.,(frames-n)/fps)] if frames==n else [
+        (i/n,(round((i+1)*math.floor(frames*.8)/n)-round(i*math.floor(frames*.8)/n))/fps)
+        for i in range(n) if round((i+1)*math.floor(frames*.8)/n)>round(i*math.floor(frames*.8)/n)
+    ]+[(1.,(frames-math.floor(frames*.8))/fps)]
+
+
+def encode_scene(renderer, section, panels, audio, directory, seconds):
+    directory.mkdir(parents=True,exist_ok=False)
+    fps=renderer.profile['fps']
+    lengths=intervals(seconds,len(panels),fps)
+    manifest=[];n=0
+    for panel,length in zip(panels,lengths):
+        for progress,hold in stage_times(length,fps,panel['type'] in ('player','report')):
+            if hold<=0:continue
+            frame=directory/f'frame-{n:05d}.png';n+=1
+            renderer.render(section,panel,progress).save(frame,format='PNG')
+            manifest.extend([f"file '{frame.name}'",f'duration {hold:.9f}'])
+    manifest.append(f"file '{frame.name}'")
+    listing=directory/'frames.txt';listing.write_text('\n'.join(manifest)+'\n')
+    result=directory/'scene.mp4'
+    length=sum(lengths)
+    run('ffmpeg','-nostdin','-v','error','-y','-f','concat','-safe','1','-i',str(listing),
+        '-i',str(audio),'-map','0:v:0','-map','1:a:0','-vf',f'fps={fps},setsar=1,format=yuv420p',
+        '-af','aresample=48000,apad','-t',f'{length:.9f}','-c:v','libx264','-preset','fast',
+        '-crf','18','-threads','2','-c:a','aac','-ar','48000','-ac','2','-b:a','192k',
+        '-movflags','+faststart',str(result))
+    info=probe(result);v=stream(info,'video')
+    if (v['width'],v['height'])!=(renderer.w,renderer.h) or not stream(info,'audio'):
+        raise ValueError('Rendered scene media mismatch')
+    if duration(info)+1/fps<duration(probe(audio)):
+        raise ValueError('Narration truncated')
+    # Only the completed scene remains; avoid thousands of stored PNGs.
+    for path in directory.glob('frame-*.png'):path.unlink()
+    listing.unlink()
+    return result
+
+
+def render_episode(episode,bindings,work,design,media_root,*,speak=speech):
+    work=Path(work)
+    work.mkdir(parents=True,exist_ok=False)
+    renderer=BoardRenderer(episode,bindings,design,Path(media_root)/'1.png')
+    plans=scene_panels(episode,bindings)
+    clips=[];audit=[];body_clock=0.
+    for i,plan in enumerate(plans):
+        section=plan['section'];item=episode['sections'][section]
+        audio=work/f'voice-{i:02d}.mp3'
+        cues=asyncio.run(speak(item['script'],item['narration'],audio))
+        measured=duration(probe(audio))
+        if not cues or any(c['start']<0 or c['start']>measured+.25 for c in cues):
+            raise ValueError('Speech timing outside audio')
+        desired=requested_window(item['directions'])
+        seconds=max(measured,.1)
+        if desired is not None:
+            seconds=max(seconds,desired[1]-desired[0])
+        if i==len(plans)-1:seconds=max(seconds,measured+6)
+        clip=encode_scene(renderer,section,plan['panels'],audio,work/f'scene-{i:02d}',seconds)
+        actual=duration(probe(clip))
+        audit.append({'section':section,'speech_seconds':measured,'scene_seconds':actual,
+                      'word_boundary_count':len(cues),'requested_window':desired,
+                      'body_start':body_clock,'panel_count':len(plan['panels']),
+                      'unresolved_directions':list(item['unresolved'])})
+        clips.append(clip);body_clock+=actual+.5
+        print(f'Studio rendered scene {i+1}/{len(plans)} with measured Ryan audio.',flush=True)
+    result=work/'studio.mp4'
+    p=episode['render_profile']
+    report=assemble(media_root,clips,result,w=p['width'],h=p['height'],fps=p['fps'])
+    report.update({'sha256':hashlib.file_digest(result.open('rb'),'sha256').hexdigest(),
+        'scenes':audit,'status':'draft_rendered_not_published'})
+    (work/'render-receipt.json').write_text(json.dumps(report,indent=2,allow_nan=False))
+    return report
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    for name in ('episode','bindings','work','design','media-root'):
+        p.add_argument('--'+name,type=Path,required=True)
+    args=p.parse_args()
+    try:
+        episode=json.loads(args.episode.read_bytes());bindings=json.loads(args.bindings.read_bytes())
+        if episode['render_profile']['name']!='draft':
+            raise ValueError('Final production requires content and visual QA')
+        report=render_episode(episode,bindings,args.work,args.design,args.media_root)
+    except (ValueError,KeyError,OSError,RuntimeError,subprocess.SubprocessError,TypeError,StopIteration):
+        raise SystemExit('Studio render failed or production blocked. No upload attempted.') from None
+    print(f"Draft MP4 assembled and decoded successfully: {len(report['scenes'])} narrated scenes.")
+    print('No unpublished media was uploaded to public Actions artifacts.')
+
+
+if __name__=='__main__':main()
