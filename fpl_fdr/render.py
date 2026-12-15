@@ -128,7 +128,7 @@ def rolling_table(payload, weeks, assets, config, mode):
         head += f'<th colspan="3" class="gw-head {"current" if week==current else ""}">GW{week}</th>'
     head += ('<th class="avg summary-start" rowspan="2">Σ<br>GOALS</th><th class="avg" rowspan="2">AVG<br>CS %</th><th class="avg" rowspan="2">AVG<br>FDR</th></tr><tr>' if payload.get('rotation_view') else '<th class="avg summary-start" rowspan="2">AVG<br>FDR</th><th class="avg" rowspan="2">Σ<br>GOALS</th><th class="avg" rowspan="2">AVG<br>CS %</th></tr><tr>')
     if payload.get('pl_six_view'):
-        head = head.replace('Σ<br>GOALS', 'TOTAL<br>PROJ GOALS')
+        head = head.replace('Σ<br>GOALS', 'TOTAL<br>PROJ GOALS').replace('AVG<br>CS %</th>', 'AVG<br>CS %</th><th class="avg" rowspan="2">EXPECTED<br>CS</th>')
     head += ''.join('<th class="gw-start">FDR</th><th>PROJ<br>GOALS</th><th>CS<br>ODDS %</th>' for _ in weeks) + '</tr></thead><tbody>'
     body = []
     for team in ordered_teams(payload,weeks,'rolling',mode):
@@ -141,9 +141,10 @@ def rolling_table(payload, weeks, assets, config, mode):
             goals = total(rows, 'projected_goals')
         avg_goals = goals / len(rows) if rows and goals is not None else None
         cs = mean(r['cs_probability'] for r in rows) if rows else None
+        expected_cs = total(rows, 'cs_probability') if payload.get('pl_six_view') else None
         badge = assets['badges'].get(str(team['id']))
         logo = f'<img src="{badge}" alt="">' if badge else ''
-        line = f'<tr data-team="{team["id"]}" data-name="{html.escape(team["name"],quote=True)}" data-fdr="{avg if avg is not None else 99}" data-goals="{goals if goals is not None else -1}" data-cs="{cs if cs is not None else -1}"><th class="team" scope="row"><span class="rank" aria-hidden="true"></span>{logo}<span>{html.escape(team["name"])}</span></th>'
+        line = f'<tr data-team="{team["id"]}" data-name="{html.escape(team["name"],quote=True)}" data-fdr="{avg if avg is not None else 99}" data-goals="{goals if goals is not None else -1}" data-cs="{cs if cs is not None else -1}" data-ecs="{expected_cs if expected_cs is not None else -1}"><th class="team" scope="row"><span class="rank" aria-hidden="true"></span>{logo}<span>{html.escape(team["name"])}</span></th>'
         for week in weeks:
             games = sorted((r for r in rows if r['gameweek']==week),key=lambda r:r.get('kickoff') or '')
             if not games:
@@ -160,10 +161,12 @@ def rolling_table(payload, weeks, assets, config, mode):
         for index,(metric,value,band_value) in enumerate(summary):
             coverage = f'<small>{len(rows)} FX</small>' if payload.get('pl_six_view') and metric == 'goals' else ''
             line += f'<td class="avg {"summary-start" if index==0 else ""} {metric_band(metric,band_value)}">{metric_text(metric,value)}{coverage}</td>'
+        if payload.get('pl_six_view'):
+            line += f'<td class="avg {metric_band("cs",cs)}">{metric_text("goals",expected_cs)}</td>'
         body.append(line+'</tr>')
     cols = ('<colgroup><col class="club-track">'
             + '<col class="fixture-track"><col><col>' * len(weeks)
-            + '<col class="summary-track">' * 3 + '</colgroup>')
+            + '<col class="summary-track">' * (4 if payload.get('pl_six_view') else 3) + '</colgroup>')
     return f'<table class="rolling-grid" style="--rolling-weeks:{len(weeks)}">{cols}{head}'+''.join(body)+'</tbody></table>'
 
 
@@ -517,7 +520,7 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     if kind == 'calendar' and payload.get('display_from'):
         definitions_text = 'GOALS | CS% · ET DATE / KICKOFF · REST h/d (* INCOMPLETE COVERAGE) · NON-PL FORECASTS UNAVAILABLE'
     if payload.get('pl_six_view'):
-        context = f'{period} · PREMIER LEAGUE ONLY · NEXT SIX OFFICIAL DEADLINES · BLANKS / DOUBLES RETAINED'
+        context = f'{period} · PREMIER LEAGUE ONLY · NEXT SIX OFFICIAL DEADLINES · BLANKS / DOUBLES RETAINED · EXPECTED CS = SUM OF CS PROBABILITIES'
     if payload.get('rotation_view'):
         context = f'{period} · NEXT EIGHT DATED PL MATCHES PER CLUB · SORTED BY AVERAGE FDR'
     elif kind == 'season' and payload.get('display_next_matches'):
