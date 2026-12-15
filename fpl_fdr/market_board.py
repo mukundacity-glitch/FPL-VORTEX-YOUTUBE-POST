@@ -8,6 +8,8 @@ from .probabilities import score_matrix, summary
 from .schedule import instant
 
 SLUG = "05-market-intelligence"
+MARKET_CANVAS = (2160, 3840)
+MARKET_HASHTAGS = "#FPL #FantasyPremierLeague #FPLVortex"
 TITLE = "Market edge: goals & clean sheets"
 
 
@@ -95,21 +97,39 @@ def build(teams, events, fixtures, quotes, now, config):
 
 
 def caption(data, config):
+    """Generate a concise X caption from the same figures shown on the board."""
     gw = f"GW{data['gameweek']}" if data["gameweek"] else "Season complete"
-    ranked = [r for r in data["rows"] if r["goals"] is not None and r["cs"] is not None]
-    best = max(ranked,key=lambda r:r["cs"]) if ranked else None
-    lead = (f"{ranked[0]['code']} leads with {ranked[0]['goals']:.2f} projected goals. "
-            f"{best['code']} has the highest clean-sheet odds ({best['cs']:.0%}). "
-            if ranked else "No valid fresh quotes. ")
-    coverage = f"{data['covered']}/{len(data['matches'])} fixtures covered"
-    fallback = f", {data['one_x_two_only']} from 1X2 only" if data.get("one_x_two_only") else ""
-    text = (f"{gw} market edge. "+lead+f"{coverage}{fallback}. "
-            "Use market-implied probabilities to sharpen captaincy and transfers. "+config["hashtags"])
-    if len(text)>config["caption_limit"]:
-        text = f"{gw} market edge. "+lead+f"{coverage}{fallback}. Market-only estimates. "+config["hashtags"]
-    if len(text)>config["caption_limit"]:
+    ranked = sorted((r for r in data["rows"] if r["goals"] is not None and r["cs"] is not None),
+                    key=lambda r: (-r["goals"], r["code"]))
+    coverage = f"{data['covered']}/{len(data['matches'])} fixtures covered."
+    parts = [f"{gw} Market Edge:"]
+    if ranked:
+        leader = ranked[0]
+        cs_leader = min(ranked, key=lambda r: (-r["cs"], r["code"]))
+        if cs_leader["team_id"] == leader["team_id"]:
+            parts.append(f"{leader['code']} top the market: {leader['goals']:.2f} projected goals and {leader['cs']:.0%} clean-sheet odds.")
+        else:
+            parts.append(f"{leader['code']} lead with {leader['goals']:.2f} projected goals. {cs_leader['code']} top clean-sheet odds ({cs_leader['cs']:.0%}).")
+    else:
+        parts.append("No verified pre-match odds yet.")
+    parts.append(coverage)
+    tail = f"Follow @FPLVORTEX for the weekly market read. {MARKET_HASHTAGS}"
+    last = data.get("last_market") or {}
+    deltas = last.get("deltas", {})
+    historical = [(deltas[str(r["team_id"])], r["code"]) for r in ranked
+                  if str(r["team_id"]) in deltas and deltas[str(r["team_id"])] >= .005]
+    limit = min(280, config.get("caption_limit", 280))
+    if last.get("gameweek") and historical:
+        value, code = max(historical, key=lambda pair: (pair[0], pair[1]))
+        insight = f"GW{last['gameweek']}: {code} beat the market by {value:.2f} xG."
+        if len(" ".join([*parts, insight, tail])) <= limit:
+            parts.append(insight)
+    result = " ".join([*parts, tail])
+    if len(result) > limit:
+        result = f"{gw} Market Edge: {coverage} Follow @FPLVORTEX. {MARKET_HASHTAGS}"
+    if len(result) > limit:
         raise ValueError("Market caption exceeds X limit")
-    return text
+    return result
 
 
 def page(data, teams, assets, config, *, capture=False):
@@ -130,9 +150,11 @@ def page(data, teams, assets, config, *, capture=False):
         entries = opponents[tid]
         if not entries:
             return '<span class="market-opponent">No fixture</span>'
-        return '<span class="market-opponents">' + ''.join(
-            f'<span class="market-opponent" data-opponent="{opp}" title="{"Home" if venue=="H" else "Away"} fixture">vs {club(opp)} ({venue})</span>'
-            for opp,venue in entries) + '</span>'
+        if len(entries) > 1:
+            detail = " · ".join(f"{clubs[opp]} ({venue})" for opp, venue in entries)
+            return f'<span class="market-opponent market-multiple" title="{e(detail)}" aria-label="{e(detail)}">{len(entries)} fixtures</span>'
+        opp, venue = entries[0]
+        return f'<span class="market-opponent" data-opponent="{opp}">vs {club(opp)} ({venue})</span>'
     report = data.get("last_market")
     last = report if report and report.get("source") else None
     week_label = f'GW{last["gameweek"]}' if last and last["gameweek"] else "LAST GW"
@@ -153,28 +175,29 @@ def page(data, teams, assets, config, *, capture=False):
         text = f"{value:+.2f}".replace("-", "−") if value else "0.00"
         return f'<td class="market-delta {"above" if value > 0 else "below" if value < 0 else "level"}">{text}</td>'
 
-    def block(rows,label):
+    def block(rows):
         cells=[]
-        for r in rows:
+        for rank, r in enumerate(rows, 1):
             n=r["fixtures"]
-            coverage=f' <small>{r["covered"]}/{n} FX</small>' if n!=1 or r["covered"]!=1 else ''
+            coverage=f' <small>{r["covered"]}/{n} FX</small>' if n>0 and r["covered"]!=n else ''
             per_game=r["goals"]/n if r["goals"] is not None and n else None
-            cells.append(f'<tr data-market-team="{r["team_id"]}"><th class="market-club"><span class="market-club-main">{club(r["team_id"])}{coverage}</span>{matchup(r["team_id"])}</th>'
+            cells.append(f'<tr data-market-team="{r["team_id"]}"><td class="market-rank">{rank:02d}</td><th scope="row" class="market-club"><span class="market-club-main">{club(r["team_id"])}{coverage}</span>{matchup(r["team_id"])}</th>'
                          f'<td class="{metric_band("goals",per_game)}">{metric_text("goals",r["goals"])}</td>'
                          f'<td class="{metric_band("cs",r["cs"])}">{metric_text("cs",r["cs"])}</td>{delta_cell(r["team_id"])}</tr>')
         delta_col = '<col class="market-delta-col">' if last else ''
         delta_head = f'<th>{week_label} xG<br>vs market</th>' if last else ''
-        return f'<section class="market-block market-team-block{" with-last" if last else ""}"><h2>{label}</h2><table><colgroup><col class="market-club-col"><col class="market-metric-col"><col class="market-metric-col">{delta_col}</colgroup><thead><tr><th>Club / opponent</th><th>Proj<br>goals</th><th>CS<br>odds</th>{delta_head}</tr></thead><tbody>'+''.join(cells)+'</tbody></table></section>'
+        return f'<section class="market-block market-team-block{" with-last" if last else ""}"><h2>{len(rows)} CLUBS / ATTACK RANK</h2><table><colgroup><col class="market-rank-col"><col class="market-club-col"><col class="market-metric-col"><col class="market-metric-col">{delta_col}</colgroup><thead><tr><th scope="col">#</th><th scope="col">Club / opponent</th><th>Proj<br>goals</th><th>CS<br>odds</th>{delta_head}</tr></thead><tbody>'+''.join(cells)+'</tbody></table></section>'
     scores=[]
     for g in data["matches"]:
         v=g["estimate"]
         score=f'{v["score"][0]}–{v["score"][1]}' if v else "—"
         tip=f'MODAL SCORE PROBABILITY {v["score_probability"]:.1%} · {v["method"]}' if v else "NO VALID FRESH MARKET"
         scores.append(f'<tr data-market-match="{g["fixture_id"]}"><th>{club(g["home"])}</th><td title="{e(tip)}">{score}</td><th>{club(g["away"])}</th></tr>')
-    mid=(len(data["rows"])+1)//2
     gw=f'GW{data["gameweek"]}' if data["gameweek"] else "SEASON COMPLETE"
     quote=data["quote_as_of"] or "UNAVAILABLE"
     bg=assets.get("background")
     style=f' style="--market-bg:url(&quot;{e(bg)}&quot;)"' if bg else ''
     css=Path(__file__).with_name("style.css").read_text()
-    return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{TITLE}</title><style>{css}</style></head><body class="{"capture" if capture else ""}"><main class="market-board"{style}><header><h1>{TITLE}</h1><p>{gw} · {data["covered"]}/{len(data["matches"])} fixtures covered · market only</p></header><div class="market-grid">{block(data["rows"][:mid],"Attack rank · 01–10")}{block(data["rows"][mid:],"Attack rank · 11–20")}<section class="market-block"><h2>Most likely scorelines</h2><table><thead><tr><th>Home</th><th>Score</th><th>Away</th></tr></thead><tbody>{"".join(scores)}</tbody></table></section></div><div class="market-note">DE-VIGGED 1X2 + AVAILABLE TOTALS · {data.get("one_x_two_only",0)} FIXTURES 1X2 ONLY · CS % = PER-FIXTURE PROBABILITY · GOALS SUMMED IN DGW · — = NO VALID QUOTE / NO FIXTURE · MODAL SCORE NOT GUARANTEED<br>OLDEST ACCEPTED QUOTE: {e(quote)} · NO VORTEX MODEL BLEND{last_note}</div></main></body></html>'
+    brand = '<div class="market-brand-strip" aria-hidden="true"></div>' if bg else ''
+    footer = '<div class="market-brand-footer" aria-hidden="true"></div>' if bg else ''
+    return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{TITLE}</title><style>{css}</style></head><body class="{"capture" if capture else ""}"><main class="market-board market-portrait"{style}>{brand}<header><div><div class="market-kicker">FPL VORTEX / MARKET INTELLIGENCE</div><h1>{TITLE}</h1></div><p>{gw} · {data["covered"]}/{len(data["matches"])} fixtures · market only</p></header><div class="market-grid">{block(data["rows"])}<section class="market-block market-score-block"><h2>Most likely scorelines</h2><table><thead><tr><th>Home</th><th>Score</th><th>Away</th></tr></thead><tbody>{"".join(scores)}</tbody></table></section></div><div class="market-note">DE-VIGGED 1X2 + AVAILABLE TOTALS · {data.get("one_x_two_only",0)} FIXTURES 1X2 ONLY · CS % = PER-FIXTURE PROBABILITY · GOALS SUMMED IN DGW · — = NO VALID QUOTE / NO FIXTURE · MODAL SCORE NOT GUARANTEED<br>OLDEST ACCEPTED QUOTE: {e(quote)} · NO VORTEX MODEL BLEND{last_note}</div>{footer}</main></body></html>'

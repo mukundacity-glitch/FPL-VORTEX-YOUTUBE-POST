@@ -43,6 +43,20 @@ class MarketBoardTests(unittest.TestCase):
         self.assertEqual(text.count("#"),3)
         self.assertLessEqual(len(text),280)
 
+    def test_x_caption_uses_current_week_and_distinct_data_leaders(self):
+        data = dict(gameweek=23, covered=1, matches=[{}], rows=[
+            dict(team_id=1, code="AAA", goals=2.1, cs=.28),
+            dict(team_id=2, code="BBB", goals=1.1, cs=.51)],
+            last_market=dict(gameweek=22, source="test", deltas={"2": 1.22}))
+        result = caption(data, self.config["presentation"])
+        self.assertIn("GW23", result)
+        self.assertIn("AAA lead with 2.10", result)
+        self.assertIn("BBB top clean-sheet odds (51%)", result)
+        self.assertIn("GW22: BBB beat the market by 1.22 xG", result)
+        self.assertIn("Follow @FPLVORTEX", result)
+        self.assertEqual(result.count("#"), 3)
+        self.assertLessEqual(len(result), 280)
+
     def test_recover_ten_matches_with_alternative_totals_and_cross_book_prices(self):
         from types import SimpleNamespace
         from fpl_fdr.market_coverage import recover
