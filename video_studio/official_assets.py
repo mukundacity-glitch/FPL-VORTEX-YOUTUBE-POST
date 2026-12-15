@@ -88,8 +88,8 @@ def stage_assets(rows, bootstrap, directory, *, report_players=(), report_teams=
         return crests[club_code]
     for team_id in report_teams:
         crest(teams[team_id]['code'])
-    hero_ids={row['player_id'] for row in rows}
     rows=list(rows)
+    hero_ids={row['player_id'] for row in rows}
     for pid in sorted(set(report_players)-hero_ids):
         player=players[pid];club=teams[player['team']]
         rows.append(dict(player_id=pid,player_code=player['code'],team_id=club['id'],club_code=club['code'],weeks=[]))
