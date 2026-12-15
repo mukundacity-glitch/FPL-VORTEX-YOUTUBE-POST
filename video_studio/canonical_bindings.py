@@ -91,6 +91,8 @@ def main():
             print('Pinned historical match archive unavailable or failed coverage checks; no substitute inserted.')
         bindings = bind_model(plan, bootstrap, fixtures, view, receipt, reports=reports,
                               blocked=blocked, observations=observations, shot_maps=maps)
+        bindings['speech_roster'] = {'elements': [{k: p.get(k) for k in ('id','first_name','second_name','web_name')} for p in bootstrap['elements']],
+                                     'teams': [{k: t.get(k) for k in ('short_name','name')} for t in bootstrap['teams']]}
         if args.asset_directory is not None:
             # The same roster used to validate the forecast supplies every image identity.
             cards = [row for scene in bindings['scenes'] for row in scene['player_cards']]
