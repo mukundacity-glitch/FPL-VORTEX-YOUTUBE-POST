@@ -2,6 +2,11 @@ name: WC-FH
 run-name: WC- FH | ${{ inputs.chip || 'Both' }} | ${{ inputs.selection || 'Auto' }} | Final
 
 on:
+  push:
+    branches:
+      - repair/wc-fh-cell14-replay-20261215
+    paths:
+      - .github/workflows/wc-fh.yml
   workflow_dispatch:
     inputs:
       task:
@@ -3137,7 +3142,7 @@ env:
 
 jobs:
   wc-fh:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/repair/wc-fh-cell14-replay-20261215')
     name: ${{ inputs.chip || 'Both' }} / ${{ inputs.selection || 'Auto' }} / Final 4K
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -3157,7 +3162,7 @@ jobs:
 
       - name: Validate required secret settings
         env:
-          WC_FH_CHECK_YOUTUBE: ${{ inputs.task == 'Render and upload' }}
+          WC_FH_CHECK_YOUTUBE: ${{ env.WC_FH_TASK == 'Render and upload' }}
         run: |
           python - <<'PY'
           import os
@@ -3180,7 +3185,7 @@ jobs:
           rclone version
 
       - name: Set up Node for existing Remotion scenes
-        if: inputs.task == 'Render and upload'
+        if: env.WC_FH_TASK == 'Render and upload'
         uses: actions/setup-node@v7
         with:
           node-version: "22"
@@ -3191,7 +3196,7 @@ jobs:
           python -m pip check
 
       - name: Verify YouTube credentials and destination before rendering
-        if: inputs.task == 'Render and upload'
+        if: env.WC_FH_TASK == 'Render and upload'
         run: |
           python - <<'PY'
           from day3.publish_private import _verify_channel, _youtube_service
@@ -3206,7 +3211,7 @@ jobs:
         run: python -m unittest discover -s wc_fh -p 'test_*.py' -v
 
       - name: Install Chromium runtime
-        if: inputs.task == 'Render and upload'
+        if: env.WC_FH_TASK == 'Render and upload'
         run: python -m playwright install --with-deps chromium
 
       - name: Configure existing private Drive connection
@@ -3239,7 +3244,7 @@ jobs:
           }
 
       - name: Save selected private YouTube drafts
-        if: success() && inputs.task == 'Render and upload'
+        if: success() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.task == 'Render and upload'
         run: |
           GITHUB_STEP_SUMMARY=/dev/null python -m wc_fh.publish_private --output-root "$WC_FH_OUTPUT_ROOT" >/dev/null 2>&1 || {
             code=$?; echo "::error::Private YouTube draft delivery failed (exit $code)."; exit "$code";
