@@ -7,6 +7,8 @@ No script, audio, PNG or video is written to a public Actions artifact.
 import argparse
 import asyncio
 import hashlib
+import html
+import unicodedata
 import json
 import math
 import os
@@ -43,6 +45,24 @@ def verify_scene_coverage(episode, plans):
                     or not math.isfinite(row[field])
                     for row in rows for field,_,_ in FIELDS[panel['source']]):
                     raise ValueError('Ranked board lacks sixteen complete verified rows')
+
+
+def boundary_audit(spoken, cues):
+    """Compare Ryan's returned word boundaries to the actual normalized input.
+
+    This detects dropped/reordered speech input, not human listening approval.
+    No text is exposed in receipts or logs.
+    """
+    def normalize(text):
+        return ''.join(ch for ch in unicodedata.normalize('NFKC',html.unescape(text)).casefold()
+                       if ch.isalnum())
+    expected=normalize(spoken)
+    actual=normalize(' '.join(c['text'] for c in cues))
+    starts=[c['start'] for c in cues]
+    ordered=all(a<=b for a,b in zip(starts,starts[1:]))
+    return {'normalized_input_characters':len(expected),'boundary_characters':len(actual),
+            'exact_normalized_text_match':bool(expected) and expected==actual,
+            'ordered_boundaries':ordered}
 
 
 async def speech(text, settings, target):
@@ -166,6 +186,12 @@ def render_episode(episode,bindings,work,design,media_root,*,speak=speech,approv
         measured=duration(probe(audio))
         if not cues or any(c['start']<0 or c['start']>measured+.25 for c in cues):
             raise ValueError('Speech timing outside audio')
+        comparison=boundary_audit(spoken,cues)
+        if not comparison['ordered_boundaries']:
+            raise ValueError('Narration word boundaries out of order')
+        if not comparison['exact_normalized_text_match']:
+            if final:raise ValueError('Ryan word boundaries do not reproduce normalized speech input')
+            print(f'::warning::Studio scene {i+1}: Ryan text boundary comparison requires listening review.',flush=True)
         desired=requested_window(item['directions'])
         seconds=max(measured,.1)
         if desired is not None:
@@ -179,7 +205,7 @@ def render_episode(episode,bindings,work,design,media_root,*,speak=speech,approv
                       'tts_input_sha256':hashlib.sha256(spoken.encode('utf-8')).hexdigest(),
                       'tts_boundaries_sha256':digest_json(cues),
                       'audio_sha256':hashlib.sha256(audio.read_bytes()).hexdigest(),
-                      'voice_review':voice_review,
+                      'voice_review':voice_review,'boundary_audit':comparison,
                       'body_start':body_clock,'panel_count':len(plan['panels']),
                       'unresolved_directions':list(item['unresolved'])})
         clips.append(clip);body_clock+=actual+.5
@@ -230,6 +256,16 @@ def main():
         print(safe_failure_summary(exc), flush=True)
         raise SystemExit('Studio render failed or production blocked. No upload attempted.') from None
     print(f"Native {episode['render_profile']['name']} MP4 assembled and decoded successfully: {len(report['scenes'])} narrated scenes.")
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as summary:
+            summary.write('\n## Studio media receipt (automated checks only)\n\n')
+            summary.write('| Chapter | Panels | Audio seconds | Boundary match | Pronunciation | Unresolved cues |\n')
+            summary.write('|---|---:|---:|---|---|---:|\n')
+            for scene in report['scenes']:
+                summary.write(f"| {TITLES[scene['section']]} | {scene['panel_count']} | {scene['speech_seconds']:.1f} | "
+                    f"{'Match' if scene['boundary_audit']['exact_normalized_text_match'] else 'Review'} | "
+                    f"{'Pass' if scene['voice_review']['validation_passed'] else 'Review'} | {len(scene['unresolved_directions'])} |\n")
+            summary.write('\nThis receipt is not independent visual or listening approval.\n')
     print('No unpublished media was uploaded to public Actions artifacts.')
 
 
