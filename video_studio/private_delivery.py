@@ -66,6 +66,52 @@ def save_journal(journal):
     if p.returncode:raise RuntimeError('Studio upload intent could not be persisted')
 
 
+def delivery_package(path,episode,season,marker,*,draft_review=False):
+    """SEO metadata from known scene types only, never private script or manager ID."""
+    gw=int(episode['target_gameweek'])
+    sections=set(episode['script_order'])
+    topics={
+        'intro_brief':'Transfer decisions and players to buy or sell',
+        'review':'Gameweek review and lessons for your mini-league',
+        'team_stats':'Premier League team form and underlying statistics',
+        'xg':'Expected goals (xG) and attacking potential',
+        'defcon':'Defensive contribution (DEFCON) and points potential',
+        'game_state':'Game state and match context',
+        'opponent_exploit':'Opponent weaknesses and fixture opportunities',
+        'ownership':'Ownership and differential opportunities',
+        'next6_xpts':'Expected points over the next six gameweeks',
+        'chip_strategy':'Wildcard and Free Hit strategy',
+    }
+    selected=[label for section,label in topics.items() if section in sections]
+    title=f'FPL GW{gw} | Transfer Tips, Rank-Climbing Strategy & Analysis | FPL VORTEX'
+    if draft_review:
+        title=f'FPL GW{gw} | Transfer Tips & Rank-Climbing Strategy | DRAFT REVIEW'
+    description=[
+        f'Ready to climb the ranks and challenge for your mini-league title? Join FPL VORTEX for Fantasy Premier League Gameweek {gw} analysis.',
+        'Make smarter decisions using football statistics and model projections — not just the latest hype.',
+    ]
+    if selected:
+        description+=['Inside this episode:']+['• '+label for label in selected]
+    description+=['Which move are you considering for this gameweek? Subscribe to FPL VORTEX for more data-driven FPL insights.',
+                  f'Premier League season: {season}. Projections are estimates, not guarantees.']
+    if draft_review:
+        description.insert(0,'PRIVATE DRAFT REVIEW — 480p. Data, visual and narration review pending. Not approved for publication.')
+    description+=['#FPL #FantasyPremierLeague #FPLTips #FPLVortex #PremierLeague '+f'#FPLGW{gw}']
+    tags=['FPL','Fantasy Premier League','FPL Vortex',f'FPL GW{gw}',f'Fantasy Premier League Gameweek {gw}',
+          'FPL tips','FPL strategy','Premier League',marker]
+    optional={'intro_brief':['FPL transfers','FPL buy sell'],'xg':['expected goals','xG'],
+              'defcon':['DEFCON'],'ownership':['FPL differentials'],'next6_xpts':['FPL expected points'],
+              'chip_strategy':['FPL wildcard','FPL free hit']}
+    for section,values in optional.items():
+        if section in sections:
+            tags.extend(values)
+    # YouTube counts commas and implicit quotes around multiword tags.
+    while sum(len(t)+1+(2 if ' ' in t else 0) for t in tags)>500:
+        tags.pop()
+    return {'metadata':{'title':title,'description':'\n\n'.join(description),'category_id':'17','language':'en-GB'},
+            'upload_tags':tags,'video_path':Path(path)}
+
+
 def upload(path,receipt,episode,bindings,approval,journal,*,service=_youtube_service,
            verify_channel=_verify_channel,find=_find_existing_gameweek_video,
            insert=_insert_private_video,confirm=_verify_private_draft,
@@ -100,13 +146,7 @@ def upload(path,receipt,episode,bindings,approval,journal,*,service=_youtube_ser
         return video_id
     if prior:raise RuntimeError('Prior upload outcome unresolved; no duplicate insert attempted')
     journal[key]={'status':'started'};persist(journal)
-    label=' | DRAFT REVIEW — NOT FINAL' if draft_review else ''
-    description=('Unreviewed 480p draft for private editorial, data, animation and narration review. Not approved for publication.' if draft_review else 'Private review of the verified model analysis.')
-    package={'metadata':{'title':f'FPL GW{gw} | VORTEX MANUAL STUDIO{label}',
-        'description':f'FPL VORTEX · {season} · Gameweek {gw}. {description}',
-        'category_id':'17','language':'en-GB'},
-        'upload_tags':['FPL','FPL VORTEX',f'FPL GW{gw}',marker],
-        'video_path':Path(path)}
+    package=delivery_package(path,episode,season,marker,draft_review=draft_review)
     video_id=insert(youtube,package)
     if not re.fullmatch(r'[A-Za-z0-9_-]{11}',str(video_id)):raise RuntimeError('Upload did not return a valid video ID')
     journal[key]={'status':'created','video_id':video_id};persist(journal)
