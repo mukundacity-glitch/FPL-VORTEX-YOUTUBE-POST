@@ -133,6 +133,23 @@ def page(data, teams, assets, config, *, capture=False):
         return '<span class="market-opponents">' + ''.join(
             f'<span class="market-opponent" data-opponent="{opp}" title="{"Home" if venue=="H" else "Away"} fixture">vs {club(opp)} ({venue})</span>'
             for opp,venue in entries) + '</span>'
+    last = data.get("last_market")
+    week_label = f'GW{last["gameweek"]}' if last and last["gameweek"] else "LAST GW"
+    last_note = ""
+    if last:
+        last_note = (f'<br>{week_label} xG vs pre-match market · + above · − below · '
+                     f'{last["covered"]}/{last["expected"]} matches · — unavailable')
+
+    def delta_cell(team_id):
+        if not last:
+            return ''
+        value = last["deltas"].get(str(team_id))
+        if value is None:
+            return '<td class="market-delta no-compare">—</td>'
+        value = round(value, 2)
+        text = f"{value:+.2f}".replace("-", "−") if value else "0.00"
+        return f'<td class="market-delta {"above" if value > 0 else "below" if value < 0 else "level"}">{text}</td>'
+
     def block(rows,label):
         cells=[]
         for r in rows:
@@ -141,8 +158,10 @@ def page(data, teams, assets, config, *, capture=False):
             per_game=r["goals"]/n if r["goals"] is not None and n else None
             cells.append(f'<tr data-market-team="{r["team_id"]}"><th class="market-club"><span class="market-club-main">{club(r["team_id"])}{coverage}</span>{matchup(r["team_id"])}</th>'
                          f'<td class="{metric_band("goals",per_game)}">{metric_text("goals",r["goals"])}</td>'
-                         f'<td class="{metric_band("cs",r["cs"])}">{metric_text("cs",r["cs"])}</td></tr>')
-        return f'<section class="market-block market-team-block"><h2>{label}</h2><table><colgroup><col class="market-club-col"><col class="market-metric-col"><col class="market-metric-col"></colgroup><thead><tr><th>Club / opponent</th><th>Proj<br>goals</th><th>CS<br>odds</th></tr></thead><tbody>'+''.join(cells)+'</tbody></table></section>'
+                         f'<td class="{metric_band("cs",r["cs"])}">{metric_text("cs",r["cs"])}</td>{delta_cell(r["team_id"])}</tr>')
+        delta_col = '<col class="market-delta-col">' if last else ''
+        delta_head = f'<th>{week_label} xG<br>vs market</th>' if last else ''
+        return f'<section class="market-block market-team-block{" with-last" if last else ""}"><h2>{label}</h2><table><colgroup><col class="market-club-col"><col class="market-metric-col"><col class="market-metric-col">{delta_col}</colgroup><thead><tr><th>Club / opponent</th><th>Proj<br>goals</th><th>CS<br>odds</th>{delta_head}</tr></thead><tbody>'+''.join(cells)+'</tbody></table></section>'
     scores=[]
     for g in data["matches"]:
         v=g["estimate"]
@@ -155,4 +174,4 @@ def page(data, teams, assets, config, *, capture=False):
     bg=assets.get("background")
     style=f' style="--market-bg:url(&quot;{e(bg)}&quot;)"' if bg else ''
     css=Path(__file__).with_name("style.css").read_text()
-    return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{TITLE}</title><style>{css}</style></head><body class="{"capture" if capture else ""}"><main class="market-board"{style}><header><h1>{TITLE}</h1><p>{gw} · {data["covered"]}/{len(data["matches"])} fixtures covered · market only</p></header><div class="market-grid">{block(data["rows"][:mid],"Attack rank · 01–10")}{block(data["rows"][mid:],"Attack rank · 11–20")}<section class="market-block"><h2>Most likely scorelines</h2><table><thead><tr><th>Home</th><th>Score</th><th>Away</th></tr></thead><tbody>{"".join(scores)}</tbody></table></section></div><div class="market-note">DE-VIGGED 1X2 + AVAILABLE TOTALS · {data.get("one_x_two_only",0)} FIXTURES 1X2 ONLY · CS % = PER-FIXTURE PROBABILITY · GOALS SUMMED IN DGW · — = NO VALID QUOTE / NO FIXTURE · MODAL SCORE NOT GUARANTEED<br>OLDEST ACCEPTED QUOTE: {e(quote)} · NO VORTEX MODEL BLEND</div></main></body></html>'
+    return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{TITLE}</title><style>{css}</style></head><body class="{"capture" if capture else ""}"><main class="market-board"{style}><header><h1>{TITLE}</h1><p>{gw} · {data["covered"]}/{len(data["matches"])} fixtures covered · market only</p></header><div class="market-grid">{block(data["rows"][:mid],"Attack rank · 01–10")}{block(data["rows"][mid:],"Attack rank · 11–20")}<section class="market-block"><h2>Most likely scorelines</h2><table><thead><tr><th>Home</th><th>Score</th><th>Away</th></tr></thead><tbody>{"".join(scores)}</tbody></table></section></div><div class="market-note">DE-VIGGED 1X2 + AVAILABLE TOTALS · {data.get("one_x_two_only",0)} FIXTURES 1X2 ONLY · CS % = PER-FIXTURE PROBABILITY · GOALS SUMMED IN DGW · — = NO VALID QUOTE / NO FIXTURE · MODAL SCORE NOT GUARANTEED<br>OLDEST ACCEPTED QUOTE: {e(quote)} · NO VORTEX MODEL BLEND{last_note}</div></main></body></html>'
