@@ -4,11 +4,13 @@ import gzip
 import json
 import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 from video_studio.episode_inputs import fetch
 from video_studio.next6_xpts import build_next6_xpts
 from video_studio.master_reports import build_reports, load_observations
+from video_studio.colab_report_bindings import build_colab_observations
 from video_studio.official_assets import stage_assets
 from video_studio.archive_reports import load_archive_reports
 from vortex.day1_master_xpts import canonical_view, verify_master_checkout, MAX_FORECAST_BYTES
@@ -117,6 +119,16 @@ def main():
                 print('Master observations unavailable or failed integrity checks; affected reports blocked.')
         document = json.loads(raw)
         reports, blocked, observations = build_reports(document, players, clubs, observation_commit=commit)
+        # Use the original Colab completed-fixture calculation for descriptive
+        # boards. It includes verified provisional fixtures without changing the
+        # settled historical cutoff of the canonical forecasting engine.
+        with tempfile.TemporaryDirectory(prefix='studio-colab-observations-') as cache:
+            colab_reports, observations = build_colab_observations(bootstrap, fixtures,
+                target_gameweek=plan['target_gameweek'], cache_dir=Path(cache), fetch=fetch)
+        reports.update(colab_reports)
+        for source in colab_reports:
+            blocked.pop(source, None)
+        print('Colab completed-fixture observations reconciled through the previous Gameweek.')
         maps = {}
         if document['metadata']['provider_commit'] != receipt['provider_commit']:
             raise ValueError('Forecast and observation provider commit differ')
