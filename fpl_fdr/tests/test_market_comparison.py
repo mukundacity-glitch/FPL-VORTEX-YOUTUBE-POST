@@ -82,7 +82,7 @@ class MarketComparisonTests(TestCase):
                     last_market=dict(gameweek=15, covered=1, expected=1,
                                      deltas={"1": 0.3, "2": -0.4}, source="Example closing consensus"))
         markup = page(data, TEAMS, {"badges": {}}, load()["presentation"], capture=True)
-        self.assertEqual(markup.count("GW15 xG<br>vs market"), 2)
+        self.assertEqual(markup.count("GW15 xG<br>vs market"), 1)
         self.assertIn("+0.30", markup)
         self.assertIn("−0.40", markup)
         self.assertIn("1/1 matches", markup)
