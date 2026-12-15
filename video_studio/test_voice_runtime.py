@@ -27,3 +27,21 @@ class VoiceRuntimeTests(unittest.TestCase):
         final=prepare_voice_review('FPL VORTEX. GW16.',roster,[])
         self.assertEqual(draft,final)
         self.assertEqual(draft[1],{'validation_passed':True,'unresolved_count':0})
+
+    def test_last_speech_boundary_blocks_leaked_production_notes(self):
+        from unittest.mock import patch
+        roster={'elements':[],'teams':[]}
+        with patch('video_studio.voice_runtime.speech_module') as normalizer:
+            for text in ('Hello. [Cut to table]', 'Hello.\nAnimation: Show the board.', '00:05 Reveal the chart.'):
+                with self.subTest(text=text),self.assertRaises(ValueError):
+                    prepare_voice_review(text,roster,[],draft=True)
+            normalizer.assert_not_called()
+
+    def test_last_speech_boundary_removes_symbols_without_rewriting_words(self):
+        from unittest.mock import patch
+        roster={'elements':[],'teams':[]}
+        with patch('video_studio.voice_runtime.speech_module') as normalizer:
+            normalizer.return_value.prepare_tts.return_value={'tts_cleaned_narration':'Isak, not this week.','unresolved_tokens':[],'validation_passed':True}
+            spoken,_=prepare_voice_review('**Isak** — not this week.\n---',roster,[],draft=True)
+            normalizer.return_value.prepare_tts.assert_called_once_with('Isak, not this week.',roster,[])
+            self.assertEqual(spoken,'Isak, not this week.')
