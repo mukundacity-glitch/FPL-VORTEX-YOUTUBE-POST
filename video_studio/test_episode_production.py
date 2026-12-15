@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from PIL import Image
 from video_studio.episode_boards import scene_panels, TITLES, FIELDS, ranked_rows, row_slot, BoardRenderer
-from video_studio.episode_video import requested_window, intervals, stage_times, encode_scene, safe_failure_summary
+from video_studio.episode_video import requested_window, intervals, stage_times, encode_scene, safe_failure_summary, verify_scene_coverage
 from video_studio.media_packager import run, probe, stream, duration
 
 
@@ -24,6 +24,26 @@ class EpisodeProductionTests(unittest.TestCase):
         self.assertEqual(state['panels'][0]['type'],'unavailable')
         next6=next(r for r in result if r['section']=='next6_xpts')
         self.assertEqual(next6['panels'][0]['type'],'report')
+
+    def test_draft_rejects_missing_or_partial_ranked_data(self):
+        order=list(TITLES)
+        plans=[{'section':s,'panels':[{'type':'editorial'}]} for s in order]
+        episode={'script_order':order}
+        plan=next(p for p in plans if p['section']=='xg')
+        fields=FIELDS['xG']
+        rows=[{field:1 for field,_,_ in fields} for i in range(16)]
+        plan['panels']=[{'type':'report','source':'xG','data':{'rows':rows}}]
+        verify_scene_coverage(episode,plans)
+        rows[0][fields[0][0]]=None
+        with self.assertRaisesRegex(ValueError,'complete verified rows'):
+            verify_scene_coverage(episode,plans)
+        rows[0][fields[0][0]]=1
+        rows.pop()
+        with self.assertRaisesRegex(ValueError,'complete verified rows'):
+            verify_scene_coverage(episode,plans)
+        plan['panels']=[{'type':'unavailable'}]
+        with self.assertRaisesRegex(ValueError,'scene evidence missing'):
+            verify_scene_coverage(episode,plans)
 
     def test_timestamps_and_frame_budget(self):
         self.assertEqual(requested_window({'timing':'00:25–02:25'}),(25,145))
