@@ -135,7 +135,7 @@ def build_reports(document, players=None, clubs=None, *, observation_commit=None
                 raise ValueError('Duplicate observed player')
             if set(roster)!={p['player_id'] for p in observed_rows}:
                 raise ValueError('Observation roster differs from forecast')
-            xg=[];dc=[]
+            xg=[];dc=[];current_market=[]
             for p in observed_rows:
                 pid=p['player_id'];r=roster[pid]
                 if (p['player_code'],p['team_id'],p['position'])!=(r['player_code'],r['team_id'],r['position']):
@@ -147,6 +147,14 @@ def build_reports(document, players=None, clubs=None, *, observation_commit=None
                          defensive_contribution_per90=rates.get('defensive_contribution'),
                          saves_per90=rates.get('saves'),defcon_hit_pct=p['defcon_hit_pct'])
                 observations[pid]=row
+                market_fields=('ownership_pct','price_gbp_m','transfers_in_event','transfers_out_event','net_transfers_event')
+                if all(eligible_number(p.get(key)) for key in market_fields):
+                    if not 0<=p['ownership_pct']<=100 or p['price_gbp_m']<=0 or p['transfers_in_event']<0 or p['transfers_out_event']<0 or p['net_transfers_event']!=p['transfers_in_event']-p['transfers_out_event']:
+                        raise ValueError('Invalid canonical market counters')
+                    current_market.append(dict(player_id=pid,name=r['player_name'],team_id=r['team_id'],
+                        position=r['position'],price=p['price_gbp_m'],ownership_pct=p['ownership_pct'],
+                        transfers_in=p['transfers_in_event'],transfers_out=p['transfers_out_event'],
+                        net_transfers=p['net_transfers_event'],price_change=p.get('event_price_delta_gbp_m')))
                 if apps>=5 and r['position']!='GK':
                     if eligible_number(row['average_minutes']) and row['average_minutes']>=75:
                         xg.append(row)
@@ -167,8 +175,17 @@ def build_reports(document, players=None, clubs=None, *, observation_commit=None
             reports['TEAM_STATS']=dict(rows=report_rows(teams,'fpl_points_per_match'),all_rows=teams,**provenance)
             reports['xG']=dict(rows=report_rows(xg,'expected_goals_per90'),all_rows=xg,**provenance)
             reports['DEFCON']=dict(rows=report_rows(dc,'defcon_hit_pct'),all_rows=dc,**provenance)
-            # Market is still sourced from the current canonical edition. Do not mix
-            # older transfer counts into that snapshot.
+            # Use a separately timestamped complete master observation market
+            # snapshot, never combine counts with a different ownership edition.
+            if len(current_market)==len(roster) and pm.get('market_as_of'):
+                market_at=timestamp(pm['market_as_of'])
+                if market_at<=generated and now-market_at<=timedelta(hours=30):
+                    reports['OWNERSHIP']=dict(rows=report_rows(current_market,'ownership_pct'),all_rows=current_market,
+                        transfer_in_rows=report_rows(current_market,'transfers_in',8),
+                        transfer_out_rows=report_rows(current_market,'transfers_out',8),
+                        scope='overall FPL ownership and event transfer counts, not effective ownership',
+                        calculated_at=pm['market_as_of'],gameweek=metadata['start_gameweek'],
+                        transfer_counters_available=True,observation_commit=observation_commit)
     for key in ('TEAM_STATS','xG','DEFCON'):
         if key not in reports:
             blocked[key]=reason
