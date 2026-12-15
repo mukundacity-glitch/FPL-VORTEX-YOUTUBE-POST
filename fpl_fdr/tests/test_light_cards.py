@@ -94,7 +94,7 @@ class LightCards(unittest.TestCase):
         rows.append(dict(rows[13],opponent='DEF',kickoff=(datetime.fromisoformat(rows[13]['kickoff'])+timedelta(days=2)).isoformat()))
         payload={'teams':teams,'rows':rows,'gameweeks':weeks,'season':'2026-27',
                  'as_of_utc':'2026-12-04T18:00:00Z','model_version':'test',
-                 'events':[{'id':gw,'finished':gw<14} for gw in weeks]}
+                 'events':[{'id':gw,'finished':gw<14,'deadline_time':(datetime(2026,8,22,13,tzinfo=timezone.utc)+timedelta(days=7*(gw-1))).isoformat()} for gw in weeks]}
         payload['supplemental_schedule'] = {'events': [
             {'team_codes':['C01'],'type':'EUROPE','competition_code':'UCL',
              'opponent_code':'RMA','opponent':'Real Madrid','venue':'A',
@@ -133,11 +133,11 @@ class LightCards(unittest.TestCase):
                 event.setdefault('id', 'test-'+str(i))
             tomorrow_output=Path(directory)/'tomorrow'
             future=export(payload,assets,tomorrow_output,config,tomorrow_only=True)
-            self.assertEqual({x['file'] for x in future},{'01-full-season.png','02-rotation-fdr.png','03-all-competitions.png'})
+            self.assertEqual({x['file'] for x in future},{'01-full-season.png','02-rotation-fdr.png','03-all-competitions.png','04-pl-six-gw.png'})
             self.assertEqual(future[0]['weeks'],list(range(1,39)))
             self.assertEqual(future[1]['weeks'],list(range(16,24)))
             self.assertIn('ROTATION FDR',(tomorrow_output/'FPL-FDR.html').read_text())
-            self.assertEqual(len(list(tomorrow_output.glob('*-caption.txt'))),3)
+            self.assertEqual(len(list(tomorrow_output.glob('*-caption.txt'))),4)
             self.assertFalse(list(tomorrow_output.glob('*-hashtags.txt')))
             for caption_path in tomorrow_output.glob('*-caption.txt'):
                 self.assertEqual(caption_path.read_text().count('#'),3)
@@ -171,7 +171,9 @@ class LightCards(unittest.TestCase):
                 browser = play.chromium.launch(**options)
                 dashboard=browser.new_page(viewport={'width':1440,'height':900},accept_downloads=True)
                 dashboard.goto((tomorrow_output/'FPL-FDR.html').resolve().as_uri())
-                self.assertEqual(dashboard.get_by_role('tab').count(),3)
+                self.assertEqual(dashboard.get_by_role('tab').count(),4)
+                dashboard.get_by_role('tab',name='PL next 6 GWs').click()
+                self.assertEqual(dashboard.locator('#panel-04-pl-six-gw section[data-panel="overall"] .gw-head').count(),6)
                 dashboard.get_by_role('tab',name='Rotation FDR').click()
                 self.assertTrue(dashboard.locator('#panel-02-rotation-fdr').is_visible())
                 rotation=dashboard.locator('#panel-02-rotation-fdr')
