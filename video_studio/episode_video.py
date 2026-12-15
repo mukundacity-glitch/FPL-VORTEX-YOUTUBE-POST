@@ -16,7 +16,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from video_studio.episode_boards import BoardRenderer, scene_panels, TITLES, FIELDS, ranked_rows
+from video_studio.episode_boards import BoardRenderer, scene_panels, TITLES, FIELDS, OPTIONAL_FIELDS, ranked_rows
 from video_studio.media_packager import assemble, probe, stream, duration, run
 from video_studio.narration_settings import narration_contract
 from video_studio.voice_runtime import prepare_voice_review
@@ -43,9 +43,10 @@ def verify_scene_coverage(episode, plans):
             if panel['type']=='report' and panel['source'] in FIELDS:
                 rows=ranked_rows(panel['data'])
                 if len(rows)!=16 or any(
-                    not isinstance(row.get(field),(int,float)) or isinstance(row.get(field),bool)
-                    or not math.isfinite(row[field])
-                    for row in rows for field,_,_ in FIELDS[panel['source']]):
+                    (not isinstance(row.get(field),(int,float)) or isinstance(row.get(field),bool)
+                    or not math.isfinite(row[field]))
+                    for row in rows for field,_,_ in FIELDS[panel['source']]
+                    if not (field in OPTIONAL_FIELDS.get(panel['source'],set()) and row.get(field) is None)):
                     raise ValueError('Ranked board lacks sixteen complete verified rows')
 
 
