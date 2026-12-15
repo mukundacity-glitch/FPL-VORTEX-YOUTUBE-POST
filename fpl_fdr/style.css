@@ -604,3 +604,11 @@ body:not(.capture) .pl-six .rolling-grid{min-width:calc(240px + var(--rolling-we
 .capture .market-team-block thead th{height:160px}
 .capture .market-team-block .market-club-main,.capture .market-team-block .market-opponents{min-height:1.25em}
 @media(max-width:700px){body:not(.capture) .market-grid{grid-template-columns:1fr}body:not(.capture) .market-team-block tbody tr{height:auto;min-height:42px}}
+
+/* Historical xG delta: preserve the Market Edge typography and scoreline grid. */
+.market-team-block.with-last .market-club-col{width:43%}
+.market-team-block.with-last :is(.market-metric-col,.market-delta-col){width:19%}
+.market-team-block td.market-delta{text-align:center;font-variant-numeric:tabular-nums}
+.market-team-block td.market-delta.above{color:#85f6ab}
+.market-team-block td.market-delta.below{color:#ffb1bc}
+.market-team-block td.market-delta.no-compare{color:#b5c5d5}
