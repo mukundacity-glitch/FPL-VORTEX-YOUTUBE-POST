@@ -1,55 +1,111 @@
+import json
+import shutil
+import subprocess
+import tempfile
 import unittest
-from copy import deepcopy
+from fractions import Fraction
+from pathlib import Path
 
-from day2.delivery_qa import verify_streams
+from day2.delivery_qa import verify_streams, verify_delivery
 from day2.shared import SPECS
 
 
-def fixture(mode="final"):
-    width, height, rate = SPECS[mode]
-    return [
+def fixture(mode="final", rate=None):
+    width, height, fps = SPECS[mode]
+    rate = Fraction(rate or fps)
+    pts = [{"pts": round(i * 90000 / rate)} for i in range(fps * 10)]
+    streams = [
         {"codec_type": "video", "codec_name": "h264", "width": width,
-         "height": height, "r_frame_rate": str(rate), "avg_frame_rate": str(rate)},
+         "height": height, "r_frame_rate": str(rate), "avg_frame_rate": str(rate),
+         "time_base": "1/90000", "nb_frames": str(len(pts))},
         {"codec_type": "audio", "codec_name": "aac"},
     ]
+    return streams, pts
 
 
 class DeliveryRateTests(unittest.TestCase):
     def test_exact_failed_production_average(self):
-        streams = fixture()
+        streams, pts = fixture()
         streams[0]["avg_frame_rate"] = "831150000/27709739"
-        self.assertNotEqual(streams[0]["avg_frame_rate"], "30")
-        result = verify_streams(streams, SPECS["final"])
+        result = verify_streams(streams, SPECS["final"], pts)
         self.assertEqual(result["nominal_fps"], 30)
         self.assertAlmostEqual(result["average_fps"], 29.995, places=3)
 
     def test_both_delivery_profiles(self):
         for mode in SPECS:
             with self.subTest(mode=mode):
-                self.assertEqual(verify_streams(fixture(mode), SPECS[mode])["nominal_fps"], SPECS[mode][2])
+                streams, pts = fixture(mode)
+                self.assertEqual(verify_streams(streams, SPECS[mode], pts)["nominal_fps"], SPECS[mode][2])
 
-    def test_bad_rates_and_wrong_nominal_rejected(self):
-        for field, value in (
-            ("avg_frame_rate", "0/0"), ("avg_frame_rate", "0"),
-            ("avg_frame_rate", "24"), ("avg_frame_rate", "30000/1001"),
-            ("r_frame_rate", "30000/1001"), ("r_frame_rate", "60"),
-            ("r_frame_rate", "N/A"), ("avg_frame_rate", None),
-        ):
-            streams = fixture()
-            streams[0][field] = value
-            with self.subTest(field=field, value=value), self.assertRaises(RuntimeError):
-                verify_streams(streams, SPECS["final"])
+    def test_guessed_rate_is_not_the_presentation_rate(self):
+        streams, pts = fixture("draft")
+        streams[0]["r_frame_rate"] = "50/1"
+        for packet in pts[40:]:
+            packet["pts"] += 1920
+        self.assertEqual(verify_streams(streams, SPECS["draft"], pts)["cadence_discontinuities"], 1)
+
+    def test_bad_rates_rejected(self):
+        for rate in ("24", "30000/1001", "60"):
+            streams, pts = fixture(rate=rate)
+            with self.subTest(rate=rate), self.assertRaises(RuntimeError):
+                verify_streams(streams, SPECS["final"], pts)
+        for value in ("0/0", "0", "N/A", None):
+            streams, pts = fixture()
+            streams[0]["avg_frame_rate"] = value
+            with self.subTest(value=value), self.assertRaises(RuntimeError):
+                verify_streams(streams, SPECS["final"], pts)
+
+    def test_duplicate_or_excessive_discontinuities_rejected(self):
+        streams, pts = fixture()
+        pts[10]["pts"] = pts[9]["pts"]
+        with self.assertRaises(RuntimeError):
+            verify_streams(streams, SPECS["final"], pts)
+        streams, pts = fixture()
+        for index in range(20, 280, 30):
+            for p in pts[index:]:
+                p["pts"] += 600
+        with self.assertRaises(RuntimeError):
+            verify_streams(streams, SPECS["final"], pts)
 
     def test_resolution_codec_and_audio_remain_strict(self):
         for field, value in (("width", 1920), ("height", 1080), ("codec_name", "hevc")):
-            streams = fixture()
+            streams, pts = fixture()
             streams[0][field] = value
             with self.subTest(field=field), self.assertRaises(RuntimeError):
-                verify_streams(streams, SPECS["final"])
-        for streams in (fixture()[:1], fixture() + [fixture()[1]],
-                        [fixture()[0], {"codec_type": "audio", "codec_name": "mp3"}]):
+                verify_streams(streams, SPECS["final"], pts)
+        streams, pts = fixture()
+        for bad in (streams[:1], streams + [streams[1]],
+                    [streams[0], {"codec_type": "audio", "codec_name": "mp3"}]):
             with self.assertRaises(RuntimeError):
-                verify_streams(streams, SPECS["final"])
+                verify_streams(bad, SPECS["final"], pts)
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg unavailable")
+class RealConcatTests(unittest.TestCase):
+    def test_real_mpegts_join_with_aac_padding(self):
+        # Real H.264/AAC encode, MPEG-TS remux and concatenation, exactly
+        # the media container path that triggered run #101. Non-aligned
+        # audio duration produces a legitimate frame timestamp discontinuity.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def run(*args):
+                subprocess.run(["ffmpeg", "-y", "-v", "error", *map(str, args)],
+                               cwd=root, check=True, capture_output=True)
+            for name, length in (("opening", "2.13"), ("program", "10.0")):
+                run("-f", "lavfi", "-i", "color=c=navy:s=854x480:r=10",
+                    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+                    "-t", length, "-c:v", "libx264", "-preset", "ultrafast",
+                    "-threads", "2", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                    "-ac", "2", name + ".mp4")
+                run("-i", name + ".mp4", "-c", "copy", "-bsf:v",
+                    "h264_mp4toannexb", "-f", "mpegts", name + ".ts")
+            (root / "concat.txt").write_text("file 'opening.ts'\nfile 'program.ts'\n")
+            run("-f", "concat", "-safe", "0", "-i", "concat.txt", "-c", "copy",
+                "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", "final.mp4")
+            receipt = verify_delivery(root / "final.mp4", SPECS["draft"])
+            self.assertEqual(receipt["nominal_fps"], 10)
+            self.assertGreater(receipt["packet_count"], 100)
+            self.assertLessEqual(receipt["cadence_discontinuities"], 1)
 
 
 if __name__ == "__main__":
