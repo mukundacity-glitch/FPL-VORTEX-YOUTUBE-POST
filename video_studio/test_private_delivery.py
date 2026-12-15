@@ -1,10 +1,11 @@
 import unittest
+import hashlib
 from datetime import datetime, timezone
 from unittest.mock import patch, Mock
 
 from video_studio.episode_boards import TITLES, REPORTS, FIELDS
 from video_studio.release_contract import review_identity,release_blockers,REVIEW_FLAGS
-from video_studio.private_delivery import upload, checked_draft, delivery_package
+from video_studio.private_delivery import upload, checked_draft, delivery_package, checked_narration_receipt
 
 
 class PrivateDeliveryTests(unittest.TestCase):
@@ -95,6 +96,25 @@ class PrivateDeliveryTests(unittest.TestCase):
         self.assertEqual(len(self.journal),2)
         self.deliver_draft()
         self.assertEqual(self.insert.call_count,2)
+
+    @patch('video_studio.private_delivery.renderer_revision',return_value='a'*64)
+    def test_narration_receipt_cannot_reuse_changed_script_or_renderer(self,revision):
+        episode={'script_order':['intro'],'sections':{'intro':{'script':'Exact original words.'}}}
+        scene={'section':'intro','source_narration_sha256':hashlib.sha256(b'Exact original words.').hexdigest(),
+               'tts_input_sha256':'b'*64,'tts_boundaries_sha256':'c'*64,'audio_sha256':'d'*64,
+               'boundary_audit':{'ordered_boundaries':True,'exact_normalized_text_match':True}}
+        receipt={'renderer_revision':'a'*64,'scenes':[scene]}
+        checked_narration_receipt(receipt,episode,final=True)
+        scene['boundary_audit']['exact_normalized_text_match']=False
+        checked_narration_receipt(receipt,episode)
+        with self.assertRaisesRegex(ValueError,'word-boundary evidence'):
+            checked_narration_receipt(receipt,episode,final=True)
+        episode['sections']['intro']['script']='Different words.'
+        with self.assertRaisesRegex(ValueError,'trace incomplete'):
+            checked_narration_receipt(receipt,episode)
+        receipt['renderer_revision']='e'*64
+        with self.assertRaisesRegex(ValueError,'different Studio'):
+            checked_narration_receipt(receipt,episode)
 
     def test_draft_rejects_final_and_incomplete_scene_receipt(self):
         with self.assertRaisesRegex(ValueError,'draft profile'):
