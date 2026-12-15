@@ -1,4 +1,4 @@
-"""Verify the real pinned notebook, privately, without rendering or publishing."""
+"""Check the pinned notebook and its browser start gate without publishing."""
 import ast
 import os
 import contextlib
@@ -35,6 +35,83 @@ def verify_outro_timeline(source):
         if result[key] != expected:
             raise ValueError(f"Day 2 outro {key} timing does not match visible cards")
 
+def verify_recording_start(source, root):
+    """Use the actual notebook init script with a real DEFCON page, not a mocked renderer."""
+    from playwright.sync_api import sync_playwright
+    from .defcon_slide import render
+
+    scripts = [
+        node.args[0].value for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "add_init_script" and node.args
+        and isinstance(node.args[0], ast.Constant)
+        and isinstance(node.args[0].value, str) and "vx-video" in node.args[0].value
+    ]
+    if len(scripts) != 1:
+        raise ValueError("Expected one Day 2 recording init script")
+    path = root / "defcon-gate-fixture.html"
+    sample = dict(rows=[dict(id=1, rank=1, price=5.0, pos="DEF", name="Fixture player",
+                             average=10.0, previous=12, latest=14, minutes=89.0,
+                             starts=15, minutes_weeks=15, status="a")],
+                  headers=["GW1–GW13", "GW14", "GW15"], target=16)
+    path.write_text(render(sample, [1.0], 10.0, lambda row: {}), encoding="utf-8")
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(type(error).__name__))
+        page.add_init_script(scripts[0])
+        page.goto(path.as_uri() + "?video=1")
+        paused = page.locator(".focus").evaluate("el => getComputedStyle(el).animationPlayState")
+        if errors or paused != "paused" or page.locator("html.vx-video:not(.vx-run)").count() != 1:
+            raise RuntimeError("Day 2 DEFCON recording start gate was not armed")
+        page.evaluate("document.documentElement.classList.add('vx-run')")
+        if page.locator(".focus").evaluate("el => getComputedStyle(el).animationPlayState") != "running":
+            raise RuntimeError("Day 2 DEFCON recording start gate did not release")
+        browser.close()
+    return path
+
+
+def verify_defcon_mp4(payload, mode, root, html):
+    """Exercise the real Scene 2 MP4 call and ffprobe checks with offline fixtures."""
+    import subprocess
+    import wave
+    from PIL import Image
+
+    controls = ast.parse(_cell_source(payload["cells"][0]))
+    shared_render = ast.parse(_cell_source(payload["cells"][1]))
+    names = {"vx_replace_output_path", "_vx_wait_for_page_assets",
+             "vx_render_html_animation_to_mp4_playwright", "vx_render_verified_scene"}
+    definitions = [node for tree in (controls, shared_render) for node in tree.body
+                   if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in names]
+    specs = [node.value for node in controls.body if isinstance(node, ast.Assign)
+             and any(isinstance(t, ast.Name) and t.id == "VIDEO_MODE_SPECS" for t in node.targets)]
+    if {node.name for node in definitions} != names or len(specs) != 1:
+        raise ValueError("Expected the pinned Day 2 render entry points and quality profiles")
+
+    (root / "slide_01_expected_minutes.html").write_bytes(html.read_bytes())
+    Image.new("RGB", (3840, 2160), "#0a1420").save(root / "slide_01_expected_minutes.png")
+    audio = root / "defcon-fixture.wav"
+    with wave.open(str(audio), "wb") as sound:
+        sound.setparams((1, 2, 48000, 0, "NONE", "not compressed"))
+        sound.writeframes(bytes(2 * 48000 * 2))
+    modes = ast.literal_eval(specs[0])
+    width, height, fps = modes[mode]
+    scene = "scene_02_expected_minutes"
+    out = root / mode.lower()
+    ns = dict(os=os, _vx_os=os, _vx_subprocess=subprocess, MP4_QUALITY=mode,
+              VIDEO_MODE_SPECS=modes, VIDEO_WIDTH=width, VIDEO_HEIGHT=height,
+              VIDEO_FPS=fps, RUNTIME_TEMP_DIR=str(root), SLIDE_DIR=str(root),
+              MP4_DIR=str(out), SCENE_SELECTION={scene: True},
+              SCENE_DATA={scene: {"audio_path": str(audio), "duration": 2.0,
+                                  "audio_pre_roll": 0.0}})
+    exec(compile(ast.Module(body=definitions, type_ignores=[]),
+                 "<day2-render-definition-replay>", "exec"), ns)
+    exec(compile(_cell_source(payload["cells"][8]), "<day2-defcon-mp4-replay>", "exec"), ns)
+    if not ns.get("SCENE_02_RENDER_QA") or not (out / "scene_02_expected_minutes.mp4").stat().st_size:
+        raise RuntimeError("Day 2 DEFCON MP4 was not verified")
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
@@ -50,6 +127,9 @@ def main():
             payload = prepare_notebook(root / shared.NOTEBOOK_PATH, mode, root, root / "output")
             source = _cell_source(payload["cells"][4])
             verify_outro_timeline(source)
+            if mode == "DRAFT":
+                html = verify_recording_start(_cell_source(payload["cells"][1]), root)
+            verify_defcon_mp4(payload, mode, root, html)
             if source.count("_vx_day2_math.players") < 6:
                 raise ValueError("Canonical forecast anchors missing")
             if "LIVE FIVE-GW FIXTURE-ADJUSTED XPTS" in source:
@@ -73,4 +153,4 @@ if __name__ == "__main__":
             frames.append(f"notebook-cell-{cell[1]}:{error.lineno}")
         print("Pinned Day 2 notebook verification failed: " + kind + " " + " -> ".join(frames))
         raise SystemExit(1) from None
-    print("Pinned Day 2 notebook compiled: DRAFT and FINAL, 21 cells each.")
+    print("Pinned Day 2 notebook compiled; DEFCON browser gate and draft/4K MP4 replays passed.")

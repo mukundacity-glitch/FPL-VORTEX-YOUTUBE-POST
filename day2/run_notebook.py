@@ -1265,6 +1265,24 @@ def _sync_day2_agenda(payload: dict) -> None:
     _set_cell_source(cell, source.replace(before, after, 1))
 
 
+def _patch_recording_start(payload: dict) -> None:
+    # Chromium init scripts can run before the first HTML element exists.
+    # Arm the same gate as soon as the root is inserted, before any scene scripts.
+    cell = payload["cells"][1]
+    source = _cell_source(cell)
+    old = "document.documentElement.classList.add('vx-video'); document.documentElement.classList.remove('vx-run');"
+    new = (
+        "(() => { const arm = () => { const root = document.documentElement; "
+        "if (!root) return false; root.classList.add('vx-video'); "
+        "root.classList.remove('vx-run'); return true; }; "
+        "if (!arm()) { const observer = new MutationObserver(() => { "
+        "if (arm()) observer.disconnect(); }); observer.observe(document, {childList:true}); } })()"
+    )
+    if source.count(old) != 1:
+        raise RuntimeError("Day 2 recording start gate anchor changed")
+    _set_cell_source(cell, source.replace(old, new, 1))
+
+
 def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output: Path) -> dict:
     raw = notebook_path.read_bytes()
     shared.verify(raw, shared.PINS[shared.NOTEBOOK_PATH][1])
@@ -1275,6 +1293,7 @@ def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output
     _replace_last_data_slide(payload)
     _patch_truthful_exposure_labels(payload)
     _patch_quality(payload, quality, input_root / "edition.ipynb")
+    _patch_recording_start(payload)
     _patch_hosted_edition(payload, output, input_root, shared.speech(input_root))
     _patch_brand_asset(payload)
     from .math_alignment import patch_source
