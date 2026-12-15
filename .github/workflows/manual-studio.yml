@@ -38,7 +38,7 @@ jobs:
       - name: Install Studio rendering test dependencies
         run: python -m pip install numpy==2.2.6 Pillow==11.3.0
       - name: Test input and identity boundary
-        run: python -m unittest video_studio.test_episode_inputs video_studio.test_scene_routing video_studio.test_render_contract video_studio.test_master_script video_studio.test_master_script_editor video_studio.test_canonical_bindings video_studio.test_master_player_card video_studio.test_next6_xpts -v
+        run: python -m unittest video_studio.test_episode_inputs video_studio.test_scene_routing video_studio.test_render_contract video_studio.test_master_script video_studio.test_master_script_editor video_studio.test_canonical_bindings video_studio.test_master_player_card video_studio.test_next6_xpts video_studio.test_master_reports -v
       - name: Select master script and prepare input manifest
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -106,12 +106,26 @@ jobs:
           sparse-checkout: exports/topic3_current
           fetch-depth: 50
           persist-credentials: false
+      - name: Read master observation export (read only)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@v7
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: master-engine/phase-1-scaffold
+          path: .studio-master-observations
+          sparse-checkout: |
+            exports/player_statistics/latest.json.gz
+            exports/player_statistics/receipt.json
+            exports/team_statistics/latest.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Bind verified canonical forecast to scene plan
         if: github.event_name == 'workflow_dispatch'
         run: |
           python -m video_studio.canonical_bindings \
             --episode "$RUNNER_TEMP/studio-episode.json" \
             --master-directory .studio-master-data/exports/topic3_current \
+            --observation-directory .studio-master-observations \
             --output "$RUNNER_TEMP/studio-model-bindings.json"
       - name: Remove private working file
         if: always() && github.event_name == 'workflow_dispatch'
