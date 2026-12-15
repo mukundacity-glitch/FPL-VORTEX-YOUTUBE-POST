@@ -30,3 +30,12 @@ class RenderContractTests(unittest.TestCase):
         self.assertEqual(p['sections']['intro']['narration']['rate'],'+16%')
         self.assertEqual(p['sections']['final']['narration']['rate'],'+3%')
         self.assertEqual(p['render_profile']['width'],3840)
+
+    def test_presentation_syntax_removed_in_direct_section(self):
+        result=parse_section('**Isak** — not a buy.\n- **Calvert-Lewin**, £6.4m.\n---\n*He scored* -4.')
+        self.assertEqual(result['script'],'Isak, not a buy.\nCalvert-Lewin, £6.4m.\nHe scored -4.')
+
+    def test_direct_section_rejects_production_leaks(self):
+        for text in ('Hello. [Cut to table]', 'Hello.\nAnimation: Show the board.', 'Hello.\n00:05 Show the card.'):
+            with self.subTest(text=text),self.assertRaises(ValueError):
+                parse_section(text)
