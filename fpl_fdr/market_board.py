@@ -133,19 +133,22 @@ def page(data, teams, assets, config, *, capture=False):
         return '<span class="market-opponents">' + ''.join(
             f'<span class="market-opponent" data-opponent="{opp}" title="{"Home" if venue=="H" else "Away"} fixture">vs {club(opp)} ({venue})</span>'
             for opp,venue in entries) + '</span>'
-    last = data.get("last_market")
+    report = data.get("last_market")
+    last = report if report and report.get("source") else None
     week_label = f'GW{last["gameweek"]}' if last and last["gameweek"] else "LAST GW"
     last_note = ""
     if last:
         last_note = (f'<br>{week_label} xG vs pre-match market · + above · − below · '
-                     f'{last["covered"]}/{last["expected"]} matches · — unavailable')
+                     f'{last["covered"]}/{last["expected"]} matches · {e(last["source"])}')
+    elif report and report.get("gameweek"):
+        last_note = f'<br>GW{report["gameweek"]} xG comparison pending · {report["covered"]}/{report["expected"]} matches verified'
 
     def delta_cell(team_id):
         if not last:
             return ''
         value = last["deltas"].get(str(team_id))
         if value is None:
-            return '<td class="market-delta no-compare">—</td>'
+            return '<td class="market-delta no-compare">N/A</td>'
         value = round(value, 2)
         text = f"{value:+.2f}".replace("-", "−") if value else "0.00"
         return f'<td class="market-delta {"above" if value > 0 else "below" if value < 0 else "level"}">{text}</td>'
