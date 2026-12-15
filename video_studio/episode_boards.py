@@ -303,7 +303,7 @@ class BoardRenderer:
                     text(x+50,570,'#',54,MUTED,True)
                     text(x+235,570,'PLAYER / CLUB',54,MUTED,True,limit=480)
                     for j,(_,label,_) in enumerate(fields):
-                        text(x+name_end+(j+1)*metric_width-16,570,SHORT_LABELS.get(label,label),48,MUTED,True,'rt',limit=metric_width-20)
+                        text(x+name_end+(j+1)*metric_width-16,570,SHORT_LABELS.get(label,label),48,MUTED,True,'rt',limit=metric_width-20,min_size=28)
                 for i,row in enumerate(rows):
                     if progress < (i+1)/max(len(rows),1)*.65:continue
                     x,y=row_slot(i)
