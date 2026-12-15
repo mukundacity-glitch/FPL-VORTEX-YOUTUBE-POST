@@ -1292,7 +1292,25 @@ def _patch_final_audit_runtime_bindings(payload: dict) -> None:
     new = '_known = set(dir(builtins)) | {"get_ipython", "display", "_vx_day2_math", "_vx_season_start", "_vx_season_end"}'
     if source.count(old) != 1:
         raise RuntimeError("Day 2 final audit namespace anchor changed")
-    _set_cell_source(cell, source.replace(old, new, 1))
+    source = source.replace(old, new, 1)
+    # Ownership Pressure delegates its HTML to the approved renderer, passes
+    # the common page CSS and receives pinned fonts from install_visual_polish.
+    # It no longer embeds the legacy Google Fonts link in its notebook cell.
+    old_fonts = (
+        '    if "family=Bebas+Neue&family=Montserrat" not in _src:\n'
+        '        raise RuntimeError(f"Final audit failed: cell {_idx} is missing the shared Bebas Neue / Montserrat font import.")'
+    )
+    new_fonts = (
+        '    if _idx == 9:\n'
+        '        for _token in ("from day2.ownership_attack import render as _vx_mkt_render", "_vx_mkt_render(", "vx_page_header_html(", "vx_page_footer_html("):\n'
+        '            if _src.count(_token) != 1:\n'
+        '                raise RuntimeError(f"Final audit failed: Ownership Pressure shared renderer contract missing {_token!r}")\n'
+        '    elif "family=Bebas+Neue&family=Montserrat" not in _src:\n'
+        '        raise RuntimeError(f"Final audit failed: cell {_idx} is missing the shared Bebas Neue / Montserrat font import.")'
+    )
+    if source.count(old_fonts) != 1:
+        raise RuntimeError("Day 2 final audit shared-font anchor changed")
+    _set_cell_source(cell, source.replace(old_fonts, new_fonts, 1))
 
 
 def verify_final_audit(payload: dict, notebook_path: Path) -> None:
