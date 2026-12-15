@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       render_profile:
-        description: 'Draft 480p / 10 FPS or Final native 4K / 30 FPS (uses saved master script)'
+        description: 'Draft 480p / 10 FPS private YouTube review or Final native 4K / 30 FPS private delivery (uses saved master script)'
         required: true
         type: choice
         default: draft
@@ -158,9 +158,10 @@ jobs:
             --work "$RUNNER_TEMP/studio-video" \
             --design .studio-master-data/design_system/premium_4k \
             --media-root .
-      - name: Verify and deliver reviewed final MP4 to YouTube privately
-        if: github.event_name == 'workflow_dispatch' && inputs.render_profile == 'final'
+      - name: Deliver MP4 to verified private YouTube channel before cleanup
+        if: github.event_name == 'workflow_dispatch'
         env:
+          STUDIO_DELIVERY_PROFILE: ${{ inputs.render_profile }}
           STUDIO_RELEASE_APPROVAL: ${{ secrets.STUDIO_RELEASE_APPROVAL }}
           STUDIO_UPLOAD_JOURNAL: ${{ secrets.STUDIO_UPLOAD_JOURNAL }}
           STUDIO_SAVE_TOKEN: ${{ secrets.STUDIO_SCRIPT_SAVE_TOKEN }}
@@ -171,10 +172,14 @@ jobs:
           GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
           GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
         run: |
+          args=()
+          if [[ "$STUDIO_DELIVERY_PROFILE" == draft ]]; then
+            args+=(--draft-review)
+          fi
           python -m video_studio.private_delivery \
             --episode "$RUNNER_TEMP/studio-episode.json" \
             --bindings "$RUNNER_TEMP/studio-model-bindings.json" \
-            --work "$RUNNER_TEMP/studio-video"
+            --work "$RUNNER_TEMP/studio-video" "${args[@]}"
       - name: Remove private working file
         if: always() && github.event_name == 'workflow_dispatch'
         run: |
