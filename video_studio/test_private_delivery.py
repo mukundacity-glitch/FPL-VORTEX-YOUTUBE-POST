@@ -21,7 +21,7 @@ class PrivateDeliveryTests(unittest.TestCase):
                        'ambiguous_players':[]} for s in order]}
         self.approval={'identity':review_identity(self.episode,self.bindings),
                        'checks':{key:True for key in REVIEW_FLAGS}}
-        self.receipt={'identity':self.approval['identity']}
+        self.receipt={'identity':self.approval['identity'],'renderer_revision':'a'*64}
         self.journal={}
         self.api=Mock()
         self.channel=Mock(return_value={'id':'channel'})
@@ -82,6 +82,19 @@ class PrivateDeliveryTests(unittest.TestCase):
         self.assertEqual(self.deliver_draft(),'abcdefghijk')
         self.assertEqual(self.insert.call_count,1)
         self.assertEqual(self.confirm.call_count,2)
+
+    @patch('video_studio.private_delivery.checked_draft',return_value='b'*64)
+    def test_corrected_renderer_does_not_reuse_old_draft(self,check):
+        self.episode['render_profile']['name']='draft'
+        self.receipt['identity']=review_identity(self.episode,self.bindings)
+        self.deliver_draft()
+        self.receipt['renderer_revision']='c'*64
+        self.insert.return_value='bcdefghijkl'
+        self.assertEqual(self.deliver_draft(),'bcdefghijkl')
+        self.assertEqual(self.insert.call_count,2)
+        self.assertEqual(len(self.journal),2)
+        self.deliver_draft()
+        self.assertEqual(self.insert.call_count,2)
 
     def test_draft_rejects_final_and_incomplete_scene_receipt(self):
         with self.assertRaisesRegex(ValueError,'draft profile'):
