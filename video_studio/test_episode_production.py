@@ -105,7 +105,7 @@ class EpisodeProductionTests(unittest.TestCase):
             for source,fields in FIELDS.items():
                 is_team=source in ('TEAM_STATS','GAME_STATE')
                 rows=[dict(name=f'Example {i}',**({'team_id':1} if is_team else {'player_id':i}),
-                           **{field:12.34 for field,_,_ in fields}) for i in range(1,17)]
+                           **{field:(12345 if field in ('transfers_in','net_transfers') else 12.34) for field,_,_ in fields}) for i in range(1,17)]
                 data={'rows':rows,'weeks':[16,17,18,19,20,21],'settled_gameweeks':[14]}
                 image=renderer.render('team_stats',{'type':'report','source':source,'data':data},1.)
                 self.assertEqual(image.size,(3840,2160))
