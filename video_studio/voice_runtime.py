@@ -39,9 +39,23 @@ def speech_module():
     return module
 
 
-def prepare_voice(text,bootstrap,player_ids):
+def prepare_voice_review(text,bootstrap,player_ids,*,draft=False):
+    """Drafts are for listening review; finals still require exact validation.
+
+    Never log unresolved tokens, which may contain privately saved narration.
+    Do not invent replacements or switch speakers for unresolved tokens.
+    """
     mod=speech_module()
     result=mod.prepare_tts(text,bootstrap,player_ids)
-    if not result['validation_passed']:
+    cleaned=result['tts_cleaned_narration']
+    if not isinstance(cleaned,str) or not cleaned.strip():
+        raise ValueError('Narration normalization produced empty text')
+    unresolved=result['unresolved_tokens']
+    passed=result['validation_passed'] is True and not unresolved
+    if not passed and not draft:
         raise ValueError('Approved narration pronunciation validation failed')
-    return result['tts_cleaned_narration']
+    return cleaned, {'validation_passed':passed,'unresolved_count':len(unresolved)}
+
+
+def prepare_voice(text,bootstrap,player_ids):
+    return prepare_voice_review(text,bootstrap,player_ids)[0]
