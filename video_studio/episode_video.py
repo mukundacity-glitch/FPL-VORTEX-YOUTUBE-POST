@@ -97,7 +97,7 @@ def encode_scene(renderer, section, panels, audio, directory, seconds):
     lengths=intervals(seconds,len(panels),fps)
     manifest=[];n=0
     for panel,length in zip(panels,lengths):
-        for progress,hold in stage_times(length,fps,panel['type'] in ('player','report','shot_heatmap','next6_fixtures')):
+        for progress,hold in stage_times(length,fps,panel['type'] in ('player','report','shot_heatmap','next6_fixtures','transfer_market')):
             if hold<=0:continue
             frame=directory/f'frame-{n:05d}.png';n+=1
             renderer.render(section,panel,progress).save(frame,format='PNG')
