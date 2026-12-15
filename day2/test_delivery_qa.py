@@ -108,5 +108,42 @@ class RealConcatTests(unittest.TestCase):
             self.assertLessEqual(receipt["cadence_discontinuities"], 1)
 
 
+    def test_full_4k_media_pipeline(self):
+        from unittest.mock import patch
+        from day2.media import integrate_media, PROGRAM_NAME, FINAL_NAME
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            assets = root / "assets"
+            for folder in (assets, root / "MP4", root / "MP3", root / "Data"):
+                folder.mkdir()
+            def run(*args):
+                subprocess.run(["ffmpeg", "-y", "-v", "error", *map(str, args)],
+                               check=True, capture_output=True)
+            def video(path, size, duration, frequency):
+                run("-f", "lavfi", "-i", f"color=c=navy:s={size}:r=30",
+                    "-f", "lavfi", "-i", f"sine=frequency={frequency}:sample_rate=48000",
+                    "-t", duration, "-c:v", "libx264", "-preset", "ultrafast",
+                    "-threads", "2", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                    "-ar", "48000", "-ac", "2", path)
+            video(root / "MP4" / PROGRAM_NAME, "3840x2160", "24", 440)
+            video(assets / "opening.mp4", "854x480", "2.13", 660)
+            for name, frequency in (("Background_music.mp3", 220), ("outro.mp3", 330)):
+                run("-f", "lavfi", "-i", f"sine=frequency={frequency}:sample_rate=48000",
+                    "-t", "8", "-c:a", "libmp3lame", "-ac", "2", assets / name)
+            with patch.dict("os.environ", {"DAY2_QUALITY": "final", "RUNNER_TEMP": str(root)}):
+                report = integrate_media(root, assets)
+            self.assertTrue(report["passed"])
+            self.assertTrue(report["final"]["program_video_stream_copy"])
+            self.assertEqual(report["final"]["resolution"], [3840, 2160])
+            self.assertEqual(report["final"]["fps"], 30)
+            self.assertEqual(report["outro_music"]["excerpt_duration"], 6)
+            self.assertLessEqual(report["final"]["loudness"]["true_peak_dbtp"], -1)
+            self.assertAlmostEqual(report["program"]["narration_loudness"]["normalized_lufs"], -18, delta=.8)
+            receipt = verify_delivery(root / "MP4" / FINAL_NAME, SPECS["final"])
+            self.assertEqual(receipt["nominal_fps"], 30)
+            self.assertGreater(receipt["packet_count"], 720)
+
+
 if __name__ == "__main__":
     unittest.main()
