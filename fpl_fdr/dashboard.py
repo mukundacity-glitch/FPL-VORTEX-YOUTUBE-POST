@@ -6,7 +6,7 @@ from pathlib import Path
 
 DASHBOARD_NAME = "FPL-FDR.html"
 TABS = (("01-full-season","Full FDR"),("02-rotation-fdr","Rotation FDR"),
-        ("03-all-competitions","All competitions"),("04-pl-six-gw","PL next 6 GWs"))
+        ("03-all-competitions","All competitions"),("04-pl-six-gw","PL next 6 GWs"),("05-market-intelligence","Market intelligence"))
 
 def build(documents, output, captions):
     """Reuse the existing responsive table markup and share the generated PNGs."""
