@@ -14,11 +14,35 @@ from pathlib import Path
 import re
 import subprocess
 
-from video_studio.episode_boards import BoardRenderer, scene_panels
+from video_studio.episode_boards import BoardRenderer, scene_panels, TITLES, FIELDS, ranked_rows
 from video_studio.media_packager import assemble, probe, stream, duration, run
 from video_studio.narration_settings import narration_contract
 from video_studio.voice_runtime import prepare_voice_review
-from video_studio.release_contract import require_release,review_identity
+from video_studio.release_contract import require_release,review_identity,digest_json
+
+
+def renderer_revision():
+    """Bind draft delivery to Studio production code, not unrelated repo commits."""
+    root=Path(__file__).resolve().parent
+    return digest_json({p.name:hashlib.sha256(p.read_bytes()).hexdigest()
+                        for p in sorted(root.glob('*.py')) if not p.name.startswith('test_')})
+
+
+def verify_scene_coverage(episode, plans):
+    """Reject a nominally complete episode containing placeholder/missing rows."""
+    if tuple(episode['script_order'])!=tuple(TITLES) or [p['section'] for p in plans]!=list(TITLES):
+        raise ValueError('Locked twelve chapter coverage incomplete')
+    for plan in plans:
+        for panel in plan['panels']:
+            if panel['type']=='unavailable':
+                raise ValueError('Required verified scene evidence missing')
+            if panel['type']=='report' and panel['source'] in FIELDS:
+                rows=ranked_rows(panel['data'])
+                if len(rows)!=16 or any(
+                    not isinstance(row.get(field),(int,float)) or isinstance(row.get(field),bool)
+                    or not math.isfinite(row[field])
+                    for row in rows for field,_,_ in FIELDS[panel['source']]):
+                    raise ValueError('Ranked board lacks sixteen complete verified rows')
 
 
 async def speech(text, settings, target):
@@ -129,6 +153,7 @@ def render_episode(episode,bindings,work,design,media_root,*,speak=speech,approv
     work.mkdir(parents=True,exist_ok=False)
     renderer=BoardRenderer(episode,bindings,design,Path(media_root)/'1.png')
     plans=scene_panels(episode,bindings)
+    verify_scene_coverage(episode,plans)
     clips=[];audit=[];body_clock=0.
     for i,plan in enumerate(plans):
         section=plan['section'];item=episode['sections'][section]
@@ -150,6 +175,10 @@ def render_episode(episode,bindings,work,design,media_root,*,speak=speech,approv
         actual=duration(probe(clip))
         audit.append({'section':section,'speech_seconds':measured,'scene_seconds':actual,
                       'word_boundary_count':len(cues),'requested_window':desired,
+                      'source_narration_sha256':hashlib.sha256(item['script'].encode('utf-8')).hexdigest(),
+                      'tts_input_sha256':hashlib.sha256(spoken.encode('utf-8')).hexdigest(),
+                      'tts_boundaries_sha256':digest_json(cues),
+                      'audio_sha256':hashlib.sha256(audio.read_bytes()).hexdigest(),
                       'voice_review':voice_review,
                       'body_start':body_clock,'panel_count':len(plan['panels']),
                       'unresolved_directions':list(item['unresolved'])})
@@ -162,6 +191,7 @@ def render_episode(episode,bindings,work,design,media_root,*,speak=speech,approv
         digest=hashlib.file_digest(handle,'sha256').hexdigest()
     report.update({'sha256':digest,
         'scenes':audit,'identity':review_identity(episode,bindings),
+        'renderer_revision':renderer_revision(),
         'status':'final_rendered_not_published' if final else 'draft_rendered_not_published'})
     (work/'render-receipt.json').write_text(json.dumps(report,indent=2,allow_nan=False))
     return report
