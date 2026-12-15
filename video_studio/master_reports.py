@@ -57,7 +57,7 @@ def complete_metric(item):
     return value if item['covered']==item['matches'] and item['matches']>0 and eligible_number(value) else None
 
 
-def report_rows(rows, field, count=5):
+def report_rows(rows, field, count=16):
     eligible=[r for r in rows if eligible_number(r.get(field))]
     return sorted(eligible,key=lambda r:(-r[field],r.get('player_id',r.get('team_id',0))))[:count]
 
@@ -135,9 +135,9 @@ def build_reports(document, players=None, clubs=None, *, observation_commit=None
                 raise ValueError('Duplicate observed club')
             provenance=dict(settled_gameweeks=history,generated_at=pm['generated_at'],
                             observation_commit=observation_commit)
-            reports['TEAM_STATS']=dict(rows=report_rows(teams,'fpl_points_per_match'),**provenance)
-            reports['xG']=dict(rows=report_rows(xg,'expected_goals_per90'),**provenance)
-            reports['DEFCON']=dict(rows=report_rows(dc,'defcon_hit_pct'),**provenance)
+            reports['TEAM_STATS']=dict(rows=report_rows(teams,'fpl_points_per_match'),all_rows=teams,**provenance)
+            reports['xG']=dict(rows=report_rows(xg,'expected_goals_per90'),all_rows=xg,**provenance)
+            reports['DEFCON']=dict(rows=report_rows(dc,'defcon_hit_pct'),all_rows=dc,**provenance)
             # Market is still sourced from the current canonical edition. Do not mix
             # older transfer counts into that snapshot.
     for key in ('TEAM_STATS','xG','DEFCON'):
