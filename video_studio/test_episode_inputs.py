@@ -98,3 +98,19 @@ class InputTests(unittest.TestCase):
 
     def test_intro_brief_identity_rejected(self):
         with self.assertRaises(ValueError): self.build(intro_brief=self.secret)
+
+    def test_misplaced_report_keeps_original_sequence(self):
+        plan = self.build('Game State Analysis: time spent winning.',
+                          review='Opponent Exploit Matrix', final='Good luck!',
+                          report_scripts={'game_state':'Top xPts for the next six gameweeks'})
+        self.assertEqual(plan['script_order'], ['intro', 'review', 'game_state', 'final'])
+        self.assertEqual(plan['report_order'], ['GAME_STATE', 'OPPONENT_EXPLOIT', 'NEXT6_XPTS'])
+        self.assertEqual(plan['report_scripts']['GAME_STATE'], plan['scripts']['intro'])
+        self.assertIsNone(plan['review'])
+        self.assertEqual(plan['scene_routes'][0]['data_sources'], ['GAME_STATE'])
+
+    def test_misplaced_manager_review(self):
+        plan = self.build('My squad and my bench.', review='')
+        self.assertEqual(plan['review']['points'], 55)
+        self.assertEqual(plan['script_order'], ['intro'])
+        self.assertEqual(plan['scene_routes'][0]['data_sources'], ['MANAGER_REVIEW'])

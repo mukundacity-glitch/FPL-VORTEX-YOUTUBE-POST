@@ -68,7 +68,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Test input and identity boundary
-        run: python -m unittest video_studio.test_episode_inputs -v
+        run: python -m unittest video_studio.test_episode_inputs video_studio.test_scene_routing -v
       - name: Prepare private input manifest (no artifact or publication)
         env:
           STUDIO_FPL_MANAGER_ID: ${{ secrets.STUDIO_FPL_MANAGER_ID }}

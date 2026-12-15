@@ -6,6 +6,7 @@ import os
 import re
 import urllib.request
 from pathlib import Path
+from video_studio.scene_routing import route_episode
 
 API = 'https://fantasy.premierleague.com/api/'
 # User-approved public FPL entry reference; never include in render metadata.
@@ -72,9 +73,11 @@ def build_episode(manager_id, intro='', review='', final='', *, intro_brief='', 
     scripts = {key: value for key, value in validated.items() if value}
     if not scripts:
         raise NoSectionsError('Enter at least one section before running Studio.')
-    report_scripts = {section: scripts[key] for key, section in zip(REPORT_SCRIPT_FIELDS, SECTIONS) if key in scripts}
     now = now or dt.datetime.now(dt.timezone.utc)
     bootstrap = get('bootstrap-static/')
+    routing = route_episode(scripts, dict(zip(REPORT_SCRIPT_FIELDS, SECTIONS)), bootstrap['elements'])
+    # Keep the legacy per-report lookup; scene_routes retains every occurrence.
+    report_scripts = {source: scripts[sections[0]] for source, sections in routing['report_script_sections'].items()}
     events = bootstrap['events']
     def deadline(e):
         return dt.datetime.fromisoformat(e['deadline_time'].replace('Z', '+00:00'))
@@ -83,7 +86,7 @@ def build_episode(manager_id, intro='', review='', final='', *, intro_brief='', 
         raise ValueError('No upcoming FPL deadline.')
     gw = integer(future[0]['id'])
     review_data = None
-    if 'review' in scripts:
+    if routing['needs_manager_review']:
         history = get(f'entry/{manager_id}/history/')['current']
         history = sorted((h for h in history if type(h.get('event')) is int and h['event'] < gw), key=lambda h: h['event'])
         if not history or len({h['event'] for h in history}) != len(history):
@@ -115,7 +118,7 @@ def build_episode(manager_id, intro='', review='', final='', *, intro_brief='', 
                        'transfer_cost': integer(current.get('event_transfers_cost'), nullable=True), 'squad': players}
     # No entry ID, manager name, team name, profile URL, raw payload or token survives.
     return {'schema': 'studio-episode-input-v1', 'target_gameweek': gw, 'scripts': scripts,
-            'review': review_data, 'report_order': list(report_scripts),
+            'review': review_data, **routing,
             'script_order': list(scripts), 'report_scripts': report_scripts,
             'commentary_mode': 'manual', 'voice': 'en-GB-RyanNeural',
             'status': 'inputs_prepared_not_rendered'}
