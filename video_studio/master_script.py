@@ -179,6 +179,10 @@ def parse_master_script(text):
                 sections[current].setdefault('ANIMATION', []).extend(cues)
                 line = INLINE_CUE.sub('', line).strip()
                 if not line:
+                    # A standalone bracketed cue starts a production block;
+                    # inline cues within narration do not change the block.
+                    block = 'GRAPHICS'
+                    sections[current].setdefault(block, []).extend(cues)
                     continue
         label = re.fullmatch(r'\s*(?:#{1,6}\s*)?\[([^]]+)\]\s*', line)
         inline = LABEL.match(line) or LABEL.match(label_line(line))
