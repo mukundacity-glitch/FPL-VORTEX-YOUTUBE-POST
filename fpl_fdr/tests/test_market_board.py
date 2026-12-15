@@ -37,7 +37,9 @@ class MarketBoardTests(unittest.TestCase):
         self.assertEqual(sum(r["goals"] is not None for r in board["rows"]),2)
         self.assertIsNone(board["matches"][1]["estimate"])
         text=caption(board,self.config["presentation"])
-        self.assertIn("1/10 FIXTURES COVERED",text)
+        self.assertIn("1/10 fixtures covered",text)
+        self.assertIn("projected goals",text)
+        self.assertNotIn("PROJ GOALS",text)
         self.assertEqual(text.count("#"),3)
         self.assertLessEqual(len(text),280)
 
