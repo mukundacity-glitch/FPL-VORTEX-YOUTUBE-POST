@@ -50,7 +50,10 @@ def verify_streams(streams, expected, packets, *, max_seams=MAX_SEAMS):
         raise RuntimeError("Day 2 video contains excessive cadence discontinuities")
     # A genuinely different rate (including 29.97 instead of 30) drifts
     # throughout each segment; integer timestamp rounding does not accumulate.
-    if abs(regular_error) > jitter * (seams + 1):
+    # Sub-millisecond offsets at known joins are indistinguishable from
+    # timestamp rounding. Budget for all permitted joins, even if an offset
+    # was too small to count as a discontinuity above.
+    if abs(regular_error) > jitter * (max_seams + 1):
         raise RuntimeError("Day 2 video presentation cadence differs from its configured rate")
     return {"nominal_fps": float(fps), "average_fps": float(average),
             "packet_count": len(pts), "cadence_discontinuities": seams}
