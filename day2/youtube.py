@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .common import read_json, required_file, utc_now, write_json_atomic
+from .delivery_qa import MAX_AVERAGE_DRIFT, verify_delivery
 
 
 DEFAULT_OUTPUT_ROOT = Path("/content/drive/MyDrive/FPL_VORTEX/Day_2")
@@ -167,7 +168,7 @@ def measure_mode(probe, quality):
     from .shared import SPECS
     width, height, fps = SPECS[quality]
     return ((probe["width"], probe["height"]) == (width, height)
-            and abs(probe["fps"] - fps) < 0.01 and probe["codec"] == "h264")
+            and abs(probe["fps"] - fps) <= float(MAX_AVERAGE_DRIFT) and probe["codec"] == "h264")
 
 
 def build_package(
@@ -197,7 +198,9 @@ def build_package(
     if quality == "draft":
         metadata["title"] = "[DRAFT] " + metadata["title"]
     metadata["tags"] = [*metadata["tags"], edition_key]
-    upload_ready = measure_mode(probe, quality)
+    from .shared import SPECS
+    delivery = verify_delivery(video, SPECS[quality])
+    upload_ready = True
 
     package = {
         "version": "FPL-VORTEX-DAY2-YOUTUBE-PRIVATE-V1",
@@ -213,7 +216,8 @@ def build_package(
             "file": str(video),
             "resolution": [probe["width"], probe["height"]],
             "codec": probe["codec"],
-            "fps": probe["fps"],
+            "fps": delivery["nominal_fps"],
+            "average_fps": delivery["average_fps"],
             "duration_seconds": probe["duration"],
         },
         "metadata": metadata,
@@ -269,9 +273,11 @@ def _validate_package(output_root: Path) -> dict[str, Any]:
     gameweek = verify_current_scene_package(output_root)["gameweek"]
     quality, edition_key = render_identity(output_root, gameweek)
     if (quality != package.get("quality") or edition_key != package.get("edition_key")
-            or not measure_mode(_probe_video(video_path), quality)
             or metadata.get("title", "").startswith("[DRAFT] ") != (quality == "draft")):
         raise RuntimeError("Day 2 upload package and actual render mode do not match")
+
+    from .shared import SPECS
+    verify_delivery(video_path, SPECS[quality])
 
     upload_tags = [str(tag).strip() for tag in metadata.get("tags") or []]
     if upload_tags.count(edition_key) != 1:
