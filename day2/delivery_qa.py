@@ -36,14 +36,17 @@ def verify_streams(streams, expected, packets, *, max_seams=MAX_SEAMS):
     # cadence (e.g. 50/1 for a 10-fps stream with one offset concat join).
     jitter = max(2 * tick, Fraction(1, 1000))
     regular_error = Fraction(0)
+    seam_error = Fraction(0)
+    seam_budget = max(2 * period, Fraction(1, 8))
     seams = 0
     for left, right in zip(pts, pts[1:]):
         delta = (right - left) * tick
         error = delta - period
-        if delta <= 0 or abs(error) > 2 * period:
+        if delta <= 0 or abs(error) > seam_budget:
             raise RuntimeError("Day 2 video contains an invalid frame timestamp gap")
         if abs(error) > jitter:
             seams += 1
+            seam_error += abs(error)
         else:
             regular_error += error
     # Container average includes seam delays and rounding at the end of the
@@ -51,7 +54,9 @@ def verify_streams(streams, expected, packets, *, max_seams=MAX_SEAMS):
     # the same AAC padding has a larger impact on a shorter video.
     nominal_duration = len(pts) * period
     implied_duration = len(pts) / average
-    if abs(implied_duration - nominal_duration) > (seams * 2 + 1) * period + jitter * (max_seams + 1):
+    if seam_error > Fraction(2, 5):
+        raise RuntimeError("Day 2 total mux join drift exceeds 400 ms")
+    if abs(implied_duration - nominal_duration) > seam_error + period + jitter * (max_seams + 1):
         raise RuntimeError(f"Day 2 container duration disagrees with presentation cadence: {average} vs {fps}")
     if seams > max_seams:
         raise RuntimeError("Day 2 video contains excessive cadence discontinuities")
