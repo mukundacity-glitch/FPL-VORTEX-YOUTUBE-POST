@@ -51,6 +51,20 @@ class DeliveryRateTests(unittest.TestCase):
                 packet["pts"] += 72  # 0.8 ms at a 90 kHz timescale
         self.assertEqual(verify_streams(streams, SPECS["final"], pts)["nominal_fps"], 30)
 
+    def test_short_4k_container_average_tracks_real_join_padding(self):
+        streams, pts = fixture()
+        pts = [{"pts": i * 3000 + (7920 if i >= 64 else 0)} for i in range(784)]
+        streams[0]["nb_frames"] = str(len(pts))
+        streams[0]["avg_frame_rate"] = "294000/9833"
+        result = verify_streams(streams, SPECS["final"], pts)
+        self.assertEqual(result["cadence_discontinuities"], 1)
+        self.assertEqual(result["nominal_fps"], 30)
+        # The same average without a corresponding seam is not accepted.
+        for p in pts[64:]:
+            p["pts"] -= 7920
+        with self.assertRaises(RuntimeError):
+            verify_streams(streams, SPECS["final"], pts)
+
     def test_bad_rates_rejected(self):
         for rate in ("24", "30000/1001", "60"):
             streams, pts = fixture(rate=rate)
