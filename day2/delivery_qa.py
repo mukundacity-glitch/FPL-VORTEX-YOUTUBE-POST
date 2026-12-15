@@ -1,12 +1,14 @@
-"""Day 2 delivery gate: verify nominal cadence separately from container average."""
+"""Day 2 delivery: validate actual video presentation cadence after stream-copy joins."""
+import json
+import subprocess
 from fractions import Fraction
 
-# MPEG-TS concatenation uses segment duration including AAC packet padding.
-# Permit only small mux timing drift, not alternate delivery frame rates.
-MAX_AVERAGE_DRIFT = Fraction(1, 50)
+# The existing notebook master gate permits 0.05 fps of mux timing drift.
+MAX_AVERAGE_DRIFT = Fraction(1, 20)
+MAX_SEAMS = 6  # five joins within six scenes, plus the shared opening
 
 
-def verify_streams(streams, expected):
+def verify_streams(streams, expected, packets, *, max_seams=MAX_SEAMS):
     width, height, fps = expected
     video = [s for s in streams if s.get("codec_type") == "video"]
     audio = [s for s in streams if s.get("codec_type") == "audio"]
@@ -18,10 +20,48 @@ def verify_streams(streams, expected):
     if audio[0].get("codec_name") != "aac":
         raise RuntimeError("Day 2 delivery requires AAC audio")
     try:
-        nominal = Fraction(v["r_frame_rate"])
         average = Fraction(v["avg_frame_rate"])
+        tick = Fraction(v["time_base"])
+        pts = sorted(int(p["pts"]) for p in packets)
     except (KeyError, TypeError, ValueError, ZeroDivisionError) as error:
-        raise RuntimeError("Day 2 delivery frame-rate metadata is invalid") from error
-    if nominal != fps or average <= 0 or abs(average - fps) > MAX_AVERAGE_DRIFT:
-        raise RuntimeError(f"Day 2 cadence mismatch: nominal={nominal}, average={average}, expected={fps}")
-    return {"nominal_fps": float(nominal), "average_fps": float(average)}
+        raise RuntimeError("Day 2 delivery frame timing is invalid") from error
+    if tick <= 0 or average <= 0 or abs(average - fps) > MAX_AVERAGE_DRIFT:
+        raise RuntimeError(f"Day 2 average cadence mismatch: {average} vs {fps}")
+    if len(pts) < fps * 2:
+        raise RuntimeError("Day 2 delivery has insufficient video packets")
+    if v.get("nb_frames") not in (None, "N/A") and int(v["nb_frames"]) != len(pts):
+        raise RuntimeError("Day 2 video packet count disagrees with its container")
+    period = Fraction(1, fps)
+    # r_frame_rate is a guessed base rate, not necessarily the presentation
+    # cadence (e.g. 50/1 for a 10-fps stream with one offset concat join).
+    jitter = max(2 * tick, Fraction(1, 1000))
+    regular_error = Fraction(0)
+    seams = 0
+    for left, right in zip(pts, pts[1:]):
+        delta = (right - left) * tick
+        error = delta - period
+        if delta <= 0 or abs(error) > 2 * period:
+            raise RuntimeError("Day 2 video contains an invalid frame timestamp gap")
+        if abs(error) > jitter:
+            seams += 1
+        else:
+            regular_error += error
+    if seams > max_seams:
+        raise RuntimeError("Day 2 video contains excessive cadence discontinuities")
+    # A genuinely different rate (including 29.97 instead of 30) drifts
+    # throughout each segment; integer timestamp rounding does not accumulate.
+    if abs(regular_error) > jitter * (seams + 1):
+        raise RuntimeError("Day 2 video presentation cadence differs from its configured rate")
+    return {"nominal_fps": float(fps), "average_fps": float(average),
+            "packet_count": len(pts), "cadence_discontinuities": seams}
+
+
+def verify_delivery(path, expected, *, max_seams=MAX_SEAMS):
+    """Probe the actual file, including all presentation timestamps, without decoding."""
+    def probe(*args):
+        return json.loads(subprocess.check_output(
+            ["ffprobe", "-v", "error", *args, "-of", "json", str(path)], text=True))
+    streams = probe("-show_streams")["streams"]
+    packets = probe("-select_streams", "v:0", "-show_packets",
+                    "-show_entries", "packet=pts")["packets"]
+    return verify_streams(streams, expected, packets, max_seams=max_seams)
