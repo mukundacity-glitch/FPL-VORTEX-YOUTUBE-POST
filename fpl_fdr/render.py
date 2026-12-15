@@ -634,6 +634,52 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
                   const table=scroll.querySelector('table');
                   if(!table || !table.tBodies[0].rows.length)return;
                   const n=table.tBodies[0].rows.length;
+                  if(sheet.classList.contains('pl-six')){
+                    // Use the inner scroll dimensions, not the full canvas or a
+                    // percentage table height (which also includes its padding).
+                    const w=scroll.clientWidth-16;
+                    table.style.width=w+'px';
+                    table.style.minWidth='0';
+                    table.style.maxWidth=w+'px';
+                    table.style.height='auto';
+                    table.style.tableLayout='fixed';
+                    table.style.borderSpacing='3px';
+                    table.parentElement.style.height='auto';
+                    const cols=[...table.querySelectorAll('col')];
+                    const club=Math.floor(w*.095), summary=Math.floor(w*.032);
+                    const metrics=cols.length-5;
+                    const cell=Math.floor((w-club-4*summary-(cols.length+2)*3-12)/Math.max(1,metrics));
+                    cols.forEach((col,i)=>col.style.width=(i===0?club:i>=cols.length-4?summary:cell)+'px');
+                    for(const th of table.tHead.querySelectorAll('th')){
+                      th.style.minWidth='0';th.style.width='auto';
+                      th.style.whiteSpace='normal';th.style.fontSize='29px';
+                      th.style.padding='3px 0';
+                    }
+                    const head=table.tHead.getBoundingClientRect().height;
+                    const row=Math.min(145,Math.floor((scroll.clientHeight-head-(n+4)*3-36)/n));
+                    if(row<65)throw new Error('Six-GW table insufficient readable row space');
+                    for(const tr of table.tBodies[0].rows){
+                      tr.style.height=row+'px';
+                      for(const td of tr.cells){
+                        td.style.minWidth='0';
+                        const cards=[...td.querySelectorAll(':scope > .fixture,:scope > .number')];
+                        const h=Math.floor((row-8-2*Math.max(0,cards.length-1))/Math.max(1,cards.length));
+                        for(const card of cards){
+                          card.style.height=h+'px';card.style.minHeight='0';
+                          card.style.padding='0';card.style.fontSize=Math.min(52,Math.floor(h*.52))+'px';
+                          for(const label of card.querySelectorAll('b,.fdr-value')){
+                            label.style.fontSize=Math.min(43,Math.floor(h*.34))+'px';
+                            label.style.lineHeight='1';
+                          }
+                        }
+                        if(td.classList.contains('avg'))td.style.fontSize='43px';
+                        if(td.classList.contains('team')){
+                          td.style.width='auto';td.style.fontSize='38px';
+                        }
+                      }
+                    }
+                    return;
+                  }
                   const space=parseFloat(getComputedStyle(table).borderSpacing.split(' ').at(-1))||0;
                   const row=Math.floor((scroll.clientHeight-table.tHead.getBoundingClientRect().height-(n+3)*space-14)/n);
                   if(row>40)sheet.style.setProperty('--fit-row',row+'px');
@@ -697,7 +743,7 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
             overflow = tab.evaluate("""() => [...document.querySelectorAll(
                 '.sheet,.scroll,.team,.fixture,.number,.day-card,.rotation-rest,header>div,.legend,.context,.elite-note,.elite-note>div'
             )].filter(e => e.scrollHeight > e.clientHeight + 2 || e.scrollWidth > e.clientWidth + 2)
-              .map(e => e.tagName + '.' + e.className).slice(0, 5)""")
+               .map(e => e.tagName + '.' + e.className + ' [' + e.scrollWidth + 'x' + e.scrollHeight + ' vs ' + e.clientWidth + 'x' + e.clientHeight + ']').slice(0, 5)""")
             if overflow:
                 raise ValueError(f'Full-club image content overflow: {slug}: {", ".join(overflow)}')
             count=tab.locator('tbody tr[data-team]').count()
