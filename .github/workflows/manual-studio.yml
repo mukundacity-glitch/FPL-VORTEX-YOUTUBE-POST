@@ -14,6 +14,10 @@ on:
         description: 'Master Script - paste all slides here (public-repo input; no confidential data). Leave blank to reuse privately saved script.'
         required: false
         type: string
+  push:
+    branches: [feat/manual-studio-episode-production]
+    paths:
+      - '.github/workflows/manual-studio.yml'
   pull_request:
     paths:
       - 'video_studio/**'
@@ -25,7 +29,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   prepare:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/vortex-manual-studio'
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/vortex-manual-studio')) || (github.event_name == 'push' && github.ref == 'refs/heads/feat/manual-studio-episode-production' && github.event.head_commit.message == 'Studio: one-time saved-script integration smoke')
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -48,10 +52,10 @@ jobs:
       - name: Test input and identity boundary
         run: python -m unittest video_studio.test_episode_inputs video_studio.test_scene_routing video_studio.test_render_contract video_studio.test_master_script video_studio.test_master_script_editor video_studio.test_canonical_bindings video_studio.test_master_player_card video_studio.test_next6_xpts video_studio.test_master_reports video_studio.test_official_assets video_studio.test_production_preflight video_studio.test_episode_production video_studio.test_media_packager video_studio.test_archive_reports video_studio.test_private_delivery video_studio.test_voice_runtime -v
       - name: Select master script and prepare input manifest
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'pull_request'
         env:
           STUDIO_FPL_MANAGER_ID: ${{ secrets.STUDIO_FPL_MANAGER_ID }}
-          STUDIO_RENDER_PROFILE: ${{ inputs.render_profile }}
+          STUDIO_RENDER_PROFILE: ${{ inputs.render_profile || 'draft' }}
           STUDIO_MASTER_SCRIPT: ${{ secrets.STUDIO_MASTER_SCRIPT }}
           STUDIO_SAVE_TOKEN: ${{ secrets.STUDIO_SCRIPT_SAVE_TOKEN }}
         run: |
@@ -105,7 +109,7 @@ jobs:
           main()
           PY
       - name: Read canonical MY-FPL-DATA forecast (read only)
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'pull_request'
         uses: actions/checkout@v7
         with:
           repository: mukundacity-glitch/MY-FPL-DATA
@@ -117,7 +121,7 @@ jobs:
           fetch-depth: 50
           persist-credentials: false
       - name: Read master observation export (read only)
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'pull_request'
         uses: actions/checkout@v7
         with:
           repository: mukundacity-glitch/MY-FPL-DATA
@@ -130,7 +134,7 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Bind verified canonical forecast to scene plan
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'pull_request'
         run: |
           python -m video_studio.canonical_bindings \
             --episode "$RUNNER_TEMP/studio-episode.json" \
@@ -139,7 +143,7 @@ jobs:
             --asset-directory "$RUNNER_TEMP/studio-official-assets" \
             --output "$RUNNER_TEMP/studio-model-bindings.json"
       - name: Render native official-asset player card previews
-        if: github.event_name == 'workflow_dispatch' && inputs.render_profile == 'draft'
+        if: github.event_name != 'pull_request' && (inputs.render_profile || 'draft') == 'draft'
         run: |
           python -m video_studio.production_preflight \
             --episode "$RUNNER_TEMP/studio-episode.json" \
@@ -148,7 +152,7 @@ jobs:
             --design .studio-master-data/design_system/premium_4k \
             --logo 1.png
       - name: Render narrated MP4 in private runner workspace
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'pull_request'
         env:
           STUDIO_RELEASE_APPROVAL: ${{ secrets.STUDIO_RELEASE_APPROVAL }}
         run: |
@@ -176,7 +180,7 @@ jobs:
             --bindings "$RUNNER_TEMP/studio-model-bindings.json" \
             --work "$RUNNER_TEMP/studio-video"
       - name: Remove private working file
-        if: always() && github.event_name == 'workflow_dispatch'
+        if: always() && github.event_name != 'pull_request'
         run: |
           rm -f "$RUNNER_TEMP/studio-episode.json" "$RUNNER_TEMP/studio-model-bindings.json"
           rm -rf "$RUNNER_TEMP/studio-official-assets" "$RUNNER_TEMP/studio-player-previews" "$RUNNER_TEMP/studio-video"
