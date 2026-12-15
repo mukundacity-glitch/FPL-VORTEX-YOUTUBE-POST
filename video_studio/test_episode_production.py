@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from PIL import Image
 from video_studio.episode_boards import scene_panels, TITLES, FIELDS, ranked_rows, row_slot, BoardRenderer
-from video_studio.episode_video import requested_window, intervals, stage_times, encode_scene, safe_failure_summary, verify_scene_coverage
+from video_studio.episode_video import requested_window, intervals, stage_times, encode_scene, safe_failure_summary, verify_scene_coverage, boundary_audit
 from video_studio.media_packager import run, probe, stream, duration
 
 
@@ -44,6 +44,13 @@ class EpisodeProductionTests(unittest.TestCase):
         plan['panels']=[{'type':'unavailable'}]
         with self.assertRaisesRegex(ValueError,'scene evidence missing'):
             verify_scene_coverage(episode,plans)
+
+    def test_exact_ryan_boundary_audit(self):
+        cues=[{'start':0.,'text':'Calvert-'},{'start':.5,'text':'Lewin'},
+              {'start':1.,'text':'5.7'},{'start':1.5,'text':'points'}]
+        self.assertTrue(boundary_audit('Calvert-Lewin, 5.7 points.',cues)['exact_normalized_text_match'])
+        self.assertFalse(boundary_audit('Calvert-Lewin, 5.7 points.',cues[:-1])['exact_normalized_text_match'])
+        self.assertFalse(boundary_audit('Calvert-Lewin, 5.7 points.',list(reversed(cues)))['ordered_boundaries'])
 
     def test_timestamps_and_frame_budget(self):
         self.assertEqual(requested_window({'timing':'00:25–02:25'}),(25,145))
