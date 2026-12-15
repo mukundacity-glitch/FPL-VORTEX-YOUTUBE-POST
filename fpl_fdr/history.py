@@ -221,7 +221,9 @@ class History:
                         continue
                     previous=index.get(fid)
                     if not previous or asof>instant(previous['as_of_utc']):
-                        index[fid]={**entry,'verified_storage_time':created.isoformat()}
+                        index[fid]={**entry,'verified_storage_time':created.isoformat(),
+                                    'official_home_fdr':f.get('team_h_difficulty'),
+                                    'official_away_fdr':f.get('team_a_difficulty')}
                 except (KeyError, ValueError, TypeError, OverflowError):
                     continue
         return index

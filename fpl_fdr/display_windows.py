@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from .schedule import instant
 
-STEMS = ("01-full-season", "02-rotation-fdr", "03-all-competitions")
+STEMS = ("01-full-season", "02-rotation-fdr", "03-all-competitions", "04-pl-six-gw", "05-market-intelligence")
 ET = ZoneInfo("America/New_York")
 NON_MATCH = {"BREAK", "INTERNATIONAL"}
 
@@ -131,3 +131,16 @@ def rotation_view(payload):
     """Original multi-gameweek rotation board; eight future PL matches per club."""
     view, weeks = club_fixture_view(payload, 8)
     return {**view, "rotation_view": True}, weeks
+
+def six_gameweek_view(payload):
+    """Next six official deadline GWs, not six matches; never include cup fixtures."""
+    stamp = instant(payload.get("prediction_as_of_utc") or payload["as_of_utc"])
+    deadlines = [e["id"] for e in payload.get("events", [])
+                 if not e.get("finished") and e.get("deadline_time")
+                 and instant(e["deadline_time"]) > stamp]
+    first = min(deadlines, default=None)
+    weeks = [w for w in sorted(payload["gameweeks"])
+             if first is not None and first <= w < first + 6]
+    rows = [r for r in payload["rows"] if r["gameweek"] in weeks
+            and not r.get("finished") and not r.get("started")]
+    return {**payload, "rows": rows, "pl_six_view": True}, weeks

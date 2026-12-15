@@ -5,6 +5,35 @@ from fpl_fdr.config import load
 
 
 class LightCards(unittest.TestCase):
+    def test_competition_ranks_are_independent(self):
+        import re
+        teams=[{'id':1,'name':'Alpha','short_name':'ALP'},
+               {'id':2,'name':'Beta','short_name':'BET'},
+               {'id':3,'name':'Unknown','short_name':'UNK'}]
+        rows=[]
+        for i,a,d in ((1,1,5),(2,4,1)):
+            rows.append({'team_id':i,'gameweek':16,'fixture_id':i,
+                         'opponent':'OPP','venue':'H','attack_fdr':a,'defence_fdr':d,
+                         'overall_fdr':(a+d)/2,'kickoff':'2026-12-19T15:00:00Z',
+                         'projected_goals':1.5,'cs_probability':.3})
+        payload={'teams':teams,'rows':rows,'gameweeks':[16],'season':'2026-27',
+                 'as_of_utc':'2026-12-15T12:00:00Z','model_version':'test',
+                 'display_next_matches':6}
+        assets={'badges':{},'vortex':'','epl':''}
+        config=load()['presentation']
+        for mode,expected in (('attack',['1','2','3']),('defence',['2','1','3']),
+                              ('overall',['2','1','3'])):
+            with self.subTest(mode=mode):
+                markup=table(payload,[16],assets,config,'calendar',mode)
+                self.assertEqual(re.findall(r'<tr data-team="(\d+)"',markup),expected)
+        doc=page(payload,[16],assets,config,kind='calendar')
+        for mode in ('overall','attack','defence'):
+            self.assertIn(f'data-panel="{mode}"',doc)
+            self.assertIn(f'data-mode="{mode}"',doc)
+        capture=page(payload,[16],assets,config,kind='calendar',capture=True)
+        self.assertNotIn('data-panel="attack"',capture)
+        self.assertEqual(re.findall(r'<tr data-team="(\d+)"',capture),['2','1','3'])
+
     def test_bands(self):
         for metric, pairs in {
             'fdr': [(1,'green'),(2.65,'green'),(2.7,'cyan'),(3.55,'cyan'),(3.6,'grey'),(4.05,'grey'),(4.1,'red'),(5,'red')],
@@ -65,7 +94,7 @@ class LightCards(unittest.TestCase):
         rows.append(dict(rows[13],opponent='DEF',kickoff=(datetime.fromisoformat(rows[13]['kickoff'])+timedelta(days=2)).isoformat()))
         payload={'teams':teams,'rows':rows,'gameweeks':weeks,'season':'2026-27',
                  'as_of_utc':'2026-12-04T18:00:00Z','model_version':'test',
-                 'events':[{'id':gw,'finished':gw<14} for gw in weeks]}
+                 'events':[{'id':gw,'finished':gw<14,'deadline_time':(datetime(2026,8,22,13,tzinfo=timezone.utc)+timedelta(days=7*(gw-1))).isoformat()} for gw in weeks]}
         payload['supplemental_schedule'] = {'events': [
             {'team_codes':['C01'],'type':'EUROPE','competition_code':'UCL',
              'opponent_code':'RMA','opponent':'Real Madrid','venue':'A',
@@ -103,12 +132,24 @@ class LightCards(unittest.TestCase):
             for i, event in enumerate(payload['supplemental_schedule']['events']):
                 event.setdefault('id', 'test-'+str(i))
             tomorrow_output=Path(directory)/'tomorrow'
+            from fpl_fdr.market_board import build as market_build
+            from fpl_fdr.probabilities import score_matrix, summary
+            import numpy as np
+            full=load()
+            m=score_matrix(2.0,.8,0.,full['probability'])
+            s=summary(m)
+            x,y=np.indices(m.shape)
+            quotes={i:{'probabilities':[s['home_win'],s['draw'],s['away_win'],float(m[x+y>2.5].sum())],
+                       'as_of_utc':'2026-12-04T17:55:00Z','books':3} for i in range(1,11)}
+            games=[dict(id=i,event=16,team_h=2*i-1,team_a=2*i,kickoff_time='2026-12-05T15:00:00Z') for i in range(1,11)]
+            payload['market_intelligence']=market_build(teams,[dict(id=16,deadline_time='2026-12-05T13:00:00Z')],games,quotes,datetime(2026,12,4,18,tzinfo=timezone.utc),full)
+            self.assertEqual(payload['market_intelligence']['covered'],10)
             future=export(payload,assets,tomorrow_output,config,tomorrow_only=True)
-            self.assertEqual({x['file'] for x in future},{'01-full-season.png','02-rotation-fdr.png','03-all-competitions.png'})
+            self.assertEqual({x['file'] for x in future},{'01-full-season.png','02-rotation-fdr.png','03-all-competitions.png','04-pl-six-gw.png','05-market-intelligence.png'})
             self.assertEqual(future[0]['weeks'],list(range(1,39)))
             self.assertEqual(future[1]['weeks'],list(range(16,24)))
             self.assertIn('ROTATION FDR',(tomorrow_output/'FPL-FDR.html').read_text())
-            self.assertEqual(len(list(tomorrow_output.glob('*-caption.txt'))),3)
+            self.assertEqual(len(list(tomorrow_output.glob('*-caption.txt'))),5)
             self.assertFalse(list(tomorrow_output.glob('*-hashtags.txt')))
             for caption_path in tomorrow_output.glob('*-caption.txt'):
                 self.assertEqual(caption_path.read_text().count('#'),3)
@@ -142,7 +183,12 @@ class LightCards(unittest.TestCase):
                 browser = play.chromium.launch(**options)
                 dashboard=browser.new_page(viewport={'width':1440,'height':900},accept_downloads=True)
                 dashboard.goto((tomorrow_output/'FPL-FDR.html').resolve().as_uri())
-                self.assertEqual(dashboard.get_by_role('tab').count(),3)
+                self.assertEqual(dashboard.get_by_role('tab').count(),5)
+                dashboard.get_by_role('tab',name='Market intelligence').click()
+                self.assertEqual(dashboard.locator('#panel-05-market-intelligence [data-market-team]').count(),20)
+                self.assertEqual(dashboard.locator('#panel-05-market-intelligence [data-market-match]').count(),10)
+                dashboard.get_by_role('tab',name='PL next 6 GWs').click()
+                self.assertEqual(dashboard.locator('#panel-04-pl-six-gw section[data-panel="overall"] .gw-head').count(),6)
                 dashboard.get_by_role('tab',name='Rotation FDR').click()
                 self.assertTrue(dashboard.locator('#panel-02-rotation-fdr').is_visible())
                 rotation=dashboard.locator('#panel-02-rotation-fdr')
@@ -156,7 +202,13 @@ class LightCards(unittest.TestCase):
                 self.assertTrue(dashboard.locator('#board-02-rotation-fdr-empty-filter').is_visible())
                 dashboard.get_by_role('tab',name='All competitions').click()
                 self.assertTrue(dashboard.locator('#panel-03-all-competitions').is_visible())
-                self.assertEqual(dashboard.locator('#panel-03-all-competitions .competition-slots .gw-head').count(),6)
+                calendar=dashboard.locator('#panel-03-all-competitions')
+                self.assertEqual(calendar.locator('section[data-panel="overall"] .competition-slots .gw-head').count(),6)
+                for mode in ('attack','defence','overall'):
+                    calendar.locator(f'button[data-mode="{mode}"]').click()
+                    self.assertTrue(calendar.locator(f'section[data-panel="{mode}"]').is_visible())
+                    self.assertEqual(calendar.locator('tbody tr:visible').count(),20)
+                self.assertEqual(calendar.locator('button[aria-pressed="true"]').get_attribute('data-mode'),'overall')
                 self.assertIn('|',dashboard.locator('#panel-03-all-competitions .comp-pair').first.inner_text())
                 self.assertTrue(dashboard.locator('#panel-03-all-competitions tbody tr:visible').count() >= 20)
                 dashboard.locator('#share-board').click()

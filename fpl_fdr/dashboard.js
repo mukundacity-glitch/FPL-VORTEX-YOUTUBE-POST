@@ -47,7 +47,8 @@
     document.querySelector('#share-caption').textContent=data[active].caption;
     native.hidden=!navigator.share;
     link.hidden=!(location.protocol==='https:'||location.protocol==='http:');
-    tell('');share.showModal();
+    const mode=document.getElementById('panel-'+active)?.querySelector('[data-mode][aria-pressed="true"]')?.dataset.mode;
+    tell(mode&&mode!=='overall'?'The downloadable PNG is the original overall FDR board, not the selected '+mode+' ranking.':'');share.showModal();
   });
   native.addEventListener('click',nativeShare);
   document.querySelector('#download-board').addEventListener('click',()=>{

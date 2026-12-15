@@ -82,11 +82,18 @@ def archived_report(previous: dict, fixtures: list[dict], boot: dict, config: di
                 continue
             r = {'fixture_id': f['id'], 'gameweek': f['event'], 'home_goals': f['team_h_score'], 'away_goals': f['team_a_score']}
             r.update({'arch_' + k: v for k, v in entry['prediction'].items()})
+            r.update(official_home_fdr=entry.get('official_home_fdr'), official_away_fdr=entry.get('official_away_fdr'), listed_rest=entry.get('listed_rest'), score_intervals=entry.get('score_intervals'))
             rows.append(r)
         except (KeyError, ValueError, TypeError):
             excluded += 1
     completed = sum(bool(f.get('finished')) for f in fixtures)
+    from .provider_benchmark import official_rank_benchmark
+    from .congestion import congestion_report
+    from .uncertainty import interval_coverage
     return {'status':'verified original pre-deadline incumbent forecasts',
+            'provider_benchmark':official_rank_benchmark(rows, config),
+            'congestion':congestion_report(rows),
+            'interval_coverage':interval_coverage(rows),
             'scored_fixtures':len(rows), 'excluded_identity_or_legacy':excluded,
             'completed_fixtures_missing_forecasts':completed-len(rows),
             'metrics':metrics(rows,'arch_',config) if rows else None}
@@ -106,6 +113,7 @@ def forecasts(boot, fixtures, base, state, calibration, report, evaluated, marke
             continue
         fid, gw, home, away = fixture['id'], fixture['event'], fixture['team_h'], fixture['team_a']
         weight, news_applied, market_status = 0., False, 'unavailable'
+        intervals = None
         if fixture.get('finished'):
             record = old.get(fid)
             if not record:
@@ -139,8 +147,10 @@ def forecasts(boot, fixtures, base, state, calibration, report, evaluated, marke
                     size = max(len(matrix), len(market_matrix))
                     matrix = (1 - weight) * np.pad(matrix, ((0,size-len(matrix)),)*2) + weight * np.pad(market_matrix, ((0,size-len(market_matrix)),)*2)
             values = summary(matrix)
+            from .uncertainty import score_intervals
+            intervals = score_intervals(matrix)
             stamp, status = source_stamp, 'current research forecast'
-            ledger[str(fid)] = {'as_of_utc': now.isoformat(), 'prediction': values, 'model_version': config['model_version'], 'market_weight': weight}
+            ledger[str(fid)] = {'as_of_utc': now.isoformat(), 'prediction': values, 'model_version': config['model_version'], 'market_weight': weight, 'score_intervals':intervals}
         for side, other, tid, oid, venue in (('home','away',home,away,'H'),('away','home',away,home,'A')):
             attack = band(values[side+'_xg'], config['probability']['attack_thresholds'])
             defence = band(values[side+'_cs'], config['probability']['defence_thresholds'])
@@ -157,7 +167,9 @@ def forecasts(boot, fixtures, base, state, calibration, report, evaluated, marke
                    'actual_goals_against': fixture.get('team_a_score' if venue == 'H' else 'team_h_score'),
                    'market_as_of_utc': market.get(fid,{}).get('as_of_utc') if weight else None,
                    'official_fdr': fixture.get('team_h_difficulty' if venue == 'H' else 'team_a_difficulty'),
-                   'uncertainty_status': 'No validated credible interval for retained incumbent',
+                   'score_interval':intervals[side] if intervals else None,
+                   'score_interval_level':intervals['level'] if intervals else None,
+                   'uncertainty_status': 'Conditional outcome interval; no validated parameter interval' if intervals else 'No original forecast interval',
                    'rest_status': 'Not applied: complete all-competition rest feed unavailable', 'travel_status': 'not available'}
             if not 0 <= row['cs_probability'] <= 1 or abs(row['win_probability'] + row['draw_probability'] + row['loss_probability'] - 1) > config['probability']['epsilon']:
                 raise ValueError('Forecast probability contract violated')
@@ -260,8 +272,26 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         if old and schedule_data.instant(old['as_of_utc']) >= schedule_data.instant(pair['as_of_utc']):
             continue
         verified_single[fid] = {k:pair[k] for k in ('gameweek','home_team_id','away_team_id','as_of_utc','deadline_utc','kickoff_utc')}
-        verified_single[fid].update(production_model='baseline',model_version=config['model_version'],prediction=pair['base'],verified_storage_time='verified original paired receipt')
+        verified_single[fid].update(production_model='baseline',model_version=config['model_version'],prediction=pair['base'],verified_storage_time='verified original paired receipt',
+                                    official_home_fdr=pair.get('official_home_fdr'), official_away_fdr=pair.get('official_away_fdr'))
     report['archived_forecast_evaluation'] = archived_report({'forecast_ledger':verified_single}, fixture_rows, boot, config)
+    # Calendar GW windows, using only the latest independently verified original
+    # prediction per fixture. Not a six-GW-origin forecast accuracy claim.
+    completed_gws = sorted(e['id'] for e in boot['events'] if e.get('finished'))
+    rolling = {}
+    for span in (5, 10):
+        weeks = completed_gws[-span:]
+        subset = [f for f in fixture_rows if f.get('event') in weeks]
+        rolling[str(span)] = {'weeks':weeks, **archived_report(
+            {'forecast_ledger':verified_single}, subset, boot, config)}
+    report['interval_coverage'] = report['archived_forecast_evaluation']['interval_coverage']
+    (output/'interval_coverage.json').write_text(json.dumps(report['interval_coverage'], indent=2))
+    report['congestion'] = report['archived_forecast_evaluation']['congestion']
+    (output/'congestion_validation.json').write_text(json.dumps(report['congestion'], indent=2))
+    report['provider_benchmark'] = report['archived_forecast_evaluation']['provider_benchmark']
+    (output/'provider_benchmark.json').write_text(json.dumps(report['provider_benchmark'], indent=2))
+    report['rolling_live_accuracy'] = rolling
+    (output/'rolling_live_accuracy.json').write_text(json.dumps(rolling, indent=2))
     forward_report = forward.evaluate(verified_index, fixture_rows, boot, config)
     forward_report['production_promotion_enabled'] = False
     forward_report['history'] = history_report
@@ -338,6 +368,11 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         recorded_at = datetime.now(timezone.utc)
         fresh = not any(f.stale for f in client.feeds.values())
         single_forecasts = single_forecast_archive(fixture_rows, events, ledger_updates, recorded_at, fresh)
+        for row in rows:
+            record = single_forecasts.get(str(row['fixture_id']))
+            if record is not None:
+                side = 'home' if row['venue'] == 'H' else 'away'
+                record.setdefault('listed_rest', {})[side] = {'days':row.get('rest_days'), 'basis':row.get('rest_basis')}
         receipts = {k:{'as_of_utc':client.feeds[k].as_of_utc,**r} for k,r in archive_feeds(client,recorded_at).items()}
         core_receipt = json.loads((inputs/'core_observation.json').read_text())
         if validate_timing(core_receipt) > observation_time(recorded_at):
@@ -378,6 +413,10 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
                'odds_updated_utc':min((r['market_as_of_utc'] for r in rows if r.get('market_as_of_utc')), default=None),
                'market_fixtures_applied':len({r['fixture_id'] for r in rows if r.get('market_weight',0)>0}),
                'stale':any(f.stale for f in client.feeds.values()), 'warnings':warnings+client.errors, 'market_status':market_status}
+    from .market_board import build as build_market_board
+    payload['market_intelligence'] = build_market_board(boot['teams'],boot['events'],fixture_rows,
+        market,recorded_at if not snapshot else now,config)
+    (output/'market_intelligence.json').write_text(json.dumps(payload['market_intelligence'],indent=2))
     (output/'forecasts.json').write_text(json.dumps(payload,indent=2))
     stage('Generate Excel, HTML, images and captions')
     assets = load_assets(client, cache/'assets', boot['teams'], config['presentation'])
@@ -401,7 +440,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     write_source_package(output, Path(__file__).parent)
     checksums = {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(output.iterdir()) if p.is_file() and p.name not in ('manifest.json','run_summary.json','publication.json','drive_receipt.json')}
     (output/'manifest.json').write_text(json.dumps({'model_version':config['model_version'],'season':season,'as_of_utc':source_stamp,'sha256':checksums},indent=2))
-    summary_report = {'status':'generated', 'season':season, 'rows_written':len(rows), 'images':len(images), 'html_views':1 if (output/'FPL-FDR.html').is_file() else 0, 'html_tabs':3 if (output/'FPL-FDR.html').is_file() else 0,
+    summary_report = {'status':'generated', 'season':season, 'rows_written':len(rows), 'images':len(images), 'html_views':1 if (output/'FPL-FDR.html').is_file() else 0, 'html_tabs':len(STEMS) if (output/'FPL-FDR.html').is_file() else 0,
                       'feeds_stale':[name for name,f in client.feeds.items() if f.stale], 'errors':client.errors, 'warnings':warnings,
                       'selected_model':report['selected'], 'forward_promotion_passed':False, 'archive':archive_receipt, 'backtest_fixtures':len(baseline), 'market_fixtures':len(market), 'supplemental_events':len(supplement.get('events',[])), 'schedule_status':schedule_status, 'competition_sources':supplement.get('source_status',{}), 'wall_seconds':round(time.monotonic()-started,2)}
     (output/'run_summary.json').write_text(json.dumps(summary_report,indent=2))
