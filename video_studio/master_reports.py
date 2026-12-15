@@ -62,6 +62,32 @@ def report_rows(rows, field, count=16):
     return sorted(eligible,key=lambda r:(-r[field],r.get('player_id',r.get('team_id',0))))[:count]
 
 
+def chip_squad_view(data, roster):
+    """Read canonical XI and bench, not a new optimizer or a timing recommendation."""
+    if not isinstance(data,dict) or not data.get('squad'):
+        return None
+    squad=data['squad'];xi=data['starting_xi'];bench=data['bench']
+    ids=[p['id'] for p in squad]
+    ordered=[p['id'] for p in xi+bench]
+    if len(ids)!=15 or len(set(ids))!=15 or len(xi)!=11 or len(bench)!=4 or set(ids)!=set(ordered):
+        raise ValueError('Canonical chip squad identity or cardinality mismatch')
+    captain=data['captain']['id'];vice=data['vice_captain']['id']
+    if captain==vice or not {captain,vice}<=set(ordered[:11]):
+        raise ValueError('Canonical chip captain identity mismatch')
+    rows=[]
+    for i,p in enumerate(xi+bench):
+        r=roster[p['id']]
+        if (p['photo_code'],p['team_id'],p['position'])!=(r['player_code'],r['team_id'],r['position']):
+            raise ValueError('Canonical chip player identity mismatch')
+        rows.append({'player_id':p['id'],'name':r['player_name'],'team_id':r['team_id'],
+                     'position':r['position'],'slot':i+1,'price':p['price'],
+                     'xpts':p.get('first_projection',p.get('projected_points')),
+                     'captain':p['id']==captain,'vice_captain':p['id']==vice})
+    return {'squad':rows,'formation':data['formation'],'cost':data['total_cost'],
+            'bank':data['bank'],'captain_adjusted_xpts':data['captain_adjusted_xpts'],
+            'analysis_gws':data['analysis_gws']}
+
+
 def build_reports(document, players=None, clubs=None, *, observation_commit=None, now=None):
     """Keep observed, market and forecast periods separate and explicit."""
     metadata=document['metadata']
@@ -82,8 +108,11 @@ def build_reports(document, players=None, clubs=None, *, observation_commit=None
                    calculated_at=metadata['calculated_at'],gameweek=metadata['start_gameweek'],
                    transfer_counters_available=False)}
     decisions=document['decisions']
+    wildcard=decisions['generic_wildcard_draft'];free_hit=decisions['generic_free_hit_draft']
     reports['CHIP_STRATEGY']={'scope':'generic canonical model squads, not personal chip timing',
-        'wildcard':decisions['generic_wildcard_draft'],'free_hit':decisions['generic_free_hit_draft'],
+        'wildcard':wildcard,'free_hit':free_hit,
+        'wildcard_view':chip_squad_view(wildcard.get('result'),roster),
+        'free_hit_view':chip_squad_view(free_hit,roster),
         'gameweek':metadata['start_gameweek']}
     blocked={'GAME_STATE':'Verified score-state event timelines not supplied',
              'OPPONENT_EXPLOIT':'Verified positional concession evidence not supplied'}
