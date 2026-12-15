@@ -8,7 +8,7 @@ from .probabilities import score_matrix, summary
 from .schedule import instant
 
 SLUG = "05-market-intelligence"
-TITLE = "MARKET-IMPLIED GOALS & CLEAN SHEET INTELLIGENCE"
+TITLE = "Market edge: goals & clean sheets"
 
 
 def infer(quote, probability, market):
@@ -95,12 +95,18 @@ def build(teams, events, fixtures, quotes, now, config):
 
 
 def caption(data, config):
-    gw = f"GW{data['gameweek']}" if data["gameweek"] else "SEASON COMPLETE"
-    ranked = [r for r in data["rows"] if r["goals"] is not None]
+    gw = f"GW{data['gameweek']}" if data["gameweek"] else "Season complete"
+    ranked = [r for r in data["rows"] if r["goals"] is not None and r["cs"] is not None]
     best = max(ranked,key=lambda r:r["cs"]) if ranked else None
-    lead = f"{ranked[0]['code']} {ranked[0]['goals']:.2f} PROJ GOALS; {best['code']} {best['cs']:.0%} CS. " if ranked else "NO VALID FRESH QUOTES. "
-    text = (f"FPL VORTEX {gw} MARKET INTELLIGENCE: "+lead+
-            f"{data['covered']}/{len(data['matches'])} FIXTURES COVERED; {data.get('one_x_two_only',0)} 1X2 ONLY. MODAL SCORES, NOT GUARANTEES. NO MODEL BLEND. "+config["hashtags"])
+    lead = (f"{ranked[0]['code']} leads with {ranked[0]['goals']:.2f} projected goals. "
+            f"{best['code']} has the highest clean-sheet odds ({best['cs']:.0%}). "
+            if ranked else "No valid fresh quotes. ")
+    coverage = f"{data['covered']}/{len(data['matches'])} fixtures covered"
+    fallback = f", {data['one_x_two_only']} from 1X2 only" if data.get("one_x_two_only") else ""
+    text = (f"{gw} market edge. "+lead+f"{coverage}{fallback}. "
+            "Use market-implied probabilities to sharpen captaincy and transfers. "+config["hashtags"])
+    if len(text)>config["caption_limit"]:
+        text = f"{gw} market edge. "+lead+f"{coverage}{fallback}. Market-only estimates. "+config["hashtags"]
     if len(text)>config["caption_limit"]:
         raise ValueError("Market caption exceeds X limit")
     return text
@@ -116,16 +122,27 @@ def page(data, teams, assets, config, *, capture=False):
         return f'<img src="{e(uri)}" alt="">' if uri else ''
     def club(tid):
         return badge(tid)+f'<span>{e(clubs[tid])}</span>'
+    opponents = {tid: [] for tid in clubs}
+    for match in data["matches"]:
+        opponents[match["home"]].append((match["away"], "H"))
+        opponents[match["away"]].append((match["home"], "A"))
+    def matchup(tid):
+        entries = opponents[tid]
+        if not entries:
+            return '<span class="market-opponent">No fixture</span>'
+        return '<span class="market-opponents">' + ''.join(
+            f'<span class="market-opponent" data-opponent="{opp}" title="{"Home" if venue=="H" else "Away"} fixture">vs {club(opp)} ({venue})</span>'
+            for opp,venue in entries) + '</span>'
     def block(rows,label):
         cells=[]
         for r in rows:
             n=r["fixtures"]
             coverage=f' <small>{r["covered"]}/{n} FX</small>' if n!=1 or r["covered"]!=1 else ''
             per_game=r["goals"]/n if r["goals"] is not None and n else None
-            cells.append(f'<tr data-market-team="{r["team_id"]}"><th>{club(r["team_id"])}{coverage}</th>'
+            cells.append(f'<tr data-market-team="{r["team_id"]}"><th class="market-club"><span class="market-club-main">{club(r["team_id"])}{coverage}</span>{matchup(r["team_id"])}</th>'
                          f'<td class="{metric_band("goals",per_game)}">{metric_text("goals",r["goals"])}</td>'
                          f'<td class="{metric_band("cs",r["cs"])}">{metric_text("cs",r["cs"])}</td></tr>')
-        return f'<section class="market-block"><h2>{label}</h2><table><thead><tr><th>CLUB</th><th>PROJ GOALS</th><th>CS %</th></tr></thead><tbody>'+''.join(cells)+'</tbody></table></section>'
+        return f'<section class="market-block market-team-block"><h2>{label}</h2><table><colgroup><col class="market-club-col"><col class="market-metric-col"><col class="market-metric-col"></colgroup><thead><tr><th>Club / opponent</th><th>Proj<br>goals</th><th>CS<br>odds</th></tr></thead><tbody>'+''.join(cells)+'</tbody></table></section>'
     scores=[]
     for g in data["matches"]:
         v=g["estimate"]
@@ -138,4 +155,4 @@ def page(data, teams, assets, config, *, capture=False):
     bg=assets.get("background")
     style=f' style="--market-bg:url(&quot;{e(bg)}&quot;)"' if bg else ''
     css=Path(__file__).with_name("style.css").read_text()
-    return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{TITLE}</title><style>{css}</style></head><body class="{"capture" if capture else ""}"><main class="market-board"{style}><header><h1>{TITLE}</h1><p>{gw} · {data["covered"]}/{len(data["matches"])} FIXTURES COVERED · MARKET ONLY</p></header><div class="market-grid">{block(data["rows"][:mid],"ATTACK RANK · 01–10")}{block(data["rows"][mid:],"ATTACK RANK · 11–20")}<section class="market-block"><h2>MOST LIKELY SCORELINES</h2><table><thead><tr><th>HOME</th><th>SCORE</th><th>AWAY</th></tr></thead><tbody>{"".join(scores)}</tbody></table></section></div><div class="market-note">DE-VIGGED 1X2 + AVAILABLE TOTALS · {data.get("one_x_two_only",0)} FIXTURES 1X2 ONLY · CS % = PER-FIXTURE PROBABILITY · GOALS SUMMED IN DGW · — = NO VALID QUOTE / NO FIXTURE · MODAL SCORE NOT GUARANTEED<br>OLDEST ACCEPTED QUOTE: {e(quote)} · NO VORTEX MODEL BLEND</div></main></body></html>'
+    return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{TITLE}</title><style>{css}</style></head><body class="{"capture" if capture else ""}"><main class="market-board"{style}><header><h1>{TITLE}</h1><p>{gw} · {data["covered"]}/{len(data["matches"])} fixtures covered · market only</p></header><div class="market-grid">{block(data["rows"][:mid],"Attack rank · 01–10")}{block(data["rows"][mid:],"Attack rank · 11–20")}<section class="market-block"><h2>Most likely scorelines</h2><table><thead><tr><th>Home</th><th>Score</th><th>Away</th></tr></thead><tbody>{"".join(scores)}</tbody></table></section></div><div class="market-note">DE-VIGGED 1X2 + AVAILABLE TOTALS · {data.get("one_x_two_only",0)} FIXTURES 1X2 ONLY · CS % = PER-FIXTURE PROBABILITY · GOALS SUMMED IN DGW · — = NO VALID QUOTE / NO FIXTURE · MODAL SCORE NOT GUARANTEED<br>OLDEST ACCEPTED QUOTE: {e(quote)} · NO VORTEX MODEL BLEND</div></main></body></html>'
