@@ -53,6 +53,8 @@ def scene_panels(episode, bindings):
                 panels.append({'type':'unavailable','title':source,'reason':bindings.get('blocked_reports',{}).get(source,'Verified source not available')})
             else:
                 panels.append({'type':'report','source':source,'data':report})
+                if source=='OWNERSHIP' and section=='ownership' and report.get('transfer_counters_available'):
+                    panels.append({'type':'transfer_market','data':report})
                 if source=='NEXT6_XPTS' and section=='next6_xpts' and report['rows'] and report['rows'][0].get('weeks'):
                     panels.append({'type':'next6_fixtures','data':report})
         for row in (scene['player_cards'] if section not in REPORTS else []):
@@ -216,6 +218,29 @@ class BoardRenderer:
         elif kind=='editorial':
             text(160,730,'FPL VORTEX',220,GOLD,True,limit=3520)
             line(160,1100,'Gameweek analysis • manager decisions • verified model data')
+        elif kind=='transfer_market':
+            data=panel['data']
+            line(160,465,'EVENT TRANSFERS · '+str(data['calculated_at'])[:16].replace('T',' ')+' UTC')
+            for column,(key,title,field,color) in enumerate((
+                    ('transfer_in_rows','MOST TRANSFERRED IN','transfers_in',GREEN),
+                    ('transfer_out_rows','MOST TRANSFERRED OUT','transfers_out',self.colors['red']))):
+                x=160+1800*column
+                text(x+20,560,title,60,GOLD,True)
+                text(x+1110,575,'TRANSFERS',48,MUTED,True,'rt')
+                text(x+1430,575,'OWN %',48,MUTED,True,'rt')
+                text(x+1700,575,'£m',48,MUTED,True,'rt')
+                for j,row in enumerate(data[key][:8]):
+                    if progress < (j+1)/8*.65:continue
+                    _,y=row_slot(j)
+                    rect((x,y,x+1720,y+145),self.colors['navy_end'])
+                    if j<5:rect((x,y,x+12,y+145),GOLD,4)
+                    text(x+28,y+40,j+1,68,GOLD,True,limit=70)
+                    offset=row_identity(row,x+100,y+2)
+                    text(x+100+offset,y+45,row['name'],61,WHITE,True,limit=550,min_size=36)
+                    text(x+1110,y+42,f"{int(row[field]):,}",63,color,True,'rt',limit=270,min_size=36)
+                    text(x+1430,y+42,value_text(row['ownership_pct'],1)+'%',62,GREEN,True,'rt',limit=280)
+                    text(x+1700,y+42,value_text(row['price'],1),62,GOLD,True,'rt',limit=230)
+            line(160,1950,'Current master market snapshot · overall ownership, not EO')
         elif kind=='next6_fixtures':
             data=panel['data'];weeks=data['weeks'];rows=ranked_rows(data)
             if not 1<=len(weeks)<=6:raise ValueError('Invalid canonical fixture window')
