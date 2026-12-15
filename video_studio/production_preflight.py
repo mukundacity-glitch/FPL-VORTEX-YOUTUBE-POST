@@ -74,8 +74,7 @@ def blockers(bindings, episode):
     if any(s['player_cards'] for s in bindings['scenes']):
         out.append('Actual player kit visual approval pending')
     # Never misrepresent preparation or PNG previews as a rendered episode.
-    out.extend(['Full narrated scene assembly not yet connected',
-                'Final video QA and private YouTube upload not yet connected'])
+    out.append('Final episode, visual and audio review evidence not recorded at PNG preflight')
     return out
 
 
