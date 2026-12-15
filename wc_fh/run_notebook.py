@@ -19,6 +19,7 @@ from .render_qa import close_renderer, verify_exported_visuals
 from .forecast_compat import patch_forecast_loader
 from .tts_compat import patch_narration_loader
 from .masterplan_capture import patch_masterplan_capture
+from .diagnostics import checkpoint
 
 
 def replace_assignments(source: str, replacements: dict[str, Any]) -> str:
@@ -450,17 +451,12 @@ def execute(notebook_path: Path, *, validate_only: bool = False) -> None:
         print(f"\n▶ WC- FH CELL {label} (notebook index {index})", flush=True)
         diagnostic = os.getenv("WC_FH_CHECKPOINT")
         if diagnostic:
-            Path(diagnostic).write_text(f"Cell {label}", encoding="ascii")
+            Path(diagnostic).write_text(checkpoint(label), encoding="ascii")
         result = shell.run_cell(source, store_history=False, silent=False)
         error = result.error_before_exec or result.error_in_exec
         if error is not None:
             if diagnostic:
-                category = type(error).__name__
-                if category not in {"NameError", "KeyError", "AttributeError", "TypeError", "ValueError",
-                                    "RuntimeError", "ImportError", "ModuleNotFoundError", "HTTPError",
-                                    "TimeoutError", "FileNotFoundError", "PermissionError", "OSError"}:
-                    category = "Exception"
-                Path(diagnostic).write_text(f"Cell {label} {category}", encoding="ascii")
+                Path(diagnostic).write_text(checkpoint(label, error), encoding="ascii")
             (root / "runtime_error.txt").write_text("".join(traceback.format_exception(error)), encoding="utf-8")
             raise RuntimeError(f"WC- FH cell {label} failed") from error
     try:
