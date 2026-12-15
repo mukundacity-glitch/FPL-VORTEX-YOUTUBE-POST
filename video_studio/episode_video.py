@@ -164,6 +164,22 @@ def render_episode(episode,bindings,work,design,media_root,*,speak=speech,approv
     return report
 
 
+def safe_failure_summary(exc):
+    """Report only trusted source locations and error category, not input values."""
+    locations = []
+    tb = exc.__traceback__
+    while tb is not None:
+        frame = tb.tb_frame
+        module = frame.f_globals.get('__name__', '')
+        if module == '__main__' or module.startswith('video_studio.'):
+            locations.append(f'{Path(frame.f_code.co_filename).name}:{tb.tb_lineno}')
+        tb = tb.tb_next
+    categories = (ValueError, KeyError, OSError, RuntimeError,
+                  subprocess.SubprocessError, TypeError, StopIteration)
+    category = next((kind.__name__ for kind in categories if isinstance(exc, kind)), 'Exception')
+    return f'Studio diagnostic: {category}; source locations: ' + (' -> '.join(locations) or 'unavailable')
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('episode','bindings','work','design','media-root'):
@@ -175,7 +191,10 @@ def main():
         if episode['render_profile']['name']=='final':
             require_release(episode,bindings,approval)
         report=render_episode(episode,bindings,args.work,args.design,args.media_root,approval=approval)
-    except (ValueError,KeyError,OSError,RuntimeError,subprocess.SubprocessError,TypeError,StopIteration):
+    except (ValueError,KeyError,OSError,RuntimeError,subprocess.SubprocessError,TypeError,StopIteration) as exc:
+        # Public Actions logs must never include saved narration, private inputs,
+        # credential values, subprocess arguments, or raw exception messages.
+        print(safe_failure_summary(exc), flush=True)
         raise SystemExit('Studio render failed or production blocked. No upload attempted.') from None
     print(f"Native {episode['render_profile']['name']} MP4 assembled and decoded successfully: {len(report['scenes'])} narrated scenes.")
     print('No unpublished media was uploaded to public Actions artifacts.')

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from PIL import Image
 from video_studio.episode_boards import scene_panels, TITLES
-from video_studio.episode_video import requested_window, intervals, stage_times, encode_scene
+from video_studio.episode_video import requested_window, intervals, stage_times, encode_scene, safe_failure_summary
 from video_studio.media_packager import run, probe, stream, duration
 
 
@@ -33,6 +33,16 @@ class EpisodeProductionTests(unittest.TestCase):
                 self.assertAlmostEqual(sum(s[1] for s in stages),frames/fps)
                 self.assertEqual(stages[-1][0],1.)
                 self.assertTrue(all(t>0 for _,t in stages))
+
+    def test_failure_summary_does_not_disclose_exception_values(self):
+        try:
+            raise ValueError('private narration or credential')
+        except ValueError as exc:
+            summary = safe_failure_summary(exc)
+        self.assertIn('ValueError', summary)
+        self.assertIn('test_episode_production.py:', summary)
+        self.assertNotIn('private narration', summary)
+        self.assertNotIn('credential', summary)
 
     def test_real_scene_encode(self):
         class Renderer:
