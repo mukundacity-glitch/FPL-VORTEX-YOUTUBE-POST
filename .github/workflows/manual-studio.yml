@@ -46,7 +46,7 @@ jobs:
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
       - name: Test input and identity boundary
-        run: python -m unittest video_studio.test_episode_inputs video_studio.test_scene_routing video_studio.test_render_contract video_studio.test_master_script video_studio.test_master_script_editor video_studio.test_canonical_bindings video_studio.test_master_player_card video_studio.test_next6_xpts video_studio.test_master_reports video_studio.test_official_assets video_studio.test_production_preflight video_studio.test_episode_production video_studio.test_media_packager video_studio.test_archive_reports video_studio.test_colab_report_bindings video_studio.test_owned_game_state video_studio.test_xg_player_stats video_studio.test_defcon_player_stats video_studio.test_private_delivery video_studio.test_voice_runtime video_studio.test_speech_sync -v
+        run: python -m unittest video_studio.test_episode_inputs video_studio.test_scene_routing video_studio.test_render_contract video_studio.test_master_script video_studio.test_master_script_editor video_studio.test_canonical_bindings video_studio.test_master_player_card video_studio.test_next6_xpts video_studio.test_master_reports video_studio.test_official_assets video_studio.test_production_preflight video_studio.test_episode_production video_studio.test_media_packager video_studio.test_archive_reports video_studio.test_colab_report_bindings video_studio.test_owned_game_state video_studio.test_xg_player_stats video_studio.test_defcon_player_stats video_studio.test_private_delivery video_studio.test_voice_runtime video_studio.test_speech_sync video_studio.test_studio_player_cards -v
       - name: Select master script and prepare input manifest
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -156,6 +156,11 @@ jobs:
           for profile in ('draft','final'):
               episode={'target_gameweek':bindings['provenance']['start_gameweek'],'render_profile':render_profile(profile)}
               renderer=BoardRenderer(episode,bindings,Path('.studio-master-data/design_system/premium_4k'),Path('1.png'))
+              row=bindings['next6_xpts']['rows'][0]
+              for section,kind in [('intro','intro_player'),('intro_brief','player')]:
+                  image=renderer.render(section,{'type':kind,'row':row},1.0)
+                  assert image.size==(renderer.w,renderer.h)
+                  print(f'Studio native card QA: {profile} {kind}',flush=True)
               for section,source in REPORTS.items():
                   if source=='MANAGER_REVIEW':continue
                   data=bindings['next6_xpts'] if source=='NEXT6_XPTS' else bindings['reports'][source]
