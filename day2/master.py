@@ -1,1 +1,377 @@
-IiIiVmVyaWZpZWQgbWFzdGVyLXByb2R1Y2VkIHBsYXllciBmb3JlY2FzdHMgZm9yIERheSAyLgoKUHJvZHVjdGlvbiBjb25zdW1lcyBhIGZyZXNoIGNoZWNrc3VtLXZlcmlmaWVkIE1ZLUZQTC1EQVRBIGV4cG9ydC4gVGhlIGxlZ2FjeQpsb2NhbCBnZW5lcmF0b3IgaXMgcmV0YWluZWQgZm9yIG9mZmxpbmUgcGFyaXR5IHRlc3RzIG9ubHkuIEZQTC1GRFIgcmVtYWlucyB0aGUKaW5jdW1iZW50IHRlYW0gZGlzcGxheSBtb2RlbCB1bnRpbCBtYXRoZW1hdGljYWwgcGFyaXR5IGlzIGRlbW9uc3RyYXRlZC4KIiIiCmZyb20gYXJncGFyc2UgaW1wb3J0IEFyZ3VtZW50UGFyc2VyCmZyb20gY29sbGVjdGlvbnMgaW1wb3J0IGRlZmF1bHRkaWN0CmZyb20gZGF0ZXRpbWUgaW1wb3J0IGRhdGV0aW1lLCB0aW1lZGVsdGEsIHRpbWV6b25lCmZyb20gZnVuY3Rvb2xzIGltcG9ydCBwYXJ0aWFsCmZyb20gaGFzaGxpYiBpbXBvcnQgc2hhMjU2CmZyb20gbWF0aCBpbXBvcnQgZnN1bSwgaXNmaW5pdGUsIHByb2QsIGlzY2xvc2UKZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCmltcG9ydCBnemlwCmltcG9ydCBqc29uCmltcG9ydCBvcwppbXBvcnQgcmUKaW1wb3J0IHN1YnByb2Nlc3MKCk1BU1RFUl9DT01NSVQgPSAiOTliYmQ1NDcxYzMyMjRlNDNjYjUwYTU1ZDkwZjZkODJlOGFhNjViNiIKTU9ERUwgPSAiVk9SVEVYLVYzLUxJVkUtUk9MRS1WRVJJRklFRC1ERUZDT04iCkVOViA9ICJWT1JURVhfREFZMl9QTEFZRVJfRURJVElPTiIKQ0FOT05JQ0FMX1JFUVVJUkVEID0gIlZPUlRFWF9EQVkyX0NBTk9OSUNBTF9SRVFVSVJFRCIKTUFYX0ZPUkVDQVNUX0JZVEVTID0gMjU2ICogMTAyNCAqIDEwMjQKTUFTVEVSX09SSUdJTiA9ICJodHRwczovL2dpdGh1Yi5jb20vbXVrdW5kYWNpdHktZ2xpdGNoL01ZLUZQTC1EQVRBIgoKCmRlZiBpbnN0YW50KHZhbHVlKToKICAgIHggPSBkYXRldGltZS5mcm9taXNvZm9ybWF0KHN0cih2YWx1ZSkucmVwbGFjZSgiWiIsICIrMDA6MDAiKSkKICAgIGlmIHgudHppbmZvIGlzIE5vbmU6CiAgICAgICAgcmFpc2UgVmFsdWVFcnJvcigiVW56b25lZCBtYXN0ZXIgZm9yZWNhc3QgdGltZXN0YW1wIikKICAgIHJldHVybiB4CgoKZGVmIGFic2VudCh2YWx1ZSk6CiAgICByZXR1cm4gdmFsdWUgaXMgTm9uZSBvciBzdHIodmFsdWUpIGluICgibmFuIiwgIk5hVCIsICI8TkE+IikKCgpkZWYgbnVtYmVyKHZhbHVlLCBuYW1lLCBsbz1Ob25lLCBoaT1Ob25lKToKICAgIGlmIHR5cGUodmFsdWUpIG5vdCBpbiAoaW50LCBmbG9hdCkgb3Igbm90IGlzZmluaXRlKHZhbHVlKToKICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCJOb25maW5pdGUgbWFzdGVyIGZvcmVjYXN0ICIgKyBuYW1lKQogICAgaWYgKGxvIGlzIG5vdCBOb25lIGFuZCB2YWx1ZSA8IGxvKSBvciAoaGkgaXMgbm90IE5vbmUgYW5kIHZhbHVlID4gaGkpOgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoIk91dC1vZi1yYW5nZSBtYXN0ZXIgZm9yZWNhc3QgIiArIG5hbWUpCiAgICByZXR1cm4gZmxvYXQodmFsdWUpCgoKZGVmIGdlbmVyYXRlKG91dHB1dCwgaGlzdG9yeV9jYWNoZSwgdGFyZ2V0X2d3KToKICAgIGlmIG9zLmVudmlyb24uZ2V0KENBTk9OSUNBTF9SRVFVSVJFRCkgPT0gIjEiOgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoIkxvY2FsIHJlY2FsY3VsYXRpb24gaXMgZGlzYWJsZWQgZm9yIGNhbm9uaWNhbCBwcm9kdWN0aW9uIikKICAgIGZyb20gLm1vZGVsLmZvcmVjYXN0IGltcG9ydCBjYWxjdWxhdGVfcHJlZGljdGlvbnMKICAgIGZyb20gLm1vZGVsLnN0YWdlNGMgaW1wb3J0IHJ1bl9saXZlX3BpcGVsaW5lCiAgICAjIFVzZSB0aGUgY3VycmVudCBtYXN0ZXItc2VsZWN0ZWQgZXh0cmFjdGVkIHNvdXJjZSwgbm90IHRoZSBsZWdhY3kgbm90ZWJvb2sKICAgICMgYXMgYW4gZXhlY3V0YWJsZSBzb3VyY2UuIFRoZSBub3RlYm9vayBleGlzdHMgb25seSBmb3IgcGFyaXR5IHRlc3RzLgogICAgZG9jID0gcnVuX2xpdmVfcGlwZWxpbmUoaGlzdG9yeV9jYWNoZT1oaXN0b3J5X2NhY2hlLCB0YXJnZXRfZ3c9dGFyZ2V0X2d3LAogICAgICAgICAgICAgICAgICAgICAgICAgICAgcHJlZGljdD1wYXJ0aWFsKGNhbGN1bGF0ZV9wcmVkaWN0aW9ucywgbm90ZWJvb2s9Tm9uZSkpCiAgICBkb2MudXBkYXRlKG1hc3Rlcl9zb3VyY2VfY29tbWl0PU1BU1RFUl9DT01NSVQsIHNlbGVjdGVkX3BsYXllcl9tb2RlbD1NT0RFTCwKICAgICAgICAgICAgICAgY29uc3VtZXJfc2NvcGU9ImRheTFfcmVzZWFyY2hfZXN0aW1hdGVzIikKICAgIHJhdyA9IGpzb24uZHVtcHMoZG9jLCBzb3J0X2tleXM9VHJ1ZSwgc2VwYXJhdG9ycz0oIiwiLCAiOiIpLCBhbGxvd19uYW49RmFsc2UpLmVuY29kZSgpCiAgICBvdXRwdXQgPSBQYXRoKG91dHB1dCkKICAgIG91dHB1dC5wYXJlbnQubWtkaXIocGFyZW50cz1UcnVlLCBleGlzdF9vaz1UcnVlKQogICAgd2l0aCBvdXRwdXQub3BlbigieGIiKSBhcyBmOgogICAgICAgIGYud3JpdGUocmF3KQogICAgd2l0aCBvdXRwdXQud2l0aF9zdWZmaXgoIi5zaGEyNTYiKS5vcGVuKCJ4IikgYXMgZjoKICAgICAgICBmLndyaXRlKHNoYTI1NihyYXcpLmhleGRpZ2VzdCgpKyJcbiIpCiAgICBwcmludCgiRnJlc2ggbWFzdGVyIFYzIHBsYXllciBlZGl0aW9uOiIsIGRvY1sic2Vhc29uIl0sIGRvY1sic3RhcnRfZ2FtZXdlZWsiXSwKICAgICAgICAgICJmaXh0dXJlIHJvd3MiLCBsZW4oZG9jWyJ0YWJsZXMiXVsicGxheWVyX2ZpeHR1cmUiXSksICJzaGEyNTYiLCBzaGEyNTYocmF3KS5oZXhkaWdlc3QoKSkKICAgIHJldHVybiBkb2MKCgpkZWYgdmFsaWRhdGVfZWRpdGlvbihkb2MsIGJvb3RzdHJhcCwgZml4dHVyZXMsIGd3LCAqLCBub3c9Tm9uZSk6CiAgICBub3cgPSBub3cgb3IgZGF0ZXRpbWUubm93KHRpbWV6b25lLnV0YykKICAgIGV2ZW50cyA9IHtpbnQoZVsiaWQiXSk6IGUgZm9yIGUgaW4gYm9vdHN0cmFwWyJldmVudHMiXX0KICAgIHllYXIgPSBtaW4oaW50KGVbImRlYWRsaW5lX3RpbWUiXVs6NF0pIGZvciBlIGluIGV2ZW50cy52YWx1ZXMoKSkKICAgIGRlYWRsaW5lID0gaW5zdGFudChldmVudHNbZ3ddWyJkZWFkbGluZV90aW1lIl0pCiAgICBjdXRvZmYsIGNhbGN1bGF0ZWQgPSBpbnN0YW50KGRvY1siY3V0b2ZmIl0pLCBpbnN0YW50KGRvY1siY2FsY3VsYXRlZF9hdCJdKQogICAgaWYgKGRvY1sic2NoZW1hIl0gIT0gImRheTEtbGl2ZS1mb3JlY2FzdC12MSIgb3IgZG9jWyJtb2RlbCJdICE9ICJvcmlnaW5hbCIKICAgICAgICAgICAgb3IgZG9jWyJtYXN0ZXJfc291cmNlX2NvbW1pdCJdICE9IE1BU1RFUl9DT01NSVQgb3IgZG9jWyJzZWxlY3RlZF9wbGF5ZXJfbW9kZWwiXSAhPSBNT0RFTAogICAgICAgICAgICBvciBkb2NbImNvbnN1bWVyX3Njb3BlIl0gIT0gImRheTFfcmVzZWFyY2hfZXN0aW1hdGVzIgogICAgICAgICAgICBvciBkb2NbImZvcmVjYXN0X3JlY29tcHV0ZWQiXSBpcyBub3QgVHJ1ZSBvciBkb2NbInByb2R1Y3Rpb25fZW5hYmxlZCJdIGlzIG5vdCBGYWxzZQogICAgICAgICAgICBvciBkb2NbInNlYXNvbiJdICE9IGYie3llYXJ9LXsoeWVhcisxKSUxMDA6MDJkfSIgb3IgZG9jWyJzdGFydF9nYW1ld2VlayJdICE9IGd3CiAgICAgICAgICAgIG9yIGRvY1sidGhyb3VnaF9nYW1ld2VlayJdICE9IDM4IG9yIGluc3RhbnQoZG9jWyJkZWFkbGluZSJdKSAhPSBkZWFkbGluZQogICAgICAgICAgICBvciBub3QgY3V0b2ZmIDw9IGNhbGN1bGF0ZWQgPD0gbm93IDwgZGVhZGxpbmUKICAgICAgICAgICAgb3Igbm93LWN1dG9mZiA+IHRpbWVkZWx0YShob3Vycz0xMikpOgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoIlN0YWxlIG9yIG1pc21hdGNoZWQgbWFzdGVyIFYzIHJlc2VhcmNoIGVkaXRpb24iKQogICAgcmV0dXJuIHZhbGlkYXRlX2NvdmVyYWdlKGRvYywgYm9vdHN0cmFwLCBmaXh0dXJlcywgZ3cpCgoKZGVmIHZhbGlkYXRlX2NvdmVyYWdlKGRvYywgYm9vdHN0cmFwLCBmaXh0dXJlcywgZ3cpOgogICAgIiIiVmVyaWZ5IHRoZSBhY3R1YWwgb2ZmaWNpYWwgc2NoZWR1bGUgYW5kIGV4YWN0IHBsYXllciBmaXh0dXJlL3dlZWsgdG90YWxzLiIiIgogICAgY3V0b2ZmID0gaW5zdGFudChkb2NbImN1dG9mZiJdKQogICAgcGxheWVycyA9IHtpbnQocFsiaWQiXSk6IHAgZm9yIHAgaW4gYm9vdHN0cmFwWyJlbGVtZW50cyJdfQogICAgaWYgbGVuKHBsYXllcnMpICE9IGxlbihib290c3RyYXBbImVsZW1lbnRzIl0pOgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoIkR1cGxpY2F0ZSBvZmZpY2lhbCBwbGF5ZXIgSUQiKQogICAgIyBNYXRjaCB0aGUgY3VycmVudCBvZmZpY2lhbCBmdXR1cmUgc2NoZWR1bGUgaW5jbHVkaW5nIHVucmVzb2x2ZWQgYXNzaWdubWVudHMuCiAgICBkZWYgbm9ybWFsaXplZChmKToKICAgICAgICByZXR1cm4gKE5vbmUgaWYgYWJzZW50KGYuZ2V0KCJldmVudCIpKSBlbHNlIGludChmWyJldmVudCJdKSwKICAgICAgICAgICAgICAgIGludChmWyJ0ZWFtX2giXSksIGludChmWyJ0ZWFtX2EiXSksCiAgICAgICAgICAgICAgICBOb25lIGlmIGFic2VudChmLmdldCgia2lja29mZl90aW1lIikpIGVsc2UgaW5zdGFudChmWyJraWNrb2ZmX3RpbWUiXSkpCiAgICBsaXZlID0ge2ludChmWyJpZCJdKTogbm9ybWFsaXplZChmKSBmb3IgZiBpbiBmaXh0dXJlcwogICAgICAgICAgICBpZiBhYnNlbnQoZi5nZXQoImV2ZW50IikpIG9yIGludChmWyJldmVudCJdKSA+PSBnd30KICAgIHRhYmxlcyA9IGRvY1sidGFibGVzIl0KICAgIHRlYW1zID0ge30KICAgIGZvciByb3cgaW4gdGFibGVzWyJ0ZWFtX2ZpeHR1cmUiXToKICAgICAgICBmaWQgPSBpbnQocm93WyJmaXh0dXJlX2lkIl0pCiAgICAgICAgaWYgZmlkIGluIHRlYW1zOgogICAgICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCJEdXBsaWNhdGUgbWFzdGVyIHRlYW0gZml4dHVyZSIpCiAgICAgICAgdGVhbXNbZmlkXSA9IChpbnQocm93WyJnYW1ld2VlayJdKSwgaW50KHJvd1siaG9tZV90ZWFtX2lkIl0pLCBpbnQocm93WyJhd2F5X3RlYW1faWQiXSksCiAgICAgICAgICAgICAgICAgICAgICBpbnN0YW50KHJvd1sia2lja29mZl90aW1lIl0pKQogICAgcGVuZGluZyA9IHt9CiAgICBmb3Igcm93IGluIHRhYmxlc1sicGVuZGluZ19maXh0dXJlcyJdOgogICAgICAgIGZpZCA9IGludChyb3dbImlkIl0pCiAgICAgICAgaWYgZmlkIGluIHRlYW1zIG9yIGZpZCBpbiBwZW5kaW5nOgogICAgICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCJEdXBsaWNhdGUgcGVuZGluZyBtYXN0ZXIgZml4dHVyZSIpCiAgICAgICAgcGVuZGluZ1tmaWRdID0gbm9ybWFsaXplZChyb3cpCiAgICBpZiB7Kip0ZWFtcywgKipwZW5kaW5nfSAhPSBsaXZlOgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoIk1hc3RlciBwbGF5ZXIgZm9yZWNhc3Qgb2ZmaWNpYWwgc2NoZWR1bGUgY2hhbmdlZCIpCiAgICBrbm93bl9ieV9jbHViID0gZGVmYXVsdGRpY3Qoc2V0KQogICAgcGVuZGluZ19ieV9jbHViID0gZGVmYXVsdGRpY3Qoc2V0KQogICAgZm9yIGZpZCwgKHdlZWssaCxhLF8pIGluIHRlYW1zLml0ZW1zKCk6CiAgICAgICAgZm9yIGNsdWIgaW4gKGgsYSk6CiAgICAgICAgICAgIGtub3duX2J5X2NsdWJbY2x1Yix3ZWVrXS5hZGQoZmlkKQogICAgZm9yIGZpZCwgKHdlZWssaCxhLF8pIGluIHBlbmRpbmcuaXRlbXMoKToKICAgICAgICBmb3IgZyBpbiAocmFuZ2UoZ3csMzkpIGlmIHdlZWsgaXMgTm9uZSBlbHNlICh3ZWVrLCkpOgogICAgICAgICAgICBmb3IgY2x1YiBpbiAoaCxhKToKICAgICAgICAgICAgICAgIHBlbmRpbmdfYnlfY2x1YltjbHViLGddLmFkZChmaWQpCiAgICBncm91cHMgPSBkZWZhdWx0ZGljdChsaXN0KQogICAgc2VlbiA9IHNldCgpCiAgICBmb3Igcm93IGluIHRhYmxlc1sicGxheWVyX2ZpeHR1cmUiXToKICAgICAgICBwaWQsIGZpZCA9IGludChyb3dbInBsYXllcl9pZCJdKSwgaW50KHJvd1siZml4dHVyZV9pZCJdKQogICAgICAgIHAgPSBwbGF5ZXJzLmdldChwaWQpCiAgICAgICAgZnggPSB0ZWFtcy5nZXQoZmlkKQogICAgICAgIGlmIChwIGlzIE5vbmUgb3IgZnggaXMgTm9uZSBvciAocGlkLGZpZCkgaW4gc2VlbgogICAgICAgICAgICAgICAgb3IgKHJvd1sicGxheWVyX2NvZGUiXSwgcm93WyJ0ZWFtX2lkIl0pICE9IChwWyJjb2RlIl0sIHBbInRlYW0iXSkKICAgICAgICAgICAgICAgIG9yIHJvd1siZ2FtZXdlZWsiXSAhPSBmeFswXSBvciBwWyJ0ZWFtIl0gbm90IGluIGZ4WzE6M10KICAgICAgICAgICAgICAgIG9yIHJvd1siY2FsY3VsYXRpb25fc3RhdHVzIl0gIT0gIlJFQURZIiBvciByb3dbIm1vZGVsX3ZlcnNpb24iXSAhPSBNT0RFTAogICAgICAgICAgICAgICAgb3IgaW5zdGFudChyb3dbImZvcmVjYXN0X3RpbWVzdGFtcCJdKSAhPSBjdXRvZmYpOgogICAgICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCJNYXN0ZXIgcGxheWVyIGZpeHR1cmUgaWRlbnRpdHkgb3Igc291cmNlIG1pc21hdGNoIikKICAgICAgICBzZWVuLmFkZCgocGlkLGZpZCkpCiAgICAgICAgeHAgPSBudW1iZXIocm93WyJmaXh0dXJlX2V4cGVjdGVkX3BvaW50cyJdLCJ4UHRzIikKICAgICAgICBpZiB4cCAhPSBudW1iZXIocm93WyJhbmFseXRpY2FsX3hwdHMiXSwiYW5hbHl0aWNhbCB4UHRzIik6CiAgICAgICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoIk1hc3RlciBwbGF5ZXIgeFB0cyBhbGlhcyBtaXNtYXRjaCIpCiAgICAgICAgbnVtYmVyKHJvd1siZXhwZWN0ZWRfbWludXRlcyJdLCJtaW51dGVzIiwwLDkwKQogICAgICAgIGFwcCA9IG51bWJlcihyb3dbImFwcGVhcmFuY2VfcHJvYmFiaWxpdHkiXSwiYXBwZWFyYW5jZSIsMCwxKQogICAgICAgIG51bWJlcihyb3dbInN0YXJ0X3Byb2JhYmlsaXR5Il0sInN0YXJ0IiwwLDEpCiAgICAgICAgbnVtYmVyKHJvd1sic2l4dHlfbWludXRlX3Byb2JhYmlsaXR5Il0sIjYwIG1pbnV0ZXMiLDAsYXBwKQogICAgICAgIGdyb3Vwc1twaWQsZnhbMF1dLmFwcGVuZChyb3cpCiAgICB3ZWVrX2luZGV4ID0ge30KICAgIGZvciByb3cgaW4gdGFibGVzWyJwbGF5ZXJfZ2FtZXdlZWsiXToKICAgICAgICBwaWQsIHdlZWsgPSBpbnQocm93WyJwbGF5ZXJfaWQiXSksIGludChyb3dbImdhbWV3ZWVrIl0pCiAgICAgICAgcCA9IHBsYXllcnMuZ2V0KHBpZCkKICAgICAgICBrZXkgPSBwaWQsd2VlawogICAgICAgIGlmIHAgaXMgTm9uZSBvciBrZXkgaW4gd2Vla19pbmRleCBvciBub3QgZ3cgPD0gd2VlayA8PSAzOCBvciByb3dbInRlYW1faWQiXSAhPSBwWyJ0ZWFtIl06CiAgICAgICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoIk1hc3RlciB3ZWVrbHkgcGxheWVyIGlkZW50aXR5IG1pc21hdGNoIikKICAgICAgICBwYXJ0ID0gZ3JvdXBzW2tleV0KICAgICAgICBwbGFubmVkID0ga25vd25fYnlfY2x1YltwWyJ0ZWFtIl0sd2Vla10KICAgICAgICBtaXNzaW5nID0gcGVuZGluZ19ieV9jbHViW3BbInRlYW0iXSx3ZWVrXQogICAgICAgIHN0YXR1cyA9ICJwZW5kaW5nIiBpZiBtaXNzaW5nIGVsc2UgImNvbXBsZXRlIiBpZiBwbGFubmVkIGVsc2UgImJsYW5rIgogICAgICAgIGlmICh7eFsiZml4dHVyZV9pZCJdIGZvciB4IGluIHBhcnR9ICE9IHBsYW5uZWQgb3IgbGVuKHBhcnQpIT1sZW4ocGxhbm5lZCkKICAgICAgICAgICAgICAgIG9yIHJvd1siZml4dHVyZV9jb3VudCJdICE9IGxlbihwbGFubmVkKSBvciByb3dbImNvdmVyYWdlIl0gIT0gc3RhdHVzKToKICAgICAgICAgICAgcmFpc2UgVmFsdWVFcnJvcigiTWFzdGVyIHdlZWtseSBjb3ZlcmFnZSBtaXNtYXRjaCIpCiAgICAgICAgZm9yIGRlc3Qsc3JjIGluICgoImFuYWx5dGljYWxfeHB0cyIsImZpeHR1cmVfZXhwZWN0ZWRfcG9pbnRzIiksKCJleHBlY3RlZF9taW51dGVzIiwiZXhwZWN0ZWRfbWludXRlcyIpKToKICAgICAgICAgICAgaWYgbWlzc2luZzoKICAgICAgICAgICAgICAgIGlmIHJvd1tkZXN0XSBpcyBub3QgTm9uZToKICAgICAgICAgICAgICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCJQZW5kaW5nIG1hc3RlciBmb3JlY2FzdCBpcyBub3QgdW5rbm93biIpCiAgICAgICAgICAgIGVsaWYgbm90IGlzY2xvc2UobnVtYmVyKHJvd1tkZXN0XSxkZXN0KSxmc3VtKHhbc3JjXSBmb3IgeCBpbiBwYXJ0KSxyZWxfdG9sPTAsYWJzX3RvbD0xZS0xMCk6CiAgICAgICAgICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCJNYXN0ZXIgd2Vla2x5IGZvcmVjYXN0IGRvZXMgbm90IHJlY29uY2lsZSIpCiAgICAgICAgd2Vla19pbmRleFtrZXldID0gcm93CiAgICBpZiBzZXQod2Vla19pbmRleCkgIT0geyhwaWQsZykgZm9yIHBpZCBpbiBwbGF5ZXJzIGZvciBnIGluIHJhbmdlKGd3LDM5KX06CiAgICAgICAgcmFpc2UgVmFsdWVFcnJvcigiSW5jb21wbGV0ZSBtYXN0ZXIgd2Vla2x5IGZvcmVjYXN0IikKICAgIHJldHVybiBkb2MKCgpkZWYgY2Fub25pY2FsX3ZpZXcocmF3LCByZWNlaXB0LCBib290c3RyYXAsIGZpeHR1cmVzLCBndywgKiwgbm93PU5vbmUpOgogICAgIiIiVmFsaWRhdGUgYSBtYXN0ZXItcHJvZHVjZWQgZHJhZnQ7IG5ldmVyIHJlbGFiZWwgaXQgYXMgYSBsb2NhbCBjYWxjdWxhdGlvbi4iIiIKICAgIG5vdyA9IG5vdyBvciBkYXRldGltZS5ub3codGltZXpvbmUudXRjKQogICAgaWYgbGVuKHJhdykgPiBNQVhfRk9SRUNBU1RfQllURVMgb3Igc2hhMjU2KHJhdykuaGV4ZGlnZXN0KCkgIT0gcmVjZWlwdFsiZm9yZWNhc3Rfc2hhMjU2Il06CiAgICAgICAgcmFpc2UgVmFsdWVFcnJvcigiQ2Fub25pY2FsIG1hc3RlciBmb3JlY2FzdCBjaGVja3N1bSBtaXNtYXRjaCIpCiAgICBpZiByZWNlaXB0WyJzY2hlbWFfdmVyc2lvbiJdICE9IDEgb3IgcmVjZWlwdFsic2NvcGUiXSAhPSAidmVyaWZpZWRfbGl2ZV9kcmFmdF9ub19jb25zdW1lcl9hY3RpdmF0aW9uIjoKICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCJVbnN1cHBvcnRlZCBtYXN0ZXIgcmVjZWlwdCBzY29wZSIpCiAgICBkb2MgPSBqc29uLmxvYWRzKHJhdywgcGFyc2VfY29uc3RhbnQ9bGFtYmRhIHY6IChfIGZvciBfIGluICgpKS50aHJvdyhWYWx1ZUVycm9yKCJOb25maW5pdGUgbWFzdGVyIEpTT046ICIrdikpKQogICAgbSwgdGFibGVzID0gZG9jWyJtZXRhZGF0YSJdLCBkb2NbInRhYmxlcyJdCiAgICBpZiBtWyJzY29wZSJdICE9ICJmcmVzaF9kcmFmdF9mb3JlY2FzdF9ub19tb2RlbF9wcm9tb3Rpb24iOgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoIlVuc3VwcG9ydGVkIG1hc3RlciBmb3JlY2FzdCBzY29wZSIpCiAgICBmb3Iga2V5IGluICgic2Vhc29uIiwic3RhcnRfZ2FtZXdlZWsiLCJ0aHJvdWdoX2dhbWV3ZWVrIiwiY2FsY3VsYXRlZF9hdCIsCiAgICAgICAgICAgICAgICAidGFyZ2V0X2RlYWRsaW5lIiwicHJvdmlkZXJfY29tbWl0Iiwic2VsZWN0ZWRfbWF0aCIpOgogICAgICAgIGlmIHJlY2VpcHRba2V5XSAhPSBtW2tleV06CiAgICAgICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoIk1hc3RlciByZWNlaXB0IG1pc21hdGNoOiAiK2tleSkKICAgIGlmIG1bIm9mZmljaWFsX3NvdXJjZV9zaGEyNTYiXSAhPSByZWNlaXB0WyJzb3VyY2Vfc2hhMjU2Il06CiAgICAgICAgcmFpc2UgVmFsdWVFcnJvcigiTWFzdGVyIG9mZmljaWFsIHNvdXJjZSBtaXNtYXRjaCIpCiAgICBpZiBub3QgcmUuZnVsbG1hdGNoKHIiWzAtOWEtZl17NDB9IixyZWNlaXB0WyJlbmdpbmVfY29tbWl0Il0pOgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoIkludmFsaWQgbWFzdGVyIGVuZ2luZSBjb21taXQiKQogICAgaWYgbVsic2VsZWN0ZWRfbWF0aCJdWyJwbGF5ZXJfZm9yZWNhc3QiXSAhPSBNT0RFTDoKICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCJNYXN0ZXIgc2VsZWN0ZWQgcGxheWVyIG1vZGVsIGNoYW5nZWQ7IHJldmlldyByZXF1aXJlZCIpCiAgICBpZiBzZXQodGFibGVzKSAhPSB7InBsYXllcl9maXh0dXJlIiwicGxheWVyX2dhbWV3ZWVrIiwicGxheWVyX2hvcml6b24iLCJ0ZWFtX2ZpeHR1cmUifSBvciByZWNlaXB0WyJyb3dzIl0gIT0ge2s6bGVuKHYpIGZvciBrLHYgaW4gdGFibGVzLml0ZW1zKCl9OgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoIk1hc3RlciBmb3JlY2FzdCByb3cgY291bnRzIG1pc21hdGNoIikKICAgIGV2ZW50cyA9IHtpbnQoZVsiaWQiXSk6IGUgZm9yIGUgaW4gYm9vdHN0cmFwWyJldmVudHMiXX0KICAgIHllYXIgPSBpbnQoZXZlbnRzWzFdWyJkZWFkbGluZV90aW1lIl1bOjRdKQogICAgY3V0b2ZmID0gaW5zdGFudChtWyJjYWxjdWxhdGVkX2F0Il0pCiAgICBkZWFkbGluZSA9IGluc3RhbnQoZXZlbnRzW2d3XVsiZGVhZGxpbmVfdGltZSJdKQogICAgaWYgKG1bInNlYXNvbiJdICE9IGYie3llYXJ9LXsoeWVhcisxKSUxMDA6MDJkfSIgb3IgbVsic3RhcnRfZ2FtZXdlZWsiXSAhPSBndwogICAgICAgICAgICBvciBtWyJ0aHJvdWdoX2dhbWV3ZWVrIl0gIT0gMzggb3IgaW5zdGFudChtWyJ0YXJnZXRfZGVhZGxpbmUiXSkgIT0gZGVhZGxpbmUKICAgICAgICAgICAgb3Igbm90IGN1dG9mZiA8PSBub3cgPCBkZWFkbGluZSk6CiAgICAgICAgcmFpc2UgVmFsdWVFcnJvcigiQ2Fub25pY2FsIG1hc3RlciBmb3JlY2FzdCBkb2VzIG5vdCBtYXRjaCB0aGUgY3VycmVudCBGUEwgc2Vhc29uLCBnYW1ld2VlayBvciBkZWFkbGluZSIpCiAgICBhZ2UgPSBub3cgLSBjdXRvZmYKICAgIGlmIGFnZSA+IHRpbWVkZWx0YShob3Vycz0xMik6CiAgICAgICAgcmFpc2UgVmFsdWVFcnJvcigKICAgICAgICAgICAgZiJDYW5vbmljYWwgR1d7Z3d9IHBsYXllciBmb3JlY2FzdCBpcyB7YWdlLnRvdGFsX3NlY29uZHMoKS8zNjAwOi4xZn0gaG91cnMgb2xkICIKICAgICAgICAgICAgZiIoMTItaG91ciBsaW1pdDsgY2FsY3VsYXRlZCB7Y3V0b2ZmLmFzdGltZXpvbmUodGltZXpvbmUudXRjKS5pc29mb3JtYXQoKX0pLiAiCiAgICAgICAgICAgICJXYWl0IGZvciBhIHJlZnJlc2hlZCBNWS1GUEwtREFUQSBwbGF5ZXIgZm9yZWNhc3QsIHRoZW4gc3RhcnQgYSBuZXcgRGF5IDIgcnVuLiIKICAgICAgICApCiAgICByb3N0ZXIgPSB7cFsicGxheWVyX2lkIl06IChwWyJwbGF5ZXJfY29kZSJdLHBbInRlYW1faWQiXSkgZm9yIHAgaW4gZG9jWyJyb3N0ZXIiXX0KICAgIG9mZmljaWFsID0ge3BbImlkIl06IChwWyJjb2RlIl0scFsidGVhbSJdKSBmb3IgcCBpbiBib290c3RyYXBbImVsZW1lbnRzIl19CiAgICBpZiBsZW4ocm9zdGVyKSE9bGVuKGRvY1sicm9zdGVyIl0pIG9yIHJvc3RlciE9b2ZmaWNpYWw6CiAgICAgICAgcmFpc2UgVmFsdWVFcnJvcigiQ2Fub25pY2FsIG1hc3RlciByb3N0ZXIgY2hhbmdlZCIpCiAgICAjIFRoZXNlIGFyZSBwcmVzZW50YXRpb24gYWxpYXNlcyBvbmx5OyBudW1lcmljYWwgdmFsdWVzIHJlbWFpbiB1bnRvdWNoZWQuCiAgICB2aWV3ID0gZGljdChzY2hlbWE9ImRheTItY2Fub25pY2FsLW1hc3Rlci12MSIsIHNlYXNvbj1tWyJzZWFzb24iXSwKICAgICAgICAgICAgICAgIHN0YXJ0X2dhbWV3ZWVrPWd3LHRocm91Z2hfZ2FtZXdlZWs9MzgsY3V0b2ZmPW1bImNhbGN1bGF0ZWRfYXQiXSwKICAgICAgICAgICAgICAgIGNhbGN1bGF0ZWRfYXQ9bVsiY2FsY3VsYXRlZF9hdCJdLGRlYWRsaW5lPW1bInRhcmdldF9kZWFkbGluZSJdLAogICAgICAgICAgICAgICAgbWFzdGVyX3NvdXJjZV9jb21taXQ9cmVjZWlwdFsiZW5naW5lX2NvbW1pdCJdLHNlbGVjdGVkX3BsYXllcl9tb2RlbD1NT0RFTCwKICAgICAgICAgICAgICAgIGNvbnN1bWVyX3Njb3BlPSJkYXkyX3Jlc2VhcmNoX2VzdGltYXRlcyIsZm9yZWNhc3RfcmVjb21wdXRlZD1GYWxzZSwKICAgICAgICAgICAgICAgIHByb2R1Y3Rpb25fZW5hYmxlZD1GYWxzZSxmb3JlY2FzdF9zaGEyNTY9cmVjZWlwdFsiZm9yZWNhc3Rfc2hhMjU2Il0sCiAgICAgICAgICAgICAgICBtYXN0ZXJfcnVuX2lkPXJlY2VpcHRbInJ1bl9pZCJdLAogICAgICAgICAgICAgICAgZXhjbHVkZWRfaGlzdG9yeV9nYW1ld2Vla3M9bS5nZXQoImV4Y2x1ZGVkX2hpc3RvcnlfZ2FtZXdlZWtzIixbXSksCiAgICAgICAgICAgICAgICB0YWJsZXM9eyoqdGFibGVzLCJwZW5kaW5nX2ZpeHR1cmVzIjpkb2NbInBlbmRpbmdfZml4dHVyZXMiXX0pCiAgICByZXR1cm4gdmFsaWRhdGVfY292ZXJhZ2Uodmlldyxib290c3RyYXAsZml4dHVyZXMsZ3cpCgoKZGVmIHZlcmlmeV9tYXN0ZXJfY2hlY2tvdXQoZGlyZWN0b3J5LCByZWNlaXB0KToKICAgICIiIkF1dGhlbnRpY2F0ZSB0aGUgdHJ1c3RlZCBtYWluIENvbnRlbnRzIGhhbmRvZmYgdXNpbmcgcGlubmVkIEdpdCBsaW5lYWdlLgoKICAgIFRoZSBtYXN0ZXIgZXZhbHVhdGlvbiBqb2IgcHVibGlzaGVzIHRoZXNlIHR3byBmaWxlcyB0b2dldGhlciBvbmx5IGFmdGVyCiAgICB2YWxpZGF0aW5nIGl0cyBzdWNjZXNzZnVsIGZvcmVjYXN0IGFydGlmYWN0LiBUaGlzIGRlbGliZXJhdGVseSBuZWVkcwogICAgQ29udGVudHMgcmVhZCBhY2Nlc3MsIG5vdCB0aGUgY3Jvc3MtcmVwbyBBY3Rpb25zIEFQSSBvciBhIG5ldyBzZWNyZXQuCiAgICAiIiIKICAgIGRpcmVjdG9yeSA9IFBhdGgoZGlyZWN0b3J5KS5yZXNvbHZlKCkKICAgIHJvb3QgPSBkaXJlY3RvcnkucGFyZW50c1sxXQogICAgZXhwZWN0ZWQgPSByb290IC8gImV4cG9ydHMiIC8gInRvcGljM19jdXJyZW50IgogICAgaWYgZGlyZWN0b3J5ICE9IGV4cGVjdGVkOgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoIlVuZXhwZWN0ZWQgbWFzdGVyIGV4cG9ydCBwYXRoIikKICAgIGRlZiBnaXQoKmFyZ3MpOgogICAgICAgIHRyeToKICAgICAgICAgICAgcmV0dXJuIHN1YnByb2Nlc3MuY2hlY2tfb3V0cHV0KFsiZ2l0IiwiLUMiLHN0cihyb290KSwqYXJnc10sdGV4dD1UcnVlLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgc3RkZXJyPXN1YnByb2Nlc3MuREVWTlVMTCkuc3RyaXAoKQogICAgICAgIGV4Y2VwdCBzdWJwcm9jZXNzLkNhbGxlZFByb2Nlc3NFcnJvciBhcyBleGM6CiAgICAgICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoIk1hc3RlciBleHBvcnQgR2l0IHByb3ZlbmFuY2UgdW5hdmFpbGFibGU6ICIrYXJnc1swXSkgZnJvbSBleGMKICAgIGlmIFBhdGgoZ2l0KCJyZXYtcGFyc2UiLCItLXNob3ctdG9wbGV2ZWwiKSkucmVzb2x2ZSgpIT1yb290OgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoIk1hc3RlciBleHBvcnQgbXVzdCBiZSBpbiBpdHMgb3duIEdpdCBjaGVja291dCIpCiAgICBpZiBnaXQoInJlbW90ZSIsImdldC11cmwiLCJvcmlnaW4iKS5yZW1vdmVzdWZmaXgoIi5naXQiKSAhPSBNQVNURVJfT1JJR0lOOgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoIlVuZXhwZWN0ZWQgbWFzdGVyIHJlcG9zaXRvcnkgb3JpZ2luIikKICAgIGVuZ2luZT1yZWNlaXB0WyJlbmdpbmVfY29tbWl0Il0KICAgIGlmIG5vdCByZS5mdWxsbWF0Y2gociJbMC05YS1mXXs0MH0iLGVuZ2luZSk6CiAgICAgICAgcmFpc2UgVmFsdWVFcnJvcigiSW52YWxpZCBtYXN0ZXIgZW5naW5lIGNvbW1pdCIpCiAgICBmb3Iga2V5IGluICgicnVuX2lkIiwicnVuX2F0dGVtcHQiKToKICAgICAgICBpZiBub3QgcmUuZnVsbG1hdGNoKHIiWzEtOV1bMC05XSoiLHN0cihyZWNlaXB0W2tleV0pKToKICAgICAgICAgICAgcmFpc2UgVmFsdWVFcnJvcigiSW52YWxpZCBtYXN0ZXIgcnVuIGlkZW50aXR5IikKICAgIHBhdGhzPVsiZXhwb3J0cy90b3BpYzNfY3VycmVudC9yZWNlaXB0Lmpzb24iLCJleHBvcnRzL3RvcGljM19jdXJyZW50L2N1cnJlbnQtcHJlZGljdGlvbnMuanNvbi5neiJdCiAgICBnaXQoImxzLWZpbGVzIiwiLS1lcnJvci11bm1hdGNoIiwiLS0iLCpwYXRocykKICAgIGlmIGdpdCgic3RhdHVzIiwiLS1wb3JjZWxhaW4iLCItLSIsKnBhdGhzKToKICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCJNYXN0ZXIgZXhwb3J0IHdvcmtpbmcgdHJlZSBjaGFuZ2VkIikKICAgIHB1YmxpY2F0aW9ucz1bZ2l0KCJsb2ciLCItMSIsIi0tZm9ybWF0PSVIIiwiLS0iLHApIGZvciBwIGluIHBhdGhzXQogICAgaWYgbm90IHB1YmxpY2F0aW9uc1swXSBvciBwdWJsaWNhdGlvbnNbMF0hPXB1YmxpY2F0aW9uc1sxXToKICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCJNYXN0ZXIgcmVjZWlwdCBhbmQgZm9yZWNhc3Qgd2VyZSBub3QgcHVibGlzaGVkIHRvZ2V0aGVyIikKICAgIHB1YmxpY2F0aW9uPXB1YmxpY2F0aW9uc1swXQogICAgaWYgZ2l0KCJzaG93IiwiLXMiLCItLWZvcm1hdD0lcyIscHVibGljYXRpb24pIT0iQXJjaGl2ZSBzZWxlY3RlZCBGUEwgZm9yZWNhc3QgYW5kIHNldHRsZWQgZXZhbHVhdGlvbiBbc2tpcCBjaV0iOgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoIk1hc3RlciBleHBvcnQgd2FzIG5vdCBwdWJsaXNoZWQgYnkgdGhlIGV4cGVjdGVkIGFyY2hpdmUgd29ya2Zsb3ciKQogICAgaWYgZ2l0KCJzaG93IiwiLXMiLCItLWZvcm1hdD0lYWUiLHB1YmxpY2F0aW9uKSE9IjQxODk4MjgyK2dpdGh1Yi1hY3Rpb25zW2JvdF1AdXNlcnMubm9yZXBseS5naXRodWIuY29tIjoKICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCJVbmV4cGVjdGVkIG1hc3RlciBleHBvcnQgY29tbWl0IGF1dGhvciIpCiAgICBpZiBwdWJsaWNhdGlvbj09ZW5naW5lOgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoIk1hc3RlciBwdWJsaWNhdGlvbiBtdXN0IGZvbGxvdyBpdHMgZW5naW5lIGNvbW1pdCIpCiAgICBnaXQoIm1lcmdlLWJhc2UiLCItLWlzLWFuY2VzdG9yIixlbmdpbmUscHVibGljYXRpb24pCiAgICByZXR1cm4gcHVibGljYXRpb24KCgpkZWYgc3RhZ2VfbWFzdGVyKGRpcmVjdG9yeSwgb3V0cHV0LCB0YXJnZXRfZ3cpOgogICAgIiIiUmVhZCBvbmUgY2hlY2tlZC1vdXQgbWFzdGVyIGV4cG9ydCBjb21taXQsIHZlcmlmeSBydW4gYW5kIG9mZmljaWFsIGlkZW50aXR5LiIiIgogICAgZnJvbSAuc2hhcmVkIGltcG9ydCBmcm96ZW4KICAgIGRpcmVjdG9yeSxvdXRwdXQgPSBQYXRoKGRpcmVjdG9yeSksUGF0aChvdXRwdXQpCiAgICByZWNlaXB0ID0ganNvbi5sb2FkcygoZGlyZWN0b3J5LyJyZWNlaXB0Lmpzb24iKS5yZWFkX2J5dGVzKCkpCiAgICB3aXRoIGd6aXAub3BlbihkaXJlY3RvcnkvImN1cnJlbnQtcHJlZGljdGlvbnMuanNvbi5neiIsInJiIikgYXMgc3RyZWFtOgogICAgICAgIHJhdyA9IHN0cmVhbS5yZWFkKE1BWF9GT1JFQ0FTVF9CWVRFUysxKQogICAgcHVibGljYXRpb249dmVyaWZ5X21hc3Rlcl9jaGVja291dChkaXJlY3RvcnkscmVjZWlwdCkKICAgIGJvb3QsZml4dHVyZXMgPSBmcm96ZW4oImJvb3RzdHJhcCIpLGZyb3plbigiZml4dHVyZXMiKQogICAgdmlldyA9IGNhbm9uaWNhbF92aWV3KHJhdyxyZWNlaXB0LGJvb3QsZml4dHVyZXMsdGFyZ2V0X2d3KQogICAgb3V0cHV0LnBhcmVudC5ta2RpcihwYXJlbnRzPVRydWUsZXhpc3Rfb2s9VHJ1ZSkKICAgIHdpdGggb3V0cHV0Lm9wZW4oInhiIikgYXMgc3RyZWFtOgogICAgICAgIHN0cmVhbS53cml0ZShyYXcpCiAgICB3aXRoIG91dHB1dC53aXRoX3N1ZmZpeCgiLnJlY2VpcHQuanNvbiIpLm9wZW4oIngiKSBhcyBzdHJlYW06CiAgICAgICAganNvbi5kdW1wKHJlY2VpcHQsc3RyZWFtLHNvcnRfa2V5cz1UcnVlKQogICAgd2l0aCBvdXRwdXQud2l0aF9zdWZmaXgoIi5zaGEyNTYiKS5vcGVuKCJ4IikgYXMgc3RyZWFtOgogICAgICAgIHN0cmVhbS53cml0ZShyZWNlaXB0WyJmb3JlY2FzdF9zaGEyNTYiXSsiXG4iKQogICAgcHJpbnQoIlZlcmlmaWVkIE1ZLUZQTC1EQVRBIHBsYXllciBlZGl0aW9uOiIsIHJlY2VpcHRbInNlYXNvbiJdLCAiR1ciLHRhcmdldF9ndywKICAgICAgICAgICJydW4iLHJlY2VpcHRbInJ1bl9pZCJdLCJleHBvcnQgY29tbWl0IixwdWJsaWNhdGlvbiwic2hhMjU2IixyZWNlaXB0WyJmb3JlY2FzdF9zaGEyNTYiXSxmbHVzaD1UcnVlKQogICAgcmV0dXJuIHZpZXcKCgpkZWYgbG9hZF9lZGl0aW9uKGJvb3RzdHJhcCwgZml4dHVyZXMsIGd3LCAqLCBub3c9Tm9uZSk6CiAgICBwYXRoID0gb3MuZW52aXJvbi5nZXQoRU5WKQogICAgaWYgbm90IHBhdGg6CiAgICAgICAgaWYgb3MuZW52aXJvbi5nZXQoIlZPUlRFWF9EQVkyX01BU1RFUl9SRVFVSVJFRCIpID09ICIxIiBvciBvcy5lbnZpcm9uLmdldChDQU5PTklDQUxfUkVRVUlSRUQpID09ICIxIjoKICAgICAgICAgICAgcmFpc2UgVmFsdWVFcnJvcigiRnJlc2ggbWFzdGVyIHBsYXllciBlZGl0aW9uIGlzIHJlcXVpcmVkIikKICAgICAgICByZXR1cm4gTm9uZQogICAgcGF0aCA9IFBhdGgocGF0aCkKICAgIHJhdyA9IHBhdGgucmVhZF9ieXRlcygpCiAgICBpZiBzaGEyNTYocmF3KS5oZXhkaWdlc3QoKSAhPSBwYXRoLndpdGhfc3VmZml4KCIuc2hhMjU2IikucmVhZF90ZXh0KCkuc3RyaXAoKToKICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCJNYXN0ZXIgcGxheWVyIGVkaXRpb24gY2hlY2tzdW0gbWlzbWF0Y2giKQogICAgcmVjZWlwdF9wYXRoID0gcGF0aC53aXRoX3N1ZmZpeCgiLnJlY2VpcHQuanNvbiIpCiAgICBpZiByZWNlaXB0X3BhdGguZXhpc3RzKCk6CiAgICAgICAgcmV0dXJuIGNhbm9uaWNhbF92aWV3KHJhdyxqc29uLmxvYWRzKHJlY2VpcHRfcGF0aC5yZWFkX2J5dGVzKCkpLGJvb3RzdHJhcCxmaXh0dXJlcyxndyxub3c9bm93KQogICAgaWYgb3MuZW52aXJvbi5nZXQoQ0FOT05JQ0FMX1JFUVVJUkVEKSA9PSAiMSI6CiAgICAgICAgcmFpc2UgVmFsdWVFcnJvcigiVmVyaWZpZWQgY2Fub25pY2FsIG1hc3RlciByZWNlaXB0IGlzIHJlcXVpcmVkIikKICAgIHJldHVybiB2YWxpZGF0ZV9lZGl0aW9uKGpzb24ubG9hZHMocmF3KSwgYm9vdHN0cmFwLCBmaXh0dXJlcywgZ3csIG5vdz1ub3cpCgoKZGVmIGZpeHR1cmVfaW5kZXgoZG9jLCB3ZWVrcyk6CiAgICAiIiJFeGFjdCBmaXh0dXJlIHhQdHMgYW5kIHhNaW5zOyBuZXZlciBhZG1pdCBhbiB1bnJlc29sdmVkIHdlZWtseSB0b3RhbC4iIiIKICAgIGlmIGRvYyBpcyBOb25lOgogICAgICAgIHJldHVybiBOb25lCiAgICB3ZWVrcyA9IHNldCh3ZWVrcykKICAgIHBlbmRpbmcgPSB7clsicGxheWVyX2lkIl0gZm9yIHIgaW4gZG9jWyJ0YWJsZXMiXVsicGxheWVyX2dhbWV3ZWVrIl0KICAgICAgICAgICAgICAgaWYgclsiZ2FtZXdlZWsiXSBpbiB3ZWVrcyBhbmQgclsiY292ZXJhZ2UiXSA9PSAicGVuZGluZyJ9CiAgICByZXR1cm4geyhyWyJwbGF5ZXJfaWQiXSxyWyJwbGF5ZXJfY29kZSJdLHJbInRlYW1faWQiXSxyWyJnYW1ld2VlayJdLHJbImZpeHR1cmVfaWQiXSk6CiAgICAgICAgICAgIChyWyJmaXh0dXJlX2V4cGVjdGVkX3BvaW50cyJdLHJbImV4cGVjdGVkX21pbnV0ZXMiXSkKICAgICAgICAgICAgZm9yIHIgaW4gZG9jWyJ0YWJsZXMiXVsicGxheWVyX2ZpeHR1cmUiXQogICAgICAgICAgICBpZiByWyJnYW1ld2VlayJdIGluIHdlZWtzIGFuZCByWyJwbGF5ZXJfaWQiXSBub3QgaW4gcGVuZGluZ30KCgpkZWYgcHJlc2VudGF0aW9uX2ZyYW1lcyhkb2MpOgogICAgIiIiVXNlIHRoZSBzYW1lIHVucm91bmRlZCBhbmFseXRpY2FsIHRvdGFscyBmb3IgYWxsIERheSAxIHByZXNlbnRhdGlvbiBjb25zdW1lcnMuIiIiCiAgICBpbXBvcnQgcGFuZGFzIGFzIHBkCiAgICBzdGFydCA9IGRvY1sic3RhcnRfZ2FtZXdlZWsiXQogICAgZml4dHVyZSA9IGRvY1sidGFibGVzIl1bInBsYXllcl9maXh0dXJlIl0KICAgIHdlZWtseSA9IGRvY1sidGFibGVzIl1bInBsYXllcl9nYW1ld2VlayJdCiAgICBieV9pZCA9IGRlZmF1bHRkaWN0KGRpY3QpCiAgICBuZXh0X3Jvd3MgPSBkZWZhdWx0ZGljdChsaXN0KQogICAgZm9yIHJvdyBpbiB3ZWVrbHk6CiAgICAgICAgYnlfaWRbcm93WyJwbGF5ZXJfaWQiXV1bcm93WyJnYW1ld2VlayJdXSA9IHJvdwogICAgZm9yIHJvdyBpbiBmaXh0dXJlOgogICAgICAgIGlmIHJvd1siZ2FtZXdlZWsiXSA9PSBzdGFydDoKICAgICAgICAgICAgbmV4dF9yb3dzW3Jvd1sicGxheWVyX2lkIl1dLmFwcGVuZChyb3cpCiAgICBob3Jpem9uID0gW10KICAgIGZvciBwaWQsIHdlZWtzIGluIGJ5X2lkLml0ZW1zKCk6CiAgICAgICAgZGVmIHRvdGFsKG4pOgogICAgICAgICAgICB3aW5kb3cgPSBbd2Vla3NbZ10gZm9yIGcgaW4gcmFuZ2Uoc3RhcnQsbWluKDM5LHN0YXJ0K24pKV0KICAgICAgICAgICAgcmV0dXJuIChmc3VtKHJbImFuYWx5dGljYWxfeHB0cyJdIGZvciByIGluIHdpbmRvdykKICAgICAgICAgICAgICAgICAgICBpZiBhbGwoclsiY292ZXJhZ2UiXSAhPSAicGVuZGluZyIgZm9yIHIgaW4gd2luZG93KSBlbHNlIE5vbmUpCiAgICAgICAgIyBPbGRlciBuYXJyYXRpb24gcmVhZGVycyBjb2VyY2UgbWlzc2luZyB2YWx1ZXMgdG8gemVybzsgZG8gbm90IGhhbmQKICAgICAgICAjIHRoZW0gaW5jb21wbGV0ZSBuZXh0LUdXIG9yIGZpdmUtR1cgZXN0aW1hdGVzIGFzIHZhbGlkIGZvcmVjYXN0cy4KICAgICAgICBpZiB0b3RhbCgxKSBpcyBOb25lIG9yIHRvdGFsKDUpIGlzIE5vbmU6CiAgICAgICAgICAgIGNvbnRpbnVlCiAgICAgICAgcGFydCA9IG5leHRfcm93c1twaWRdCiAgICAgICAgaG9yaXpvbi5hcHBlbmQoZGljdChwbGF5ZXJfaWQ9cGlkLG5leHRfZ3dfeHB0cz10b3RhbCgxKSx4cHRzXzNndz10b3RhbCgzKSwKICAgICAgICAgICAgeHB0c181Z3c9dG90YWwoNSkseHB0c182Z3c9dG90YWwoNikseHB0c184Z3c9dG90YWwoOCkseHB0c18xMGd3PXRvdGFsKDEwKSwKICAgICAgICAgICAgcF9zdGFydF9uZXh0X2d3PTEtcHJvZCgxLXJbInN0YXJ0X3Byb2JhYmlsaXR5Il0gZm9yIHIgaW4gcGFydCksCiAgICAgICAgICAgIHBfYXBwZWFyX25leHRfZ3c9MS1wcm9kKDEtclsiYXBwZWFyYW5jZV9wcm9iYWJpbGl0eSJdIGZvciByIGluIHBhcnQpLAogICAgICAgICAgICBwXzYwX25leHRfZ3c9MS1wcm9kKDEtclsic2l4dHlfbWludXRlX3Byb2JhYmlsaXR5Il0gZm9yIHIgaW4gcGFydCksCiAgICAgICAgICAgIGV4cGVjdGVkX21pbnV0ZXNfbmV4dF9ndz13ZWVrc1tzdGFydF1bImV4cGVjdGVkX21pbnV0ZXMiXSkpCiAgICByZXR1cm4gcGQuRGF0YUZyYW1lKGZpeHR1cmUpLCBwZC5EYXRhRnJhbWUoaG9yaXpvbikKCgpkZWYgbWFpbigpOgogICAgcCA9IEFyZ3VtZW50UGFyc2VyKGRlc2NyaXB0aW9uPV9fZG9jX18pCiAgICBwLmFkZF9hcmd1bWVudCgiLS1vdXRwdXQiLCB0eXBlPVBhdGgsIHJlcXVpcmVkPVRydWUpCiAgICBzb3VyY2VzID0gcC5hZGRfbXV0dWFsbHlfZXhjbHVzaXZlX2dyb3VwKHJlcXVpcmVkPVRydWUpCiAgICBzb3VyY2VzLmFkZF9hcmd1bWVudCgiLS1oaXN0b3J5LWNhY2hlIiwgdHlwZT1QYXRoKQogICAgc291cmNlcy5hZGRfYXJndW1lbnQoIi0tbWFzdGVyLWRpcmVjdG9yeSIsIHR5cGU9UGF0aCkKICAgIHAuYWRkX2FyZ3VtZW50KCItLXRhcmdldC1ndyIsIHR5cGU9aW50LCByZXF1aXJlZD1UcnVlKQogICAgYSA9IHAucGFyc2VfYXJncygpCiAgICBpZiBhLm1hc3Rlcl9kaXJlY3Rvcnk6CiAgICAgICAgc3RhZ2VfbWFzdGVyKGEubWFzdGVyX2RpcmVjdG9yeSxhLm91dHB1dCxhLnRhcmdldF9ndykKICAgIGVsc2U6CiAgICAgICAgaWYgb3MuZW52aXJvbi5nZXQoQ0FOT05JQ0FMX1JFUVVJUkVEKSA9PSAiMSI6CiAgICAgICAgICAgIHAuZXJyb3IoIkxvY2FsIHJlY2FsY3VsYXRpb24gaXMgZGlzYWJsZWQgZm9yIGNhbm9uaWNhbCBwcm9kdWN0aW9uIikKICAgICAgICBnZW5lcmF0ZShhLm91dHB1dCxhLmhpc3RvcnlfY2FjaGUsYS50YXJnZXRfZ3cpCgoKaWYgX19uYW1lX18gPT0gIl9fbWFpbl9fIjoKICAgIG1haW4oKQo=
+"""Verified master-produced player forecasts for Day 2.
+
+Production consumes a fresh checksum-verified MY-FPL-DATA export. The legacy
+local generator is retained for offline parity tests only. FPL-FDR remains the
+incumbent team display model until mathematical parity is demonstrated.
+"""
+from argparse import ArgumentParser
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from functools import partial
+from hashlib import sha256
+from math import fsum, isfinite, prod, isclose
+from pathlib import Path
+import gzip
+import json
+import os
+import re
+import subprocess
+
+MASTER_COMMIT = "99bbd5471c3224e43cb50a55d90f6d82e8aa65b6"
+MODEL = "VORTEX-V3-LIVE-ROLE-VERIFIED-DEFCON"
+ENV = "VORTEX_DAY2_PLAYER_EDITION"
+CANONICAL_REQUIRED = "VORTEX_DAY2_CANONICAL_REQUIRED"
+MAX_FORECAST_BYTES = 256 * 1024 * 1024
+MASTER_ORIGIN = "https://github.com/mukundacity-glitch/MY-FPL-DATA"
+
+
+def instant(value):
+    x = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    if x.tzinfo is None:
+        raise ValueError("Unzoned master forecast timestamp")
+    return x
+
+
+def absent(value):
+    return value is None or str(value) in ("nan", "NaT", "<NA>")
+
+
+def number(value, name, lo=None, hi=None):
+    if type(value) not in (int, float) or not isfinite(value):
+        raise ValueError("Nonfinite master forecast " + name)
+    if (lo is not None and value < lo) or (hi is not None and value > hi):
+        raise ValueError("Out-of-range master forecast " + name)
+    return float(value)
+
+
+def generate(output, history_cache, target_gw):
+    if os.environ.get(CANONICAL_REQUIRED) == "1":
+        raise ValueError("Local recalculation is disabled for canonical production")
+    from .model.forecast import calculate_predictions
+    from .model.stage4c import run_live_pipeline
+    # Use the current master-selected extracted source, not the legacy notebook
+    # as an executable source. The notebook exists only for parity tests.
+    doc = run_live_pipeline(history_cache=history_cache, target_gw=target_gw,
+                            predict=partial(calculate_predictions, notebook=None))
+    doc.update(master_source_commit=MASTER_COMMIT, selected_player_model=MODEL,
+               consumer_scope="day1_research_estimates")
+    raw = json.dumps(doc, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("xb") as f:
+        f.write(raw)
+    with output.with_suffix(".sha256").open("x") as f:
+        f.write(sha256(raw).hexdigest()+"\n")
+    print("Fresh master V3 player edition:", doc["season"], doc["start_gameweek"],
+          "fixture rows", len(doc["tables"]["player_fixture"]), "sha256", sha256(raw).hexdigest())
+    return doc
+
+
+def validate_edition(doc, bootstrap, fixtures, gw, *, now=None):
+    now = now or datetime.now(timezone.utc)
+    events = {int(e["id"]): e for e in bootstrap["events"]}
+    year = min(int(e["deadline_time"][:4]) for e in events.values())
+    deadline = instant(events[gw]["deadline_time"])
+    cutoff, calculated = instant(doc["cutoff"]), instant(doc["calculated_at"])
+    if (doc["schema"] != "day1-live-forecast-v1" or doc["model"] != "original"
+            or doc["master_source_commit"] != MASTER_COMMIT or doc["selected_player_model"] != MODEL
+            or doc["consumer_scope"] != "day1_research_estimates"
+            or doc["forecast_recomputed"] is not True or doc["production_enabled"] is not False
+            or doc["season"] != f"{year}-{(year+1)%100:02d}" or doc["start_gameweek"] != gw
+            or doc["through_gameweek"] != 38 or instant(doc["deadline"]) != deadline
+            or not cutoff <= calculated <= now < deadline
+            or now-cutoff > timedelta(hours=12)):
+        raise ValueError("Stale or mismatched master V3 research edition")
+    return validate_coverage(doc, bootstrap, fixtures, gw)
+
+
+def validate_coverage(doc, bootstrap, fixtures, gw):
+    """Verify the actual official schedule and exact player fixture/week totals."""
+    cutoff = instant(doc["cutoff"])
+    players = {int(p["id"]): p for p in bootstrap["elements"]}
+    if len(players) != len(bootstrap["elements"]):
+        raise ValueError("Duplicate official player ID")
+    # Match the current official future schedule including unresolved assignments.
+    def normalized(f):
+        return (None if absent(f.get("event")) else int(f["event"]),
+                int(f["team_h"]), int(f["team_a"]),
+                None if absent(f.get("kickoff_time")) else instant(f["kickoff_time"]))
+    live = {int(f["id"]): normalized(f) for f in fixtures
+            if absent(f.get("event")) or int(f["event"]) >= gw}
+    tables = doc["tables"]
+    teams = {}
+    for row in tables["team_fixture"]:
+        fid = int(row["fixture_id"])
+        if fid in teams:
+            raise ValueError("Duplicate master team fixture")
+        teams[fid] = (int(row["gameweek"]), int(row["home_team_id"]), int(row["away_team_id"]),
+                      instant(row["kickoff_time"]))
+    pending = {}
+    for row in tables["pending_fixtures"]:
+        fid = int(row["id"])
+        if fid in teams or fid in pending:
+            raise ValueError("Duplicate pending master fixture")
+        pending[fid] = normalized(row)
+    if {**teams, **pending} != live:
+        raise ValueError("Master player forecast official schedule changed")
+    known_by_club = defaultdict(set)
+    pending_by_club = defaultdict(set)
+    for fid, (week,h,a,_) in teams.items():
+        for club in (h,a):
+            known_by_club[club,week].add(fid)
+    for fid, (week,h,a,_) in pending.items():
+        for g in (range(gw,39) if week is None else (week,)):
+            for club in (h,a):
+                pending_by_club[club,g].add(fid)
+    groups = defaultdict(list)
+    seen = set()
+    for row in tables["player_fixture"]:
+        pid, fid = int(row["player_id"]), int(row["fixture_id"])
+        p = players.get(pid)
+        fx = teams.get(fid)
+        if (p is None or fx is None or (pid,fid) in seen
+                or (row["player_code"], row["team_id"]) != (p["code"], p["team"])
+                or row["gameweek"] != fx[0] or p["team"] not in fx[1:3]
+                or row["calculation_status"] != "READY" or row["model_version"] != MODEL
+                or instant(row["forecast_timestamp"]) != cutoff):
+            raise ValueError("Master player fixture identity or source mismatch")
+        seen.add((pid,fid))
+        xp = number(row["fixture_expected_points"],"xPts")
+        if xp != number(row["analytical_xpts"],"analytical xPts"):
+            raise ValueError("Master player xPts alias mismatch")
+        number(row["expected_minutes"],"minutes",0,90)
+        app = number(row["appearance_probability"],"appearance",0,1)
+        number(row["start_probability"],"start",0,1)
+        number(row["sixty_minute_probability"],"60 minutes",0,app)
+        groups[pid,fx[0]].append(row)
+    week_index = {}
+    for row in tables["player_gameweek"]:
+        pid, week = int(row["player_id"]), int(row["gameweek"])
+        p = players.get(pid)
+        key = pid,week
+        if p is None or key in week_index or not gw <= week <= 38 or row["team_id"] != p["team"]:
+            raise ValueError("Master weekly player identity mismatch")
+        part = groups[key]
+        planned = known_by_club[p["team"],week]
+        missing = pending_by_club[p["team"],week]
+        status = "pending" if missing else "complete" if planned else "blank"
+        if ({x["fixture_id"] for x in part} != planned or len(part)!=len(planned)
+                or row["fixture_count"] != len(planned) or row["coverage"] != status):
+            raise ValueError("Master weekly coverage mismatch")
+        for dest,src in (("analytical_xpts","fixture_expected_points"),("expected_minutes","expected_minutes")):
+            if missing:
+                if row[dest] is not None:
+                    raise ValueError("Pending master forecast is not unknown")
+            elif not isclose(number(row[dest],dest),fsum(x[src] for x in part),rel_tol=0,abs_tol=1e-10):
+                raise ValueError("Master weekly forecast does not reconcile")
+        week_index[key] = row
+    if set(week_index) != {(pid,g) for pid in players for g in range(gw,39)}:
+        raise ValueError("Incomplete master weekly forecast")
+    return doc
+
+
+def canonical_view(raw, receipt, bootstrap, fixtures, gw, *, now=None):
+    """Validate a master-produced draft; never relabel it as a local calculation."""
+    now = now or datetime.now(timezone.utc)
+    if len(raw) > MAX_FORECAST_BYTES or sha256(raw).hexdigest() != receipt["forecast_sha256"]:
+        raise ValueError("Canonical master forecast checksum mismatch")
+    if receipt["schema_version"] != 1 or receipt["scope"] != "verified_live_draft_no_consumer_activation":
+        raise ValueError("Unsupported master receipt scope")
+    doc = json.loads(raw, parse_constant=lambda v: (_ for _ in ()).throw(ValueError("Nonfinite master JSON: "+v)))
+    m, tables = doc["metadata"], doc["tables"]
+    if m["scope"] != "fresh_draft_forecast_no_model_promotion":
+        raise ValueError("Unsupported master forecast scope")
+    for key in ("season","start_gameweek","through_gameweek","calculated_at",
+                "target_deadline","provider_commit","selected_math"):
+        if receipt[key] != m[key]:
+            raise ValueError("Master receipt mismatch: "+key)
+    if m["official_source_sha256"] != receipt["source_sha256"]:
+        raise ValueError("Master official source mismatch")
+    if not re.fullmatch(r"[0-9a-f]{40}",receipt["engine_commit"]):
+        raise ValueError("Invalid master engine commit")
+    if m["selected_math"]["player_forecast"] != MODEL:
+        raise ValueError("Master selected player model changed; review required")
+    if set(tables) != {"player_fixture","player_gameweek","player_horizon","team_fixture"} or receipt["rows"] != {k:len(v) for k,v in tables.items()}:
+        raise ValueError("Master forecast row counts mismatch")
+    events = {int(e["id"]): e for e in bootstrap["events"]}
+    year = int(events[1]["deadline_time"][:4])
+    cutoff = instant(m["calculated_at"])
+    deadline = instant(events[gw]["deadline_time"])
+    if (m["season"] != f"{year}-{(year+1)%100:02d}" or m["start_gameweek"] != gw
+            or m["through_gameweek"] != 38 or instant(m["target_deadline"]) != deadline
+            or not cutoff <= now < deadline):
+        raise ValueError("Canonical master forecast does not match the current FPL season, gameweek or deadline")
+    age = now - cutoff
+    if age > timedelta(hours=12):
+        raise ValueError(
+            f"Canonical GW{gw} player forecast is {age.total_seconds()/3600:.1f} hours old "
+            f"(12-hour limit; calculated {cutoff.astimezone(timezone.utc).isoformat()}). "
+            "Wait for a refreshed MY-FPL-DATA player forecast, then start a new Day 2 run."
+        )
+    roster = {p["player_id"]: (p["player_code"],p["team_id"]) for p in doc["roster"]}
+    official = {p["id"]: (p["code"],p["team"]) for p in bootstrap["elements"]}
+    if len(roster)!=len(doc["roster"]) or roster!=official:
+        raise ValueError("Canonical master roster changed")
+    # These are presentation aliases only; numerical values remain untouched.
+    view = dict(schema="day2-canonical-master-v1", season=m["season"],
+                start_gameweek=gw,through_gameweek=38,cutoff=m["calculated_at"],
+                calculated_at=m["calculated_at"],deadline=m["target_deadline"],
+                master_source_commit=receipt["engine_commit"],selected_player_model=MODEL,
+                consumer_scope="day2_research_estimates",forecast_recomputed=False,
+                production_enabled=False,forecast_sha256=receipt["forecast_sha256"],
+                master_run_id=receipt["run_id"],
+                excluded_history_gameweeks=m.get("excluded_history_gameweeks",[]),
+                tables={**tables,"pending_fixtures":doc["pending_fixtures"]})
+    return validate_coverage(view,bootstrap,fixtures,gw)
+
+
+def verify_master_checkout(directory, receipt):
+    """Authenticate the trusted main Contents handoff using pinned Git lineage.
+
+    The master evaluation job publishes these two files together only after
+    validating its successful forecast artifact. This deliberately needs
+    Contents read access, not the cross-repo Actions API or a new secret.
+    """
+    directory = Path(directory).resolve()
+    root = directory.parents[1]
+    expected = root / "exports" / "topic3_current"
+    if directory != expected:
+        raise ValueError("Unexpected master export path")
+    def git(*args):
+        try:
+            return subprocess.check_output(["git","-C",str(root),*args],text=True,
+                                           stderr=subprocess.DEVNULL).strip()
+        except subprocess.CalledProcessError as exc:
+            raise ValueError("Master export Git provenance unavailable: "+args[0]) from exc
+    if Path(git("rev-parse","--show-toplevel")).resolve()!=root:
+        raise ValueError("Master export must be in its own Git checkout")
+    if git("remote","get-url","origin").removesuffix(".git") != MASTER_ORIGIN:
+        raise ValueError("Unexpected master repository origin")
+    engine=receipt["engine_commit"]
+    if not re.fullmatch(r"[0-9a-f]{40}",engine):
+        raise ValueError("Invalid master engine commit")
+    for key in ("run_id","run_attempt"):
+        if not re.fullmatch(r"[1-9][0-9]*",str(receipt[key])):
+            raise ValueError("Invalid master run identity")
+    paths=["exports/topic3_current/receipt.json","exports/topic3_current/current-predictions.json.gz"]
+    git("ls-files","--error-unmatch","--",*paths)
+    if git("status","--porcelain","--",*paths):
+        raise ValueError("Master export working tree changed")
+    publications=[git("log","-1","--format=%H","--",p) for p in paths]
+    if not publications[0] or publications[0]!=publications[1]:
+        raise ValueError("Master receipt and forecast were not published together")
+    publication=publications[0]
+    if git("show","-s","--format=%s",publication)!="Archive selected FPL forecast and settled evaluation [skip ci]":
+        raise ValueError("Master export was not published by the expected archive workflow")
+    if git("show","-s","--format=%ae",publication)!="41898282+github-actions[bot]@users.noreply.github.com":
+        raise ValueError("Unexpected master export commit author")
+    if publication==engine:
+        raise ValueError("Master publication must follow its engine commit")
+    git("merge-base","--is-ancestor",engine,publication)
+    return publication
+
+
+def stage_master(directory, output, target_gw):
+    """Read one checked-out master export commit, verify run and official identity."""
+    from .shared import frozen
+    directory,output = Path(directory),Path(output)
+    receipt = json.loads((directory/"receipt.json").read_bytes())
+    with gzip.open(directory/"current-predictions.json.gz","rb") as stream:
+        raw = stream.read(MAX_FORECAST_BYTES+1)
+    publication=verify_master_checkout(directory,receipt)
+    boot,fixtures = frozen("bootstrap"),frozen("fixtures")
+    view = canonical_view(raw,receipt,boot,fixtures,target_gw)
+    output.parent.mkdir(parents=True,exist_ok=True)
+    with output.open("xb") as stream:
+        stream.write(raw)
+    with output.with_suffix(".receipt.json").open("x") as stream:
+        json.dump(receipt,stream,sort_keys=True)
+    with output.with_suffix(".sha256").open("x") as stream:
+        stream.write(receipt["forecast_sha256"]+"\n")
+    print("Verified MY-FPL-DATA player edition:", receipt["season"], "GW",target_gw,
+          "run",receipt["run_id"],"export commit",publication,"sha256",receipt["forecast_sha256"],flush=True)
+    return view
+
+
+def load_edition(bootstrap, fixtures, gw, *, now=None):
+    path = os.environ.get(ENV)
+    if not path:
+        if os.environ.get("VORTEX_DAY2_MASTER_REQUIRED") == "1" or os.environ.get(CANONICAL_REQUIRED) == "1":
+            raise ValueError("Fresh master player edition is required")
+        return None
+    path = Path(path)
+    raw = path.read_bytes()
+    if sha256(raw).hexdigest() != path.with_suffix(".sha256").read_text().strip():
+        raise ValueError("Master player edition checksum mismatch")
+    receipt_path = path.with_suffix(".receipt.json")
+    if receipt_path.exists():
+        return canonical_view(raw,json.loads(receipt_path.read_bytes()),bootstrap,fixtures,gw,now=now)
+    if os.environ.get(CANONICAL_REQUIRED) == "1":
+        raise ValueError("Verified canonical master receipt is required")
+    return validate_edition(json.loads(raw), bootstrap, fixtures, gw, now=now)
+
+
+def fixture_index(doc, weeks):
+    """Exact fixture xPts and xMins; never admit an unresolved weekly total."""
+    if doc is None:
+        return None
+    weeks = set(weeks)
+    pending = {r["player_id"] for r in doc["tables"]["player_gameweek"]
+               if r["gameweek"] in weeks and r["coverage"] == "pending"}
+    return {(r["player_id"],r["player_code"],r["team_id"],r["gameweek"],r["fixture_id"]):
+            (r["fixture_expected_points"],r["expected_minutes"])
+            for r in doc["tables"]["player_fixture"]
+            if r["gameweek"] in weeks and r["player_id"] not in pending}
+
+
+def presentation_frames(doc):
+    """Use the same unrounded analytical totals for all Day 1 presentation consumers."""
+    import pandas as pd
+    start = doc["start_gameweek"]
+    fixture = doc["tables"]["player_fixture"]
+    weekly = doc["tables"]["player_gameweek"]
+    by_id = defaultdict(dict)
+    next_rows = defaultdict(list)
+    for row in weekly:
+        by_id[row["player_id"]][row["gameweek"]] = row
+    for row in fixture:
+        if row["gameweek"] == start:
+            next_rows[row["player_id"]].append(row)
+    horizon = []
+    for pid, weeks in by_id.items():
+        def total(n):
+            window = [weeks[g] for g in range(start,min(39,start+n))]
+            return (fsum(r["analytical_xpts"] for r in window)
+                    if all(r["coverage"] != "pending" for r in window) else None)
+        # Older narration readers coerce missing values to zero; do not hand
+        # them incomplete next-GW or five-GW estimates as valid forecasts.
+        if total(1) is None or total(5) is None:
+            continue
+        part = next_rows[pid]
+        horizon.append(dict(player_id=pid,next_gw_xpts=total(1),xpts_3gw=total(3),
+            xpts_5gw=total(5),xpts_6gw=total(6),xpts_8gw=total(8),xpts_10gw=total(10),
+            p_start_next_gw=1-prod(1-r["start_probability"] for r in part),
+            p_appear_next_gw=1-prod(1-r["appearance_probability"] for r in part),
+            p_60_next_gw=1-prod(1-r["sixty_minute_probability"] for r in part),
+            expected_minutes_next_gw=weeks[start]["expected_minutes"]))
+    return pd.DataFrame(fixture), pd.DataFrame(horizon)
+
+
+def main():
+    p = ArgumentParser(description=__doc__)
+    p.add_argument("--output", type=Path, required=True)
+    sources = p.add_mutually_exclusive_group(required=True)
+    sources.add_argument("--history-cache", type=Path)
+    sources.add_argument("--master-directory", type=Path)
+    p.add_argument("--target-gw", type=int, required=True)
+    a = p.parse_args()
+    if a.master_directory:
+        stage_master(a.master_directory,a.output,a.target_gw)
+    else:
+        if os.environ.get(CANONICAL_REQUIRED) == "1":
+            p.error("Local recalculation is disabled for canonical production")
+        generate(a.output,a.history_cache,a.target_gw)
+
+
+if __name__ == "__main__":
+    main()
