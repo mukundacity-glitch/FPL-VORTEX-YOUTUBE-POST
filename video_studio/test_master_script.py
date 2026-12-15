@@ -87,3 +87,19 @@ Two columns, 8 left and 8 right."""
             require_locked_sections(parse_master_script('INTRO\nNarration: Hello.'))
         with self.assertRaisesRegex(ValueError,'check order'):
             require_locked_sections(dict(reversed(list(parse_master_script(full).items()))))
+
+    def test_preamble_and_qualified_narration_never_spoken(self):
+        s="""# Premium production settings
+**Graphics:** Full board.
+**Narration settings:** Ryan
+## 1. INTRO & HOOK — Timestamp: 00:00–00:25
+### 🎙️ **Narration (Ryan)**
+Welcome **managers**.
+### **Animation**
+Fade to a pitch."""
+        out=parse_section(parse_master_script(s)['intro'])
+        self.assertEqual(out['script'],'Welcome managers.')
+        self.assertEqual(out['directions']['timing'],'00:00–00:25')
+        self.assertEqual(out['directions']['animation'],'Fade to a pitch.')
+        with self.assertRaisesRegex(ValueError,'explicit Narration'):
+            parse_master_script('INTRO\nWords mixed with instructions.\nAnimation: Fade.')
