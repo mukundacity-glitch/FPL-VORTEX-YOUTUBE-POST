@@ -12,15 +12,17 @@ class CanonicalBindingTests(unittest.TestCase):
         self.plan = dict(target_gameweek=16, scene_routes=[
             dict(section='intro', player_ids=[7, 8], ambiguous_players=[],
                  data_sources=['NEXT6_XPTS', 'xG'])])
-        self.boot = dict(teams=[dict(short_name='ARS', code=3)])
+        self.boot = dict(teams=[dict(short_name='ARS', code=3)],elements=[dict(id=7,first_name='Test',second_name='Player',selected_by_percent='12.3')])
 
     @patch('video_studio.canonical_bindings.build_next6_xpts')
     def test_exact_values_and_unresolved_sources(self, build):
-        build.return_value = dict(rows=[dict(player_id=7, total_xpts=31.23456,
+        build.return_value = dict(rows=[dict(player_id=7, name='Player', total_xpts=31.23456,
             weeks=[dict(fixtures=[dict(opponent='ARS', xpts=5.12345, fdr=2.65)])])])
         result = bind_model(self.plan, self.boot, [], self.view, self.receipt)
         scene = result['scenes'][0]
         self.assertEqual(scene['player_cards'][0]['total_xpts'], 31.23456)
+        self.assertEqual(scene['player_cards'][0]['full_name'],'Test Player')
+        self.assertEqual(scene['player_cards'][0]['ownership_pct'],12.3)
         tile = scene['player_cards'][0]['weeks'][0]['fixtures'][0]
         self.assertEqual(tile['opponent_club_code'], 3)
         self.assertEqual(tile['xpts'], 5.12345)
