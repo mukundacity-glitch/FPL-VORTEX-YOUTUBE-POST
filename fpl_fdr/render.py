@@ -127,6 +127,8 @@ def rolling_table(payload, weeks, assets, config, mode):
     for week in weeks:
         head += f'<th colspan="3" class="gw-head {"current" if week==current else ""}">GW{week}</th>'
     head += ('<th class="avg summary-start" rowspan="2">Σ<br>GOALS</th><th class="avg" rowspan="2">AVG<br>CS %</th><th class="avg" rowspan="2">AVG<br>FDR</th></tr><tr>' if payload.get('rotation_view') else '<th class="avg summary-start" rowspan="2">AVG<br>FDR</th><th class="avg" rowspan="2">Σ<br>GOALS</th><th class="avg" rowspan="2">AVG<br>CS %</th></tr><tr>')
+    if payload.get('pl_six_view'):
+        head = head.replace('Σ<br>GOALS', 'TOTAL<br>PROJ GOALS')
     head += ''.join('<th class="gw-start">FDR</th><th>PROJ<br>GOALS</th><th>CS<br>ODDS %</th>' for _ in weeks) + '</tr></thead><tbody>'
     body = []
     for team in ordered_teams(payload,weeks,'rolling',mode):
@@ -134,7 +136,10 @@ def rolling_table(payload, weeks, assets, config, mode):
         values = [rating(r,mode) for r in rows if rating(r,mode) is not None]
         avg = mean(values) if values else None
         goals = sum(r['projected_goals'] for r in rows) if rows else None
-        avg_goals = mean(r['projected_goals'] for r in rows) if rows else None
+        if payload.get('pl_six_view'):
+            from .horizon_totals import total
+            goals = total(rows, 'projected_goals')
+        avg_goals = goals / len(rows) if rows and goals is not None else None
         cs = mean(r['cs_probability'] for r in rows) if rows else None
         badge = assets['badges'].get(str(team['id']))
         logo = f'<img src="{badge}" alt="">' if badge else ''
@@ -153,7 +158,8 @@ def rolling_table(payload, weeks, assets, config, mode):
         if payload.get('rotation_view'):
             summary = summary[1:] + summary[:1]
         for index,(metric,value,band_value) in enumerate(summary):
-            line += f'<td class="avg {"summary-start" if index==0 else ""} {metric_band(metric,band_value)}">{metric_text(metric,value)}</td>'
+            coverage = f'<small>{len(rows)} FX</small>' if payload.get('pl_six_view') and metric == 'goals' else ''
+            line += f'<td class="avg {"summary-start" if index==0 else ""} {metric_band(metric,band_value)}">{metric_text(metric,value)}{coverage}</td>'
         body.append(line+'</tr>')
     cols = ('<colgroup><col class="club-track">'
             + '<col class="fixture-track"><col><col>' * len(weeks)
