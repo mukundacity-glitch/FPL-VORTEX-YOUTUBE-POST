@@ -121,11 +121,11 @@ def verify_complete_audit(payload, root):
     path = root / "audit-edition.ipynb"
     old = copy.deepcopy(payload)
     source = _cell_source(old["cells"][19])
-    declared = '"get_ipython", "display", "_vx_day2_math"'
+    declared = '"get_ipython", "display", "_vx_day2_math", "_vx_season_start", "_vx_season_end"'
     if source.count(declared) != 1:
         raise ValueError("Canonical audit declaration is missing")
     old["cells"][19]["source"] = source.replace(
-        declared, '"get_ipython", "display"', 1).splitlines(keepends=True)
+        declared, '"get_ipython", "display", "_vx_season_start", "_vx_season_end"', 1).splitlines(keepends=True)
     path.write_text(json.dumps(old), encoding="utf-8")
     try:
         verify_final_audit(old, path)
