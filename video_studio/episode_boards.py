@@ -333,7 +333,9 @@ class BoardRenderer:
                     if progress < (i+1)/max(len(rows),1)*.65:continue
                     x,y=row_slot(i)
                     rect((x,y,x+1720,y+145),self.colors['navy_end'])
-                    if i<5:
+                    if i==panel.get('active_rank'):
+                        d.rounded_rectangle((X(x),Y(y),X(x+1720),Y(y+145)),radius=Y(24),outline=GOLD,width=max(2,Y(7)))
+                    elif i<5:
                         rect((x,y,x+12,y+145),GOLD,4)
                     text(x+26,y+37,str(i+1),70,GOLD,True,limit=72)
                     offset=row_identity(row,x+102,y+2)
@@ -348,7 +350,7 @@ class BoardRenderer:
                 if not rows:
                     line(160,1000,'No eligible verified rows')
                 else:
-                    line(160,1950,f'{len(rows)} verified rows · Gold accent = top five discussed',3400)
+                    line(160,1950,f'{len(rows)} verified rows · Top five ranked · Narration focus when matched',3400)
             elif source=='MANAGER_REVIEW':
                 line(160,465,f"GW{data['gameweek']} · "+('PROVISIONAL' if data['provisional'] else 'SETTLED'))
                 pitch_board(data['squad'],160,580,2350,1320)
