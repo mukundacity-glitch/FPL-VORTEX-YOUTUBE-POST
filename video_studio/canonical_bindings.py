@@ -62,6 +62,8 @@ def report_asset_ids(bindings):
                 players.add(row['player_id'])
             elif 'team_id' in row:
                 teams.add(row['team_id'])
+        for key in ('transfer_in_rows','transfer_out_rows'):
+            for row in report.get(key,[])[:8]:players.add(row['player_id'])
         for row in report.get('squad',[]):
             if 'player_id' in row:players.add(row['player_id'])
         for key in ('wildcard_view','free_hit_view'):
@@ -80,6 +82,12 @@ def coverage_issues(bindings):
         if count<16:
             reason=bindings['blocked_reports'].get(source,'fewer than sixteen eligible verified rows')
             issues.append(f'{source}: {count}/16 rows; {reason}')
+    market=bindings['reports'].get('OWNERSHIP',{})
+    if not market.get('transfer_counters_available') or any(len(market.get(key,[]))<8 for key in ('transfer_in_rows','transfer_out_rows')):
+        issues.append('OWNERSHIP: complete current transfer-in/out boards not available')
+    chips=bindings['reports'].get('CHIP_STRATEGY',{})
+    if not chips.get('wildcard_view') or not chips.get('free_hit_view'):
+        issues.append('CHIP_STRATEGY: verified wildcard/free-hit squads missing')
     return issues
 
 
