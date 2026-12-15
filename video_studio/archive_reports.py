@@ -200,7 +200,53 @@ def build_archive_reports(document,bootstrap,fixtures,batches,*,source_sha256=No
     return reports,blocked,maps
 
 
-def load_archive_reports(document,bootstrap,fixtures,*,get=read_csv,observed_period=None):
+def build_xg_supplement(bootstrap, period, batches, observation_rows):
+    """Original Colab CC/PENS admission rules over the same pinned archive.
+
+    Positive-minute appearances must match the official player/fixture set.
+    Null provider fields stay null, including a missing recorded penalty count.
+    """
+    archive_codes={};codes=set()
+    for p in batches['players']:
+        if not p.get('player_id') or not p.get('player_code'):continue
+        pid,code=integer(p['player_id']),integer(p['player_code'])
+        if pid in archive_codes or code in codes:raise ValueError('Duplicate supplemental archive identity')
+        archive_codes[pid]=code;codes.add(code)
+    official_codes={int(p['code']):int(p['id']) for p in bootstrap['elements']}
+    if len(official_codes)!=len(bootstrap['elements']):raise ValueError('Duplicate official player code')
+    expected={r['player_id']:set(r['appearance_fixture_ids']) for r in observation_rows}
+    teams={t['id']:t for t in bootstrap['teams']}
+    groups=defaultdict(list)
+    for f in period['fixtures']:groups[f['event']].append(f)
+    data=defaultdict(list)
+    for w,fs in sorted(groups.items()):
+        group=batches[w]
+        matched=matched_fixtures(fs,group['matches'],teams)
+        processed={r['match_id'] for r in group['matches']
+                   if str(r.get('player_stats_processed','')).casefold() in ('true','1')}
+        used=set()
+        for row in group['appearances']:
+            mid=row['match_id']
+            if mid not in matched or mid not in processed or float(row.get('minutes_played') or 0)<=0:continue
+            fid=matched[mid]['id'];pid=official_codes.get(archive_codes.get(integer(row['player_id'])))
+            if pid not in expected or fid not in expected[pid]:continue
+            if (pid,fid) in used:raise ValueError('Duplicate supplemental player appearance')
+            used.add((pid,fid))
+            def metric(key):
+                value=row.get(key)
+                return None if value is None or not str(value).strip() else integer(value)
+            data[pid].append((fid,metric('chances_created'),metric('penalties_scored')))
+    result={}
+    for pid,rows in data.items():
+        ids=[r[0] for r in rows]
+        if len(ids)!=len(set(ids)) or set(ids)!=expected[pid]:continue
+        result[pid]={'fixture_ids':sorted(ids),
+                     'chances_created':sum(r[1] for r in rows) if all(r[1] is not None for r in rows) else None,
+                     'penalties_scored':sum(r[2] for r in rows) if all(r[2] is not None for r in rows) else None}
+    return result
+
+
+def load_archive_reports(document,bootstrap,fixtures,*,get=read_csv,observed_period=None,observation_rows=None,supplement_out=None):
     meta=document['metadata'];commit=meta['provider_commit'];season=meta['season']
     if not re.fullmatch(r'[0-9a-f]{40}',commit) or not re.fullmatch(r'20\d{2}-\d{2}',season):raise ValueError('Invalid pinned provider identity')
     year=int(season[:4]);prefix=f'{BASE}{commit}/data/{year}-{year+1}/'
@@ -218,10 +264,13 @@ def load_archive_reports(document,bootstrap,fixtures,*,get=read_csv,observed_per
             hashes[path]=digest
             if key[0]=='players':batches['players']=rows
             else:batches.setdefault(key[0],{})[key[1]]=rows
-    return build_archive_reports(document,bootstrap,fixtures,batches,source_sha256=hashes,observed_period=observed_period)
+    result=build_archive_reports(document,bootstrap,fixtures,batches,source_sha256=hashes,observed_period=observed_period)
+    if observation_rows is not None and supplement_out is not None:
+        supplement_out.update(build_xg_supplement(bootstrap,observed_period,batches,observation_rows))
+    return result
 
 
-def load_current_observed_reports(document,bootstrap,fixtures,*,get=read_csv,resolve=None):
+def load_current_observed_reports(document,bootstrap,fixtures,*,get=read_csv,resolve=None,observation_rows=None,supplement_out=None):
     """Pin the newest observational archive independently of the forecast commit."""
     period=reporting_period(bootstrap,fixtures)
     if period['target_gameweek']!=document['metadata']['start_gameweek'] or period['gameweek']!=period['target_gameweek']-1:
@@ -233,4 +282,5 @@ def load_current_observed_reports(document,bootstrap,fixtures,*,get=read_csv,res
     revision=resolve()
     if not re.fullmatch(r'[0-9a-f]{40}',revision):raise ValueError('Invalid observational source revision')
     observed_doc={**document,'metadata':{**document['metadata'],'provider_commit':revision}}
-    return load_archive_reports(observed_doc,bootstrap,fixtures,get=get,observed_period=period)
+    return load_archive_reports(observed_doc,bootstrap,fixtures,get=get,observed_period=period,
+        observation_rows=observation_rows,supplement_out=supplement_out)
