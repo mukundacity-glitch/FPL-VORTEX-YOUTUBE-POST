@@ -414,9 +414,29 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
                'market_fixtures_applied':len({r['fixture_id'] for r in rows if r.get('market_weight',0)>0}),
                'stale':any(f.stale for f in client.feeds.values()), 'warnings':warnings+client.errors, 'market_status':market_status}
     from .market_board import build as build_market_board
-    payload['market_intelligence'] = build_market_board(boot['teams'],boot['events'],fixture_rows,
-        market,recorded_at if not snapshot else now,config)
-    (output/'market_intelligence.json').write_text(json.dumps(payload['market_intelligence'],indent=2))
+    from .market_coverage import recover
+    # Use the already retrieved raw market response: the incumbent's strict
+    # 2.5-line filter is not a coverage contract for the standalone market board.
+    feed = client.feeds.get('market_odds') if not snapshot else None
+    observed = schedule_data.instant(feed.as_of_utc) if feed is not None else now
+    recovered, market_diagnostics = recover(feed,boot['teams'],fixture_rows,observed,
+        config['market'],model._vx_norm_team_name)
+    market_only = {**recovered, **market}
+    # Keep the original valid 2.5-market estimates where available.
+    board = build_market_board(boot['teams'],boot['events'],fixture_rows,
+        market_only,recorded_at if not snapshot else now,config)
+    payload['market_intelligence'] = board
+    missing = [g['fixture_id'] for g in board['matches'] if g['estimate'] is None]
+    market_diagnostics.update(gameweek=board['gameweek'],covered=board['covered'],
+        scheduled=len(board['matches']),missing_fixture_ids=missing,
+        one_x_two_only=board['one_x_two_only'])
+    (output/'market_intelligence.json').write_text(json.dumps(board,indent=2))
+    (output/'market_coverage.json').write_text(json.dumps(market_diagnostics,indent=2))
+    print(f"FPL-FDR: Market GW{board['gameweek']}: {board['covered']}/{len(board['matches'])} fixtures; "
+          f"{board['one_x_two_only']} 1X2-only; missing IDs {missing}",flush=True)
+    if publish and missing:
+        raise RuntimeError(f"Market GW{board['gameweek']} incomplete: {board['covered']}/{len(board['matches'])}; "
+                           f"missing fixture IDs {missing}. Previous delivery retained; see market_coverage.json")
     (output/'forecasts.json').write_text(json.dumps(payload,indent=2))
     stage('Generate Excel, HTML, images and captions')
     assets = load_assets(client, cache/'assets', boot['teams'], config['presentation'])
@@ -442,7 +462,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     (output/'manifest.json').write_text(json.dumps({'model_version':config['model_version'],'season':season,'as_of_utc':source_stamp,'sha256':checksums},indent=2))
     summary_report = {'status':'generated', 'season':season, 'rows_written':len(rows), 'images':len(images), 'html_views':1 if (output/'FPL-FDR.html').is_file() else 0, 'html_tabs':len(STEMS) if (output/'FPL-FDR.html').is_file() else 0,
                       'feeds_stale':[name for name,f in client.feeds.items() if f.stale], 'errors':client.errors, 'warnings':warnings,
-                      'selected_model':report['selected'], 'forward_promotion_passed':False, 'archive':archive_receipt, 'backtest_fixtures':len(baseline), 'market_fixtures':len(market), 'supplemental_events':len(supplement.get('events',[])), 'schedule_status':schedule_status, 'competition_sources':supplement.get('source_status',{}), 'wall_seconds':round(time.monotonic()-started,2)}
+                      'selected_model':report['selected'], 'forward_promotion_passed':False, 'archive':archive_receipt, 'backtest_fixtures':len(baseline), 'market_fixtures':len(market), 'market_board_covered':board['covered'], 'market_board_scheduled':len(board['matches']), 'market_board_one_x_two_only':board['one_x_two_only'], 'supplemental_events':len(supplement.get('events',[])), 'schedule_status':schedule_status, 'competition_sources':supplement.get('source_status',{}), 'wall_seconds':round(time.monotonic()-started,2)}
     (output/'run_summary.json').write_text(json.dumps(summary_report,indent=2))
     if drive:
         stage('Upload and verify dedicated Google Drive outputs')
