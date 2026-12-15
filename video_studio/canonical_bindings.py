@@ -53,6 +53,20 @@ def bind_model(plan, bootstrap, fixtures, view, receipt, *, reports=None, blocke
             'status': 'data_bound_not_rendered'}
 
 
+def report_asset_ids(bindings):
+    """Stage only identities on the visible sixteen-row boards and manager squad."""
+    players=set();teams=set()
+    for report in [*bindings['reports'].values(),bindings['next6_xpts']]:
+        for row in report.get('rows',[])[:16]:
+            if 'player_id' in row:
+                players.add(row['player_id'])
+            elif 'team_id' in row:
+                teams.add(row['team_id'])
+        for row in report.get('squad',[]):
+            if 'player_id' in row:players.add(row['player_id'])
+    return players,teams
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--episode', type=Path, required=True)
@@ -96,10 +110,10 @@ def main():
         if args.asset_directory is not None:
             # The same roster used to validate the forecast supplies every image identity.
             cards = [row for scene in bindings['scenes'] for row in scene['player_cards']]
-            if cards:
-                bindings['official_assets'] = stage_assets(cards, bootstrap, args.asset_directory)
-            else:
-                bindings['official_assets'] = {'players': {}, 'crests': {}, 'generated_assets': False}
+            report_players, report_teams = report_asset_ids(bindings)
+            bindings['team_codes'] = {str(t['id']):t['code'] for t in bootstrap['teams']}
+            bindings['official_assets'] = stage_assets(cards, bootstrap, args.asset_directory,
+                report_players=report_players, report_teams=report_teams)
         fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'w', encoding='utf-8') as stream:
             json.dump(bindings, stream, ensure_ascii=False, allow_nan=False)
@@ -110,7 +124,9 @@ def main():
     if args.asset_directory is not None:
         print('Official player and opponent assets staged; no generated or legacy portraits used.')
     if any(s['unbound_sources'] or s['missing_player_ids'] or s['ambiguous_players'] for s in bindings['scenes']):
-        print('Some scene data remains unresolved. No rendering or publication performed.')
+        print('Some scene data remains unresolved; affected reports require review.')
+    for source,reason in bindings['blocked_reports'].items():
+        print(f'Studio report status: {source}: {reason}')
 
 
 if __name__ == '__main__':
