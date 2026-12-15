@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from .schedule import instant
 
-STEMS = ("01-full-season", "02-rotation-fdr", "03-all-competitions", "04-pl-six-gw")
+STEMS = ("01-full-season", "02-rotation-fdr", "03-all-competitions", "04-pl-six-gw", "05-market-intelligence")
 ET = ZoneInfo("America/New_York")
 NON_MATCH = {"BREAK", "INTERNATIONAL"}
 
