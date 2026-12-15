@@ -91,6 +91,9 @@ def fixture_cell(row: dict, mode: str, config: dict, schedule: bool = False, kin
         colour = 'muted-fixture'
     label = f"{row['opponent']} [{row['venue']}]" if kind not in ('season','rolling-fdr') else f"{row['opponent']}[{row['venue']}]"
     tooltip = f"{row['team']} vs {row['opponent']} · venue {row['venue']} · VORTEX A {row['attack_fdr']:g} / D {row['defence_fdr']:g} / overall {row['overall_fdr']:g} · Official {row.get('official_fdr') or 'unknown'} · xG {row['projected_goals']:.2f} for / {row['projected_goals_against']:.2f} against · W/D/L {row['win_probability']:.0%}/{row['draw_probability']:.0%}/{row['loss_probability']:.0%} · CS {row['cs_probability']:.0%} · {row['status']} · {row.get('rest_basis','unknown')}"
+    interval = row.get('score_interval')
+    if interval and row.get('score_interval_level') == .8:
+        tooltip += f" · 80% conditional goals outcome interval {interval['lower']}–{interval['upper']} (mass {interval['mass']:.0%}; not a parameter confidence interval)"
     if row.get('kickoff'):
         tooltip += ' · Kickoff ' + row['kickoff']
     if row.get('rest_days') is not None:
@@ -154,7 +157,14 @@ def rolling_table(payload, weeks, assets, config, mode):
             n = len(games)
             line += f'<td class="rolling-metric gw-start" data-count="{n}">' + ''.join(fixture_cell(r,mode,config,kind='rolling-fdr') for r in games) + '</td>'
             for metric, key in (('goals','projected_goals'),('cs','cs_probability')):
-                line += f'<td class="rolling-metric" data-count="{n}">' + ''.join(f'<span class="number {metric_band(metric,r[key])}">{metric_text(metric,r[key])}</span>' for r in games) + '</td>'
+                def metric_cell(r):
+                    span = f'<span class="number {metric_band(metric,r[key])}">'
+                    value = metric_text(metric,r[key])
+                    interval = r.get('score_interval')
+                    if payload.get('pl_six_view') and metric == 'goals' and interval and r.get('score_interval_level') == .8:
+                        value += f'<small class="goal-interval"> [{interval["lower"]}–{interval["upper"]}]</small>'
+                    return span + value + '</span>'
+                line += f'<td class="rolling-metric" data-count="{n}">' + ''.join(metric_cell(r) for r in games) + '</td>'
         summary = [('fdr',avg,avg),('goals',goals,avg_goals),('cs',cs,cs)]
         if payload.get('rotation_view'):
             summary = summary[1:] + summary[:1]
@@ -520,7 +530,7 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     if kind == 'calendar' and payload.get('display_from'):
         definitions_text = 'GOALS | CS% · ET DATE / KICKOFF · REST h/d (* INCOMPLETE COVERAGE) · NON-PL FORECASTS UNAVAILABLE'
     if payload.get('pl_six_view'):
-        context = f'{period} · PREMIER LEAGUE ONLY · NEXT SIX OFFICIAL DEADLINES · BLANKS / DOUBLES RETAINED · EXPECTED CS = SUM OF CS PROBABILITIES'
+        context = f'{period} · PREMIER LEAGUE ONLY · NEXT SIX OFFICIAL DEADLINES · BLANKS / DOUBLES RETAINED · EXPECTED CS = SUM OF CS PROBABILITIES · [LOW–HIGH] 80% GOAL OUTCOME RANGE'
     if payload.get('rotation_view'):
         context = f'{period} · NEXT EIGHT DATED PL MATCHES PER CLUB · SORTED BY AVERAGE FDR'
     elif kind == 'season' and payload.get('display_next_matches'):
