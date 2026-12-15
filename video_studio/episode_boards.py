@@ -3,6 +3,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from video_studio.production_preflight import approved_font, checked_asset
 from video_studio.master_player_card import draw_master_card
+from vortex.day1_club_palette import club_colour
 from video_studio.player_board import value_text
 
 TITLES={'intro':'INTRO & HOOK','intro_brief':'TRANSFER ANALYSIS','review':'MY GAMEWEEK REVIEW',
@@ -71,7 +72,7 @@ class BoardRenderer:
             # Native preview, never final kit approval.
             image=draw_master_card(row,profile=self.profile['name'],portrait=checked_asset(a['portrait']),
                  crest=checked_asset(a['crest']),logo=self.logo,opponent_crests=self.crests,
-                 name_font=self.bold,body_font=self.body,club_color=PANEL,club_abbreviation=a['club'],
+                 name_font=self.bold,body_font=self.body,club_color=club_colour(a['club']),club_abbreviation=a['club'],
                  elapsed=max(0,min(20,20*progress)),observed=row.get('observed'))
             return image
         im=Image.new('RGB',(self.w,self.h),BG);d=ImageDraw.Draw(im)
@@ -91,7 +92,7 @@ class BoardRenderer:
         text(3680,90,f"GAMEWEEK {self.episode['target_gameweek']}",82,GOLD,True,'rt')
         text(160,290,TITLES[section],140,WHITE,True,limit=3520)
         text(160,2010,'FPL VORTEX  ·  PREMIER LEAGUE ANALYTICS',58,MUTED)
-        text(3680,2010,'DRAFT · DATA / TIMING REVIEW',58,GOLD,anchor='rt')
+        text(3680,2010,'DRAFT · DATA / TIMING REVIEW' if self.profile['name']=='draft' else 'PRIVATE REVIEW',58,GOLD,anchor='rt')
         kind=panel['type']
         if kind=='unavailable':
             rect((160,650,3680,1500),PANEL)
