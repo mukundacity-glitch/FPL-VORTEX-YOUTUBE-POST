@@ -25,7 +25,7 @@ class MasterScriptTests(unittest.TestCase):
         self.assertEqual(parse_master_script('## Top xPts - Next 6 Gameweeks\nWords.'), {'next6_xpts': 'Words.'})
 
     def test_empty_and_invalid_fail(self):
-        for value in ('', 'no heading', 'INTRO & HOOK\nAnimation: move', 'INTRO & HOOK\nWords\nINTRO & HOOK\nMore'):
+        for value in ('', 'INTRO & HOOK\nAnimation: move'):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 parse_master_script(value)
 
@@ -35,3 +35,28 @@ class MasterScriptTests(unittest.TestCase):
     def test_large_section(self):
         text = 'x' * 20000
         self.assertEqual(parse_master_script('INTRO & HOOK\n' + text)['intro'], text)
+
+    def test_flattened_paste(self):
+        text = '1. INTRO & HOOK Narration: Welcome. Animation: Fade in. 4. TEAM STATISTICS Narration: Team analysis. Graphics: Team chart.'
+        result = parse_master_script(text)
+        self.assertEqual(list(result), ['intro', 'team_stats'])
+        self.assertEqual(parse_section(result['intro'])['script'], 'Welcome.')
+        self.assertEqual(parse_section(result['intro'])['directions']['animation'], 'Fade in.')
+        self.assertEqual(parse_section(result['team_stats'])['script'], 'Team analysis.')
+        self.assertEqual(parse_section(result['team_stats'])['directions']['graphics'], 'Team chart.')
+
+    def test_timed_markdown_and_aliases(self):
+        result = parse_master_script('FPL GW17 video\n---\n### 00:00–00:10 Intro\n**Voiceover:** Hello!\n**Visuals:** Player card\n## Slide 1 — Team Stats (00:10–00:30)\nNarration: Team data.')
+        self.assertEqual(list(result), ['intro', 'team_stats'])
+        self.assertEqual(parse_section(result['intro'])['script'], 'Hello!')
+        self.assertEqual(parse_section(result['intro'])['directions']['timing'], '00:00–00:10')
+        self.assertEqual(parse_section(result['team_stats'])['directions']['timing'], '00:10–00:30')
+
+    def test_plain_narration_and_repeat_sections(self):
+        self.assertEqual(parse_master_script('A plain paragraph.'), {'intro': 'A plain paragraph.'})
+        self.assertEqual(parse_master_script('INTRO\nFirst.\nINTRO\nSecond.'), {'intro': 'First.\nSecond.'})
+
+    def test_unknown_bracket_cue_not_spoken(self):
+        p = parse_section(parse_master_script('INTRO\nNarration: Hello.\n[Cut to table]\nUse model data.\nNarration: Next.')['intro'])
+        self.assertEqual(p['script'], 'Hello.\nNext.')
+        self.assertIn('Cut to table', p['directions']['graphics'])
