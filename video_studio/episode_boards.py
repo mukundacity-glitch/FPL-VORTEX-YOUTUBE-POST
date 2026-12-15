@@ -17,11 +17,11 @@ REPORTS={'review':'MANAGER_REVIEW','team_stats':'TEAM_STATS','xg':'xG','defcon':
 'game_state':'GAME_STATE','opponent_exploit':'OPPONENT_EXPLOIT','ownership':'OWNERSHIP',
 'next6_xpts':'NEXT6_XPTS','chip_strategy':'CHIP_STRATEGY'}
 FIELDS={'TEAM_STATS':[('fpl_points_per_match','FPL PTS / MATCH',2),('goals_per_match','GOALS / MATCH',2),('xg_per_match','xG / MATCH',2),('clean_sheet_pct','CS %',1),('defcon_hits_per_match','DC HITS / MATCH',2)],
-'xG':[('expected_goals_per90','xG / 90',2),('average_minutes','MIN / APP',0),('matches_played','APPS',0)],
-'DEFCON':[('defcon_hit_pct','DC HIT %',1),('defensive_contribution_per90','DC / 90',2),('matches_played','APPS',0)],
+'xG':[('expected_goals_per90','xG / 90',2),('average_minutes','MIN / APP',0),('points_per90','PTS/90',2),('goals_per90','G/90',2),('expected_assists_per90','xA/90',2)],
+'DEFCON':[('defcon_hit_pct','DC HIT %',1),('defcon_threshold_hits','HITS',0),('average_minutes','MIN / APP',0),('points_per90','PTS/90',2),('defensive_contribution_per90','DC / 90',2),('clean_sheets','CS',0)],
 'GAME_STATE':[('winning','WINNING %',1),('drawing','DRAWING %',1),('losing','LOSING %',1),('matches','MATCHES',0)],
 'OPPONENT_EXPLOIT':[('npxg_per90','npxG / 90',2),('vulnerability_pct','VULNERABILITY %',1),('opportunity_score','OPPORTUNITY',2)],
-'OWNERSHIP':[('ownership_pct','OWNERSHIP %',1),('price','PRICE £m',1)],
+'OWNERSHIP':[('ownership_pct','OWNERSHIP %',1),('price','PRICE £m',1),('transfers_in','IN',0),('net_transfers','NET',0)],
 'NEXT6_XPTS':[('avg_xpts','xPts / GW',2),('total_xpts','TOTAL xPts',1),('total_xmins','xMins',0),('price','PRICE £m',1)]}
 BG='#070D1F'; PANEL='#0B1B3A'; GOLD='#F5C542'; GREEN='#22C55E'; WHITE='#FFFFFF'; MUTED='#CBD5E1'
 BOARD_ROWS=16
@@ -280,13 +280,17 @@ class BoardRenderer:
             source=panel['source'];data=panel['data']
             if source in FIELDS:
                 rows=ranked_rows(data);fields=FIELDS[source];n=len(fields)
-                metric_width=1015/n
-                title={'xG':'SETTLED PLAYER xG','DEFCON':'SETTLED DEFCON HIT RATE',
-                    'TEAM_STATS':'SETTLED CLUB STATISTICS','OWNERSHIP':'OVERALL OWNERSHIP',
+                name_end=600 if n>=6 else 680
+                metric_width=(1695-name_end)/n
+                title={'xG':'PLAYER xG / 90','DEFCON':'DEFCON HIT RATE',
+                    'TEAM_STATS':'CLUB STATISTICS','OWNERSHIP':'OVERALL OWNERSHIP',
                     'NEXT6_XPTS':'CANONICAL EXPECTED POINTS','GAME_STATE':'VERIFIED REGULATION GAME STATE',
                     'OPPONENT_EXPLOIT':'POSITION & VENUE ADJUSTED npxG'}[source]
                 scope=title
-                if data.get('settled_gameweeks'):
+                if data.get('observed_period') and source!='OWNERSHIP':
+                    period=data['observed_period'];scope+=f" · Through GW{period['gameweek']}"
+                    if period['provisional']:scope+=' · PROVISIONAL'
+                elif data.get('settled_gameweeks'):
                     scope+=f" · Through GW{max(data['settled_gameweeks'])}"
                 if source=='NEXT6_XPTS':
                     scope+=' · GWs '+', '.join(str(w) for w in data['weeks'])
@@ -299,7 +303,7 @@ class BoardRenderer:
                     text(x+50,570,'#',54,MUTED,True)
                     text(x+235,570,'PLAYER / CLUB',54,MUTED,True,limit=480)
                     for j,(_,label,_) in enumerate(fields):
-                        text(x+680+(j+1)*metric_width-16,570,SHORT_LABELS.get(label,label),48,MUTED,True,'rt',limit=metric_width-20)
+                        text(x+name_end+(j+1)*metric_width-16,570,SHORT_LABELS.get(label,label),48,MUTED,True,'rt',limit=metric_width-20)
                 for i,row in enumerate(rows):
                     if progress < (i+1)/max(len(rows),1)*.65:continue
                     x,y=row_slot(i)
@@ -309,10 +313,13 @@ class BoardRenderer:
                     text(x+26,y+37,str(i+1),70,GOLD,True,limit=72)
                     offset=row_identity(row,x+102,y+2)
                     name=str(row['name'])
-                    text(x+102+offset,y+42,name,62,WHITE,True,limit=680-102-offset-12,min_size=36)
+                    text(x+102+offset,y+42,name,62,WHITE,True,limit=name_end-102-offset-12,min_size=36)
                     for j,(field,_,precision) in enumerate(fields):
                         val=row.get(field)
-                        text(x+680+(j+1)*metric_width-16,y+40,value_text(val,precision),65,GREEN if val is not None else MUTED,True,'rt',limit=metric_width-20)
+                        display=value_text(val,precision)
+                        if source=='OWNERSHIP' and field in ('transfers_in','net_transfers') and val is not None:
+                            display=f'{val:+,d}' if field=='net_transfers' else f'{val:,d}'
+                        text(x+name_end+(j+1)*metric_width-16,y+40,display,58 if n>=5 else 65,GREEN if val is not None and val>=0 else self.colors.get('red',MUTED) if val is not None else MUTED,True,'rt',limit=metric_width-20,min_size=32)
                 if not rows:
                     line(160,1000,'No eligible verified rows')
                 else:
