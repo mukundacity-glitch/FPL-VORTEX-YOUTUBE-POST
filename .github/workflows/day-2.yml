@@ -237,21 +237,16 @@ jobs:
         run: |
           python - <<'PY'
           import json, os, subprocess
-          from fractions import Fraction
           from pathlib import Path
           from day2.shared import SPECS
+          from day2.delivery_qa import verify_streams
           path = Path(os.environ["DAY2_OUTPUT_ROOT"]) / "MP4/FPL_VORTEX_DAY2_PRIVATE_REVIEW.mp4"
           streams = json.loads(subprocess.check_output([
               "ffprobe", "-v", "error", "-show_streams", "-of", "json", str(path)
           ], text=True))["streams"]
-          video = next(s for s in streams if s["codec_type"] == "video")
-          actual = (video["width"], video["height"], Fraction(video["avg_frame_rate"]))
           expected = SPECS[os.environ["DAY2_QUALITY"]]
-          if actual != expected or video["codec_name"] != "h264":
-              raise SystemExit(f"Day 2 render mismatch: {actual} != {expected}")
-          if not any(s["codec_type"] == "audio" for s in streams):
-              raise SystemExit("Day 2 narration audio missing")
-          print(f"Day 2 render verified: {actual}")
+          result = verify_streams(streams, expected)
+          print(f"Day 2 delivery verified: {expected}; measured average={result['average_fps']:.6f}")
           PY
 
       - name: Save verified final MP4 to the private repository
