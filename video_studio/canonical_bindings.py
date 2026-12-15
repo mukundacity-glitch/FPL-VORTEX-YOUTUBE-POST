@@ -11,6 +11,7 @@ from video_studio.episode_inputs import fetch
 from video_studio.next6_xpts import build_next6_xpts
 from video_studio.master_reports import build_reports, load_observations
 from video_studio.colab_report_bindings import build_colab_observations
+from video_studio.xg_player_stats import build_xg_player_stats
 from video_studio.owned_game_state import load_game_state
 from video_studio.official_assets import stage_assets
 from video_studio.archive_reports import load_current_observed_reports
@@ -135,7 +136,12 @@ def main():
         if document['metadata']['provider_commit'] != receipt['provider_commit']:
             raise ValueError('Forecast and observation provider commit differ')
         try:
-            historical, unavailable, maps = load_current_observed_reports(document, bootstrap, fixtures)
+            supplement={}
+            historical, unavailable, maps = load_current_observed_reports(document, bootstrap, fixtures,
+                observation_rows=list(observations.values()),supplement_out=supplement)
+            original=reports['xG']
+            reports['xG']={**original,**build_xg_player_stats(bootstrap['elements'],list(observations.values()),supplement)}
+            print('Original CC/PENS supplement joined only where official player and fixture coverage agrees.')
             reports.update(historical)
             for source in historical:
                 blocked.pop(source, None)
