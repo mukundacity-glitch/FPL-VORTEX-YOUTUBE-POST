@@ -17,6 +17,7 @@ import subprocess
 from video_studio.episode_boards import BoardRenderer, scene_panels
 from video_studio.media_packager import assemble, probe, stream, duration, run
 from video_studio.narration_settings import narration_contract
+from video_studio.voice_runtime import prepare_voice
 from video_studio.release_contract import require_release,review_identity
 
 
@@ -35,7 +36,7 @@ async def speech(text, settings, target):
             async def receive():
                 client=edge_tts.Communicate(text,settings['voice'],
                     rate=settings['rate'],pitch=settings['pitch'],volume=settings['volume'],
-                    boundary='WordBoundary')
+                    boundary='WordBoundary',proxy=os.environ.get('HTTPS_PROXY'))
                 with pending.open('wb') as output:
                     async for chunk in client.stream():
                         if chunk['type']=='audio':
@@ -132,7 +133,9 @@ def render_episode(episode,bindings,work,design,media_root,*,speak=speech,approv
     for i,plan in enumerate(plans):
         section=plan['section'];item=episode['sections'][section]
         audio=work/f'voice-{i:02d}.mp3'
-        cues=asyncio.run(speak(item['script'],item['narration'],audio))
+        ids=[panel['row']['player_id'] for panel in plan['panels'] if panel['type']=='player']
+        spoken=prepare_voice(item['script'],bindings['speech_roster'],ids)
+        cues=asyncio.run(speak(spoken,item['narration'],audio))
         measured=duration(probe(audio))
         if not cues or any(c['start']<0 or c['start']>measured+.25 for c in cues):
             raise ValueError('Speech timing outside audio')
