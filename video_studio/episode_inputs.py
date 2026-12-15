@@ -109,7 +109,8 @@ def build_episode(manager_id, intro='', review='', final='', *, intro_brief='', 
         players = []
         for p in sorted(picks, key=lambda p: p['position']):
             name = script_text(roster[p['element']]['web_name'], manager_id, required=True)
-            players.append({'name': name, 'slot': integer(p['position']),
+            players.append({'name': name, 'player_id': integer(p['element']),
+                            'position': roster[p['element']].get('element_type'), 'slot': integer(p['position']),
                             'multiplier': integer(p['multiplier']),
                             'captain': p['is_captain'] is True, 'vice_captain': p['is_vice_captain'] is True})
         previous = history[-2] if len(history) > 1 else {}
