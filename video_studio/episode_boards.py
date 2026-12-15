@@ -16,6 +16,8 @@ REPORTS={'review':'MANAGER_REVIEW','team_stats':'TEAM_STATS','xg':'xG','defcon':
 FIELDS={'TEAM_STATS':[('fpl_points_per_match','FPL PTS / MATCH',2),('goals_per_match','GOALS / MATCH',2),('xg_per_match','xG / MATCH',2),('clean_sheet_pct','CS %',1),('defcon_hits_per_match','DC HITS / MATCH',2)],
 'xG':[('expected_goals_per90','xG / 90',2),('average_minutes','MIN / APP',0),('matches_played','APPS',0)],
 'DEFCON':[('defcon_hit_pct','DC HIT %',1),('defensive_contribution_per90','DC / 90',2),('matches_played','APPS',0)],
+'GAME_STATE':[('winning','WINNING %',1),('drawing','DRAWING %',1),('losing','LOSING %',1),('matches','MATCHES',0)],
+'OPPONENT_EXPLOIT':[('npxg_per90','npxG / 90',2),('vulnerability_pct','VULNERABILITY %',1),('opportunity_score','OPPORTUNITY',2)],
 'OWNERSHIP':[('ownership_pct','OWNERSHIP %',1),('price','PRICE £m',1)],
 'NEXT6_XPTS':[('avg_xpts','xPts / GW',2),('total_xpts','TOTAL xPts',1),('total_xmins','xMins',0),('price','PRICE £m',1)]}
 BG='#0B1521'; PANEL='#152438'; GOLD='#F5C542'; GREEN='#77D9AA'; WHITE='#FFFFFF'; MUTED='#CBD5E1'
@@ -39,6 +41,8 @@ def scene_panels(episode, bindings):
                 panels.append({'type':'report','source':source,'data':report})
         for row in scene['player_cards']:
             panels.append({'type':'player','row':row})
+            if row.get('shot_heatmap'):
+                panels.append({'type':'shot_heatmap','row':row})
         if scene['missing_player_ids'] or scene['ambiguous_players']:
             panels.append({'type':'unavailable','title':'PLAYER IDENTITY','reason':'Unresolved player or missing verified forecast'})
         if not panels:
@@ -94,6 +98,33 @@ class BoardRenderer:
             text(240,780,'VERIFIED DATA UNAVAILABLE',140,GOLD,True,limit=3350)
             line(240,1030,panel['reason'],3300)
             line(240,1240,'No estimated substitute has been inserted.',3300)
+        elif kind=='shot_heatmap':
+            row=panel['row'];data=row['shot_heatmap']
+            text(160,510,row['name'].upper(),120,GOLD,True,limit=3520)
+            line(160,660,'VERIFIED NON-PENALTY SHOT LOCATIONS · NOT TOUCH OR MOVEMENT DATA')
+            # Provider coordinate system, shown without an assumed attacking direction.
+            left,top,right,bottom=300,830,2600,1810
+            rect((left,top,right,bottom),'#133A2C',12)
+            pitch='#B5E5D3'
+            d.rectangle((X(left),Y(top),X(right),Y(bottom)),outline=pitch,width=max(1,Y(6)))
+            mid=(left+right)/2;cy=(top+bottom)/2
+            d.line((X(mid),Y(top),X(mid),Y(bottom)),fill=pitch,width=max(1,Y(5)))
+            d.ellipse((X(mid-170),Y(cy-170),X(mid+170),Y(cy+170)),outline=pitch,width=max(1,Y(5)))
+            for x0,x1 in ((left,left+340),(right-340,right)):
+                d.rectangle((X(x0),Y(cy-260),X(x1),Y(cy+260)),outline=pitch,width=max(1,Y(5)))
+            peak=max(b[2] for b in data['bins'])
+            for x,y,n in data['bins']:
+                if n<=0 or not 0<=x<10 or not 0<=y<7:raise ValueError('Invalid shot-density bin')
+                if progress<=0:continue
+                # Exact count per recorded bin; no synthetic coordinates or Gaussian noise.
+                xx=left+(right-left)*(x+.5)/10; yy=top+(bottom-top)*(y+.5)/7
+                radius=30+65*(n/peak)*progress
+                d.ellipse((X(xx-radius),Y(yy-radius),X(xx+radius),Y(yy+radius)),fill=GOLD)
+                text(xx,yy,n,52,BG,True,'mm')
+            text(2750,1000,data['count'],160,GREEN,True)
+            line(2750,1190,'LOCATED SHOTS',950)
+            line(2750,1370,'Count per bin',950)
+            line(2750,1530,'Provider pitch coordinates',950)
         elif kind=='editorial':
             text(160,730,'FPL VORTEX',220,GOLD,True,limit=3520)
             line(160,1100,'Gameweek analysis • manager decisions • verified model data')
@@ -104,7 +135,8 @@ class BoardRenderer:
                 width=2050/n
                 title={'xG':'SETTLED PLAYER xG','DEFCON':'SETTLED DEFCON HIT RATE',
                     'TEAM_STATS':'SETTLED CLUB STATISTICS','OWNERSHIP':'OVERALL OWNERSHIP',
-                    'NEXT6_XPTS':'CANONICAL EXPECTED POINTS'}[source]
+                    'NEXT6_XPTS':'CANONICAL EXPECTED POINTS','GAME_STATE':'VERIFIED REGULATION GAME STATE',
+                    'OPPONENT_EXPLOIT':'POSITION & VENUE ADJUSTED npxG'}[source]
                 line(160,520,title)
                 if data.get('settled_gameweeks'):
                     line(160,610,f"Settled through GW{max(data['settled_gameweeks'])}")
