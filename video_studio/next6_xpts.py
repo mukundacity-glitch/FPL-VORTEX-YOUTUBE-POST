@@ -41,7 +41,7 @@ def build_next6_xpts(bootstrap, view):
             raise ValueError('Duplicate player fixture')
         seen.add(key)
         groups[f['player_id'], f['gameweek']].append(f)
-    rows = []
+    rows = []; unranked_rows = []
     for p in bootstrap['elements']:
         pid, pos, club, price = (p[k] for k in ('id', 'element_type', 'team', 'now_cost'))
         if pos not in (1, 2, 3, 4) or club not in clubs or type(price) is not int or price <= 0:
@@ -76,12 +76,14 @@ def build_next6_xpts(bootstrap, view):
             slots.append(dict(gw=w, status=status, xpts=points, xmins=minutes, fixtures=tiles))
         total = fsum(s['xpts'] for s in slots)
         mins = fsum(s['xmins'] for s in slots)
+        row=dict(player_id=pid, name=p['web_name'], team_id=club, position=pos,
+                 price=price/10, status=p.get('status'), player_code=p['code'],
+                 club_code=clubs[club]['code'], total_xpts=total, avg_xpts=total/len(weeks),
+                 total_xmins=mins, weeks=slots)
         if total <= 0 and mins <= 0:
-            continue
-        rows.append(dict(player_id=pid, name=p['web_name'], team_id=club, position=pos,
-                         price=price/10, status=p.get('status'), player_code=p['code'],
-                         club_code=clubs[club]['code'], total_xpts=total, avg_xpts=total/len(weeks),
-                         total_xmins=mins, weeks=slots))
+            unranked_rows.append(row)
+        else:
+            rows.append(row)
     rows.sort(key=lambda r: (-r['total_xpts'], -r['total_xmins'], r['player_id']))
     for rank, row in enumerate(rows, 1):
         row['rank'] = rank
@@ -90,7 +92,7 @@ def build_next6_xpts(bootstrap, view):
     return dict(report='NEXT6_XPTS', slide=7, gameweek=gw, requested_weeks=requested, weeks=weeks,
                 complete_horizon=weeks == requested, season=view['season'], forecast_sha256=view['forecast_sha256'],
                 ranking='total xPts descending; equal-window average equivalent',
-                calendar=calendar, rows=rows, display_rows=rows[:DISPLAY_ROWS],
+                calendar=calendar, rows=rows, unranked_rows=unranked_rows, display_rows=rows[:DISPLAY_ROWS],
                 layout={'width':3840, 'height':2160, 'columns':['player_photo','name','club','position','price','avg_xpts','total_xmins','fixtures'],
                         'rows_per_board':DISPLAY_ROWS, 'fixture_lines':['opponent[venue]','fdr_text','xpts'],
                         'header_footer':'locked Studio branding', 'portrait_required':True,
