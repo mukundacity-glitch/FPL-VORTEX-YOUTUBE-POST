@@ -807,6 +807,41 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
             captions.append({'image':SLUG+'.png','caption':text,'hashtags':MARKET_HASHTAGS})
             manifest.append({'file':SLUG+'.png','view':'market-only','width':market_width,'height':market_height,
                              'weeks':[data['gameweek']] if data['gameweek'] else [],'team_ids':[t['id'] for t in payload['teams']]})
+            from .fixture_swing import VIEWS as SWING_VIEWS, view as swing_view, page as swing_page, caption as swing_caption
+            for spec in SWING_VIEWS:
+                data=swing_view(payload,spec)
+                slug=data['slug']
+                documents[slug]=swing_page(data,assets)
+                tab.set_viewport_size({'width':7680,'height':4320})
+                tab.set_content(swing_page(data,assets,capture=True),wait_until='load')
+                tab.evaluate('document.fonts.ready')
+                # Fit the variable number of real qualifying teams, never truncate.
+                tab.evaluate("""() => {
+                    const b=document.querySelector('.swing-print'),s=b.querySelector('.swing-scroll');
+                    const h=b.querySelector('header'),f=b.querySelector('footer');
+                    const cs=getComputedStyle(b),gap=parseFloat(cs.gap);
+                    const available=b.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom)-h.offsetHeight-f.offsetHeight-2*gap-12;
+                    if(s.scrollHeight>available){
+                        const ratio=Math.min(1,available/s.scrollHeight);
+                        if(ratio<.68)throw new Error('Fixture swing board exceeds readable size');
+                        s.style.zoom=String(ratio);s.style.width=(100/ratio)+'%';
+                    }
+                }""")
+                bounds=tab.evaluate("""() => {
+                    const b=document.querySelector('.swing-print').getBoundingClientRect();
+                    const f=document.querySelector('.swing-print footer').getBoundingClientRect();
+                    const rows=[...document.querySelectorAll('.swing-grid tbody tr')];
+                    return f.bottom<=b.bottom+1 && rows.every(r=>r.getBoundingClientRect().bottom<=f.top+1);
+                }""")
+                if not bounds or tab.locator('[data-swing-club]').count()!=len(payload['teams']) or tab.locator('[data-swing-target]').count()!=len(data['targets']):
+                    raise ValueError('Fixture swing native board layout or coverage mismatch: '+slug)
+                tab.screenshot(path=str(output/f'{slug}.png'),animations='disabled')
+                text=swing_caption(data,config)
+                (output/f'{slug}-caption.txt').write_text(text,encoding='utf-8')
+                captions.append({'image':slug+'.png','caption':text,'hashtags':config['hashtags']})
+                manifest.append({'file':slug+'.png','view':'fixture-swing','width':7680,'height':4320,
+                                 'weeks':list(range(data['first'],data['last']+1)),
+                                 'team_ids':[t['id'] for t in payload['teams']]})
         browser.close()
     if tomorrow_only:
         from .dashboard import DASHBOARD_NAME, build as build_dashboard

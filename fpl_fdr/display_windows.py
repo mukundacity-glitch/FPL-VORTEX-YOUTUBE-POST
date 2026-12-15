@@ -6,7 +6,8 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from .schedule import instant
 
-STEMS = ("01-full-season", "02-rotation-fdr", "03-all-competitions", "04-pl-six-gw", "05-market-intelligence")
+from .fixture_swing import VIEWS as SWING_VIEWS
+STEMS = ("01-full-season", "02-rotation-fdr", "03-all-competitions", "04-pl-six-gw", "05-market-intelligence") + tuple(v[0] for v in SWING_VIEWS)
 ET = ZoneInfo("America/New_York")
 NON_MATCH = {"BREAK", "INTERNATIONAL"}
 
