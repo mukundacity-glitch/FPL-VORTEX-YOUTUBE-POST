@@ -1,6 +1,6 @@
 import unittest
 from datetime import datetime, timezone
-from video_studio.master_reports import build_reports, complete_metric
+from video_studio.master_reports import build_reports, complete_metric, report_rows, chip_squad_view
 
 
 class MasterReportsTests(unittest.TestCase):
@@ -50,3 +50,36 @@ class MasterReportsTests(unittest.TestCase):
     def test_partial_is_unknown_not_zero(self):
         self.assertIsNone(complete_metric(dict(value=2,covered=4,matches=5)))
         self.assertEqual(complete_metric(dict(value=0,covered=5,matches=5)),0)
+
+    def test_sixteen_verified_ranked_rows(self):
+        rows=[{'player_id':i,'value':float(i)} for i in range(20)]
+        self.assertEqual([r['player_id'] for r in report_rows(rows,'value')],list(range(19,3,-1)))
+
+    def test_transfer_market_uses_one_verified_observation_edition(self):
+        self.players['metadata']['market_as_of']=self.stamp
+        p=self.players['players'][0]
+        p.update(ownership_pct=25.0,price_gbp_m=6.5,transfers_in_event=150,
+                 transfers_out_event=25,net_transfers_event=125,event_price_delta_gbp_m=.1)
+        reports,_,_=build_reports(self.doc,self.players,self.clubs,now=self.now)
+        market=reports['OWNERSHIP']
+        self.assertTrue(market['transfer_counters_available'])
+        self.assertEqual(market['rows'][0]['ownership_pct'],25)
+        self.assertEqual(market['transfer_in_rows'][0]['transfers_in'],150)
+        self.assertEqual(market['transfer_out_rows'][0]['transfers_out'],25)
+        self.assertEqual(market['calculated_at'],self.stamp)
+
+    def test_canonical_chip_squad_view(self):
+        roster={i:{'player_id':i,'player_code':100+i,'player_name':f'Player {i}',
+                   'team_id':1,'position':'MID'} for i in range(1,16)}
+        players=[{'id':i,'photo_code':100+i,'team_id':1,'position':'MID','price':5.0,'projected_points':4.0}
+                 for i in range(1,16)]
+        decision={'squad':players,'starting_xi':players[:11],'bench':players[11:],
+                  'captain':players[0],'vice_captain':players[1],'formation':'3-4-3',
+                  'total_cost':75.0,'bank':25.0,'captain_adjusted_xpts':48.,'analysis_gws':[16]}
+        view=chip_squad_view(decision,roster)
+        self.assertEqual(len(view['squad']),15)
+        self.assertTrue(view['squad'][0]['captain'])
+        self.assertEqual(view['squad'][-1]['slot'],15)
+        self.assertEqual(view['captain_adjusted_xpts'],48.)
+        players[0]['photo_code']=999
+        with self.assertRaises(ValueError):chip_squad_view(decision,roster)

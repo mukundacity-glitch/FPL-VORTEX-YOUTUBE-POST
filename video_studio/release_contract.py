@@ -6,7 +6,7 @@ asset bytes. A renderer or a passed unit test cannot declare editorial review.
 import hashlib
 import json
 from pathlib import Path
-from video_studio.episode_boards import TITLES, scene_panels, FIELDS
+from video_studio.episode_boards import TITLES, scene_panels, FIELDS, ranked_rows
 
 REVIEW_FLAGS=('script_statistics_match','scene_directions_match','player_kits_match',
               'visual_layout_passed','ryan_audio_and_timing_passed')
@@ -33,14 +33,14 @@ def review_identity(episode,bindings):
 def release_blockers(episode,bindings,approval):
     problems=[]
     if episode['render_profile']['name']!='final':problems.append('Final native render profile required')
-    if set(episode['script_order'])!=set(TITLES):problems.append('Complete twelve-section script required')
+    if tuple(episode['script_order'])!=tuple(TITLES):problems.append('Complete twelve-section script required')
     plans=scene_panels(episode,bindings)
     for scene in plans:
         for panel in scene['panels']:
             if panel['type']=='unavailable':
                 problems.append('Required verified scene evidence is missing')
             if panel['type']=='report' and panel['source'] in FIELDS:
-                rows=panel['data']['rows'][:5]
+                rows=ranked_rows(panel['data'])
                 if not rows or any(row.get(field) is None for row in rows for field,_,_ in FIELDS[panel['source']]):
                     problems.append('Displayed report contains unavailable statistics')
             if panel['type']=='report' and panel['source']=='CHIP_STRATEGY':

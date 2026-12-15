@@ -80,6 +80,17 @@ def build_episode(manager_id, intro='', review='', final='', *, intro_brief='', 
     now = now or dt.datetime.now(dt.timezone.utc)
     bootstrap = get('bootstrap-static/')
     routing = route_episode(scripts, dict(zip(REPORT_SCRIPT_FIELDS, SECTIONS)), bootstrap['elements'])
+    if tuple(scripts)==SCRIPT_ORDER:
+        # A full Studio episode uses the locked chapter sources, not incidental
+        # keywords elsewhere in the narration. Intro and closing retain heroes.
+        defaults=dict(zip(REPORT_SCRIPT_FIELDS,SECTIONS));defaults['review']='MANAGER_REVIEW'
+        for route in routing['scene_routes']:
+            section=route['section']
+            route['data_sources']=[defaults[section]] if section in defaults else []
+            route['routing_basis']='locked_full_episode'
+        routing['report_order']=list(SECTIONS)
+        routing['report_script_sections']={s:[k] for k,s in zip(REPORT_SCRIPT_FIELDS,SECTIONS)}
+        routing['needs_manager_review']=True
     # Keep the legacy per-report lookup; scene_routes retains every occurrence.
     report_scripts = {source: scripts[sections[0]] for source, sections in routing['report_script_sections'].items()}
     events = bootstrap['events']
@@ -109,7 +120,8 @@ def build_episode(manager_id, intro='', review='', final='', *, intro_brief='', 
         players = []
         for p in sorted(picks, key=lambda p: p['position']):
             name = script_text(roster[p['element']]['web_name'], manager_id, required=True)
-            players.append({'name': name, 'slot': integer(p['position']),
+            players.append({'name': name, 'player_id': integer(p['element']),
+                            'position': roster[p['element']].get('element_type'), 'slot': integer(p['position']),
                             'multiplier': integer(p['multiplier']),
                             'captain': p['is_captain'] is True, 'vice_captain': p['is_vice_captain'] is True})
         previous = history[-2] if len(history) > 1 else {}

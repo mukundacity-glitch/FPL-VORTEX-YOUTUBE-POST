@@ -73,7 +73,7 @@ def stage_image(candidates, path, *, get=download):
     raise ValueError('Required official image unavailable; no synthetic or legacy substitute')
 
 
-def stage_assets(rows, bootstrap, directory, *, get=download):
+def stage_assets(rows, bootstrap, directory, *, report_players=(), report_teams=(), get=download):
     directory=Path(directory)
     directory.mkdir(parents=True,exist_ok=False)
     players={p['id']:p for p in bootstrap['elements']}
@@ -86,6 +86,13 @@ def stage_assets(rows, bootstrap, directory, *, get=download):
             candidates=[f'{BASE}/premierleague/badges/{size}/t{club_code}.png' for size in (100,70,50)]
             crests[club_code]=stage_image(candidates,directory/f'crest-{club_code}.png',get=get)
         return crests[club_code]
+    for team_id in report_teams:
+        crest(teams[team_id]['code'])
+    rows=list(rows)
+    hero_ids={row['player_id'] for row in rows}
+    for pid in sorted(set(report_players)-hero_ids):
+        player=players[pid];club=teams[player['team']]
+        rows.append(dict(player_id=pid,player_code=player['code'],team_id=club['id'],club_code=club['code'],weeks=[]))
     for row in rows:
         player,club=identity(row,players,teams)
         pid=player['id']

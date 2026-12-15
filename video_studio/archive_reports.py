@@ -7,7 +7,7 @@ fixture must match the official date, teams, score and canonical settled scope.
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 import csv
-from datetime import datetime
+from datetime import datetime, timezone
 import hashlib
 import io
 from math import isfinite
@@ -29,10 +29,14 @@ def integer(value):
     return int(number)
 
 
-def instant(value):
+def instant(value, *, archive=False):
     t=datetime.fromisoformat(value.replace('Z','+00:00'))
-    if t.utcoffset() is None:raise ValueError('Unzoned fixture timestamp')
-    return t
+    if t.utcoffset() is None:
+        if not archive:raise ValueError('Unzoned official fixture timestamp')
+        # Provider stores UTC wall time without a suffix. Admit it only via
+        # the exact official UTC kickoff + club codes + final score join.
+        t=t.replace(tzinfo=timezone.utc)
+    return t.astimezone(timezone.utc)
 
 
 def truth(value):
@@ -62,7 +66,7 @@ def matched_fixtures(official, rows, teams):
     matched={}; used=set()
     for row in rows:
         if not truth(row['finished']):continue
-        key=(instant(row['kickoff_time']),integer(row['home_team']),integer(row['away_team']))
+        key=(instant(row['kickoff_time'],archive=True),integer(row['home_team']),integer(row['away_team']))
         if key not in lookup:continue
         f=lookup[key];mid=row['match_id']
         if mid in matched or key in used:raise ValueError('Duplicate archive fixture')
@@ -155,7 +159,7 @@ def build_archive_reports(document,bootstrap,fixtures,batches,*,source_sha256=No
             rows.append(dict(team_id=club,name=teams[club]['name'],matches=m,
                 **{k:100*row[k]/(90*m) for k in ('winning','drawing','losing')}))
         rows.sort(key=lambda r:(-r['winning'],-r['drawing'],r['losing'],r['team_id']))
-        reports['GAME_STATE']=dict(rows=rows[:5],all_rows=rows,**provenance,scope='regulation 90 minutes; official score reconciliation')
+        reports['GAME_STATE']=dict(rows=rows[:16],all_rows=rows,**provenance,scope='regulation 90 minutes; official score reconciliation')
     if total_xg<=0 or linked_xg/total_xg<.8:
         blocked['OPPONENT_EXPLOIT']='Verified linked non-penalty xG below original 80% threshold'
     else:
@@ -168,13 +172,13 @@ def build_archive_reports(document,bootstrap,fixtures,batches,*,source_sha256=No
                    if f.get('event')==gw and not f.get('finished') and club in (f['team_h'],f['team_a'])]
             if not pairs or any((opp,v,pos) not in ratings for opp,v in pairs):continue
             rate=90*npxg[code]/minutes[code];rating=sum(ratings[opp,v,pos] for opp,v in pairs)/len(pairs)
-            candidates.append(dict(player_id=p['id'],name=p['web_name'],position=POSITIONS[pos],npxg_per90=rate,
+            candidates.append(dict(player_id=p['id'],name=p['web_name'],team_id=club,position=POSITIONS[pos],npxg_per90=rate,
                 vulnerability_pct=rating,opportunity_score=rate*(.5+rating/100)))
         candidates.sort(key=lambda r:(-r['opportunity_score'],-r['npxg_per90'],r['name'],r['player_id']))
         if len(candidates)<6:
             blocked['OPPONENT_EXPLOIT']='Too few eligible linked players for original matchup model'
         else:
-            reports['OPPONENT_EXPLOIT']=dict(rows=candidates[:5],all_rows=candidates,
+            reports['OPPONENT_EXPLOIT']=dict(rows=candidates[:16],all_rows=candidates,
                 linked_xg_coverage=linked_xg/total_xg,**provenance,
                 scope='original position- and venue-adjusted npxG vulnerability')
     maps={pid:{'scope':'linked non-penalty shot locations, not player touch or movement heatmap',

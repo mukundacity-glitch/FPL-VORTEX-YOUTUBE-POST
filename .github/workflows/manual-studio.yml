@@ -61,7 +61,7 @@ jobs:
           import subprocess
           import sys
           from pathlib import Path
-          from video_studio.master_script import parse_master_script, ScriptFormatError
+          from video_studio.master_script import parse_master_script, require_locked_sections, ScriptFormatError
           from video_studio.episode_inputs import configured_manager_id, script_text
           from video_studio.render_contract import prepare_sections
           from video_studio.narration_settings import narration_contract
@@ -72,7 +72,7 @@ jobs:
           token = os.environ.pop("STUDIO_SAVE_TOKEN", "")
           script = fresh if fresh.strip() else saved
           try:
-              sections = parse_master_script(script)
+              sections = require_locked_sections(parse_master_script(script))
               manager_id = configured_manager_id(os.environ)
               for text in sections.values():
                   script_text(text, manager_id)
@@ -105,7 +105,6 @@ jobs:
           main()
           PY
       - name: Read canonical MY-FPL-DATA forecast (read only)
-        if: github.event_name == 'workflow_dispatch'
         uses: actions/checkout@v7
         with:
           repository: mukundacity-glitch/MY-FPL-DATA
@@ -117,7 +116,6 @@ jobs:
           fetch-depth: 50
           persist-credentials: false
       - name: Read master observation export (read only)
-        if: github.event_name == 'workflow_dispatch'
         uses: actions/checkout@v7
         with:
           repository: mukundacity-glitch/MY-FPL-DATA
@@ -129,6 +127,45 @@ jobs:
             exports/team_statistics/latest.json
           sparse-checkout-cone-mode: false
           persist-credentials: false
+      - name: Verify real ranked-report coverage and native boards without private inputs
+        if: github.event_name == 'pull_request'
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          receipt=json.loads(Path('.studio-master-data/exports/topic3_current/receipt.json').read_bytes())
+          plan={'target_gameweek':receipt['start_gameweek'],'scene_routes':[]}
+          Path(os.environ['RUNNER_TEMP'],'studio-coverage-plan.json').write_text(json.dumps(plan))
+          PY
+          python -m video_studio.canonical_bindings \
+            --episode "$RUNNER_TEMP/studio-coverage-plan.json" \
+            --master-directory .studio-master-data/exports/topic3_current \
+            --observation-directory .studio-master-observations \
+            --asset-directory "$RUNNER_TEMP/studio-coverage-assets" \
+            --output "$RUNNER_TEMP/studio-coverage-bindings.json" \
+            --require-ranked-reports
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from video_studio.episode_boards import BoardRenderer, REPORTS, FIELDS
+          from video_studio.render_contract import render_profile
+          root=Path(os.environ['RUNNER_TEMP'])
+          bindings=json.loads((root/'studio-coverage-bindings.json').read_bytes())
+          for profile in ('draft','final'):
+              episode={'target_gameweek':bindings['provenance']['start_gameweek'],'render_profile':render_profile(profile)}
+              renderer=BoardRenderer(episode,bindings,Path('.studio-master-data/design_system/premium_4k'),Path('1.png'))
+              for section,source in REPORTS.items():
+                  if source=='MANAGER_REVIEW':continue
+                  data=bindings['next6_xpts'] if source=='NEXT6_XPTS' else bindings['reports'][source]
+                  panels=[{'type':'report','source':source,'data':data}]
+                  if source=='NEXT6_XPTS':panels.append({'type':'next6_fixtures','data':data})
+                  if source=='OWNERSHIP':panels.append({'type':'transfer_market','data':data})
+                  for panel in panels:
+                      print(f'Studio native board QA: {profile} {section} {panel["type"]}',flush=True)
+                      image=renderer.render(section,panel,1.0)
+                      assert image.size==(renderer.w,renderer.h)
+          print('Verified actual report boards and official assets in both render profiles; no private input or upload.')
+          PY
       - name: Bind verified canonical forecast to scene plan
         if: github.event_name == 'workflow_dispatch'
         run: |
@@ -137,7 +174,8 @@ jobs:
             --master-directory .studio-master-data/exports/topic3_current \
             --observation-directory .studio-master-observations \
             --asset-directory "$RUNNER_TEMP/studio-official-assets" \
-            --output "$RUNNER_TEMP/studio-model-bindings.json"
+            --output "$RUNNER_TEMP/studio-model-bindings.json" \
+            --require-ranked-reports
       - name: Render native official-asset player card previews
         if: github.event_name == 'workflow_dispatch' && inputs.render_profile == 'draft'
         run: |
