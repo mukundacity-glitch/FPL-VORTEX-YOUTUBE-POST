@@ -44,6 +44,13 @@ class DeliveryRateTests(unittest.TestCase):
             packet["pts"] += 1920
         self.assertEqual(verify_streams(streams, SPECS["draft"], pts)["cadence_discontinuities"], 1)
 
+    def test_rounding_at_six_known_joins(self):
+        streams, pts = fixture()
+        for index in (40, 80, 120, 160, 200, 240):
+            for packet in pts[index:]:
+                packet["pts"] += 72  # 0.8 ms at a 90 kHz timescale
+        self.assertEqual(verify_streams(streams, SPECS["final"], pts)["nominal_fps"], 30)
+
     def test_bad_rates_rejected(self):
         for rate in ("24", "30000/1001", "60"):
             streams, pts = fixture(rate=rate)
