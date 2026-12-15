@@ -1,5 +1,7 @@
 """Check the pinned notebook and its browser start gate without publishing."""
 import ast
+import copy
+import json
 import os
 import contextlib
 import io
@@ -8,7 +10,9 @@ import traceback
 import tempfile
 from pathlib import Path
 from . import shared
-from .run_notebook import prepare_notebook, _cell_source
+from .run_notebook import prepare_notebook, _cell_source, verify_final_audit
+from .diagnostic import audit_location
+from .release_contract import SCENES
 
 def verify_outro_timeline(source):
     """Replay the production timeline expression after the Rank Matrix removal."""
@@ -112,6 +116,51 @@ def verify_defcon_mp4(payload, mode, root, html):
         raise RuntimeError("Day 2 DEFCON MP4 was not verified")
 
 
+def verify_complete_audit(payload, root):
+    """Run the exact pinned notebook audit; reproduce the old failure first."""
+    path = root / "audit-edition.ipynb"
+    old = copy.deepcopy(payload)
+    source = _cell_source(old["cells"][19])
+    declared = '"get_ipython", "display", "_vx_day2_math", "_vx_season_start", "_vx_season_end"'
+    if source.count(declared) != 1:
+        raise ValueError("Canonical audit declaration is missing")
+    old["cells"][19]["source"] = source.replace(
+        declared, '"get_ipython", "display", "_vx_season_start", "_vx_season_end"', 1).splitlines(keepends=True)
+    path.write_text(json.dumps(old), encoding="utf-8")
+    try:
+        verify_final_audit(old, path)
+    except RuntimeError as error:
+        if not ("possible undefined globals" in str(error)
+                and "_vx_day2_math" in str(error)):
+            raise
+    else:
+        raise RuntimeError("Old final audit did not reproduce the canonical binding failure")
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    verify_final_audit(payload, path)
+    # Confirm the scanner still rejects a genuinely undeclared runtime symbol.
+    invalid = copy.deepcopy(payload)
+    invalid["cells"][4]["source"] = (
+        _cell_source(invalid["cells"][4]) + "\n_day2_test_undeclared_global()\n"
+    ).splitlines(keepends=True)
+    path.write_text(json.dumps(invalid), encoding="utf-8")
+    try:
+        verify_final_audit(invalid, path)
+    except RuntimeError as error:
+        if not ("possible undefined globals" in str(error)
+                and "_day2_test_undeclared_global" in str(error)):
+            raise
+    else:
+        raise RuntimeError("Final audit accepted a genuinely undeclared global")
+    finally:
+        path.unlink(missing_ok=True)
+    # Validate the six active presentation/render pairs and assembly order.
+    for key, presentation, render in zip(SCENES, (5, 7, 9, 13, 15, 17), (6, 8, 10, 14, 16, 18)):
+        if key not in _cell_source(payload["cells"][presentation]) or key not in _cell_source(payload["cells"][render]):
+            raise RuntimeError("Day 2 active scene mapping drift")
+    if any("scene_04_top1k_matrix" in _cell_source(payload["cells"][i]) for i in (0, 11, 12, 20)):
+        raise RuntimeError("Retired scene remains in active controls or assembly")
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
@@ -125,6 +174,7 @@ def main():
         os.environ["DAY2_ASSET_DIR"] = str(asset_dir)
         for mode in ("DRAFT", "FINAL"):
             payload = prepare_notebook(root / shared.NOTEBOOK_PATH, mode, root, root / "output")
+            verify_complete_audit(payload, root)
             source = _cell_source(payload["cells"][4])
             verify_outro_timeline(source)
             if mode == "DRAFT":
@@ -151,6 +201,17 @@ if __name__ == "__main__":
         cell = re.fullmatch(r"DAY2_FINAL\.ipynb::cell-(\d+)", str(getattr(error, "filename", "")))
         if cell and 0 <= int(cell[1]) <= 20:
             frames.append(f"notebook-cell-{cell[1]}:{error.lineno}")
+        line = audit_location(error)
+        if line is not None:
+            frames.append(f"notebook-cell-19:{line}")
         print("Pinned Day 2 notebook verification failed: " + kind + " " + " -> ".join(frames))
+        # Only the static audit's Python identifier list is public; never print
+        # arbitrary exception messages, notebook contents or runtime values.
+        detail = str(error)
+        prefix = "Final audit failed: possible undefined globals:\n- "
+        if line is not None and detail.startswith(prefix):
+            rows = detail[len(prefix):].split("\n- ")
+            if all(re.fullmatch(r"cell (?:[0-9]|1[0-9]|20): [A-Za-z_][A-Za-z0-9_]*(?:, [A-Za-z_][A-Za-z0-9_]*)*", row) for row in rows):
+                print("Static undefined identifiers: " + "; ".join(rows))
         raise SystemExit(1) from None
-    print("Pinned Day 2 notebook compiled; DEFCON browser gate and draft/4K MP4 replays passed.")
+    print("Pinned Day 2 notebook: old audit failure reproduced, corrected complete 21-cell audit and six scene mappings passed in both profiles; DEFCON browser gate and draft/4K MP4 replays passed.")
