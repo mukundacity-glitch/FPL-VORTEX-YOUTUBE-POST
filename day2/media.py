@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any
 
 from .common import required_file, write_json_atomic
+from .delivery_qa import verify_streams
+from .shared import SPECS
 
 
 DEFAULT_OUTPUT_ROOT = Path("/content/drive/MyDrive/FPL_VORTEX/Day_2")
@@ -292,7 +294,16 @@ def _integrate_media_stream_copy(
     opening_video = _stream(opening_probe, "video")
     opening_width = int(opening_video.get("width") or 0)
     opening_height = int(opening_video.get("height") or 0)
-    fps = _fps(program_video)
+    # Encode the opening at the configured nominal rate, never the rounded
+    # average from an already assembled container.
+    mode = os.environ.get("DAY2_QUALITY", "").lower()
+    if not mode:
+        mode = next((key for key, spec in SPECS.items() if spec[:2] == (width, height)), "")
+    if mode not in SPECS:
+        raise RuntimeError("Day 2 delivery mode is missing or invalid")
+    expected_spec = SPECS[mode]
+    verify_streams(program_probe["streams"], expected_spec)
+    fps = Fraction(expected_spec[2])
     if width <= 0 or height <= 0:
         raise RuntimeError("Day 2 program resolution is invalid")
     if abs((width / height) - (16 / 9)) > 0.003:
@@ -615,6 +626,8 @@ def _integrate_media_stream_copy(
                 f"video={staged_duration:.3f}s mp3={mp3_duration:.3f}s"
             )
 
+        # Use the same contract as the workflow, before publishing any output.
+        delivery = verify_streams(_probe(staged_mp4)["streams"], expected_spec)
         os.replace(staged_mp4, final_mp4)
         os.replace(staged_mp3, final_mp3)
     finally:
@@ -721,7 +734,8 @@ def _integrate_media_stream_copy(
                 int(final_video.get("width") or 0),
                 int(final_video.get("height") or 0),
             ],
-            "fps": float(_fps(final_video)),
+            "fps": delivery["nominal_fps"],
+            "average_fps": delivery["average_fps"],
             "program_video_stream_copy": True,
             "loudness": {
                 "integrated_lufs": final_loudness["integrated_lufs"],
