@@ -1283,6 +1283,24 @@ def _patch_recording_start(payload: dict) -> None:
     _set_cell_source(cell, source.replace(old, new, 1))
 
 
+def _patch_final_audit_runtime_bindings(payload: dict) -> None:
+    """Cell 4 consumes the canonical forecast installed by the hosted runner."""
+    cell = payload["cells"][19]
+    source = _cell_source(cell)
+    old = '_known = set(dir(builtins)) | {"get_ipython", "display"}'
+    new = '_known = set(dir(builtins)) | {"get_ipython", "display", "_vx_day2_math"}'
+    if source.count(old) != 1:
+        raise RuntimeError("Day 2 final audit namespace anchor changed")
+    _set_cell_source(cell, source.replace(old, new, 1))
+
+
+def verify_final_audit(payload: dict, notebook_path: Path) -> None:
+    """Execute the actual final static audit, before any rendering or speech."""
+    source = _cell_source(payload["cells"][19])
+    exec(compile(source, "DAY2_FINAL.ipynb::cell-19", "exec"),
+         {"NOTEBOOK_JSON_PATH": str(notebook_path)})
+
+
 def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output: Path) -> dict:
     raw = notebook_path.read_bytes()
     shared.verify(raw, shared.PINS[shared.NOTEBOOK_PATH][1])
@@ -1315,6 +1333,7 @@ def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output
     from .retired_rank_matrix import without_rank_matrix
     without_rank_matrix(payload)
     _sync_day2_agenda(payload)
+    _patch_final_audit_runtime_bindings(payload)
     _audit_notebook(payload)
     return payload
 
@@ -1343,12 +1362,6 @@ def execute_notebook(notebook_path: Path, quality: str) -> None:
     stage("notebook-prepare")
     payload = prepare_notebook(notebook_path, quality, input_root, output)
     notebook_path = input_root / "edition.ipynb"
-    stage("shared-math")
-    from .math_alignment import live
-    common = live(shared.frozen("bootstrap"), shared.frozen("fixtures"))
-    stage("voice-preflight")
-    _configure_edge_transport()
-    asyncio.run(_verify_edge_ryan({"voice": VOICE, **PROFILE}))
 
     # Cards and animations remain unchanged: inject source-attributed language
     # only into the existing Day 2 measured Ryan outro narration.
@@ -1381,6 +1394,14 @@ def execute_notebook(notebook_path: Path, quality: str) -> None:
         encoding="utf-8",
     )
     _audit_notebook(payload)
+    stage("notebook-audit", 19)
+    verify_final_audit(payload, notebook_path)
+    stage("shared-math")
+    from .math_alignment import live
+    common = live(shared.frozen("bootstrap"), shared.frozen("fixtures"))
+    stage("voice-preflight")
+    _configure_edge_transport()
+    asyncio.run(_verify_edge_ryan({"voice": VOICE, **PROFILE}))
 
     code_cells = [
         (index, _cell_source(cell))
