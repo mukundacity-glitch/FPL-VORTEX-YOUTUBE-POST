@@ -183,10 +183,10 @@ class LightCards(unittest.TestCase):
                 browser = play.chromium.launch(**options)
                 dashboard=browser.new_page(viewport={'width':1440,'height':900},accept_downloads=True)
                 dashboard.goto((tomorrow_output/'FPL-FDR.html').resolve().as_uri())
-                self.assertEqual(dashboard.get_by_role('tab').count(),5
+                self.assertEqual(dashboard.get_by_role('tab').count(),5)
                 dashboard.get_by_role('tab',name='Market intelligence').click()
                 self.assertEqual(dashboard.locator('#panel-05-market-intelligence [data-market-team]').count(),20)
-                self.assertEqual(dashboard.locator('#panel-05-market-intelligence [data-market-match]').count(),10))
+                self.assertEqual(dashboard.locator('#panel-05-market-intelligence [data-market-match]').count(),10)
                 dashboard.get_by_role('tab',name='PL next 6 GWs').click()
                 self.assertEqual(dashboard.locator('#panel-04-pl-six-gw section[data-panel="overall"] .gw-head').count(),6)
                 dashboard.get_by_role('tab',name='Rotation FDR').click()
