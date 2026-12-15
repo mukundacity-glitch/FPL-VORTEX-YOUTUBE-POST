@@ -25,7 +25,7 @@ FIELDS={'TEAM_STATS':[('fpl_points_per_match','FPL PTS / MATCH',2),('goals_per_m
 'NEXT6_XPTS':[('avg_xpts','xPts / GW',2),('total_xpts','TOTAL xPts',1),('total_xmins','xMins',0),('price','PRICE £m',1)]}
 BG='#070D1F'; PANEL='#0B1B3A'; GOLD='#F5C542'; GREEN='#22C55E'; WHITE='#FFFFFF'; MUTED='#CBD5E1'
 BOARD_ROWS=16
-SHORT_LABELS={'FPL PTS / MATCH':'FPL PTS','GOALS / MATCH':'G/M','xG / MATCH':'xG/M','DC HITS / MATCH':'DC/M','OWNERSHIP %':'OWN %','VULNERABILITY %':'VULN %','OPPORTUNITY':'SCORE','TOTAL xPts':'xPts','PRICE £m':'£m','WINNING %':'WIN %','DRAWING %':'DRAW %','LOSING %':'LOSS %','DC HIT %':'DC %','MIN / APP':'MIN/APP'}
+SHORT_LABELS={'FPL PTS / MATCH':'FPL PTS','GOALS / MATCH':'G/M','xG / MATCH':'xG/M','DC HITS / MATCH':'DC/M','OWNERSHIP %':'OWN %','VULNERABILITY %':'VULN %','OPPORTUNITY':'SCORE','TOTAL xPts':'xPts','PRICE £m':'£m','WINNING %':'WIN %','DRAWING %':'DRAW %','LOSING %':'LOSS %','DC HIT %':'DC %','MIN / APP':'MIN/APP','DC / 90':'DC/90','xG / 90':'xG/90','npxG / 90':'npxG/90','xPts / GW':'xPts/GW','MATCHES':'M'}
 
 
 def ranked_rows(data):
@@ -77,6 +77,7 @@ class BoardRenderer:
         self.w,self.h=self.profile['width'],self.profile['height']
         self.colors=json.loads((Path(design)/'tokens.json').read_bytes())['colors']
         self.player_assets=bindings['official_assets']['players']
+        self.player_paths={str(k):{part:checked_asset(v[part]) for part in ('portrait','crest')} for k,v in self.player_assets.items()}
         self.team_codes=bindings.get('team_codes',{})
 
     @staticmethod
@@ -101,10 +102,10 @@ class BoardRenderer:
             return image
         im=Image.new('RGB',(self.w,self.h),self.colors['navy']);d=ImageDraw.Draw(im)
         X=lambda x:round(x*self.w/3840);Y=lambda y:round(y*self.h/2160)
-        def text(x,y,s,size=72,fill=WHITE,bold=False,anchor='lt',limit=None):
+        def text(x,y,s,size=72,fill=WHITE,bold=False,anchor='lt',limit=None,min_size=48):
             s=str(s);fontpath=self.bold if bold else self.body
             f=ImageFont.truetype(str(fontpath),max(1,Y(size)))
-            while limit and d.textlength(s,font=f)>X(limit) and size>48:
+            while limit and d.textlength(s,font=f)>X(limit) and size>min_size:
                 size-=2;f=ImageFont.truetype(str(fontpath),max(1,Y(size)))
             if limit and d.textlength(s,font=f)>X(limit):raise ValueError('Slide text exceeds safe width')
             d.text((X(x),Y(y)),s,font=f,fill=fill,anchor=anchor)
@@ -117,13 +118,48 @@ class BoardRenderer:
             im.paste(pic,(X(x)+(X(width)-pic.width)//2,Y(y)+(Y(height)-pic.height)//2),pic)
         def row_identity(row,x,y):
             if 'player_id' in row:
-                record=self.player_assets[str(row['player_id'])]
-                image_asset(checked_asset(record['portrait']),x,y,130,140)
-                image_asset(checked_asset(record['crest']),x+98,y+80,62,62)
+                record=self.player_paths[str(row['player_id'])]
+                image_asset(record['portrait'],x,y,130,140)
+                image_asset(record['crest'],x+98,y+80,62,62)
                 return 175
             code=self.team_codes[str(row['team_id'])]
             image_asset(self.crests[code],x+12,y+12,115,115)
             return 145
+        def pitch_board(squad,x,y,w,h):
+            if len(squad)!=15 or sorted(p['slot'] for p in squad)!=list(range(1,16)):
+                raise ValueError('Expected official eleven plus four bench players')
+            pos={1:'GK',2:'DEF',3:'MID',4:'FWD','GKP':'GK','GK':'GK','DEF':'DEF','MID':'MID','FWD':'FWD'}
+            starters=sorted((p for p in squad if p['slot']<=11),key=lambda p:p['slot'])
+            groups=[[p for p in starters if pos.get(p['position'])==role] for role in ('GK','DEF','MID','FWD')]
+            if sum(map(len,groups))!=11 or not all(groups):
+                raise ValueError('Missing verified pitch positions')
+            field_h=h*.76
+            rect((x,y,x+w,y+field_h),'#123B33',20)
+            pitch='#6A9D87'
+            d.rectangle((X(x+20),Y(y+20),X(x+w-20),Y(y+field_h-20)),outline=pitch,width=max(1,Y(4)))
+            d.line((X(x+20),Y(y+field_h/2),X(x+w-20),Y(y+field_h/2)),fill=pitch,width=max(1,Y(4)))
+            cx=x+w/2;cy=y+field_h/2;rad=min(w,field_h)*.12
+            d.ellipse((X(cx-rad),Y(cy-rad),X(cx+rad),Y(cy+rad)),outline=pitch,width=max(1,Y(4)))
+            def player(p,center,top,space,band_h):
+                if progress < p['slot']/15*.65:return
+                pic=self.player_paths[str(p['player_id'])]
+                face=min(150,band_h*.58,space*.48)
+                image_asset(pic['portrait'],center-face/2,top,face,face)
+                image_asset(pic['crest'],center+face*.14,top+face*.57,face*.43,face*.43)
+                text(center,top+face+3,p['name'],56,WHITE,True,'mt',limit=space-16,min_size=34)
+                tag='C' if p.get('captain') else 'VC' if p.get('vice_captain') else ''
+                if p.get('xpts') is not None:tag=(tag+' · ' if tag else '')+value_text(p['xpts'],1)+' xPts'
+                if tag:text(center,top+face+61,tag,46,GOLD,True,'mt',limit=space-16,min_size=34)
+            band=field_h/4
+            for row,group in enumerate(groups):
+                cell=w/len(group)
+                for k,p in enumerate(group):player(p,x+(k+.5)*cell,y+row*band+8,cell,band)
+            bench=sorted((p for p in squad if p['slot']>11),key=lambda p:p['slot'])
+            by=y+field_h+8
+            rect((x,by,x+w,y+h),self.colors['navy_end'])
+            text(x+18,by+6,'BENCH',46,MUTED,True)
+            cell=w/4
+            for k,p in enumerate(bench):player(p,x+(k+.5)*cell,by+54,cell,h-field_h-60)
         image_asset(self.logo,160,65,340,125)
         text(530,82,'FPL VORTEX',102,GOLD,True)
         text(3680,90,f"GAMEWEEK {self.episode['target_gameweek']}",82,GOLD,True,'rt')
@@ -160,10 +196,12 @@ class BoardRenderer:
                 radius=30+65*(n/peak)*progress
                 d.ellipse((X(xx-radius),Y(yy-radius),X(xx+radius),Y(yy+radius)),fill=GOLD)
                 text(xx,yy,n,52,BG,True,'mm')
-            text(2750,1000,data['count'],160,GREEN,True)
-            line(2750,1190,'LOCATED SHOTS',950)
-            line(2750,1370,'Count per bin',950)
-            line(2750,1530,'Provider pitch coordinates',950)
+            record=self.player_paths[str(row['player_id'])]
+            image_asset(record['portrait'],2720,780,920,550)
+            image_asset(record['crest'],3450,810,180,180)
+            text(2750,1370,data['count'],140,GREEN,True)
+            line(2750,1520,'LOCATED SHOTS',950)
+            line(2750,1650,'Count per bin',950)
         elif kind=='editorial':
             text(160,730,'FPL VORTEX',220,GOLD,True,limit=3520)
             line(160,1100,'Gameweek analysis • manager decisions • verified model data')
@@ -200,7 +238,7 @@ class BoardRenderer:
                     text(x+26,y+37,str(i+1),70,GOLD,True,limit=72)
                     offset=row_identity(row,x+102,y+2)
                     name=str(row['name'])
-                    text(x+102+offset,y+42,name,62,WHITE,True,limit=680-102-offset-12)
+                    text(x+102+offset,y+42,name,62,WHITE,True,limit=680-102-offset-12,min_size=36)
                     for j,(field,_,precision) in enumerate(fields):
                         val=row.get(field)
                         text(x+680+(j+1)*metric_width-16,y+40,value_text(val,precision),65,GREEN if val is not None else MUTED,True,'rt',limit=metric_width-20)
@@ -209,34 +247,25 @@ class BoardRenderer:
                 else:
                     line(160,1950,f'{len(rows)} verified rows · Gold accent = top five discussed',3400)
             elif source=='MANAGER_REVIEW':
-                line(160,515,f"GW{data['gameweek']} · "+('PROVISIONAL' if data['provisional'] else 'SETTLED'))
-                rect((160,650,3680,930),PANEL)
-                for i,(k,label) in enumerate([('points','GW POINTS'),('overall_rank','OVERALL RANK'),('rank_movement','RANK MOVEMENT'),('bench_points','BENCH POINTS')]):
-                    x=240+i*880
-                    text(x,700,value_text(data.get(k),0),112,GREEN,True,limit=800)
-                    text(x,835,label,56,MUTED,limit=800)
-                # Official pick order; positional identities are not in the
-                # legacy review payload. Do not invent formations.
-                for i,p in enumerate(data['squad']):
-                    x=160+(i%5)*704;y=1010+(i//5)*260
-                    rect((x,y,x+666,y+215),PANEL)
-                    if 'player_id' in p:
-                        row_identity(p,x+12,y+25)
-                        name_x=x+200
-                    else:
-                        name_x=x+25
-                    text(name_x,y+20,p['name'],64,WHITE,True,limit=x+641-name_x)
-                    tag='CAPTAIN' if p['captain'] else 'VICE' if p['vice_captain'] else 'BENCH' if p['slot']>11 else 'XI'
-                    text(name_x,y+115,tag,54,GOLD)
+                line(160,465,f"GW{data['gameweek']} · "+('PROVISIONAL' if data['provisional'] else 'SETTLED'))
+                pitch_board(data['squad'],160,580,2350,1320)
+                for i,(k,label) in enumerate([('points','GW POINTS'),('overall_rank','OVERALL RANK'),('rank_movement','RANK MOVEMENT'),('bench_points','BENCH POINTS'),('transfer_cost','TRANSFER COST')]):
+                    x=2580;y=580+i*256
+                    rect((x,y,3680,y+238),self.colors['navy_end'])
+                    text(x+40,y+20,value_text(data.get(k),0),110,GREEN,True,limit=1020)
+                    text(x+40,y+145,label,58,MUTED,limit=1020)
             elif source=='CHIP_STRATEGY':
-                line(160,540,'Generic model squads · not personalized chip timing')
-                for i,(key,label) in enumerate([('wildcard','WILDCARD'),('free_hit','FREE HIT')]):
-                    x=160+i*1780
-                    rect((x,700,x+1700,1700),PANEL)
-                    text(x+65,790,label,140,GOLD,True)
-                    status=data[key].get('status','unknown')
-                    text(x+65,1030,'Model status: '+str(status),78,WHITE,limit=1560)
-                    line(x+65,1250,'No personal timing recommendation',1560)
+                line(160,465,'Canonical model squads · not a personal chip timing recommendation')
+                for i,(key,label) in enumerate([('wildcard_view','WILDCARD'),('free_hit_view','FREE HIT')]):
+                    x=160+i*1800;view=data.get(key)
+                    text(x,555,label,82,GOLD,True)
+                    if not view:
+                        line(x,800,'Verified squad not supplied',1720)
+                        continue
+                    text(x+1720,570,view['formation'],62,WHITE,True,'rt')
+                    text(x,650,f"£{value_text(view['cost'],1)}m · Bank £{value_text(view['bank'],1)}m",55,MUTED,limit=1720)
+                    text(x,718,f"GW{data['gameweek']} captain-adjusted xPts: {value_text(view['captain_adjusted_xpts'],1)}",54,GREEN,True,limit=1720)
+                    pitch_board(view['squad'],x,800,1720,1150)
             else:
                 line(160,800,'Verified report has no supported visual layout.')
         return im
