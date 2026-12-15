@@ -329,3 +329,39 @@ Only the existing VORTEX incumbent generates production forecasts, based on the 
 Three original-brand 7680×4320 presentation boards: full-season FDR (all 38 GWs), next-official-deadline rotation FDR (fixture, projected goals, CS probability and known rest, final average FDR), and all-competitions calendar (each club's next six known dated matches from tomorrow ET, incomplete feeds disclosed). All rank by the average displayed eligible FDR; no numerical rotation penalty is invented. One tabbed HTML dashboard is refreshed at the same filename each run, with independently sortable headers and fixture detail. Official FA fixtures plus independent ESPN scoreboard listings supplement the odds-provider events; dates and kickoff times are in distinct colors, and cup trophies are displayed on non-PL cup cards. The highlighted two-line footer discloses calculation, replay W/D/L match rate and error, verified live match rate when available, and accepted market timestamp/coverage.
 
 Annual FPL-FDR/YYYY contains seven managed presentation files: three PNG, one standalone FPL-FDR.html with three independently interactive tabs, and three caption TXT files (exactly three hashtags inside each). The dashboard embeds the generated PNGs so its Share control works offline after downloading. Native file sharing depends on browser/device support; fallback is download PNG, copy caption, and open the X composer. The Drive preview may block scripts; open the downloaded HTML in a browser. A shared URL is only usable if the recipient has access. The file is regenerated under its stable name at each refresh. Prior managed exports move to internal evidence only after verified delivery. Model forecasts, manifests, research and receipts remain in the existing GitHub Actions artifact/internal evidence for consumers. The existing twice-daily workflow and manual trigger remain unchanged.
+
+
+## Additive six-gameweek intelligence upgrade (stages 1–8)
+
+The three original boards and filenames remain. A fourth board, `04-pl-six-gw.png`,
+has its own caption and dashboard tab. It starts at the next official deadline
+after the forecast information timestamp and covers six consecutive GWs (or the
+remaining season). It excludes non-PL matches and preserves blanks and doubles.
+The annual folder now has nine managed presentation files, not seven. The HTML
+dashboard has four tabs; original 8K branding and twice-daily schedule remain.
+The overall capture is the downloadable graphic; attack and defence are
+interactive views. The share dialog discloses this distinction.
+
+- Projected goals = sum of fixture goal expectations; expected clean sheets =
+  sum of fixture CS probabilities. The latter is an expected count, not the
+  probability of at least one clean sheet. Colours use per-fixture averages.
+- `rolling_live_accuracy.json` records 5/10 settled-GW windows, with coverage
+  and error statistics from verified original predictions. The board shows
+  the 10-GW result when available. This is not an origin-based six-GW accuracy
+  test. A reconstructed replay is never counted as live performance.
+- `provider_benchmark.json` compares original official FPL difficulty against
+  VORTEX on matching outcomes. Copilot and FPL Review lack authenticated
+  historical forecasts and remain unscored.
+- `congestion_validation.json` reports observed-minus-expected goals and CS
+  rates by pre-deadline rest exposure with complete club coverage. Requires
+  30 team observations in each group before a contrast is displayed.
+  This is observational and does not fit or apply a fatigue coefficient.
+- Per-match 80% equal-tail conditional goal outcome intervals use the final
+  score distribution, including any accepted market blend. The actual
+  discrete interval may contain more than 80% mass. `interval_coverage.json`
+  measures empirical coverage only from original archived intervals. These
+  are not parameter confidence intervals or independently calibrated ranges.
+
+No changes to incumbent equations, promotion policy, forecast model identity,
+other content workflows, credentials, or schedules. Evidence-dependent
+conclusions remain unavailable until verified observations exist.
