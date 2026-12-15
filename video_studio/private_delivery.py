@@ -15,6 +15,7 @@ import subprocess
 
 from video_studio.media_packager import probe,stream,duration,run
 from video_studio.release_contract import require_release,review_identity,digest_json
+from video_studio.episode_video import renderer_revision
 from vortex.youtube_private_upload import (_youtube_service,_verify_channel,
     _find_existing_gameweek_video,_insert_private_video,_official_season_identity)
 from xg_defcon_pipeline import _verify_private_draft
@@ -125,7 +126,8 @@ def upload(path,receipt,episode,bindings,approval,journal,*,service=_youtube_ser
     if str(bindings['provenance']['season']) not in (season,season[:5]+season[-2:]):
         raise ValueError('Final upload season differs from current official season')
     # Use reviewed editorial+forecast identity, not nondeterministic TTS bytes.
-    key=digest_json({'kind':'draft_review','identity':receipt['identity']}) if draft_review else digest_json(receipt['identity'])
+    key=digest_json({'kind':'draft_review','identity':receipt['identity'],
+                     'renderer_revision':receipt['renderer_revision']}) if draft_review else digest_json(receipt['identity'])
     prefix='fpl-vortex-manual-studio-draft-review' if draft_review else 'fpl-vortex-manual-studio'
     marker=f'{prefix}-{season}-gw{gw:02d}-{key[:24]}'
     if not isinstance(journal,dict):raise ValueError('Invalid Studio upload journal')
