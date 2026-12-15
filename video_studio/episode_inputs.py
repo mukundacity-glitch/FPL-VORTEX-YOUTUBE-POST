@@ -7,6 +7,8 @@ import re
 import urllib.request
 from pathlib import Path
 from video_studio.scene_routing import route_episode
+from video_studio.render_contract import prepare_sections
+from video_studio.narration_settings import narration_contract
 
 API = 'https://fantasy.premierleague.com/api/'
 # User-approved public FPL entry reference; never include in render metadata.
@@ -63,7 +65,7 @@ def integer(value, *, nullable=False):
     return value
 
 
-def build_episode(manager_id, intro='', review='', final='', *, intro_brief='', report_scripts=None, get=fetch, now=None):
+def build_episode(manager_id, intro='', review='', final='', *, intro_brief='', report_scripts=None, profile='draft', get=fetch, now=None):
     manager_id = manager_secret(manager_id)
     report_scripts = {} if report_scripts is None else report_scripts
     if set(report_scripts) - set(REPORT_SCRIPT_FIELDS):
@@ -73,6 +75,8 @@ def build_episode(manager_id, intro='', review='', final='', *, intro_brief='', 
     scripts = {key: value for key, value in validated.items() if value}
     if not scripts:
         raise NoSectionsError('Enter at least one section before running Studio.')
+    prepared = prepare_sections(scripts, profile, narration_contract())
+    scripts = prepared['scripts']
     now = now or dt.datetime.now(dt.timezone.utc)
     bootstrap = get('bootstrap-static/')
     routing = route_episode(scripts, dict(zip(REPORT_SCRIPT_FIELDS, SECTIONS)), bootstrap['elements'])
@@ -119,6 +123,8 @@ def build_episode(manager_id, intro='', review='', final='', *, intro_brief='', 
     # No entry ID, manager name, team name, profile URL, raw payload or token survives.
     return {'schema': 'studio-episode-input-v1', 'target_gameweek': gw, 'scripts': scripts,
             'review': review_data, **routing,
+            'render_profile': prepared['render_profile'], 'sections': prepared['sections'],
+            'unresolved_sections': prepared['unresolved_sections'],
             'script_order': list(scripts), 'report_scripts': report_scripts,
             'commentary_mode': 'manual', 'voice': 'en-GB-RyanNeural',
             'status': 'inputs_prepared_not_rendered'}
@@ -134,6 +140,7 @@ def main():
                              os.environ.get('STUDIO_REVIEW', ''),
                              os.environ.get('STUDIO_FINAL', ''),
                              intro_brief=os.environ.get('STUDIO_INTRO_BRIEF', ''),
+                             profile=os.environ.get('STUDIO_RENDER_PROFILE', 'draft'),
                              report_scripts={k: os.environ.get('STUDIO_' + k.upper(), '')
                                              for k in REPORT_SCRIPT_FIELDS})
         # Create with mode 0600, never overwrite or upload.
@@ -145,7 +152,9 @@ def main():
     except Exception:
         # Do not expose exception strings; HTTP errors often contain the entry URL.
         raise SystemExit('Studio input preparation failed. Check script, manager configuration and FPL availability.') from None
-    print('Studio inputs prepared. No video rendered or uploaded.')
+    print('Studio inputs prepared for '+plan['render_profile']['name']+'. No video rendered or uploaded.')
+    if plan['unresolved_sections']:
+        print('Some animation/timing/graphics directions still require renderer support; they are not spoken text.')
 
 
 if __name__ == '__main__':

@@ -2,6 +2,14 @@ name: VORTEX Manual Studio - Input Preparation
 on:
   workflow_dispatch:
     inputs:
+      render_profile:
+        description: 'Render quality: Draft 480p / 10 FPS or Final native 4K / 30 FPS'
+        required: true
+        type: choice
+        default: draft
+        options:
+          - draft
+          - final
       intro:
         description: '01 - Intro & Hook'
         required: false
@@ -68,10 +76,11 @@ jobs:
         with:
           python-version: '3.11'
       - name: Test input and identity boundary
-        run: python -m unittest video_studio.test_episode_inputs video_studio.test_scene_routing -v
+        run: python -m unittest video_studio.test_episode_inputs video_studio.test_scene_routing video_studio.test_render_contract -v
       - name: Prepare private input manifest (no artifact or publication)
         env:
           STUDIO_FPL_MANAGER_ID: ${{ secrets.STUDIO_FPL_MANAGER_ID }}
+          STUDIO_RENDER_PROFILE: ${{ inputs.render_profile }}
           STUDIO_INTRO: ${{ inputs.intro }}
           STUDIO_INTRO_BRIEF: ${{ inputs.intro_brief }}
           STUDIO_REVIEW: ${{ inputs.review }}
