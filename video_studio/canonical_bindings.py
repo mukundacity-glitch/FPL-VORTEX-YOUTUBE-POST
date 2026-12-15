@@ -136,6 +136,7 @@ def main():
         if args.asset_directory is not None:
             # The same roster used to validate the forecast supplies every image identity.
             cards = [row for scene in bindings['scenes'] for row in scene['player_cards']]
+            cards.extend(bindings['next6_xpts']['rows'][:16])
             report_players, report_teams = report_asset_ids(bindings)
             bindings['team_codes'] = {str(t['id']):t['code'] for t in bootstrap['teams']}
             bindings['official_assets'] = stage_assets(cards, bootstrap, args.asset_directory,
