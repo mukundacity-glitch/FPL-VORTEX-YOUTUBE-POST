@@ -370,8 +370,23 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_day2_editorial_release.py' -v
       - name: Install Day 2 parity test dependencies
         run: python -m pip install cryptography==46.0.5 pandas==2.3.3 "numpy==2.4.6" "scipy==1.17.1" "requests>=2.32,<3" "edge-tts==7.3.1" "Pillow>=10.4,<12" "ipython>=8.27,<10"
+      - name: Install FFmpeg before running media regressions
+        run: |
+          command -v ffmpeg && command -v ffprobe || (sudo apt-get update && sudo apt-get install --yes ffmpeg)
+          ffmpeg -version
+          ffprobe -version
       - name: Verify private output, render modes, and input isolation
         run: python -m unittest discover -s day2 -p 'test_*.py' -v
+      - name: Require real Day 2 delivery integration tests (no skips)
+        run: |
+          python - <<'PY'
+          import unittest
+          from day2.test_delivery_qa import RealConcatTests
+          suite = unittest.defaultTestLoader.loadTestsFromTestCase(RealConcatTests)
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.testsRun != 2 or result.skipped or not result.wasSuccessful():
+              raise SystemExit("Day 2 actual media delivery regression did not pass both integration tests")
+          PY
       - name: Checkout live master export for isolated integration test
         if: github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'repair/day2-canonical-master-edition' || github.event.pull_request.head.ref == 'repair/day2-ownership-canonical-integration')
         uses: actions/checkout@v7
@@ -395,8 +410,6 @@ jobs:
           python -m pip install "playwright>=1.46,<2"
           python -m playwright install chromium
           python -m day2.verify_ownership_layout
-      - name: Install FFmpeg for the offline DEFCON encode replay
-        run: command -v ffmpeg && command -v ffprobe || (sudo apt-get update && sudo apt-get install --yes ffmpeg)
       - name: Compile the exact pinned private notebook in both render modes
         if: github.event.pull_request.head.repo.full_name == github.repository && github.actor == github.repository_owner
         env:
