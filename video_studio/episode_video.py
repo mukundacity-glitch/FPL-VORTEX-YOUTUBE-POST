@@ -21,6 +21,7 @@ from video_studio.media_packager import assemble, probe, stream, duration, run
 from video_studio.narration_settings import narration_contract
 from video_studio.voice_runtime import prepare_voice_review
 from video_studio.speech_text import require_speech_only
+from video_studio.speech_sync import ranked_focus_stages
 from video_studio.release_contract import require_release,review_identity,digest_json
 
 
@@ -137,17 +138,24 @@ def stage_times(seconds,fps,animate):
     return [(i/n,(edges[i+1]-edges[i])/fps) for i in range(n)]+[(1.,(frames-moving)/fps)]
 
 
-def encode_scene(renderer, section, panels, audio, directory, seconds):
+def encode_scene(renderer, section, panels, audio, directory, seconds, *, cues=None, roster=None, sync_audit=None):
     directory.mkdir(parents=True,exist_ok=False)
     fps=renderer.profile['fps']
     lengths=intervals(seconds,len(panels),fps)
-    manifest=[];n=0
+    manifest=[];n=0;offset=0.
     for panel,length in zip(panels,lengths):
-        for progress,hold in stage_times(length,fps,panel['type'] in ('player','report','shot_heatmap','next6_fixtures','transfer_market')):
+        if cues is not None and panel['type']=='report' and panel.get('source') in FIELDS:
+            stages,focus=ranked_focus_stages(ranked_rows(panel['data']),cues,roster or {},start=offset,seconds=length,fps=fps)
+            if sync_audit is not None:sync_audit.append({'source':panel['source'],**focus})
+            visual_stages=[({**panel,'active_rank':rank},1.,hold) for rank,hold in stages]
+        else:
+            visual_stages=[(panel,p,hold) for p,hold in stage_times(length,fps,panel['type'] in ('player','report','shot_heatmap','next6_fixtures','transfer_market'))]
+        for visual,progress,hold in visual_stages:
             if hold<=0:continue
             frame=directory/f'frame-{n:05d}.png';n+=1
-            renderer.render(section,panel,progress).save(frame,format='PNG')
+            renderer.render(section,visual,progress).save(frame,format='PNG')
             manifest.extend([f"file '{frame.name}'",f'duration {hold:.9f}'])
+        offset+=length
     manifest.append(f"file '{frame.name}'")
     listing=directory/'frames.txt';listing.write_text('\n'.join(manifest)+'\n')
     result=directory/'scene.mp4'
@@ -212,7 +220,9 @@ def render_episode(episode,bindings,work,design,media_root,*,speak=speech,approv
         if desired is not None:
             seconds=max(seconds,desired[1]-desired[0])
         if i==len(plans)-1:seconds=max(seconds,measured+6)
-        clip=encode_scene(renderer,section,plan['panels'],audio,work/f'scene-{i:02d}',seconds)
+        sync=[]
+        clip=encode_scene(renderer,section,plan['panels'],audio,work/f'scene-{i:02d}',seconds,
+            cues=cues,roster=bindings['speech_roster'],sync_audit=sync)
         actual=duration(probe(clip))
         audit.append({'section':section,'speech_seconds':measured,'scene_seconds':actual,
                       'word_boundary_count':len(cues),'requested_window':desired,
@@ -220,7 +230,7 @@ def render_episode(episode,bindings,work,design,media_root,*,speak=speech,approv
                       'tts_input_sha256':hashlib.sha256(spoken.encode('utf-8')).hexdigest(),
                       'tts_boundaries_sha256':digest_json(cues),
                       'audio_sha256':hashlib.sha256(audio.read_bytes()).hexdigest(),
-                      'voice_review':voice_review,'boundary_audit':comparison,
+                      'voice_review':voice_review,'boundary_audit':comparison,'ranked_focus_audit':sync,
                       'body_start':body_clock,'panel_count':len(plan['panels']),
                       'unresolved_directions':list(item['unresolved'])})
         clips.append(clip);body_clock+=actual+.5
