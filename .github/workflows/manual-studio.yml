@@ -113,6 +113,7 @@ jobs:
           sparse-checkout: |
             exports/topic3_current
             design_system/premium_4k
+            independent_data/archive
           fetch-depth: 50
           persist-credentials: false
       - name: Read master observation export (read only)
@@ -141,6 +142,7 @@ jobs:
             --episode "$RUNNER_TEMP/studio-coverage-plan.json" \
             --master-directory .studio-master-data/exports/topic3_current \
             --observation-directory .studio-master-observations \
+            --history-directory .studio-master-data/independent_data/archive \
             --asset-directory "$RUNNER_TEMP/studio-coverage-assets" \
             --output "$RUNNER_TEMP/studio-coverage-bindings.json" \
             --require-ranked-reports
@@ -173,6 +175,7 @@ jobs:
             --episode "$RUNNER_TEMP/studio-episode.json" \
             --master-directory .studio-master-data/exports/topic3_current \
             --observation-directory .studio-master-observations \
+            --history-directory .studio-master-data/independent_data/archive \
             --asset-directory "$RUNNER_TEMP/studio-official-assets" \
             --output "$RUNNER_TEMP/studio-model-bindings.json" \
             --require-ranked-reports
