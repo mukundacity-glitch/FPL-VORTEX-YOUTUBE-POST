@@ -45,6 +45,8 @@ def require_speech_only(text):
     """Stop ambiguous production markup before any network speech request."""
     if not isinstance(text,str) or not text.strip():
         raise ValueError('Spoken narration is empty')
+    if re.search(r'(?i)(?<!\w)'+CUE_LABEL+r'\s*:',text):
+        raise ValueError('Inline production label remains in spoken narration')
     if INLINE_CUE.search(text) or re.search(r'[\x60*]|(?:https?://)|<[^>\n]+>|(?m:^\s*\|.*\|)',text):
         raise ValueError('Production markup remains in spoken narration')
     for line in text.splitlines():
