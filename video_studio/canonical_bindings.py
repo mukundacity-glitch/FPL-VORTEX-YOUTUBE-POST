@@ -20,9 +20,10 @@ def bind_model(plan, bootstrap, fixtures, view, receipt, *, reports=None, blocke
     if view['forecast_recomputed'] is not False or view['forecast_sha256'] != receipt['forecast_sha256']:
         raise ValueError('Only a verified canonical edition may be used')
     leaderboard = build_next6_xpts(bootstrap, view)
-    by_id = {row['player_id']: row for row in leaderboard['rows']}
+    all_players = leaderboard['rows'] + leaderboard.get('unranked_rows', [])
+    by_id = {row['player_id']: row for row in all_players}
     clubs = {club['short_name']: club for club in bootstrap['teams']}
-    for row in leaderboard['rows']:
+    for row in all_players:
         for week in row['weeks']:
             for fixture in week['fixtures']:
                 fixture['opponent_club_code'] = clubs[fixture['opponent']]['code']
@@ -32,7 +33,7 @@ def bind_model(plan, bootstrap, fixtures, view, receipt, *, reports=None, blocke
     shot_maps = shot_maps or {}
     if plan.get('review') is not None:
         reports['MANAGER_REVIEW'] = plan['review']
-    for row in leaderboard['rows']:
+    for row in all_players:
         row['observed'] = observations.get(row['player_id'])
         row['shot_heatmap'] = shot_maps.get(row['player_id'])
     scenes = []
