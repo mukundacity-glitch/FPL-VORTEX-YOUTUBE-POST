@@ -1,4 +1,4 @@
-name: VORTEX Manual Studio - Input Preparation
+name: VORTEX MANUAL STUDIO
 on:
   workflow_dispatch:
     inputs:
