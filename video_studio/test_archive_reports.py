@@ -50,3 +50,13 @@ class ArchiveReportsTests(unittest.TestCase):
     def test_partial_round_rejected(self):
         args=self.data();args[2][0]['finished']=False
         with self.assertRaises(ValueError):build_archive_reports(*args)
+
+    def test_provider_naive_utc_matches_only_exact_official_kickoff(self):
+        args=self.data()
+        for row in args[3][1]['matches']:
+            row['kickoff_time']=row['kickoff_time'].replace('+00:00','')
+        reports,_,_=build_archive_reports(*args)
+        self.assertEqual(reports['GAME_STATE']['verified_fixture_count'],2)
+        args[3][1]['matches'][0]['kickoff_time']='2026-08-10T16:00:00'
+        with self.assertRaises(ValueError):
+            build_archive_reports(*args)
