@@ -67,6 +67,20 @@ def report_asset_ids(bindings):
     return players,teams
 
 
+REQUIRED_RANKED_REPORTS=('TEAM_STATS','xG','DEFCON','GAME_STATE','OPPONENT_EXPLOIT','OWNERSHIP','NEXT6_XPTS')
+
+
+def coverage_issues(bindings):
+    issues=[]
+    for source in REQUIRED_RANKED_REPORTS:
+        data=bindings['next6_xpts'] if source=='NEXT6_XPTS' else bindings['reports'].get(source)
+        count=len(data['rows']) if data else 0
+        if count<16:
+            reason=bindings['blocked_reports'].get(source,'fewer than sixteen eligible verified rows')
+            issues.append(f'{source}: {count}/16 rows; {reason}')
+    return issues
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--episode', type=Path, required=True)
@@ -74,6 +88,7 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--observation-directory', type=Path)
     parser.add_argument('--asset-directory', type=Path)
+    parser.add_argument('--require-ranked-reports', action='store_true')
     args = parser.parse_args()
     try:
         plan = json.loads(args.episode.read_bytes())
@@ -101,12 +116,21 @@ def main():
                 blocked.pop(source, None)
             blocked.update(unavailable)
             print('Pinned historical match archive checked against canonical settled fixtures.')
-        except (ValueError, KeyError, OSError, RuntimeError, TypeError):
-            print('Pinned historical match archive unavailable or failed coverage checks; no substitute inserted.')
+        except (ValueError, KeyError, OSError, RuntimeError, TypeError) as exc:
+            # Only audited static messages from the archive validator are safe.
+            import traceback
+            locations=[f'{Path(frame.filename).name}:{frame.lineno}' for frame in traceback.extract_tb(exc.__traceback__) if Path(frame.filename).name in ('archive_reports.py','game_state_math.py','opponent_exploit_math.py')]
+            print('Pinned historical match archive unavailable or failed coverage checks; no substitute inserted. '+type(exc).__name__+' at '+' -> '.join(locations))
         bindings = bind_model(plan, bootstrap, fixtures, view, receipt, reports=reports,
                               blocked=blocked, observations=observations, shot_maps=maps)
         bindings['speech_roster'] = {'elements': [{k: p.get(k) for k in ('id','first_name','second_name','web_name')} for p in bootstrap['elements']],
                                      'teams': [{k: t.get(k) for k in ('short_name','name')} for t in bootstrap['teams']]}
+        if args.require_ranked_reports:
+            issues=coverage_issues(bindings)
+            if issues:
+                for issue in issues:print('Studio coverage blocker: '+issue,flush=True)
+                raise SystemExit('Incomplete ranked report coverage; no video rendered or uploaded.')
+            print('Studio coverage: all seven ranked reports contain at least sixteen verified rows.')
         if args.asset_directory is not None:
             # The same roster used to validate the forecast supplies every image identity.
             cards = [row for scene in bindings['scenes'] for row in scene['player_cards']]
