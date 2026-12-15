@@ -10,6 +10,10 @@ on:
         options:
           - draft
           - final
+      master_script:
+        description: 'Master Script - paste all slides here (public-repo input; no confidential data). Leave blank to reuse privately saved script.'
+        required: false
+        type: string
   pull_request:
     paths:
       - 'video_studio/**'
@@ -33,13 +37,61 @@ jobs:
           python-version: '3.11'
       - name: Test input and identity boundary
         run: python -m unittest video_studio.test_episode_inputs video_studio.test_scene_routing video_studio.test_render_contract video_studio.test_master_script video_studio.test_master_script_editor -v
-      - name: Prepare private input manifest (no artifact or publication)
+      - name: Select master script and prepare input manifest
         if: github.event_name == 'workflow_dispatch'
         env:
           STUDIO_FPL_MANAGER_ID: ${{ secrets.STUDIO_FPL_MANAGER_ID }}
           STUDIO_RENDER_PROFILE: ${{ inputs.render_profile }}
           STUDIO_MASTER_SCRIPT: ${{ secrets.STUDIO_MASTER_SCRIPT }}
-        run: python -m video_studio.master_script --output "$RUNNER_TEMP/studio-episode.json"
+          STUDIO_SAVE_TOKEN: ${{ secrets.STUDIO_SCRIPT_SAVE_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+          from pathlib import Path
+          from video_studio.master_script import parse_master_script
+          from video_studio.episode_inputs import configured_manager_id, script_text
+          from video_studio.render_contract import prepare_sections
+          from video_studio.narration_settings import narration_contract
+
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          fresh = event.get("inputs", {}).get("master_script", "")
+          saved = os.environ.pop("STUDIO_MASTER_SCRIPT", "")
+          token = os.environ.pop("STUDIO_SAVE_TOKEN", "")
+          script = fresh if fresh.strip() else saved
+          try:
+              sections = parse_master_script(script)
+              manager_id = configured_manager_id(os.environ)
+              for text in sections.values():
+                  script_text(text, manager_id)
+              prepare_sections(sections, os.environ["STUDIO_RENDER_PROFILE"], narration_contract())
+          except ValueError:
+              sys.exit("Master script missing or invalid. Use the approved slide headings and narration labels.")
+          if fresh.strip():
+              if token and len(script.encode("utf-8")) <= 48 * 1024:
+                  try:
+                      result = subprocess.run(
+                          ["gh", "secret", "set", "STUDIO_MASTER_SCRIPT", "--repo", os.environ["GITHUB_REPOSITORY"]],
+                          input=script.encode("utf-8"), capture_output=True, timeout=60,
+                          env={**os.environ, "GH_TOKEN": token}, check=False)
+                  except (OSError, subprocess.TimeoutExpired):
+                      sys.exit("Script could not be saved. Previous saved revision was not intentionally changed.")
+                  if result.returncode:
+                      sys.exit("Script save failed. Verify the Studio save token permission.")
+                  print("New master script saved privately.")
+              elif token:
+                  sys.exit("Script exceeds GitHub's 48 KB secret limit; use a shorter script or the local editor.")
+              else:
+                  print("::warning::New script will be used for this run only. Set STUDIO_SCRIPT_SAVE_TOKEN to enable automatic private saving.")
+          else:
+              print("Using the saved master script.")
+          os.environ["STUDIO_MASTER_SCRIPT"] = script
+          sys.argv = ["master_script", "--output", str(Path(os.environ["RUNNER_TEMP"]) / "studio-episode.json")]
+          from video_studio.master_script import main
+          main()
+          PY
       - name: Remove private working file
         if: always() && github.event_name == 'workflow_dispatch'
         run: rm -f "$RUNNER_TEMP/studio-episode.json"
