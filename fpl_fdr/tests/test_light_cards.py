@@ -143,6 +143,10 @@ class LightCards(unittest.TestCase):
                        'as_of_utc':'2026-12-04T17:55:00Z','books':3} for i in range(1,11)}
             games=[dict(id=i,event=16,team_h=2*i-1,team_a=2*i,kickoff_time='2026-12-05T15:00:00Z') for i in range(1,11)]
             payload['market_intelligence']=market_build(teams,[dict(id=16,deadline_time='2026-12-05T13:00:00Z')],games,quotes,datetime(2026,12,4,18,tzinfo=timezone.utc),full)
+            payload['market_intelligence']['last_market'] = dict(
+                gameweek=15, covered=9, expected=10,
+                deltas={str(team): (-1 if team % 2 else 1) * .38
+                        for team in range(1, 19)})
             self.assertEqual(payload['market_intelligence']['covered'],10)
             future=export(payload,assets,tomorrow_output,config,tomorrow_only=True)
             self.assertEqual({x['file'] for x in future},{'01-full-season.png','02-rotation-fdr.png','03-all-competitions.png','04-pl-six-gw.png','05-market-intelligence.png'})
@@ -204,6 +208,17 @@ class LightCards(unittest.TestCase):
                 self.assertEqual(market_capture.locator('.market-opponent').first.evaluate('e=>getComputedStyle(e).fontSize'),'92px')
                 self.assertEqual(market_capture.locator('.market-team-block thead th').nth(1).inner_text(),'Proj\ngoals')
                 self.assertEqual(market_capture.locator('.market-opponent').count(),20)
+                self.assertEqual(market_capture.locator('.market-delta').count(),20)
+                self.assertEqual(market_capture.locator('.market-team-block thead th').nth(3).inner_text(),'GW15 xG\nvs market')
+                self.assertEqual(market_capture.locator('.market-delta.above').count(),9)
+                self.assertEqual(market_capture.locator('.market-delta.below').count(),9)
+                self.assertEqual(market_capture.locator('.market-delta.no-compare').count(),2)
+                for width in (1920, 390):
+                    market_capture.set_viewport_size({'width':width,'height':1080})
+                    market_capture.set_content(market_page(payload['market_intelligence'],teams,assets,config))
+                    spill = market_capture.locator('.market-team-block :is(th,td)').evaluate_all(
+                        "(items) => items.filter(e => e.scrollWidth > e.clientWidth + 2).length")
+                    self.assertEqual(spill,0, f'Market cell clipped at {width}px')
                 market_capture.close()
                 dashboard.get_by_role('tab',name='PL next 6 GWs').click()
                 self.assertEqual(dashboard.locator('#panel-04-pl-six-gw section[data-panel="overall"] .gw-head').count(),6)
