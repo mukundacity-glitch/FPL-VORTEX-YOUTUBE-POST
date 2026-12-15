@@ -52,6 +52,7 @@ root.querySelectorAll('[data-panel] table').forEach(table=>{
         table.querySelectorAll('thead th').forEach(h=>h.setAttribute('aria-sort',h===header?(asc?'ascending':'descending'):'none'));
         const value=row=>{
           if(isClub)return row.dataset.name;
+          if(/EXPECTED\s*CS/.test(key)){const n=Number(row.dataset.ecs);return Number.isFinite(n)&&n>=0?n:null;}
           if(/TOTAL\s*PROJ GOALS/.test(key)){const n=Number(row.dataset.goals);return Number.isFinite(n)&&n>=0?n:null;}
           if(/AVG\s*FDR/.test(key)){const n=Number(row.dataset.fdr);return Number.isFinite(n)&&n!==99?n:null;}
           let offset=0;
