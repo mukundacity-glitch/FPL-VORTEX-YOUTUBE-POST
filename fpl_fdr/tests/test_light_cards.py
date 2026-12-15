@@ -5,6 +5,35 @@ from fpl_fdr.config import load
 
 
 class LightCards(unittest.TestCase):
+    def test_competition_ranks_are_independent(self):
+        import re
+        teams=[{'id':1,'name':'Alpha','short_name':'ALP'},
+               {'id':2,'name':'Beta','short_name':'BET'},
+               {'id':3,'name':'Unknown','short_name':'UNK'}]
+        rows=[]
+        for i,a,d in ((1,1,5),(2,4,1)):
+            rows.append({'team_id':i,'gameweek':16,'fixture_id':i,
+                         'opponent':'OPP','venue':'H','attack_fdr':a,'defence_fdr':d,
+                         'overall_fdr':(a+d)/2,'kickoff':'2026-12-19T15:00:00Z',
+                         'projected_goals':1.5,'cs_probability':.3})
+        payload={'teams':teams,'rows':rows,'gameweeks':[16],'season':'2026-27',
+                 'as_of_utc':'2026-12-15T12:00:00Z','model_version':'test',
+                 'display_next_matches':6}
+        assets={'badges':{},'vortex':'','epl':''}
+        config=load()['presentation']
+        for mode,expected in (('attack',['1','2','3']),('defence',['2','1','3']),
+                              ('overall',['2','1','3'])):
+            with self.subTest(mode=mode):
+                markup=table(payload,[16],assets,config,'calendar',mode)
+                self.assertEqual(re.findall(r'<tr data-team="(\d+)"',markup),expected)
+        doc=page(payload,[16],assets,config,kind='calendar')
+        for mode in ('overall','attack','defence'):
+            self.assertIn(f'data-panel="{mode}"',doc)
+            self.assertIn(f'data-mode="{mode}"',doc)
+        capture=page(payload,[16],assets,config,kind='calendar',capture=True)
+        self.assertNotIn('data-panel="attack"',capture)
+        self.assertEqual(re.findall(r'<tr data-team="(\d+)"',capture),['2','1','3'])
+
     def test_bands(self):
         for metric, pairs in {
             'fdr': [(1,'green'),(2.65,'green'),(2.7,'cyan'),(3.55,'cyan'),(3.6,'grey'),(4.05,'grey'),(4.1,'red'),(5,'red')],
@@ -156,7 +185,13 @@ class LightCards(unittest.TestCase):
                 self.assertTrue(dashboard.locator('#board-02-rotation-fdr-empty-filter').is_visible())
                 dashboard.get_by_role('tab',name='All competitions').click()
                 self.assertTrue(dashboard.locator('#panel-03-all-competitions').is_visible())
-                self.assertEqual(dashboard.locator('#panel-03-all-competitions .competition-slots .gw-head').count(),6)
+                calendar=dashboard.locator('#panel-03-all-competitions')
+                self.assertEqual(calendar.locator('section[data-panel="overall"] .competition-slots .gw-head').count(),6)
+                for mode in ('attack','defence','overall'):
+                    calendar.locator(f'button[data-mode="{mode}"]').click()
+                    self.assertTrue(calendar.locator(f'section[data-panel="{mode}"]').is_visible())
+                    self.assertEqual(calendar.locator('tbody tr:visible').count(),20)
+                self.assertEqual(calendar.locator('button[aria-pressed="true"]').get_attribute('data-mode'),'overall')
                 self.assertIn('|',dashboard.locator('#panel-03-all-competitions .comp-pair').first.inner_text())
                 self.assertTrue(dashboard.locator('#panel-03-all-competitions tbody tr:visible').count() >= 20)
                 dashboard.locator('#share-board').click()
