@@ -149,7 +149,9 @@ class EndToEndTests(unittest.TestCase):
                     if name.endswith('.xml'):ET.fromstring(z.read(name))
                 self.assertIn('AVERAGEIFS',z.read('xl/worksheets/sheet1.xml').decode())
                 self.assertNotIn('#REF!',z.read('xl/worksheets/sheet1.xml').decode())
-                self.assertEqual(len([n for n in z.namelist() if n.startswith('xl/worksheets/sheet') and n.endswith('.xml')]),6)
+                self.assertEqual(len([n for n in z.namelist() if n.startswith('xl/worksheets/sheet') and n.endswith('.xml')]),9)
+                for sheet in (7,8,9):
+                    self.assertIn('conditionalFormatting',z.read(f'xl/worksheets/sheet{sheet}.xml').decode())
         self.assertEqual(column(114),'DK')
 
 
