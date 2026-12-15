@@ -82,16 +82,18 @@ def archived_report(previous: dict, fixtures: list[dict], boot: dict, config: di
                 continue
             r = {'fixture_id': f['id'], 'gameweek': f['event'], 'home_goals': f['team_h_score'], 'away_goals': f['team_a_score']}
             r.update({'arch_' + k: v for k, v in entry['prediction'].items()})
-            r.update(official_home_fdr=entry.get('official_home_fdr'), official_away_fdr=entry.get('official_away_fdr'), listed_rest=entry.get('listed_rest'))
+            r.update(official_home_fdr=entry.get('official_home_fdr'), official_away_fdr=entry.get('official_away_fdr'), listed_rest=entry.get('listed_rest'), score_intervals=entry.get('score_intervals'))
             rows.append(r)
         except (KeyError, ValueError, TypeError):
             excluded += 1
     completed = sum(bool(f.get('finished')) for f in fixtures)
     from .provider_benchmark import official_rank_benchmark
     from .congestion import congestion_report
+    from .uncertainty import interval_coverage
     return {'status':'verified original pre-deadline incumbent forecasts',
             'provider_benchmark':official_rank_benchmark(rows, config),
             'congestion':congestion_report(rows),
+            'interval_coverage':interval_coverage(rows),
             'scored_fixtures':len(rows), 'excluded_identity_or_legacy':excluded,
             'completed_fixtures_missing_forecasts':completed-len(rows),
             'metrics':metrics(rows,'arch_',config) if rows else None}
@@ -111,6 +113,7 @@ def forecasts(boot, fixtures, base, state, calibration, report, evaluated, marke
             continue
         fid, gw, home, away = fixture['id'], fixture['event'], fixture['team_h'], fixture['team_a']
         weight, news_applied, market_status = 0., False, 'unavailable'
+        intervals = None
         if fixture.get('finished'):
             record = old.get(fid)
             if not record:
@@ -144,8 +147,10 @@ def forecasts(boot, fixtures, base, state, calibration, report, evaluated, marke
                     size = max(len(matrix), len(market_matrix))
                     matrix = (1 - weight) * np.pad(matrix, ((0,size-len(matrix)),)*2) + weight * np.pad(market_matrix, ((0,size-len(market_matrix)),)*2)
             values = summary(matrix)
+            from .uncertainty import score_intervals
+            intervals = score_intervals(matrix)
             stamp, status = source_stamp, 'current research forecast'
-            ledger[str(fid)] = {'as_of_utc': now.isoformat(), 'prediction': values, 'model_version': config['model_version'], 'market_weight': weight}
+            ledger[str(fid)] = {'as_of_utc': now.isoformat(), 'prediction': values, 'model_version': config['model_version'], 'market_weight': weight, 'score_intervals':intervals}
         for side, other, tid, oid, venue in (('home','away',home,away,'H'),('away','home',away,home,'A')):
             attack = band(values[side+'_xg'], config['probability']['attack_thresholds'])
             defence = band(values[side+'_cs'], config['probability']['defence_thresholds'])
@@ -162,7 +167,9 @@ def forecasts(boot, fixtures, base, state, calibration, report, evaluated, marke
                    'actual_goals_against': fixture.get('team_a_score' if venue == 'H' else 'team_h_score'),
                    'market_as_of_utc': market.get(fid,{}).get('as_of_utc') if weight else None,
                    'official_fdr': fixture.get('team_h_difficulty' if venue == 'H' else 'team_a_difficulty'),
-                   'uncertainty_status': 'No validated credible interval for retained incumbent',
+                   'score_interval':intervals[side] if intervals else None,
+                   'score_interval_level':intervals['level'] if intervals else None,
+                   'uncertainty_status': 'Conditional outcome interval; no validated parameter interval' if intervals else 'No original forecast interval',
                    'rest_status': 'Not applied: complete all-competition rest feed unavailable', 'travel_status': 'not available'}
             if not 0 <= row['cs_probability'] <= 1 or abs(row['win_probability'] + row['draw_probability'] + row['loss_probability'] - 1) > config['probability']['epsilon']:
                 raise ValueError('Forecast probability contract violated')
@@ -277,6 +284,8 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         subset = [f for f in fixture_rows if f.get('event') in weeks]
         rolling[str(span)] = {'weeks':weeks, **archived_report(
             {'forecast_ledger':verified_single}, subset, boot, config)}
+    report['interval_coverage'] = report['archived_forecast_evaluation']['interval_coverage']
+    (output/'interval_coverage.json').write_text(json.dumps(report['interval_coverage'], indent=2))
     report['congestion'] = report['archived_forecast_evaluation']['congestion']
     (output/'congestion_validation.json').write_text(json.dumps(report['congestion'], indent=2))
     report['provider_benchmark'] = report['archived_forecast_evaluation']['provider_benchmark']
