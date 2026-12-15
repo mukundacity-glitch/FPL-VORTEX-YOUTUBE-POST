@@ -266,7 +266,10 @@ def load_archive_reports(document,bootstrap,fixtures,*,get=read_csv,observed_per
             else:batches.setdefault(key[0],{})[key[1]]=rows
     result=build_archive_reports(document,bootstrap,fixtures,batches,source_sha256=hashes,observed_period=observed_period)
     if observation_rows is not None and supplement_out is not None:
-        supplement_out.update(build_xg_supplement(bootstrap,observed_period,batches,observation_rows))
+        try:
+            supplement_out.update(build_xg_supplement(bootstrap,observed_period,batches,observation_rows))
+        except (ValueError,KeyError,TypeError):
+            print('Optional Colab CC/PENS evidence unavailable; missing values remain unknown.')
     return result
 
 
