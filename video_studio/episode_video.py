@@ -12,7 +12,6 @@ import math
 from pathlib import Path
 import re
 import subprocess
-import time
 
 from video_studio.episode_boards import BoardRenderer, scene_panels
 from video_studio.media_packager import assemble, probe, stream, duration, run
@@ -82,11 +81,11 @@ def stage_times(seconds,fps,animate):
     if frames<1:raise ValueError('Panel has no frames')
     if not animate:return [(1.,frames/fps)]
     # Sample the reveal over the first 80% and hold the completed board.
-    n=min(48,max(1,math.floor(frames*.8)))
-    return [(i/n,1/fps) for i in range(n)] + [(1.,(frames-n)/fps)] if frames==n else [
-        (i/n,(round((i+1)*math.floor(frames*.8)/n)-round(i*math.floor(frames*.8)/n))/fps)
-        for i in range(n) if round((i+1)*math.floor(frames*.8)/n)>round(i*math.floor(frames*.8)/n)
-    ]+[(1.,(frames-math.floor(frames*.8))/fps)]
+    moving=math.floor(frames*.8)
+    if not moving:return [(1.,frames/fps)]
+    n=min(48,moving)
+    edges=[round(i*moving/n) for i in range(n+1)]
+    return [(i/n,(edges[i+1]-edges[i])/fps) for i in range(n)]+[(1.,(frames-moving)/fps)]
 
 
 def encode_scene(renderer, section, panels, audio, directory, seconds):
@@ -149,7 +148,9 @@ def render_episode(episode,bindings,work,design,media_root,*,speak=speech):
     result=work/'studio.mp4'
     p=episode['render_profile']
     report=assemble(media_root,clips,result,w=p['width'],h=p['height'],fps=p['fps'])
-    report.update({'sha256':hashlib.file_digest(result.open('rb'),'sha256').hexdigest(),
+    with result.open('rb') as handle:
+        digest=hashlib.file_digest(handle,'sha256').hexdigest()
+    report.update({'sha256':digest,
         'scenes':audit,'status':'draft_rendered_not_published'})
     (work/'render-receipt.json').write_text(json.dumps(report,indent=2,allow_nan=False))
     return report
