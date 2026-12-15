@@ -51,7 +51,7 @@ jobs:
           import subprocess
           import sys
           from pathlib import Path
-          from video_studio.master_script import parse_master_script
+          from video_studio.master_script import parse_master_script, ScriptFormatError
           from video_studio.episode_inputs import configured_manager_id, script_text
           from video_studio.render_contract import prepare_sections
           from video_studio.narration_settings import narration_contract
@@ -67,8 +67,10 @@ jobs:
               for text in sections.values():
                   script_text(text, manager_id)
               prepare_sections(sections, os.environ["STUDIO_RENDER_PROFILE"], narration_contract())
+          except ScriptFormatError as exc:
+              sys.exit(str(exc))
           except ValueError:
-              sys.exit("Master script missing or invalid. Use the approved slide headings and narration labels.")
+              sys.exit("Script or Studio configuration failed validation (manager identity, narration settings, or render profile). No raw input is logged.")
           if fresh.strip():
               if token and len(script.encode("utf-8")) <= 48 * 1024:
                   try:
