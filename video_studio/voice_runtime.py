@@ -8,6 +8,7 @@ from types import ModuleType
 
 from wc_fh.tts_compat import install_official_web_name_compat
 from video_studio.narration_settings import narration_contract
+from video_studio.speech_text import clean_spoken, require_speech_only
 
 
 @lru_cache(maxsize=1)
@@ -45,11 +46,13 @@ def prepare_voice_review(text,bootstrap,player_ids,*,draft=False):
     Never log unresolved tokens, which may contain privately saved narration.
     Do not invent replacements or switch speakers for unresolved tokens.
     """
+    text=require_speech_only(clean_spoken(text))
     mod=speech_module()
     result=mod.prepare_tts(text,bootstrap,player_ids)
     cleaned=result['tts_cleaned_narration']
     if not isinstance(cleaned,str) or not cleaned.strip():
         raise ValueError('Narration normalization produced empty text')
+    cleaned=require_speech_only(clean_spoken(cleaned))
     unresolved=result['unresolved_tokens']
     passed=result['validation_passed'] is True and not unresolved
     if not passed and not draft:
