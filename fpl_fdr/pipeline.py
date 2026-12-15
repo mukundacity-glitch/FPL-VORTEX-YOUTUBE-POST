@@ -82,11 +82,14 @@ def archived_report(previous: dict, fixtures: list[dict], boot: dict, config: di
                 continue
             r = {'fixture_id': f['id'], 'gameweek': f['event'], 'home_goals': f['team_h_score'], 'away_goals': f['team_a_score']}
             r.update({'arch_' + k: v for k, v in entry['prediction'].items()})
+            r.update(official_home_fdr=entry.get('official_home_fdr'), official_away_fdr=entry.get('official_away_fdr'))
             rows.append(r)
         except (KeyError, ValueError, TypeError):
             excluded += 1
     completed = sum(bool(f.get('finished')) for f in fixtures)
+    from .provider_benchmark import official_rank_benchmark
     return {'status':'verified original pre-deadline incumbent forecasts',
+            'provider_benchmark':official_rank_benchmark(rows, config),
             'scored_fixtures':len(rows), 'excluded_identity_or_legacy':excluded,
             'completed_fixtures_missing_forecasts':completed-len(rows),
             'metrics':metrics(rows,'arch_',config) if rows else None}
@@ -260,7 +263,8 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         if old and schedule_data.instant(old['as_of_utc']) >= schedule_data.instant(pair['as_of_utc']):
             continue
         verified_single[fid] = {k:pair[k] for k in ('gameweek','home_team_id','away_team_id','as_of_utc','deadline_utc','kickoff_utc')}
-        verified_single[fid].update(production_model='baseline',model_version=config['model_version'],prediction=pair['base'],verified_storage_time='verified original paired receipt')
+        verified_single[fid].update(production_model='baseline',model_version=config['model_version'],prediction=pair['base'],verified_storage_time='verified original paired receipt',
+                                    official_home_fdr=pair.get('official_home_fdr'), official_away_fdr=pair.get('official_away_fdr'))
     report['archived_forecast_evaluation'] = archived_report({'forecast_ledger':verified_single}, fixture_rows, boot, config)
     # Calendar GW windows, using only the latest independently verified original
     # prediction per fixture. Not a six-GW-origin forecast accuracy claim.
@@ -271,6 +275,8 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         subset = [f for f in fixture_rows if f.get('event') in weeks]
         rolling[str(span)] = {'weeks':weeks, **archived_report(
             {'forecast_ledger':verified_single}, subset, boot, config)}
+    report['provider_benchmark'] = report['archived_forecast_evaluation']['provider_benchmark']
+    (output/'provider_benchmark.json').write_text(json.dumps(report['provider_benchmark'], indent=2))
     report['rolling_live_accuracy'] = rolling
     (output/'rolling_live_accuracy.json').write_text(json.dumps(rolling, indent=2))
     forward_report = forward.evaluate(verified_index, fixture_rows, boot, config)
