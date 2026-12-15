@@ -23,10 +23,28 @@ from xg_defcon_pipeline import _verify_private_draft
 SECRET='STUDIO_UPLOAD_JOURNAL'
 
 
+def checked_narration_receipt(receipt,episode,*,final=False):
+    if receipt.get('renderer_revision')!=renderer_revision():
+        raise ValueError('Render receipt belongs to a different Studio implementation')
+    if [s['section'] for s in receipt['scenes']]!=episode['script_order']:
+        raise ValueError('Scene receipt is incomplete or out of order')
+    for scene in receipt['scenes']:
+        expected=hashlib.sha256(episode['sections'][scene['section']]['script'].encode('utf-8')).hexdigest()
+        if scene.get('source_narration_sha256')!=expected or not all(
+            re.fullmatch(r'[0-9a-f]{64}',str(scene.get(k,'')))
+            for k in ('tts_input_sha256','tts_boundaries_sha256','audio_sha256')):
+            raise ValueError('Narration trace incomplete or mismatched')
+        boundary=scene.get('boundary_audit',{})
+        if boundary.get('ordered_boundaries') is not True or (final and
+                boundary.get('exact_normalized_text_match') is not True):
+            raise ValueError('Narration word-boundary evidence incomplete')
+
+
 def checked_final(path,receipt,episode,bindings,approval):
     require_release(episode,bindings,approval)
     if receipt['status']!='final_rendered_not_published' or receipt['identity']!=review_identity(episode,bindings):
         raise ValueError('Final render receipt does not match reviewed episode')
+    checked_narration_receipt(receipt,episode,final=True)
     with Path(path).open('rb') as handle:
         digest=hashlib.file_digest(handle,'sha256').hexdigest()
     if digest!=receipt['sha256']:raise ValueError('Final video changed after validation')
@@ -45,6 +63,7 @@ def checked_draft(path,receipt,episode,bindings):
         raise ValueError('Draft render receipt does not match episode')
     if [s['section'] for s in receipt['scenes']]!=episode['script_order']:
         raise ValueError('Draft scene receipt is incomplete or out of order')
+    checked_narration_receipt(receipt,episode)
     with Path(path).open('rb') as handle:
         digest=hashlib.file_digest(handle,'sha256').hexdigest()
     if digest!=receipt['sha256']:
