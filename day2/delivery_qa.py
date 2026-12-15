@@ -25,7 +25,7 @@ def verify_streams(streams, expected, packets, *, max_seams=MAX_SEAMS):
         pts = sorted(int(p["pts"]) for p in packets)
     except (KeyError, TypeError, ValueError, ZeroDivisionError) as error:
         raise RuntimeError("Day 2 delivery frame timing is invalid") from error
-    if tick <= 0 or average <= 0 or abs(average - fps) > MAX_AVERAGE_DRIFT:
+    if tick <= 0 or average <= 0:
         raise RuntimeError(f"Day 2 average cadence mismatch: {average} vs {fps}")
     if len(pts) < fps * 2:
         raise RuntimeError("Day 2 delivery has insufficient video packets")
@@ -46,6 +46,13 @@ def verify_streams(streams, expected, packets, *, max_seams=MAX_SEAMS):
             seams += 1
         else:
             regular_error += error
+    # Container average includes seam delays and rounding at the end of the
+    # stream. Bound the implied elapsed-time error, not a fixed fps delta:
+    # the same AAC padding has a larger impact on a shorter video.
+    nominal_duration = len(pts) * period
+    implied_duration = len(pts) / average
+    if abs(implied_duration - nominal_duration) > (seams * 2 + 1) * period + jitter * (max_seams + 1):
+        raise RuntimeError(f"Day 2 container duration disagrees with presentation cadence: {average} vs {fps}")
     if seams > max_seams:
         raise RuntimeError("Day 2 video contains excessive cadence discontinuities")
     # A genuinely different rate (including 29.97 instead of 30) drifts
