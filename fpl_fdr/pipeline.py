@@ -262,6 +262,17 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         verified_single[fid] = {k:pair[k] for k in ('gameweek','home_team_id','away_team_id','as_of_utc','deadline_utc','kickoff_utc')}
         verified_single[fid].update(production_model='baseline',model_version=config['model_version'],prediction=pair['base'],verified_storage_time='verified original paired receipt')
     report['archived_forecast_evaluation'] = archived_report({'forecast_ledger':verified_single}, fixture_rows, boot, config)
+    # Calendar GW windows, using only the latest independently verified original
+    # prediction per fixture. Not a six-GW-origin forecast accuracy claim.
+    completed_gws = sorted(e['id'] for e in boot['events'] if e.get('finished'))
+    rolling = {}
+    for span in (5, 10):
+        weeks = completed_gws[-span:]
+        subset = [f for f in fixture_rows if f.get('event') in weeks]
+        rolling[str(span)] = {'weeks':weeks, **archived_report(
+            {'forecast_ledger':verified_single}, subset, boot, config)}
+    report['rolling_live_accuracy'] = rolling
+    (output/'rolling_live_accuracy.json').write_text(json.dumps(rolling, indent=2))
     forward_report = forward.evaluate(verified_index, fixture_rows, boot, config)
     forward_report['production_promotion_enabled'] = False
     forward_report['history'] = history_report
