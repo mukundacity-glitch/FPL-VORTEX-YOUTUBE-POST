@@ -4,7 +4,7 @@ import json
 from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont
 from video_studio.production_preflight import approved_font, checked_asset
-from video_studio.master_player_card import draw_master_card
+from video_studio.studio_player_cards import draw_studio_card
 from vortex.day1_club_palette import club_colour
 from video_studio.player_board import value_text
 
@@ -60,10 +60,19 @@ def scene_panels(episode, bindings):
                     panels.append({'type':'transfer_market','data':report})
                 if source=='NEXT6_XPTS' and section=='next6_xpts' and report['rows'] and report['rows'][0].get('weeks'):
                     panels.append({'type':'next6_fixtures','data':report})
-        for row in (scene['player_cards'] if section not in REPORTS else []):
-            panels.append({'type':'player','row':row})
-            if row.get('shot_heatmap'):
-                panels.append({'type':'shot_heatmap','row':row})
+        if section=='intro':
+            # First unambiguous narrated player is the sole opening hero.
+            if scene['player_cards']:
+                panels=[{'type':'intro_player','row':scene['player_cards'][0]}]
+        else:
+            cards=scene['player_cards']
+            if section in REPORTS:
+                source=REPORTS[section]
+                report=bindings['next6_xpts'] if source=='NEXT6_XPTS' else reports.get(source,{})
+                ranked={r.get('player_id') for r in report.get('rows',[])[:5] if 'player_id' in r}
+                cards=[row for row in cards if row['player_id'] in ranked]
+            for row in cards:
+                panels.append({'type':'player','row':row})
         if (scene['missing_player_ids'] or scene['ambiguous_players']) and section not in REPORTS:
             panels.append({'type':'unavailable','title':'PLAYER IDENTITY','reason':'Unresolved player or missing verified forecast'})
         if not panels:
@@ -96,26 +105,16 @@ class BoardRenderer:
         return image
 
     def render(self, section,panel,progress=1.):
-        if panel['type']=='player':
+        if panel['type'] in ('intro_player','player'):
             row=panel['row']
             a=self.bindings['official_assets']['players'][str(row['player_id'])]
             if (a['player_code'],a['team_id'],a['club_code'])!=(row['player_code'],row['team_id'],row['club_code']):
                 raise ValueError('Player image identity mismatch')
-            # Native preview, never final kit approval.
-            image=draw_master_card(row,profile=self.profile['name'],portrait=checked_asset(a['portrait']),
+            return draw_studio_card(row,profile=self.profile['name'],portrait=checked_asset(a['portrait']),
                  crest=checked_asset(a['crest']),logo=self.logo,opponent_crests=self.crests,
-                 name_font=self.bold,body_font=self.body,club_color=club_colour(a['club']),club_abbreviation=a['club'],
-                 elapsed=max(0,min(20,20*progress)),observed=row.get('observed'))
-            # Preserve the approved hero layout; identify the actual chapter in
-            # the otherwise unused header area.
-            draw=ImageDraw.Draw(image)
-            size=64
-            while size>=36:
-                font=ImageFont.truetype(str(self.bold),max(1,round(size*self.h/2160)))
-                if draw.textlength(TITLES[section],font=font)<=self.w*.62:break
-                size-=2
-            draw.text((self.w/2,round(82*self.h/2160)),TITLES[section],font=font,fill=GOLD,anchor='mt')
-            return image
+                 name_font=self.bold,body_font=self.body,club_color=club_colour(a['club']),
+                 club_abbreviation=a['club'],progress=progress,intro=panel['type']=='intro_player',
+                 colors=self.colors,title=TITLES[section])
         im=Image.new('RGB',(self.w,self.h),self.colors['navy']);d=ImageDraw.Draw(im)
         X=lambda x:round(x*self.w/3840);Y=lambda y:round(y*self.h/2160)
         def text(x,y,s,size=72,fill=WHITE,bold=False,anchor='lt',limit=None,min_size=48):
