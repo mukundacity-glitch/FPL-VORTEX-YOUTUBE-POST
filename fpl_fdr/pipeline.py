@@ -413,6 +413,10 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
                'odds_updated_utc':min((r['market_as_of_utc'] for r in rows if r.get('market_as_of_utc')), default=None),
                'market_fixtures_applied':len({r['fixture_id'] for r in rows if r.get('market_weight',0)>0}),
                'stale':any(f.stale for f in client.feeds.values()), 'warnings':warnings+client.errors, 'market_status':market_status}
+    from .market_board import build as build_market_board
+    payload['market_intelligence'] = build_market_board(boot['teams'],boot['events'],fixture_rows,
+        market,recorded_at if not snapshot else now,config)
+    (output/'market_intelligence.json').write_text(json.dumps(payload['market_intelligence'],indent=2))
     (output/'forecasts.json').write_text(json.dumps(payload,indent=2))
     stage('Generate Excel, HTML, images and captions')
     assets = load_assets(client, cache/'assets', boot['teams'], config['presentation'])
