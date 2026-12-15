@@ -710,6 +710,28 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
                 (output/f'{slug}-hashtags.txt').write_text(config['hashtags'])
             captions.append({'image':slug+'.png','caption':text,'hashtags':config['hashtags']})
             manifest.append({'file':slug+'.png','view':kind,'width':width,'height':height,'weeks':weeks,'team_ids':[t['id'] for t in payload['teams']]})
+        if tomorrow_only:
+            from .market_board import SLUG, page as market_page, caption as market_caption
+            data = payload.get('market_intelligence')
+            if data is None:
+                # Presentation fixtures without market evidence stay unavailable.
+                from .market_board import build as market_build
+                from .config import load
+                data = market_build(payload['teams'],payload.get('events',[]),[],{},
+                    instant(payload.get('prediction_as_of_utc') or payload['as_of_utc']),load())
+            documents[SLUG] = market_page(data,payload['teams'],assets,config)
+            tab.set_viewport_size({'width':7680,'height':4320})
+            tab.set_content(market_page(data,payload['teams'],assets,config,capture=True),wait_until='load')
+            tab.evaluate('document.fonts.ready')
+            overflow = tab.evaluate("""() => [...document.querySelectorAll('.market-board,.market-grid,.market-block,.market-block th,.market-block td,.market-note')].filter(e=>e.scrollWidth>e.clientWidth+2||e.scrollHeight>e.clientHeight+2).map(e=>e.tagName+'.'+e.className).slice(0,5)""")
+            if overflow or tab.locator('[data-market-team]').count()!=len(payload['teams']) or tab.locator('[data-market-match]').count()!=len(data['matches']):
+                raise ValueError(f'Market board coverage/layout failure: {overflow}')
+            tab.screenshot(path=str(output/f'{SLUG}.png'),animations='disabled')
+            text=market_caption(data,config)
+            (output/f'{SLUG}-caption.txt').write_text(text)
+            captions.append({'image':SLUG+'.png','caption':text,'hashtags':config['hashtags']})
+            manifest.append({'file':SLUG+'.png','view':'market-only','width':7680,'height':4320,
+                             'weeks':[data['gameweek']] if data['gameweek'] else [],'team_ids':[t['id'] for t in payload['teams']]})
         browser.close()
     if tomorrow_only:
         from .dashboard import DASHBOARD_NAME, build as build_dashboard
