@@ -1,4 +1,5 @@
-"""Compile the real pinned notebook, privately, without rendering or publishing."""
+"""Verify the real pinned notebook, privately, without rendering or publishing."""
+import ast
 import os
 import contextlib
 import io
@@ -8,6 +9,31 @@ import tempfile
 from pathlib import Path
 from . import shared
 from .run_notebook import prepare_notebook, _cell_source
+
+def verify_outro_timeline(source):
+    """Replay the production timeline expression after the Rank Matrix removal."""
+    assignments = [
+        node for node in ast.parse(source).body
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "scene7_timeline"
+                for target in node.targets)
+    ]
+    if len(assignments) != 1:
+        raise ValueError("Expected one Day 2 outro timeline")
+    cards = [{"title": f"RECAP {i}"} for i in range(1, 5)]
+    agenda = [{"title": f"NEXT {i}"} for i in range(1, 8)]
+    triggers = {"title": 0.25, "cta": 17.0, "final": 20.0}
+    triggers.update({f"recap_{i}": float(i) for i in range(1, 5)})
+    triggers.update({f"next_{i}": float(i + 5) for i in range(1, 8)})
+    ns = dict(scene7_recap_cards=cards, S7_NEXT_VIDEO_ITEMS=agenda,
+              scene7_triggers=triggers, scene7_duration=24.0)
+    exec(compile(ast.Module(body=assignments, type_ignores=[]), "<day2-outro-timeline>", "exec"), ns)
+    result = ns["scene7_timeline"]
+    for key, rows, prefix in (("recap", cards, "recap"), ("agenda", agenda, "next")):
+        expected = [{"index": i, "start": triggers[f"{prefix}_{i}"], "label": row["title"]}
+                    for i, row in enumerate(rows, 1)]
+        if result[key] != expected:
+            raise ValueError(f"Day 2 outro {key} timing does not match visible cards")
 
 def main():
     with tempfile.TemporaryDirectory() as directory:
@@ -23,6 +49,7 @@ def main():
         for mode in ("DRAFT", "FINAL"):
             payload = prepare_notebook(root / shared.NOTEBOOK_PATH, mode, root, root / "output")
             source = _cell_source(payload["cells"][4])
+            verify_outro_timeline(source)
             if source.count("_vx_day2_math.players") < 6:
                 raise ValueError("Canonical forecast anchors missing")
             if "LIVE FIVE-GW FIXTURE-ADJUSTED XPTS" in source:

@@ -57,6 +57,10 @@ def without_rank_matrix(payload):
             '    {\n        "title": "RANK ACCELERATOR",')
     a = one(a, "_s7_rank_spoken = _s7_name(_s7_rank, spoken=True)\n")
     a = one(a, '    "recap_5": _s7_phrase_trigger(scene7_narration, "final Gameweek", scene7_duration, 1.8),\n')
+    a = one(a, '        {"index": i, "start": float(scene7_triggers[f"recap_{i}"]), "label": scene7_recap_cards[i-1]["title"]}\n'
+            '        for i in range(1, 6)\n',
+            '        {"index": i, "start": float(scene7_triggers[f"recap_{i}"]), "label": card["title"]}\n'
+            '        for i, card in enumerate(scene7_recap_cards, 1)\n')
     a = cut(a, "_full_video_scene_keys = [", "_full_video_narrated_seconds =")
     a = one(a, "_full_video_narrated_seconds =", f"_full_video_scene_keys = {SCENES!r}\n_full_video_narrated_seconds =")
     write(4, a)
