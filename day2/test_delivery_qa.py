@@ -144,6 +144,26 @@ class RealConcatTests(unittest.TestCase):
             self.assertEqual(receipt["nominal_fps"], 30)
             self.assertGreater(receipt["packet_count"], 720)
 
+            # Exercise the actual metadata builder and pre-upload revalidation
+            # with synthetic scene identities; no YouTube credentials or API calls.
+            from day2 import youtube
+            (root / "Data" / "day2_edition.json").write_text(
+                json.dumps({"season": "2026-27", "gameweek": 16}))
+            context = {"gameweek": 16,
+                       "expected_minutes_players": [{"name": "Test player"}],
+                       "differential_players": [{"name": "Test differential"}]}
+            with patch.dict("os.environ", {"DAY2_QUALITY": "final"}), \
+                    patch("day2.release_contract.verify_current_scene_package", return_value=context), \
+                    patch("day2.editorial.youtube_credits", return_value=""):
+                package = youtube.build_package(root, youtube.DEFAULT_CONFIG, "2026-12-15")
+                self.assertTrue(package["upload_ready"])
+                self.assertEqual(package["video"]["fps"], 30)
+                self.assertEqual(package["upload_policy"], youtube.PRIVATE_POLICY)
+                ready = youtube._validate_package(root)
+                self.assertEqual(ready["video_path"], root / "MP4" / FINAL_NAME)
+                self.assertEqual(ready["quality"], "final")
+
+
 
 if __name__ == "__main__":
     unittest.main()
