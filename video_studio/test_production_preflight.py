@@ -36,4 +36,4 @@ class ProductionPreflightTests(unittest.TestCase):
         reasons=blockers({'scenes':[scene]},{'unresolved_sections':['intro']})
         self.assertIn('Required verified scene reports missing',reasons)
         self.assertIn('Actual player kit visual approval pending',reasons)
-        self.assertIn('Final video QA and private YouTube upload not yet connected',reasons)
+        self.assertIn('Final episode, visual and audio review evidence not recorded at PNG preflight',reasons)
