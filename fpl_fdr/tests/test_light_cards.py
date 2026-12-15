@@ -148,7 +148,7 @@ class LightCards(unittest.TestCase):
             self.assertEqual({x['file'] for x in future},{'01-full-season.png','02-rotation-fdr.png','03-all-competitions.png','04-pl-six-gw.png','05-market-intelligence.png'})
             self.assertEqual(future[0]['weeks'],list(range(1,39)))
             self.assertEqual(future[1]['weeks'],list(range(16,24)))
-            self.assertIn('ROTATION FDR',(tomorrow_output/'FPL-FDR.html').read_text())
+            self.assertIn('Rotation <em>fixture edge</em>',(tomorrow_output/'FPL-FDR.html').read_text())
             self.assertEqual(len(list(tomorrow_output.glob('*-caption.txt'))),5)
             self.assertFalse(list(tomorrow_output.glob('*-hashtags.txt')))
             for caption_path in tomorrow_output.glob('*-caption.txt'):
@@ -187,6 +187,24 @@ class LightCards(unittest.TestCase):
                 dashboard.get_by_role('tab',name='Market intelligence').click()
                 self.assertEqual(dashboard.locator('#panel-05-market-intelligence [data-market-team]').count(),20)
                 self.assertEqual(dashboard.locator('#panel-05-market-intelligence [data-market-match]').count(),10)
+                market_panel=dashboard.locator('#panel-05-market-intelligence')
+                self.assertEqual(market_panel.locator('[data-market-team] [data-opponent]').count(),20)
+                for tid in range(1,21):
+                    opponent=tid+1 if tid%2 else tid-1
+                    row=market_panel.locator(f'[data-market-team="{tid}"]')
+                    self.assertEqual(row.locator(f'[data-opponent="{opponent}"] img').count(),1)
+                    self.assertEqual(row.locator('.market-club-main img').count(),1)
+                self.assertEqual(market_panel.locator('h1').inner_text(),'Market edge: goals & clean sheets')
+                self.assertEqual(market_panel.locator('h1').evaluate('e=>getComputedStyle(e).textTransform'),'none')
+                from fpl_fdr.market_board import page as market_page
+                market_capture=browser.new_page(viewport={'width':7680,'height':4320})
+                market_capture.set_content(market_page(payload['market_intelligence'],teams,assets,config,capture=True))
+                self.assertEqual(market_capture.locator('[data-market-team] .market-club').first.evaluate('e=>getComputedStyle(e).fontSize'),'92px')
+                self.assertEqual(market_capture.locator('[data-market-team] td').first.evaluate('e=>getComputedStyle(e).fontSize'),'116px')
+                self.assertEqual(market_capture.locator('.market-opponent').first.evaluate('e=>getComputedStyle(e).fontSize'),'92px')
+                self.assertEqual(market_capture.locator('.market-team-block thead th').nth(1).inner_text(),'Proj\ngoals')
+                self.assertEqual(market_capture.locator('.market-opponent').count(),20)
+                market_capture.close()
                 dashboard.get_by_role('tab',name='PL next 6 GWs').click()
                 self.assertEqual(dashboard.locator('#panel-04-pl-six-gw section[data-panel="overall"] .gw-head').count(),6)
                 dashboard.get_by_role('tab',name='Rotation FDR').click()

@@ -572,11 +572,39 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
 
 
 def caption(payload: dict, weeks: list[int], title: str, config: dict) -> str:
-    """Include hashtags within the configured X character budget."""
-    period=(f'GW{weeks[0]}' if len(weeks)==1 else f'GW{weeks[0]}–{weeks[-1]}') if weeks else 'season complete'
-    preview = f" · Next GW{payload['preview_gw']}" if payload.get('preview_gw') is not None and len(weeks)!=1 else ''
-    text=f"FPL VORTEX {payload['season']} {period}{preview}: {title.lower()}. Compare fixtures and plan transfers, Wildcard or Free Hit. Model estimates; check schedule coverage. {config['hashtags']}"
-    if len(text)>config['caption_limit']:raise ValueError('Caption exceeds X limit')
+    """A decision-focused caption for the actual displayed horizon; exactly three SEO tags."""
+    period = (f'GW{weeks[0]}' if len(weeks)==1 else f'GW{weeks[0]}–{weeks[-1]}') if weeks else 'Season complete'
+    preview = payload.get('preview_gw')
+    label = f'GW{preview}' if preview is not None and title == 'Season fixture edge' else period
+    hooks = {
+        'Season fixture edge': 'Plan ahead, not just for the next deadline. Map fixture swings before committing transfers or a Wildcard.',
+        'Rotation fixture edge': 'Build a squad that works beyond one gameweek. Target the stronger fixture runs and plan your bench around projected returns.',
+        'All-competition intelligence': 'Look beyond the league schedule. Track recovery windows and upcoming matches to assess rotation risk before locking transfers.',
+        'Six-gameweek fixture edge': 'Make each transfer work across six deadlines. Compare cumulative projected goals, expected clean sheets and fixture difficulty.',
+        'Fixture intelligence': 'Look beyond fixture colours. Compare projected goals and clean-sheet probabilities to sharpen transfer and captaincy decisions.',
+    }
+    hook = hooks.get(title, 'Compare fixture difficulty and projected returns before committing transfers.')
+    from collections import defaultdict
+    from math import isfinite
+    groups = defaultdict(list)
+    for r in payload.get('rows', []):
+        if r.get('gameweek') in weeks and not r.get('finished') and not r.get('started'):
+            groups[r['team_id']].append(r)
+    codes = {t['id']: t['short_name'] for t in payload.get('teams', [])}
+    candidates = []
+    for tid, rows in groups.items():
+        values = [r.get('overall_fdr') for r in rows]
+        if tid in codes and values and all(type(v) in (int,float) and isfinite(v) for v in values):
+            candidates.append((sum(values)/len(values), codes[tid], len(values)))
+    insight = ''
+    if candidates and title != 'All-competition intelligence':
+        rating, code, count = min(candidates)
+        insight = f' {code} leads the displayed future fixtures at {rating:.2f} average FDR ({count} matches).'
+    text = f'{label}. {hook}{insight} {config["hashtags"]}'
+    if len(text)>config['caption_limit']:
+        text = f'{label}. {hook} {config["hashtags"]}'
+    if len(text)>config['caption_limit']:
+        raise ValueError('Caption exceeds X limit')
     return text
 
 
@@ -593,24 +621,24 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
         browser=playwright.chromium.launch(**options)
         tab=browser.new_page(device_scale_factor=1)
         views = definitions(payload,config)
-        views[0]['title'] = 'SEASON FIXTURE MAP'
-        views[1]['title'] = 'FIXTURE INTELLIGENCE'
-        views[2].update(slug='03-all-competitions',kind='calendar', title='ALL COMPETITIONS INTELLIGENCE')
+        views[0]['title'] = 'Season fixture edge'
+        views[1]['title'] = 'Fixture intelligence'
+        views[2].update(slug='03-all-competitions',kind='calendar', title='All-competition intelligence')
         if tomorrow_only:
-            views.append({'slug':'04-pl-six-gw','kind':'rolling','weeks':[], 'title':'PL SIX-GAMEWEEK INTELLIGENCE'})
+            views.append({'slug':'04-pl-six-gw','kind':'rolling','weeks':[], 'title':'Six-gameweek fixture edge'})
         for view in views:
             slug,kind,weeks,title=view['slug'],view['kind'],view['weeks'],view['title']
             display = payload
             if tomorrow_only:
                 from .display_windows import club_fixture_view, rotation_view, competition_view
                 if kind == 'season':
-                    title = 'FULL FDR'
+                    title = 'Season fixture edge'
                     display, weeks = payload, sorted(payload['gameweeks'])
                 elif slug == '04-pl-six-gw':
                     from .display_windows import six_gameweek_view
                     display, weeks = six_gameweek_view(payload)
                 elif kind == 'rolling':
-                    slug, title = '02-rotation-fdr', 'ROTATION FDR'
+                    slug, title = '02-rotation-fdr', 'Rotation fixture edge'
                     display, weeks = rotation_view(payload)
                 elif kind == 'calendar':
                     display, weeks = competition_view(payload)
@@ -750,7 +778,7 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
             if weeks and count != len(payload['teams']):
                 raise ValueError(f'Club coverage failure: {slug}: {count}')
             tab.screenshot(path=str(output/f'{slug}.png'), animations='disabled')
-            text=caption(payload,weeks,title,config)
+            text=caption(display,weeks,title,config)
             (output/f'{slug}-caption.txt').write_text(text)
             if not tomorrow_only:
                 (output/f'{slug}-hashtags.txt').write_text(config['hashtags'])
