@@ -17,7 +17,7 @@ import subprocess
 from video_studio.episode_boards import BoardRenderer, scene_panels
 from video_studio.media_packager import assemble, probe, stream, duration, run
 from video_studio.narration_settings import narration_contract
-from video_studio.voice_runtime import prepare_voice
+from video_studio.voice_runtime import prepare_voice_review
 from video_studio.release_contract import require_release,review_identity
 
 
@@ -134,7 +134,9 @@ def render_episode(episode,bindings,work,design,media_root,*,speak=speech,approv
         section=plan['section'];item=episode['sections'][section]
         audio=work/f'voice-{i:02d}.mp3'
         ids=[panel['row']['player_id'] for panel in plan['panels'] if panel['type']=='player']
-        spoken=prepare_voice(item['script'],bindings['speech_roster'],ids)
+        spoken, voice_review=prepare_voice_review(item['script'],bindings['speech_roster'],ids,draft=not final)
+        if not voice_review['validation_passed']:
+            print(f"::warning::Studio draft scene {i+1}: pronunciation review required ({voice_review['unresolved_count']} unresolved tokens); not approved for final release.",flush=True)
         cues=asyncio.run(speak(spoken,item['narration'],audio))
         measured=duration(probe(audio))
         if not cues or any(c['start']<0 or c['start']>measured+.25 for c in cues):
@@ -148,6 +150,7 @@ def render_episode(episode,bindings,work,design,media_root,*,speak=speech,approv
         actual=duration(probe(clip))
         audit.append({'section':section,'speech_seconds':measured,'scene_seconds':actual,
                       'word_boundary_count':len(cues),'requested_window':desired,
+                      'voice_review':voice_review,
                       'body_start':body_clock,'panel_count':len(plan['panels']),
                       'unresolved_directions':list(item['unresolved'])})
         clips.append(clip);body_clock+=actual+.5
