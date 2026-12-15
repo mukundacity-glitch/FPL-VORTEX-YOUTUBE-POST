@@ -510,6 +510,8 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     definitions_text = ('MODEL ESTIMATES · H/A = HOME/AWAY · TOTAL GOALS COLOUR BASED ON PER-FIXTURE AVERAGE · GOALS 1.01–1.09 GREY' if kind=='rolling' else 'FDR ONLY · H/A = HOME/AWAY · SEASON AVG EXCLUDES PLAYED FIXTURES' if kind=='season' else 'AVG FDR = DATED PL FIXTURES ONLY · h/d = HOURS/DAYS SINCE PREVIOUS LISTED CLUB KICKOFF; COVERAGE MAY BE INCOMPLETE · UTC DATES' if kind=='calendar' else 'H HOME / A AWAY / N NEUTRAL · PL: OPPONENT / FDR / GOALS / CS% · NON-PL: VERIFIED COMPETITION ONLY · UTC DATES')
     if kind == 'calendar' and payload.get('display_from'):
         definitions_text = 'GOALS | CS% · ET DATE / KICKOFF · REST h/d (* INCOMPLETE COVERAGE) · NON-PL FORECASTS UNAVAILABLE'
+    if payload.get('pl_six_view'):
+        context = f'{period} · PREMIER LEAGUE ONLY · NEXT SIX OFFICIAL DEADLINES · BLANKS / DOUBLES RETAINED'
     if payload.get('rotation_view'):
         context = f'{period} · NEXT EIGHT DATED PL MATCHES PER CLUB · SORTED BY AVERAGE FDR'
     elif kind == 'season' and payload.get('display_next_matches'):
@@ -572,6 +574,8 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
         views[0]['title'] = 'SEASON FIXTURE MAP'
         views[1]['title'] = 'FIXTURE INTELLIGENCE'
         views[2].update(slug='03-all-competitions',kind='calendar', title='ALL COMPETITIONS INTELLIGENCE')
+        if tomorrow_only:
+            views.append({'slug':'04-pl-six-gw','kind':'rolling','weeks':[], 'title':'PL SIX-GAMEWEEK INTELLIGENCE'})
         for view in views:
             slug,kind,weeks,title=view['slug'],view['kind'],view['weeks'],view['title']
             display = payload
@@ -580,6 +584,9 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
                 if kind == 'season':
                     title = 'FULL FDR'
                     display, weeks = payload, sorted(payload['gameweeks'])
+                elif slug == '04-pl-six-gw':
+                    from .display_windows import six_gameweek_view
+                    display, weeks = six_gameweek_view(payload)
                 elif kind == 'rolling':
                     slug, title = '02-rotation-fdr', 'ROTATION FDR'
                     display, weeks = rotation_view(payload)
