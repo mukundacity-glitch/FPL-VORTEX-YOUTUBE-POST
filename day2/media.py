@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from .common import required_file, write_json_atomic
-from .delivery_qa import verify_streams
+from .delivery_qa import verify_delivery
 from .shared import SPECS
 
 
@@ -302,7 +302,7 @@ def _integrate_media_stream_copy(
     if mode not in SPECS:
         raise RuntimeError("Day 2 delivery mode is missing or invalid")
     expected_spec = SPECS[mode]
-    verify_streams(program_probe["streams"], expected_spec)
+    verify_delivery(program, expected_spec, max_seams=5)
     fps = Fraction(expected_spec[2])
     if width <= 0 or height <= 0:
         raise RuntimeError("Day 2 program resolution is invalid")
@@ -627,7 +627,7 @@ def _integrate_media_stream_copy(
             )
 
         # Use the same contract as the workflow, before publishing any output.
-        delivery = verify_streams(_probe(staged_mp4)["streams"], expected_spec)
+        delivery = verify_delivery(staged_mp4, expected_spec)
         os.replace(staged_mp4, final_mp4)
         os.replace(staged_mp3, final_mp3)
     finally:
@@ -736,6 +736,8 @@ def _integrate_media_stream_copy(
             ],
             "fps": delivery["nominal_fps"],
             "average_fps": delivery["average_fps"],
+            "packet_count": delivery["packet_count"],
+            "cadence_discontinuities": delivery["cadence_discontinuities"],
             "program_video_stream_copy": True,
             "loudness": {
                 "integrated_lufs": final_loudness["integrated_lufs"],
