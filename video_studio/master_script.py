@@ -86,8 +86,6 @@ def logical_lines(text):
     if flattened:
         text = re.sub(r'(?i)[ \t]+(?=(?:#{1,6}\s+|\*\*|\[|' + NUMBER +
                       r')\s*(?:' + titles + r')(?=[\s*_\]:]|$))', '\n', text)
-        text = re.sub(r'(?i)[ \t]+(?=(?:' + titles + r')\s+(?:' + LABELS +
-                      r')\s*:)', '\n', text)
         text = re.sub(r'(?i)[ \t]+(?=(?:\*\*|__)?(?:' + LABELS +
                       r')(?:\*\*|__)?\s*:)', '\n', text)
     return text.splitlines()
