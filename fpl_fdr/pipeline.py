@@ -82,14 +82,16 @@ def archived_report(previous: dict, fixtures: list[dict], boot: dict, config: di
                 continue
             r = {'fixture_id': f['id'], 'gameweek': f['event'], 'home_goals': f['team_h_score'], 'away_goals': f['team_a_score']}
             r.update({'arch_' + k: v for k, v in entry['prediction'].items()})
-            r.update(official_home_fdr=entry.get('official_home_fdr'), official_away_fdr=entry.get('official_away_fdr'))
+            r.update(official_home_fdr=entry.get('official_home_fdr'), official_away_fdr=entry.get('official_away_fdr'), listed_rest=entry.get('listed_rest'))
             rows.append(r)
         except (KeyError, ValueError, TypeError):
             excluded += 1
     completed = sum(bool(f.get('finished')) for f in fixtures)
     from .provider_benchmark import official_rank_benchmark
+    from .congestion import congestion_report
     return {'status':'verified original pre-deadline incumbent forecasts',
             'provider_benchmark':official_rank_benchmark(rows, config),
+            'congestion':congestion_report(rows),
             'scored_fixtures':len(rows), 'excluded_identity_or_legacy':excluded,
             'completed_fixtures_missing_forecasts':completed-len(rows),
             'metrics':metrics(rows,'arch_',config) if rows else None}
@@ -275,6 +277,8 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         subset = [f for f in fixture_rows if f.get('event') in weeks]
         rolling[str(span)] = {'weeks':weeks, **archived_report(
             {'forecast_ledger':verified_single}, subset, boot, config)}
+    report['congestion'] = report['archived_forecast_evaluation']['congestion']
+    (output/'congestion_validation.json').write_text(json.dumps(report['congestion'], indent=2))
     report['provider_benchmark'] = report['archived_forecast_evaluation']['provider_benchmark']
     (output/'provider_benchmark.json').write_text(json.dumps(report['provider_benchmark'], indent=2))
     report['rolling_live_accuracy'] = rolling
@@ -355,6 +359,11 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         recorded_at = datetime.now(timezone.utc)
         fresh = not any(f.stale for f in client.feeds.values())
         single_forecasts = single_forecast_archive(fixture_rows, events, ledger_updates, recorded_at, fresh)
+        for row in rows:
+            record = single_forecasts.get(str(row['fixture_id']))
+            if record is not None:
+                side = 'home' if row['venue'] == 'H' else 'away'
+                record.setdefault('listed_rest', {})[side] = {'days':row.get('rest_days'), 'basis':row.get('rest_basis')}
         receipts = {k:{'as_of_utc':client.feeds[k].as_of_utc,**r} for k,r in archive_feeds(client,recorded_at).items()}
         core_receipt = json.loads((inputs/'core_observation.json').read_text())
         if validate_timing(core_receipt) > observation_time(recorded_at):
