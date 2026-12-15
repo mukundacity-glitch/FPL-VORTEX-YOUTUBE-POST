@@ -80,6 +80,17 @@ def build_episode(manager_id, intro='', review='', final='', *, intro_brief='', 
     now = now or dt.datetime.now(dt.timezone.utc)
     bootstrap = get('bootstrap-static/')
     routing = route_episode(scripts, dict(zip(REPORT_SCRIPT_FIELDS, SECTIONS)), bootstrap['elements'])
+    if tuple(scripts)==SCRIPT_ORDER:
+        # A full Studio episode uses the locked chapter sources, not incidental
+        # keywords elsewhere in the narration. Intro and closing retain heroes.
+        defaults=dict(zip(REPORT_SCRIPT_FIELDS,SECTIONS));defaults['review']='MANAGER_REVIEW'
+        for route in routing['scene_routes']:
+            section=route['section']
+            route['data_sources']=[defaults[section]] if section in defaults else []
+            route['routing_basis']='locked_full_episode'
+        routing['report_order']=list(SECTIONS)
+        routing['report_script_sections']={s:[k] for k,s in zip(REPORT_SCRIPT_FIELDS,SECTIONS)}
+        routing['needs_manager_review']=True
     # Keep the legacy per-report lookup; scene_routes retains every occurrence.
     report_scripts = {source: scripts[sections[0]] for source, sections in routing['report_script_sections'].items()}
     events = bootstrap['events']
