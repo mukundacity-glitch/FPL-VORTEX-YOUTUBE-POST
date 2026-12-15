@@ -3232,22 +3232,7 @@ jobs:
           GITHUB_STEP_SUMMARY=/dev/null python -m wc_fh.run_notebook "$WC_FH_NOTEBOOK_PATH" >"$WC_FH_OUTPUT_ROOT/execution.log" 2>&1 || {
             code=$?
             checkpoint="$(head -c 256 "$WC_FH_CHECKPOINT")"
-            checkpoint_pattern='^Cell [0-9]{1,2}[A-Z]?( [A-Za-z]+)?( at [A-Za-z_][A-Za-z0-9_]{0,47}:[0-9]{1,7}( > [A-Za-z_][A-Za-z0-9_]{0,47}:[0-9]{1,7}){0,2})?
-            echo "::error::WC/FH notebook failed (exit $code). $checkpoint"
-            exit "$code"
-          }
-
-      - name: Save selected private YouTube drafts
-        if: success() && inputs.task == 'Render and upload'
-        run: |
-          GITHUB_STEP_SUMMARY=/dev/null python -m wc_fh.publish_private --output-root "$WC_FH_OUTPUT_ROOT" >/dev/null 2>&1 || {
-            code=$?; echo "::error::Private YouTube draft delivery failed (exit $code)."; exit "$code";
-          }
-
-      - name: Save verified WC/FH outputs to private Drive
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.render.outcome == 'success' }}
-        run: python -m wc_fh.drive_io publish >/dev/null 2>&1 || { echo "::error::Private Drive save failed."; exit 1; }
-
+            checkpoint_pattern='^Cell [0-9]{1,2}[A-Z]?( [A-Za-z]+)?( at [A-Za-z_][A-Za-z0-9_]{0,47}:[0-9]{1,7}( > [A-Za-z_][A-Za-z0-9_]{0,47}:[0-9]{1,7}){0,2})?$'
             [[ "$checkpoint" =~ $checkpoint_pattern ]] || checkpoint="Setup or verification"
             echo "::error::WC/FH notebook failed (exit $code). $checkpoint"
             exit "$code"
