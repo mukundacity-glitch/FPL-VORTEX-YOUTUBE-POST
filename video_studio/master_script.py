@@ -132,6 +132,7 @@ def heading(line, headings):
 def logical_lines(text):
     """Restore explicit structure when a single-line input flattens the paste."""
     text = html.unescape(text).replace('\r\n', '\n').replace('\r', '\n').replace('\ufeff', '')
+    text = re.sub(r'(?i)<br\s*/?>', '\n', text)
     titles = '|'.join(re.escape(t).replace('–', '[-–—]') for t in TITLES)
     flattened = '\n' not in text.strip()
     if flattened:
@@ -141,6 +142,7 @@ def logical_lines(text):
                       r')(?:\*\*|__)?\s*:)', '\n', text)
     # Marked inline labels also occur in multiline rich-text pastes.
     text = re.sub(r'(?i)[ \t]+(?=(?:\*\*|__)(?:' + LABELS + r')(?:\*\*|__)?\s*:)', '\n', text)
+    text = re.sub(r'(?i)(?<=[.!?])[ \t]+(?=(?:' + LABELS + r')\s*:)', '\n', text)
     return text.splitlines()
 
 
@@ -166,6 +168,10 @@ def parse_master_script(text):
                 sections[key].setdefault('TIMING', []).extend(timing)
             continue
         if not line.strip() or re.fullmatch(r'\s*(?:---+|___+|\*\*\*+|\x60{3,}(?:\w+)?)\s*', line):
+            continue
+        if current is not None and re.fullmatch(r'\s*[\[(]?' + RANGE + r'[\])]?\s*', line.strip().strip('*_# '), re.I):
+            sections[current].setdefault('TIMING', []).append(line.strip().strip('*_# '))
+            block = 'ANIMATION'
             continue
         if current is not None:
             cues = INLINE_CUE.findall(line)
