@@ -40,3 +40,10 @@ class OfficialAssetTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 stage_image(['official'],path,get=lambda _:b'not image'*100)
             self.assertFalse(path.exists())
+
+    def test_report_only_assets_without_hero_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result=stage_assets([],self.boot,Path(tmp)/'assets',report_players=[7],report_teams=[2],get=lambda _:self.data)
+            self.assertIn(7,result['players'])
+            self.assertIn(3,result['crests'])
+            self.assertIn(14,result['crests'])
