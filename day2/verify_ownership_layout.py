@@ -81,5 +81,55 @@ def main():
             browser.close()
 
 
+
+def verify_final_transfer_layout():
+    from .test_final_transfer_desk import sample
+    from .final_transfer_desk import final_board, render as desk_render
+    board = final_board(sample(),16)
+    cues = [4+5*i for i in range(len(board["featured"]))]
+    duration = cues[-1]+5
+    photo = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='700'%3E%3Crect width='600' height='700' fill='%23345678'/%3E%3C/svg%3E"
+    html = desk_render(board,cues,duration,lambda _:{"src":photo,"badge":photo},"","","")
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            for profile, scale in (("draft",480/2160),("final",1)):
+                ctx=browser.new_context(viewport={"width":3840,"height":2160},device_scale_factor=scale)
+                try:
+                    page=ctx.new_page()
+                    errors=[]
+                    page.on("pageerror",lambda error:errors.append(str(error)))
+                    page.set_content(html)
+                    page.evaluate("document.fonts.ready")
+                    assert page.locator(".row").count()==9
+                    assert page.locator(".feature").count()==9
+                    for t,p in zip(cues,board["featured"]):
+                        key=f'[data-group="{p["feature_group"]}"][data-player="{p["id"]}"]'
+                        page.evaluate("t=>window.__ownershipSeek(t)",t+1)
+                        card=page.locator(".feature"+key)
+                        assert page.locator(".row.active"+key).count()==1
+                        assert float(card.evaluate("e=>getComputedStyle(e).opacity"))>.99
+                        clipped=card.evaluate("""e=>{
+                            const b=e.getBoundingClientRect();
+                            return [...e.querySelectorAll('.category,.detail h2,.detail p,.market-stats div,.fixtures span')].filter(c=>{
+                                const r=c.getBoundingClientRect();
+                                return r.bottom>b.bottom+1 || r.right>b.right+1 ||
+                                       c.scrollWidth>c.clientWidth+3 || c.scrollHeight>c.clientHeight+3;
+                            }).map(c=>c.textContent.slice(0,80));
+                        }""")
+                        assert not clipped,(profile,p["id"],clipped)
+                        page.evaluate("t=>window.__ownershipSeek(t)",t+4.95)
+                        assert float(card.evaluate("e=>getComputedStyle(e).opacity"))<.3
+                    page.evaluate("window.__ownershipSeek(0)")
+                    assert page.locator(".row.active").count()==0
+                    assert not errors,errors
+                    print("PASS final transfer desk",profile,"9 distinct full cards, no clipping, exact cue and docking")
+                finally:
+                    ctx.close()
+        finally:
+            browser.close()
+
+
 if __name__ == "__main__":
     main()
+    verify_final_transfer_layout()

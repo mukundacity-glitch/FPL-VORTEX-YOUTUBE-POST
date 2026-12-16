@@ -14,30 +14,37 @@ from .run_notebook import prepare_notebook, _cell_source, verify_final_audit
 from .diagnostic import audit_location
 from .release_contract import SCENES
 
-def verify_outro_timeline(source):
-    """Replay the production timeline expression after the Rank Matrix removal."""
-    assignments = [
-        node for node in ast.parse(source).body
-        if isinstance(node, ast.Assign)
-        and any(isinstance(target, ast.Name) and target.id == "scene7_timeline"
-                for target in node.targets)
-    ]
-    if len(assignments) != 1:
-        raise ValueError("Expected one Day 2 outro timeline")
-    cards = [{"title": f"RECAP {i}"} for i in range(1, 5)]
-    agenda = [{"title": f"NEXT {i}"} for i in range(1, 8)]
-    triggers = {"title": 0.25, "cta": 17.0, "final": 20.0}
-    triggers.update({f"recap_{i}": float(i) for i in range(1, 5)})
-    triggers.update({f"next_{i}": float(i + 5) for i in range(1, 8)})
-    ns = dict(scene7_recap_cards=cards, S7_NEXT_VIDEO_ITEMS=agenda,
-              scene7_triggers=triggers, scene7_duration=24.0)
-    exec(compile(ast.Module(body=assignments, type_ignores=[]), "<day2-outro-timeline>", "exec"), ns)
-    result = ns["scene7_timeline"]
-    for key, rows, prefix in (("recap", cards, "recap"), ("agenda", agenda, "next")):
-        expected = [{"index": i, "start": triggers[f"{prefix}_{i}"], "label": row["title"]}
-                    for i, row in enumerate(rows, 1)]
-        if result[key] != expected:
-            raise ValueError(f"Day 2 outro {key} timing does not match visible cards")
+def verify_transfer_desk(source, root):
+    """Execute the exact patched final data/audio cell with controlled speech timing."""
+    import asyncio
+    from unittest.mock import patch
+    from .test_final_transfer_desk import sample
+    a = source.index("# SCENE 7 — FINAL TRANSFER DECISION DESK")
+    b = source.index("# Measured narration runtime:", a)
+    segment = source[a:b]
+    if "scene7_recap_cards" in segment or "S7_NEXT_VIDEO_ITEMS" in segment:
+        raise ValueError("Legacy recap survived the final presentation replacement")
+    calls = []
+    async def voice(*args, **kwargs):
+        calls.append(args[0])
+    anchors = []
+    def phrase(path, anchor):
+        anchors.append(anchor)
+        return 4.0+5*(len(anchors)-1)
+    ns = dict(_vx_mkt=sample(), target_gw=16, SCENE_SELECTION={"scene_07_outro":True},
+              AUDIO_DIR=str(root), DATA_DIR=str(root), os=os, json=json, asyncio=asyncio,
+              SCENE_DATA={}, vx_full_word_narration=lambda value, **kw:value,
+              vx_generate_voiceover=voice, vx_audio_duration=lambda *args, **kw:49.0,
+              vx_tts_phrase_time=phrase)
+    with patch("day2.final_transfer_desk.player_opinion",return_value=""):
+        exec(compile(segment,"<day2-final-transfer-desk>","exec"),ns)
+    scene = ns["SCENE_DATA"]["scene_07_outro"]
+    desk = scene["transfer_desk"]
+    if len(calls)!=1 or len(desk["featured"])!=9 or len(set(p["id"] for p in desk["featured"]))!=9:
+        raise ValueError("Final transfer desk did not produce nine distinct measured cards")
+    if desk["cues"]!=[4.0+5*i for i in range(9)] or scene["duration"]!=49.0:
+        raise ValueError("Final transfer desk audio timing mismatch")
+
 
 def verify_recording_start(source, root):
     """Use the actual notebook init script with a real DEFCON page, not a mocked renderer."""
@@ -176,7 +183,7 @@ def main():
             payload = prepare_notebook(root / shared.NOTEBOOK_PATH, mode, root, root / "output")
             verify_complete_audit(payload, root)
             source = _cell_source(payload["cells"][4])
-            verify_outro_timeline(source)
+            verify_transfer_desk(source, root)
             if mode == "DRAFT":
                 html = verify_recording_start(_cell_source(payload["cells"][1]), root)
             verify_defcon_mp4(payload, mode, root, html)

@@ -11,8 +11,8 @@ NOW = datetime(2026, 12, 14, 12, tzinfo=timezone.utc)
 def fixture():
     players = [dict(id=i, web_name=f"Player {i}", first_name="Player", second_name=str(i), team=1,
                     element_type=2, now_cost=45, transfers_in_event=100-i, transfers_out_event=i,
-                    can_transact=True, price_change_calibrating=False, price_change_percent=-i,
-                    price_change_projections=[dict(offset=0, projected_percent=-i, likelihood=-min(i,5))])
+                    can_transact=True, price_change_calibrating=False, price_change_percent=i,
+                    price_change_projections=[dict(offset=0, projected_percent=i, likelihood=min(i,5))])
                for i in range(1, 8)]
     teams = [dict(id=1, name="Home", short_name="HOM"), dict(id=2, name="Away", short_name="AWA")]
     data = dict(elements=players, teams=teams, events=[dict(id=16, is_next=True, deadline_time="2026-12-19T11:00:00Z")],
@@ -32,7 +32,7 @@ class MarketTests(unittest.TestCase):
                          [[1,2,3],[7,6,5],[7,6,5]])
         self.assertEqual(m["actions"]["BUY"][0]["fixtures"], [("Away","home")])
         self.assertEqual(m["actions"]["BUY"][0]["xpts"], 4.6)
-        self.assertEqual(m["actions"]["HOLD"][0]["signal"], "↓ 5/5")
+        self.assertEqual(m["actions"]["HOLD"][0]["signal"], "↑ 5/5")
         forecasts[1].next_fixture_count = 2
         self.assertIsNone(build_market(data, fixtures, forecasts, 16, now=NOW)["actions"]["BUY"][0]["xpts"])
 
@@ -47,12 +47,12 @@ class MarketTests(unittest.TestCase):
         b = packet(market=market, protect=[], strict=[], eo_status="No verified EO", target=16,
                    footer="TOP 1K MOVE", exposure_label="OWNERSHIP")
         speech, cues = narrate(b)
-        self.assertEqual(len(cues), 6)
-        self.assertIn("Home to Away; 4.60 projected points", speech)
-        self.assertNotIn("99", speech)
-        html = render(b, [5,10,15,20,25,30], 35, lambda _: {}, "", "", "")
+        self.assertEqual(len(cues), 9)
+        self.assertIn("Vortex projects 4.60 points next gameweek.", speech)
+        self.assertNotIn("99.00", speech)
+        html = render(b, list(range(5,50,5)), 50, lambda _: {}, "", "", "")
         self.assertEqual(html.count('class="row"'), 9)
-        self.assertEqual(html.count('class="feature"'), 6)
+        self.assertEqual(html.count('class="feature"'), 9)
         self.assertIn("No verified EO", html)
         self.assertNotIn("MODEL EO", html)
 
@@ -62,11 +62,43 @@ class MarketTests(unittest.TestCase):
                    footer="", exposure_label="OWNERSHIP")
         featured = next(p for p in b["featured"] if p["id"] == 7)
         self.assertEqual(featured["feature_group"], "SELL")
-        html = render(b, [4, 9, 14, 19, 24, 29], 35, lambda _: {}, "", "", "")
+        html = render(b, list(range(4,49,5)), 49, lambda _: {}, "", "", "")
         self.assertIn('class="row" data-group="SELL" data-player="7"', html)
         self.assertIn('class="row" data-group="HOLD" data-player="7"', html)
         self.assertIn('class="feature" data-group="SELL" data-player="7"', html)
-        self.assertNotIn('class="feature" data-group="HOLD" data-player="7"', html)
+        self.assertIn('class="feature" data-group="HOLD" data-player="7"', html)
+
+    def test_negative_price_signal_never_becomes_hold(self):
+        data, fixtures, forecasts = fixture()
+        for p in data["elements"]:
+            p["price_change_projections"][0]["likelihood"] = -5
+            p["price_change_projections"][0]["projected_percent"] = -100
+        self.assertEqual(build_market(data, fixtures, forecasts, 16, now=NOW)["actions"]["HOLD"], [])
+
+    def test_stat_heavy_market_cards_and_verdicts(self):
+        data, fixtures, forecasts = fixture()
+        for p in data["elements"]:
+            p.update(total_points=72, form="6.6", goals_scored=7, assists=2,
+                     expected_goals="7.65", expected_assists="1.2", minutes=900,
+                     selected_by_percent="26.5", status="a")
+        for i, p in forecasts.items():
+            p.points = (4.6,4,4,4,4)
+            p.total = lambda weeks: sum((4.6,4,4,4,4)[:weeks])
+            p.next_minutes = 82
+            p.start_probability = .95
+        ratings = {(1,1):{"overall_fdr":4},(2,1):{"overall_fdr":2}}
+        m = build_market(data, fixtures, forecasts, 16, now=NOW, ratings=ratings)
+        b = packet(market=m, protect=[], strict=[], eo_status="", target=16, footer="", exposure_label="EO")
+        speech, cues = narrate(b)
+        self.assertEqual(len(cues),9)
+        self.assertIn("Verdict:",speech)
+        self.assertIn("72 season points",speech)
+        self.assertIn("20.60",speech)
+        html = render(b,list(range(5,50,5)),50,lambda _:{},"","","")
+        self.assertIn("SEASON xG",html)
+        self.assertIn("NEXT xMIN",html)
+        self.assertIn("95",html)
+        self.assertEqual(html.count('class="market-stats"'),9)
 
     def test_notebook_patch_has_one_definition(self):
         module = Path(__file__).with_name("ownership_attack.py")

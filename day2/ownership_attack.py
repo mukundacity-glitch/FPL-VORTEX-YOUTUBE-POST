@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from html import escape
+from .market_analysis import enrich, analysis, card_stats, history
 from math import isfinite
 from zoneinfo import ZoneInfo
 
@@ -99,7 +100,7 @@ BOARD_MAX = 10
 FEATURED = 3
 CATEGORIES = ("BUY", "SELL", "HOLD")
 LABELS = {"BUY": "MOST TRANSFERRED IN", "SELL": "MOST TRANSFERRED OUT",
-          "HOLD": "PRICE-DROP WATCH • NOT A HOLD RECOMMENDATION"}
+          "HOLD": "PRICE-RISE WATCH • CONDITIONAL HOLD"}
 
 
 def _stamp(value):
@@ -109,9 +110,10 @@ def _stamp(value):
         return None
 
 
-def build_market(bootstrap, fixtures, projections, target, *, now):
+def build_market(bootstrap, fixtures, projections, target, *, now, ratings=None, recent=None):
     """Separate market facts from recommendations; use existing player forecasts unchanged."""
     actions = {key: [] for key in CATEGORIES}
+    pools = {key: [] for key in CATEGORIES}
     status = {key: "CURRENT GAMEWEEK DATA UNAVAILABLE" for key in CATEGORIES}
     teams = {t["id"]: t for t in bootstrap.get("teams", []) if type(t.get("id")) is int}
     elements = bootstrap.get("elements", [])
@@ -142,6 +144,7 @@ def build_market(bootstrap, fixtures, projections, target, *, now):
                               fixtures=games, short_fixtures=short_matches.get(p.get("team"), games), xpts=xpts if xpts is not None and xpts >= 0 else None,
                               price=p["now_cost"] / 10 if type(p.get("now_cost")) is int else None,
                               code=p.get("code"), team_code=team.get("code"), pos={1:"GK",2:"DEF",3:"MID",4:"FWD"}.get(p.get("element_type"), "—"))
+    enrich(directory, players, fixtures, projections, target, ratings or {}, recent or {}, teams=teams)
     nxt = [e for e in bootstrap.get("events", []) if e.get("is_next") is True]
     deadline = _stamp(nxt[0].get("deadline_time")) if len(nxt) == 1 else None
     if (len(nxt) != 1 or nxt[0].get("id") != target or deadline is None
@@ -154,7 +157,8 @@ def build_market(bootstrap, fixtures, projections, target, *, now):
             status[key] = "OFFICIAL TRANSFER COUNTS UNAVAILABLE"
             continue
         leaderboard = sorted(((pid, n) for pid, n in values if n > 0), key=lambda p: (-p[1], p[0]))
-        actions[key] = [dict(directory[pid], signal=f"{count:,}") for pid, count in leaderboard[:3]]
+        pools[key] = [dict(directory[pid], signal=f"{count:,}") for pid, count in leaderboard]
+        actions[key] = pools[key][:3]
         status[key] = LABELS[key] if actions[key] else "NO RECORDED TRANSFERS"
 
     clock, _, fresh = _clock(bootstrap, now)
@@ -163,12 +167,13 @@ def build_market(bootstrap, fixtures, projections, target, *, now):
     if clock and fresh and clock.astimezone(LONDON).date() == tomorrow:
         clubs = {pid: t.get("short_name") for pid, t in teams.items()}
         candidates = [_row(p, clubs, clock) for p in players.values()]
-        falling = sorted((r for r in candidates if r is not None and r["expected_progress"] < 0
-                          and r["likelihood"] < 0),
-                         key=lambda r: (r["likelihood"], r["expected_progress"], r["progress"], r["id"]))
-        actions["HOLD"] = [dict(directory[r["id"]], signal=f"↓ {abs(r['likelihood'])}/5") for r in falling[:3]]
-        status["HOLD"] = LABELS["HOLD"] if actions["HOLD"] else "NO VERIFIED PRICE-DROP CANDIDATES"
-    return dict(actions=actions, status=status, directory=directory)
+        rising = sorted((r for r in candidates if r is not None and r["expected_progress"] > 0
+                         and r["likelihood"] > 0),
+                        key=lambda r: (-r["likelihood"], -r["expected_progress"], -r["progress"], r["id"]))
+        pools["HOLD"] = [dict(directory[r["id"]], signal=f"↑ {r['likelihood']}/5") for r in rising]
+        actions["HOLD"] = pools["HOLD"][:3]
+        status["HOLD"] = LABELS["HOLD"] if actions["HOLD"] else "NO VERIFIED PRICE-RISE CANDIDATES"
+    return dict(actions=actions, status=status, directory=directory, pools=pools)
 
 
 def _fixtures(row, *, voice=False, compact=False):
@@ -199,14 +204,15 @@ def packet(*, market, protect, strict, eo_status, target, footer, exposure_label
     groups.extend((key, market["actions"][key]) for key in CATEGORIES)
     for group, subset in groups:
         for row in subset:
-            picks.setdefault(row["id"], dict(row, feature_group=group))
+            picks.setdefault((group, row["id"]) if group in CATEGORIES else ("RANK", row["id"]),
+                             dict(row, feature_group=group))
     return dict(gw=target, protect=left, strict=right, eo_status=eo_status,
                 actions=market["actions"], action_status=market["status"], featured=list(picks.values()),
                 footer=footer, exposure_label=exposure_label)
 
 
 def narrate(board):
-    intro = f"Ownership pressure for Gameweek {board['gw']}. Here is the next fixture and projected points for each featured player."
+    intro = f"Ownership pressure for Gameweek {board['gw']}. Here are the rank protection and differential projections." if board.get("rank_only") else f"Ownership pressure for Gameweek {board['gw']}. Transfer popularity is a market observation, not an automatic recommendation. Here is the evidence."
     phrases, blocks = [], [intro]
     for i, row in enumerate(board["featured"], 1):
         anchor = f"Player {i} is {row['full_name']}"
@@ -214,6 +220,8 @@ def narrate(board):
         pts = row["xpts"]
         line = f"{anchor}. {match[0].upper() + match[1:]}; {pts:.2f} projected points." if pts is not None else (
             f"{anchor}. {match[0].upper() + match[1:]}; no verified one-gameweek points projection.")
+        if row["feature_group"] in CATEGORIES:
+            line = anchor + ". " + analysis(row, match)
         blocks.append(line)
         phrases.append(anchor)
     return " ".join(blocks), phrases
@@ -253,22 +261,28 @@ def render(board, cues, duration, visual, header, footer, base_css):
                       lambda p: f"{p['exposure']:.1f}%", columns=board["exposure_label"], group="PROTECT")
     attack = panel("RANK ATTACK · STRICT EO", board["strict"],
                    lambda p: f"{p['exposure']:.2f}% / {p['fixture_fdr']:g}", board["eo_status"], "EO / 1ST FDR", group="ATTACK")
-    badges = {"BUY":"IN", "SELL":"OUT", "HOLD":"FALL BAND"}
+    badges = {"BUY":"IN", "SELL":"OUT", "HOLD":"RISE BAND"}
     markets = "".join(panel(key + " · " + board["action_status"][key], board["actions"][key],
                             lambda p: p["signal"], board["action_status"][key], badges[key], group=key)
                       for key in CATEGORIES)
+    if board.get("rank_only"):
+        markets = ""
     cards = []
     for p, start, end in zip(featured, ticks, [*ticks[1:], duration]):
-        img = visual(p).get("src")
+        assets = visual(p)
+        img = assets.get("src")
         img = f'<img src="{_esc(img)}" alt="">' if img else ""
+        badge = assets.get("badge")
+        badge = f'<img class="club-badge" src="{_esc(badge)}" alt="">' if badge else ""
+        stats_html = card_stats(p)
         price = f"£{p['price']:.1f}m" if p.get("price") is not None else "—"
         cards.append(f'<article class="feature" data-group="{_esc(p["feature_group"])}" data-player="{int(p["id"])}" data-start="{start:.3f}" data-end="{end:.3f}">'
-                     f'<div class="feature-label">{_esc(p["feature_group"])} · GW{board["gw"]}</div><div class="picture">{img}</div><div class="player-name">{_esc(p["full_name"])}</div>'
+                     f'<div class="feature-label">{_esc(p["feature_group"])} · GW{board["gw"]}{badge}</div><div class="picture">{img}</div><div class="player-name">{_esc(p["full_name"])}</div>'
                      f'<div class="club">{_esc(p.get("club","—"))} · {_esc(p.get("pos","—"))} · {price}</div>'
-                     f'<div class="fixture-detail">{_esc(_fixtures(p))}</div>'
+                     f'<div class="fixture-detail">{_esc(_fixtures(p))}</div>{stats_html}'
                      f'<div class="hero-points"><strong>{pts(p)}</strong> NEXT-GW xPTS</div></article>')
     return ('<!doctype html><html><head><meta charset="utf-8"><title>Ownership Pressure</title><style>'
-            + base_css + CSS + '</style></head><body>' + header
+            + base_css + CSS + ('.tables{grid-template-rows:minmax(0,1fr)}.market{display:none}' if board.get('rank_only') else '') + '</style></head><body>' + header
             + f'<div class="heading"><h1>OWNERSHIP <span>PRESSURE</span></h1><p>GAMEWEEK {board["gw"]} · FIXTURES &amp; PROJECTED POINTS</p></div>'
             + '<main class="layout"><div class="stage"><div class="standby"><b>OWNERSHIP PRESSURE</b>'
             + '<p>ONE GAMEWEEK AHEAD</p></div>' + "".join(cards)
@@ -288,11 +302,16 @@ h1{font:900 110px/.88 'Bebas Neue',Impact,sans-serif;margin:0;letter-spacing:3px
 .stage{position:relative;border:2px solid #3ea7b6;border-radius:28px;background:linear-gradient(145deg,#133c4d,#081725 65%);overflow:visible}
 .standby{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#75dce4;font:900 76px/.95 'Bebas Neue',Impact,sans-serif}
 .standby p{font:700 38px/1 Inter,Arial;color:#b6d3db}
-.feature{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto auto auto;gap:20px;padding:48px;overflow:hidden;background:linear-gradient(165deg,#155165,#071929 70%);border-radius:28px;opacity:0;z-index:10;pointer-events:none}
+.feature{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);grid-auto-rows:auto;gap:12px;padding:36px;overflow:hidden;background:linear-gradient(165deg,#155165,#071929 70%);border-radius:28px;opacity:0;z-index:10;pointer-events:none}
 .feature-label{font-size:30px;font-weight:900;letter-spacing:1.5px;color:#65f0dd;justify-self:start;border-bottom:2px solid #468e9c;padding-bottom:12px}.picture{min-height:0;display:flex;justify-content:center;overflow:hidden}
 .picture img{height:100%;width:100%;object-fit:contain;object-position:center bottom}
 .player-name{font:900 86px/.98 'Bebas Neue',Impact,sans-serif;overflow-wrap:anywhere;color:#fff}
 .club,.fixture-detail{font-size:48px;font-weight:750;color:#c8e7f2;line-height:1.12}
+.feature[data-group="BUY"] .feature-label{color:#6ef0a8}.feature[data-group="SELL"] .feature-label{color:#ff8995}.feature[data-group="HOLD"] .feature-label{color:#ffdc73}
+.club-badge{width:48px;height:48px;object-fit:contain;vertical-align:middle;margin-left:20px}
+.market-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.market-stats div{min-width:0;background:#102d42;border-radius:8px;padding:6px 12px;display:grid;gap:2px}
+.market-stats small{font-size:22px;color:#a9c8d6;white-space:nowrap}.market-stats b{font-size:37px;color:#eff8ff}
 .hero-points{color:#bddbe6;font-size:40px;font-weight:750}
 .hero-points strong{font:900 130px/.9 'Bebas Neue',Impact,sans-serif;color:#ffdc73}
 .tables{min-width:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) 450px;gap:16px}
@@ -383,7 +402,8 @@ def patch_cells(payload):
     # Keep the incumbent Scene 3 analytical pool and the exact models used downstream.
     start = audio.index("_s3_p1, _s3_p2, _s3_p3, _s3_p4, _s3_p5 = ")
     end = audio.index("_s3_audit_path = ", start)
-    audio = audio[:start] + '''from day2.ownership_attack import build_market as _vx_mkt_build, select as _vx_mkt_select, packet as _vx_mkt_packet, narrate as _vx_mkt_voice
+    audio = audio[:start] + '''from day2.ownership_attack import build_market as _vx_mkt_build, select as _vx_mkt_select, packet as _vx_mkt_packet, narrate as _vx_mkt_voice, history as _vx_mkt_history
+from day2.final_transfer_desk import rank_board as _vx_rank_board
 from day2.elite_transfers import latest as _vx_mkt_elite, copy as _vx_mkt_copy
 from day2.shared import get_json as _vx_mkt_get
 _vx_mkt_boot = _day2_frozen("bootstrap")
@@ -402,10 +422,12 @@ if _vx_mkt_selection:
 else:
     _vx_strict, _vx_strict_status, _vx_elite = [], "NOT SELECTED", {"state": "NOT SELECTED"}
 _vx_mkt = _vx_mkt_build(_vx_mkt_boot, _vx_mkt_fixtures, _vx_day2_math.players,
-                       int(target_gw), now=_vx_mkt_clock)
+                       int(target_gw), now=_vx_mkt_clock, ratings=_vx_day2_math.ratings,
+                       recent=_vx_mkt_history(events, int(target_gw), lambda gw: _vx_mkt_get(f"{API_BASE}/event/{gw}/live/")) if SCENE_SELECTION.get("scene_07_outro", False) else {})
 _vx_mkt_board = _vx_mkt_packet(market=_vx_mkt, protect=_s3_high, strict=_vx_strict,
     eo_status=_vx_strict_status, target=int(target_gw), footer=_vx_mkt_copy(_vx_elite)[0],
     exposure_label=_s3_exposure_label)
+_vx_mkt_board = _vx_rank_board(_vx_mkt_board)
 _vx_mkt_script, _vx_mkt_anchors = _vx_mkt_voice(_vx_mkt_board)
 scene3_narration = vx_full_word_narration(_vx_mkt_script, context="Scene 3 one-gameweek market board")
 scene3_audio_path = os.path.join(AUDIO_DIR, "scene_03_ryan.mp3")
@@ -414,6 +436,9 @@ if _vx_mkt_selection:
     scene3_duration = vx_audio_duration(scene3_audio_path, buffer=2.2)
     _vx_mkt_cues = [vx_tts_phrase_time(scene3_audio_path, vx_full_word_narration(a, context="Scene 3 featured player"))
                     for a in _vx_mkt_anchors]
+    for _vx_idx, (_vx_start, _vx_end) in enumerate(zip(_vx_mkt_cues, [*_vx_mkt_cues[1:], scene3_duration])):
+        if _vx_mkt_board["featured"][_vx_idx]["feature_group"] in ("BUY", "SELL", "HOLD") and _vx_end - _vx_start > 60:
+            raise RuntimeError("Market player narration exceeds the 60 second limit")
     if not 8 <= scene3_duration <= 150:
         raise RuntimeError("Ownership Pressure narration is outside its bounded runtime")
 else:
