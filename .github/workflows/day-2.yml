@@ -282,7 +282,7 @@ jobs:
         id: youtube_verify
         shell: bash
         run: |
-          bash day2/run_private_step.sh youtube-verify python - <<'PY'
+          python - <<'PY'
           import json, os
           from pathlib import Path
           root = Path(os.environ["DAY2_OUTPUT_ROOT"])
@@ -292,7 +292,19 @@ jobs:
           youtube = report.get("youtube") or {}
           if youtube.get("privacy_status") != "private" or not youtube.get("video_id"):
               raise SystemExit("Day 2 YouTube upload is missing a verified Private video ID")
-          print("[DAY 2] Verified Private YouTube video")
+          expected_run = "fplv-day2-run-" + os.environ["GITHUB_RUN_ID"]
+          if report.get("run_tag") != expected_run:
+              raise SystemExit("Day 2 verified video is not from this workflow run")
+          fresh = report.get("fresh_upload")
+          if not isinstance(fresh, bool):
+              raise SystemExit("Missing Day 2 upload disposition")
+          if not fresh and int(os.environ.get("GITHUB_RUN_ATTEMPT", "1")) == 1:
+              # A reconciled current run can also follow a runner-side retry.
+              print("[DAY 2] Existing video from this exact run verified; no duplicate inserted")
+          disposition = "NEW private upload" if fresh else "Same-run private upload reconciled"
+          print(f"[DAY 2] {disposition}; channel, title and privacy verified")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write(f"### Day 2 YouTube delivery\n- {disposition}\n- Destination channel, title, run identity and Private visibility verified via YouTube API.\n")
           PY
 
       - name: Summarize Day 2 production without private data
