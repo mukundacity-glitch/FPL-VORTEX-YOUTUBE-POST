@@ -388,7 +388,7 @@ jobs:
               raise SystemExit("Day 2 actual media delivery regression did not pass both integration tests")
           PY
       - name: Checkout live master export for isolated integration test
-        if: github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'repair/day2-canonical-master-edition' || github.event.pull_request.head.ref == 'repair/day2-ownership-canonical-integration')
+        if: github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'repair/day2-canonical-master-edition' || github.event.pull_request.head.ref == 'repair/day2-ownership-canonical-integration' || github.event.pull_request.head.ref == 'repair/day2-stat-heavy-market-narration')
         uses: actions/checkout@v7
         with:
           repository: mukundacity-glitch/MY-FPL-DATA
@@ -398,7 +398,7 @@ jobs:
           fetch-depth: 50
           persist-credentials: false
       - name: Validate actual master export through Day 2 production consumer without publishing
-        if: github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'repair/day2-canonical-master-edition' || github.event.pull_request.head.ref == 'repair/day2-ownership-canonical-integration')
+        if: github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'repair/day2-canonical-master-edition' || github.event.pull_request.head.ref == 'repair/day2-ownership-canonical-integration' || github.event.pull_request.head.ref == 'repair/day2-stat-heavy-market-narration')
         env:
           VORTEX_DAY2_CANONICAL_REQUIRED: "1"
           OPENBLAS_NUM_THREADS: "1"
