@@ -106,6 +106,46 @@ class Day2LogoRecoveryTests(unittest.TestCase):
         self.assertFalse(self.logo.exists())
 
 
+@unittest.skipUnless(shutil.which("ffprobe"), "requires ffprobe")
+class Day2OpeningTests(unittest.TestCase):
+    def test_original_opening_replaces_generated_asset_byte_for_byte(self):
+        from day2.opening import stage_opening
+        source = ROOT / "opening.mp4"
+        original = source.read_bytes()
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "opening.mp4"
+            target.write_bytes(b"generated placeholder")
+            self.assertGreater(stage_opening(source, target), 0.5)
+            self.assertEqual(target.read_bytes(), original)
+            self.assertEqual(source.read_bytes(), original)
+            with self.assertRaises(ValueError):
+                stage_opening(source, source)
+
+    def test_invalid_asset_cannot_replace_destination(self):
+        from day2.opening import stage_opening
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "corrupt.mp4"
+            target = Path(directory) / "opening.mp4"
+            source.write_bytes(b"bad video")
+            target.write_bytes(b"previous")
+            with self.assertRaises(subprocess.CalledProcessError):
+                stage_opening(source, target)
+            self.assertEqual(target.read_bytes(), b"previous")
+
+    def test_video_clock_overrides_aac_padding(self):
+        from day2.opening import video_duration
+        self.assertEqual(video_duration({"duration_ts": "240", "time_base": "1/30",
+                                         "duration": "8.043"}), 8.0)
+        self.assertAlmostEqual(video_duration({"duration": "2.13"}), 2.13)
+        with self.assertRaises(RuntimeError):
+            video_duration({"duration": "nan"})
+
+    def test_restore_selects_original_after_shared_generator(self):
+        script = (ROOT / "day2/restore_assets.sh").read_text()
+        self.assertLess(script.index("bash scripts/restore_day1_assets.sh"),
+                        script.index('stage_opening(repo / "opening.mp4"'))
+
+
 class Day2WorkflowTests(unittest.TestCase):
     def test_media_and_logo_are_generated_before_notebook_execution(self):
         source = WORKFLOW.read_text(encoding="utf-8")
