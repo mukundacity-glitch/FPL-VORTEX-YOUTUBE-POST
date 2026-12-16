@@ -37,7 +37,8 @@ def history(events, target, fetch):
         return {}
 
 
-def enrich(directory, players, fixtures, projections, target, ratings, recent):
+def enrich(directory, players, fixtures, projections, target, ratings, recent, teams=None):
+    teams = teams or {}
     horizon = min(5, 39 - target)
     future = sorted((f for f in fixtures if type(f.get("event")) is int
                      and target <= f["event"] < target + horizon),
@@ -46,7 +47,7 @@ def enrich(directory, players, fixtures, projections, target, ratings, recent):
         p, forecast = players[pid], projections.get(pid)
         for k in ("total_points", "form", "goals_scored", "assists", "expected_goals",
                   "expected_assists", "minutes", "starts", "selected_by_percent",
-                  "transfers_in_event", "transfers_out_event"):
+                  "transfers_in_event", "transfers_out_event", "penalties_order", "points_per_game"):
             row[k] = number(p.get(k))
         row["availability"] = p.get("status") if p.get("status") in ("a", "d", "i", "s", "u", "n") else None
         valid = row["xpts"] is not None
@@ -58,13 +59,22 @@ def enrich(directory, players, fixtures, projections, target, ratings, recent):
         row["long_xpts"] = (number(forecast.total(horizon)) if valid and len(points) >= horizon
                             and all(number(v) is not None and number(v) >= 0 for v in points[:horizon]) else None)
         row["recent"] = recent.get(pid, [])
+        row["xg90"] = 90*row["expected_goals"]/row["minutes"] if row["expected_goals"] is not None and row["minutes"] is not None and row["minutes"] > 0 else None
+        row["xa90"] = 90*row["expected_assists"]/row["minutes"] if row["expected_assists"] is not None and row["minutes"] is not None and row["minutes"] > 0 else None
+        row["xg_delta"] = row["goals_scored"]-row["expected_goals"] if row["goals_scored"] is not None and row["expected_goals"] is not None else None
+        row["value"] = row["total_points"]/row["price"] if row["total_points"] is not None and row["price"] is not None and row["price"] > 0 else None
+        row["model_xg"] = number(getattr(forecast, "xg", None)) if valid else None
+        row["model_xa"] = number(getattr(forecast, "xa", None)) if valid else None
+        row["last_points"] = row["recent"][-1]["total_points"] if row["recent"] else None
+        row["last_xg"] = row["recent"][-1]["expected_goals"] if row["recent"] else None
         row["run"] = []
         for f in future:
             club = row["club_id"]
             if f.get("team_h") != club and f.get("team_a") != club:
                 continue
             rating = number(ratings.get((f.get("id"), club), {}).get("overall_fdr"))
-            row["run"].append(dict(gw=f["event"], fdr=rating if rating is not None and 1 <= rating <= 5 else None,
+            opponent = teams.get(f.get("team_a") if f.get("team_h") == club else f.get("team_h"), {})
+            row["run"].append(dict(gw=f["event"], opponent=opponent.get("short_name") or opponent.get("name") or "—", fdr=rating if rating is not None and 1 <= rating <= 5 else None,
                                    venue="H" if f.get("team_h") == club else "A"))
         row["fdr"] = next((f["fdr"] for f in row["run"] if f["gw"] == target), None)
         vals = [f["fdr"] for f in row["run"]]
@@ -82,57 +92,75 @@ def enrich(directory, players, fixtures, projections, target, ratings, recent):
         row["alternative"] = {k: best[k] for k in ("name","price","long_xpts")} if best else None
 
 
-def analysis(p, fixture_text):
-    """Compact, bounded narration using the same metrics as the player card."""
+def analysis(p, fixture_text, budget=100):
+    """Prioritize category-specific evidence within a measured narration budget."""
     group = p["feature_group"]
     n = lambda key: number(p.get(key))
-    parts = []
-    if group in ("BUY", "SELL"):
-        count = n("transfers_in_event" if group == "BUY" else "transfers_out_event")
-        if count is not None:
-            parts.append(f"{int(count):,} transfers {'in' if group == 'BUY' else 'out'}.")
-    else:
-        parts.append("Positive price-rise signal, not a guarantee.")
-    output = []
-    for key, fmt, label in (("price",".1f","million pounds"),("total_points",".0f","season points"),("form",".1f","FPL form")):
-        if n(key) is not None:
-            output.append(f"{format(n(key),fmt)} {label}")
-    if output:
-        parts.append(", ".join(output)+".")
+    hook, evidence, optional = [], [], []
+    count = n("transfers_in_event" if group == "BUY" else "transfers_out_event")
+    if group in ("BUY", "SELL") and count is not None:
+        hook.append(f"{int(count):,} transfers {'in' if group == 'BUY' else 'out'}.")
+    elif group == "HOLD":
+        hook.append("Positive price-rise signal, not a guarantee.")
+    if n("price") is not None:
+        hook.append(f"£{p['price']:.1f}m" + (f", {p['total_points']:.0f} season points" if n("total_points") is not None else "") +
+                    (f", form {p['form']:.1f}." if n("form") is not None else "."))
     if p.get("points_rank"):
         rank, size = p["points_rank"]
-        parts.append(f"Points rank {rank} of {size} in his position.")
+        optional.append(f"Position rank {rank} of {size}.")
     if n("goals_scored") is not None and n("assists") is not None:
-        parts.append(f"{p['goals_scored']:.0f} goals, {p['assists']:.0f} assists.")
+        optional.append(f"{p['goals_scored']:.0f} goals, {p['assists']:.0f} assists.")
     if n("expected_goals") is not None and n("expected_assists") is not None:
-        parts.append(f"{p['expected_goals']:.2f} season expected goals and {p['expected_assists']:.2f} expected assists.")
+        threat = f"{p['expected_goals']:.2f} season expected goals and {p['expected_assists']:.2f} expected assists."
+        if n("xg90") is not None:
+            threat += f" Expected goals per ninety: {p['xg90']:.2f}."
+        (evidence if group in ("BUY","HOLD") else optional).append(threat)
+    if n("xg_delta") is not None and abs(p["xg_delta"]) >= 1:
+        optional.append(f"Goals are {abs(p['xg_delta']):.1f} {'above' if p['xg_delta']>0 else 'below'} expected goals.")
     recent = p.get("recent", [])
     if recent and all(r.get("total_points") is not None for r in recent):
-        parts.append(f"Last gameweek brought {recent[-1]['total_points']:.0f} points versus {sum(r['total_points'] for r in recent[:-1]):.0f} in the preceding {len(recent)-1}." if len(recent)>1 else f"Last gameweek: {recent[-1]['total_points']:.0f} points.")
-    parts.append("Next: "+fixture_text+ (f", difficulty {p['fdr']:g}." if n("fdr") is not None else "."))
+        last = recent[-1]
+        trend = f"Last gameweek: {last['total_points']:.0f} points"
+        if last.get("expected_goals") is not None:
+            trend += f", {last['expected_goals']:.2f} expected goals"
+        if len(recent)>1:
+            avg = sum(r["total_points"] for r in recent[:-1])/(len(recent)-1)
+            trend += f"; prior {len(recent)-1} averaged {avg:.1f}"
+        (evidence if group == "SELL" else optional).append(trend+".")
+    if n("penalties_order") == 1:
+        optional.insert(0,"First in the official FPL penalty order.")
+    if group == "HOLD" and n("value") is not None:
+        optional.insert(0,f"{p['value']:.1f} season points per million.")
+    evidence.append("Next: "+fixture_text+(f", difficulty {p['fdr']:g}." if n("fdr") is not None else "."))
     if n("xpts") is not None:
-        parts.append(f"Vortex projects {p['xpts']:.2f} points next gameweek.")
+        evidence.append(f"Vortex projects {p['xpts']:.2f} points next gameweek.")
     if n("long_xpts") is not None:
-        parts.append(f"{p['long_xpts']:.2f} over {p['horizon']} gameweeks"+(f", average difficulty {p['avg_fdr']:.1f}." if n("avg_fdr") is not None else "."))
+        evidence.append(f"{p['long_xpts']:.2f} over {p['horizon']} gameweeks"+(f", average difficulty {p['avg_fdr']:.1f}." if n("avg_fdr") is not None else "."))
     if n("xmins") is not None:
-        parts.append(f"{p['xmins']:.0f} expected minutes"+(f", {p['start_pct']:.0f} percent start chance." if n("start_pct") is not None else "."))
+        evidence.append(f"{p['xmins']:.0f} expected minutes"+(f", {p['start_pct']:.0f} percent start chance." if n("start_pct") is not None else "."))
     if n("selected_by_percent") is not None:
-        parts.append(f"Overall ownership {p['selected_by_percent']:.1f} percent.")
+        optional.append(f"Overall ownership {p['selected_by_percent']:.1f} percent.")
     alternative = p.get("alternative")
     risk = p.get("availability") not in (None,"a") or (n("xmins") is not None and n("xmins") < 60)
     if alternative:
-        parts.append(f"At {alternative['price']:.1f} million, {alternative['name']} projects {alternative['long_xpts']-p['long_xpts']:.2f} more points over the same run.")
+        comparison = f"{alternative['name']} at £{alternative['price']:.1f}m projects {alternative['long_xpts']-p['long_xpts']:.2f} more points over the same run."
+        (evidence if group in ("SELL","HOLD") else optional).append(comparison)
     if n("long_xpts") is None or n("xmins") is None or p.get("availability") is None:
         verdict = "Verdict: insufficient verified evidence for a firm call."
     elif group == "SELL":
-        verdict = "Verdict: consider selling if the gain covers transfer cost." if alternative else "Verdict: selling pressure alone is not a reason to sell."
+        verdict = "Verdict: consider selling if the gain covers transfer cost." if alternative else "Verdict: selling pressure alone is not a sell case."
     elif group == "BUY":
         verdict = "Verdict: monitor minutes or availability before buying." if risk else "Verdict: compare the stronger affordable alternative." if alternative else "Verdict: buy candidate, subject to squad fit."
     else:
-        verdict = "Verdict: price rises alone do not justify holding a minutes risk." if risk else "Verdict: conditional hold; compare the replacement gain against transfer cost."
-    # Preserve the verdict, trim lower-priority facts if speech becomes lengthy.
-    while len((" ".join(parts+[verdict])).split()) > 115 and len(parts)>1:
-        parts.pop(2 if len(parts)>3 else 0)
+        verdict = "Verdict: do not hold solely for a price rise when minutes are at risk." if risk else "Verdict: conditional hold; weigh the replacement gain against transfer cost."
+    # Preserve complete sentences, the market hook and the verdict. Shorter
+    # retries keep the same data and remove only lower-priority detail.
+    parts = hook+evidence
+    while len(" ".join(parts+[verdict]).split()) > budget and len(parts)>1:
+        parts.pop(-1)
+    for sentence in optional:
+        if len(" ".join(parts+[sentence,verdict]).split()) <= budget:
+            parts.append(sentence)
     return " ".join(parts+[verdict])
 
 
@@ -145,7 +173,10 @@ def card_stats(p):
                             ("SEASON xG","expected_goals",".2f"),("SEASON xA","expected_assists",".2f"),
                             ("NEXT xMIN","xmins",".0f"),("START %","start_pct",".0f"),
                             ("OWN %","selected_by_percent",".1f"),("RUN xPTS","long_xpts",".2f"),
-                            ("NEXT FDR","fdr",".1f"),("AVG FDR","avg_fdr",".1f")):
+                            ("NEXT FDR","fdr",".1f"),("AVG FDR","avg_fdr",".1f"),
+                            ("xG / 90","xg90",".2f"),("xA / 90","xa90",".2f"),
+                            ("LAST GW PTS","last_points",".0f"),("LAST GW xG","last_xg",".2f"),
+                            ("PTS / £m","value",".1f"),("PEN ORDER","penalties_order",".0f")):
         v = number(p.get(key))
         if v is not None:
             tiles.append(f'<div><small>{label}</small><b>{format(v,fmt)}</b></div>')
