@@ -164,6 +164,16 @@ def render_identity(root: Path, gameweek: int) -> tuple[str, str]:
     return quality, f"fplv-day2-{season}-gw{gameweek:02d}-{quality}"
 
 
+def manual_run_tag() -> str | None:
+    """Stable for retries, unique for each deliberate GitHub workflow dispatch."""
+    run_id = os.environ.get("GITHUB_RUN_ID", "").strip()
+    if not run_id:
+        return None
+    if not re.fullmatch(r"[0-9]+", run_id):
+        raise RuntimeError("Invalid GitHub run identity")
+    return f"fplv-day2-run-{run_id}"
+
+
 def measure_mode(probe, quality):
     from .shared import SPECS
     width, height, fps = SPECS[quality]
@@ -198,6 +208,9 @@ def build_package(
     if quality == "draft":
         metadata["title"] = "[DRAFT] " + metadata["title"]
     metadata["tags"] = [*metadata["tags"], edition_key]
+    run_tag = manual_run_tag()
+    if run_tag is not None:
+        metadata["tags"].append(run_tag)
     from .shared import SPECS
     delivery = verify_delivery(video, SPECS[quality])
     upload_ready = True
@@ -212,6 +225,7 @@ def build_package(
         "upload_ready": upload_ready,
         "quality": quality,
         "edition_key": edition_key,
+        "run_tag": run_tag,
         "video": {
             "file": str(video),
             "resolution": [probe["width"], probe["height"]],
@@ -282,6 +296,9 @@ def _validate_package(output_root: Path) -> dict[str, Any]:
     upload_tags = [str(tag).strip() for tag in metadata.get("tags") or []]
     if upload_tags.count(edition_key) != 1:
         raise RuntimeError("Day 2 upload package is missing its edition tag")
+    run_tag = manual_run_tag()
+    if package.get("run_tag") != run_tag or (run_tag and upload_tags.count(run_tag) != 1):
+        raise RuntimeError("Day 2 package does not belong to this GitHub run")
     if sum(len(tag) for tag in upload_tags) + max(0, len(upload_tags) - 1) > 500:
         raise RuntimeError("YouTube tags exceed the 500-character limit")
 
@@ -291,6 +308,7 @@ def _validate_package(output_root: Path) -> dict[str, Any]:
         "metadata": metadata,
         "upload_tags": upload_tags,
         "edition_key": edition_key,
+        "run_tag": run_tag,
         "quality": quality,
     }
 
@@ -364,6 +382,7 @@ def _find_existing(youtube, channel, package):
     seen = set()
     matches = []
     expected = package["metadata"]["title"]
+    run_tag = package.get("run_tag")
     for _ in range(10):
         page = youtube.playlistItems().list(
             part="contentDetails", playlistId=channel["uploads"], maxResults=50,
@@ -377,8 +396,14 @@ def _find_existing(youtube, channel, package):
             ).execute(num_retries=3)
             for video in response.get("items", []):
                 snippet = video["snippet"]
-                # The same legacy final title on this date also counts; never alter it.
-                if package["edition_key"] in snippet.get("tags", []) or snippet.get("title") == expected:
+                tags = snippet.get("tags") or []
+                # A separate manual dispatch must upload its own video, even for the
+                # same GW and date. Only the exact run marker can reconcile a retry.
+                if run_tag:
+                    match = run_tag in tags
+                else:
+                    match = package["edition_key"] in tags or snippet.get("title") == expected
+                if match:
                     matches.append(video["id"])
         cursor = page.get("nextPageToken")
         if not cursor:
@@ -439,16 +464,29 @@ def _insert_private_video(youtube, package: dict[str, Any]) -> str:
     return video_id
 
 
-def _confirm_private(youtube, video_id: str) -> None:
+def _confirm_private(youtube, video_id: str, *, channel_id: str | None = None, run_tag: str | None = None, expected_title: str | None = None) -> None:
     response = youtube.videos().list(
-        part="status",
+        part="snippet,status",
         id=video_id,
-        fields="items(id,status/privacyStatus)",
+        fields="items(id,snippet(channelId,title,tags),status(privacyStatus,uploadStatus))",
     ).execute(num_retries=5)
     items = response.get("items") or []
     if len(items) != 1:
         raise RuntimeError("Could not verify the uploaded Day 2 YouTube video")
-    actual = str((items[0].get("status") or {}).get("privacyStatus") or "")
+    item = items[0]
+    status = item.get("status") or {}
+    snippet = item.get("snippet") or {}
+    if item.get("id") != video_id:
+        raise RuntimeError("YouTube returned the wrong video identity")
+    if channel_id and snippet.get("channelId") != channel_id:
+        raise RuntimeError("YouTube returned a video from a different channel")
+    if run_tag and run_tag not in (snippet.get("tags") or []):
+        raise RuntimeError("YouTube video does not belong to this Day 2 run")
+    if expected_title and snippet.get("title") != expected_title:
+        raise RuntimeError("YouTube video title does not match the generated package")
+    if status.get("uploadStatus") not in ("uploaded", "processed"):
+        raise RuntimeError("YouTube video is not in an accepted upload state")
+    actual = str(status.get("privacyStatus") or "")
     if actual != YOUTUBE_PRIVACY_STATUS:
         raise RuntimeError(
             f"YouTube safety check failed: expected private, received {actual!r}"
@@ -491,10 +529,16 @@ def upload_private(output_root: Path) -> dict[str, Any]:
         )
         write_json_atomic(report_path, report)
 
-        _confirm_private(youtube, video_id)
+        _confirm_private(
+            youtube, video_id,
+            channel_id=channel["id"],
+            run_tag=package.get("run_tag"),
+            expected_title=package.get("metadata", {}).get("title") if package.get("run_tag") else None,
+        )
         report["status"] = "private_upload_complete"
         report["completed_at"] = utc_now()
         report["fresh_upload"] = existing_id is None
+        report["run_tag"] = package.get("run_tag")
         write_json_atomic(report_path, report)
 
         print("[DAY 2 YOUTUBE] PRIVATE upload: PASS")
