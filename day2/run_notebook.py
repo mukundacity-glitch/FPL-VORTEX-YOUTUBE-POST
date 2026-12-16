@@ -1305,6 +1305,10 @@ def _patch_final_audit_runtime_bindings(payload: dict) -> None:
         '        for _token in ("from day2.ownership_attack import render as _vx_mkt_render", "_vx_mkt_render(", "vx_page_header_html(", "vx_page_footer_html("):\n'
         '            if _src.count(_token) != 1:\n'
         '                raise RuntimeError(f"Final audit failed: Ownership Pressure shared renderer contract missing {_token!r}")\n'
+        '    elif _idx == 15:\n'
+        '        for _token in ("from day2.transfer_board import render_board as _vx_tb_render", "_vx_tb_render(", "vx_page_header_html(", "vx_page_footer_html("):\n'
+        '            if _src.count(_token) != 1:\n'
+        '                raise RuntimeError(f"Final audit failed: transfer board shared renderer contract missing {_token!r}")\n'
         '    elif "family=Bebas+Neue&family=Montserrat" not in _src:\n'
         '        raise RuntimeError(f"Final audit failed: cell {_idx} is missing the shared Bebas Neue / Montserrat font import.")'
     )
@@ -1352,6 +1356,8 @@ def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output
     from .retired_rank_matrix import without_rank_matrix
     without_rank_matrix(payload)
     _sync_day2_agenda(payload)
+    from .transfer_board import patch_cells as patch_transfer_board
+    patch_transfer_board(payload)
     _patch_final_audit_runtime_bindings(payload)
     _audit_notebook(payload)
     return payload
