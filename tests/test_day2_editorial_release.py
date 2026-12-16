@@ -151,8 +151,10 @@ class Day2EditorialTests(unittest.TestCase):
             visual_css.cache_clear()
         source = (ROOT / "day2" / "run_notebook.py").read_text(encoding="utf-8")
         self.assertIn("_enforce_official_next_gameweek(payload)", source)
-        self.assertIn("from day2.editorial import spoken_comparison", source)
-        self.assertIn("scene7_audio_path", source)
+        self.assertIn("patch_transfer_desk(payload)", source)
+        desk = (ROOT / "day2" / "final_transfer_desk.py").read_text(encoding="utf-8")
+        self.assertIn("from .editorial import decisions", desk)
+        self.assertIn("scene7_audio_path", desk)
         self.assertNotIn("from vortex.expert_editorial import narrator_note", source)
 
 
