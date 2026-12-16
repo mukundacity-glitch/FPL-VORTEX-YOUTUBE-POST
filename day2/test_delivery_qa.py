@@ -132,6 +132,15 @@ class RealConcatTests(unittest.TestCase):
             self.assertGreater(receipt["packet_count"], 100)
             self.assertLessEqual(receipt["cadence_discontinuities"], 1)
 
+            # Confirm that genuine A/V truncation is still blocked by the
+            # same gate used in production and immediately before upload.
+            run("-i", "final.mp4", "-map", "0:v:0", "-map", "0:a:0",
+                "-c:v", "copy", "-af", "atrim=duration=2",
+                "-c:a", "aac", "truncated-audio.mp4")
+            with self.assertRaisesRegex(RuntimeError, "audio and video timelines"):
+                verify_delivery(root / "truncated-audio.mp4", SPECS["draft"])
+
+
 
     def test_full_4k_media_pipeline(self):
         from unittest.mock import patch
