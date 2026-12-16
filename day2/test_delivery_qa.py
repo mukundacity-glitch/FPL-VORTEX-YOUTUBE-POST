@@ -59,9 +59,13 @@ class DeliveryRateTests(unittest.TestCase):
         result = verify_streams(streams, SPECS["final"], pts)
         self.assertEqual(result["cadence_discontinuities"], 1)
         self.assertEqual(result["nominal_fps"], 30)
-        # The same average without a corresponding seam is not accepted.
+        # A container may derive its average using decoding timestamps,
+        # which can differ from presentation timestamps. Keep metadata
+        # diagnostic, and reject actual timing faults instead.
         for p in pts[64:]:
             p["pts"] -= 7920
+        self.assertEqual(verify_streams(streams, SPECS["final"], pts)["cadence_discontinuities"], 0)
+        pts[64]["pts"] = pts[63]["pts"]
         with self.assertRaises(RuntimeError):
             verify_streams(streams, SPECS["final"], pts)
 
