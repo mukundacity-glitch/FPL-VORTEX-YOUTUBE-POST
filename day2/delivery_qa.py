@@ -49,15 +49,13 @@ def verify_streams(streams, expected, packets, *, max_seams=MAX_SEAMS):
             seam_error += abs(error)
         else:
             regular_error += error
-    # Container average includes seam delays and rounding at the end of the
-    # stream. Bound the implied elapsed-time error, not a fixed fps delta:
-    # the same AAC padding has a larger impact on a shorter video.
-    nominal_duration = len(pts) * period
-    implied_duration = len(pts) / average
+    # avg_frame_rate is a container statistic, not a playback clock. In
+    # particular, reordered H.264 pictures and AAC/TS padding can alter the
+    # duration used to derive it without changing any presentation timestamp.
+    # Verify the actual packet timeline and, in verify_delivery, the A/V
+    # stream spans. Never infer a second clock by dividing count by average.
     if seam_error > Fraction(2, 5):
         raise RuntimeError("Day 2 total mux join drift exceeds 400 ms")
-    if abs(implied_duration - nominal_duration) > seam_error + period + jitter * (max_seams + 1):
-        raise RuntimeError(f"Day 2 container duration disagrees with presentation cadence: {average} vs {fps}")
     if seams > max_seams:
         raise RuntimeError("Day 2 video contains excessive cadence discontinuities")
     # A genuinely different rate (including 29.97 instead of 30) drifts
@@ -68,7 +66,9 @@ def verify_streams(streams, expected, packets, *, max_seams=MAX_SEAMS):
     if abs(regular_error) > jitter * (max_seams + 1):
         raise RuntimeError("Day 2 video presentation cadence differs from its configured rate")
     return {"nominal_fps": float(fps), "average_fps": float(average),
-            "packet_count": len(pts), "cadence_discontinuities": seams}
+            "packet_count": len(pts), "cadence_discontinuities": seams,
+            "presentation_seconds": float((pts[-1] - pts[0]) * tick + period),
+            "join_drift_seconds": float(seam_error)}
 
 
 def verify_delivery(path, expected, *, max_seams=MAX_SEAMS):
@@ -79,4 +79,20 @@ def verify_delivery(path, expected, *, max_seams=MAX_SEAMS):
     streams = probe("-show_streams")["streams"]
     packets = probe("-select_streams", "v:0", "-show_packets",
                     "-show_entries", "packet=pts")["packets"]
-    return verify_streams(streams, expected, packets, max_seams=max_seams)
+    receipt = verify_streams(streams, expected, packets, max_seams=max_seams)
+    video = next(s for s in streams if s["codec_type"] == "video")
+    audio = next(s for s in streams if s["codec_type"] == "audio")
+    try:
+        vs, vd = Fraction(video["start_time"]), Fraction(video["duration"])
+        astart, ad = Fraction(audio["start_time"]), Fraction(audio["duration"])
+        present = Fraction(str(receipt["presentation_seconds"]))
+    except (KeyError, ValueError, TypeError, ZeroDivisionError) as error:
+        raise RuntimeError("Day 2 MP4 is missing a valid audio/video duration") from error
+    # Keep the existing media assembly 400 ms duration contract. Check the
+    # actual video presentation span and both stream endpoints independently.
+    budget = Fraction(2, 5)
+    if vd <= 0 or ad <= 0 or abs(vd - present) > budget:
+        raise RuntimeError("Day 2 MP4 video duration does not match its frame timeline")
+    if abs(vs - astart) > budget or abs(vs + vd - astart - ad) > budget:
+        raise RuntimeError("Day 2 MP4 audio and video timelines are misaligned")
+    return receipt
