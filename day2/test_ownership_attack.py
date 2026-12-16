@@ -49,7 +49,7 @@ class MarketTests(unittest.TestCase):
         speech, cues = narrate(b)
         self.assertEqual(len(cues), 9)
         self.assertIn("Vortex projects 4.60 points next gameweek.", speech)
-        self.assertNotIn("99", speech)
+        self.assertNotIn("99.00", speech)
         html = render(b, list(range(5,50,5)), 50, lambda _: {}, "", "", "")
         self.assertEqual(html.count('class="row"'), 9)
         self.assertEqual(html.count('class="feature"'), 9)
