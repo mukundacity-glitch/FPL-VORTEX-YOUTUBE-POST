@@ -1249,7 +1249,7 @@ def _sync_day2_agenda(payload: dict) -> None:
     agenda = source[begin:end]
     copy = (
         ("TOP 20 • DEFCON AND STARTS", "TOP 20 • DEFCON, MINUTES & STARTS"),
-        ("TOP 1K EO WHEN AVAILABLE • LIVE OWNERSHIP FALLBACK", "RANK PRESSURE • BUY / SELL / HOLD"),
+        ("TOP 1K EO WHEN AVAILABLE • LIVE OWNERSHIP FALLBACK", "RANK PRESSURE • PROTECT / ATTACK"),
         ("TOP LOW-OWNED RANK ACCELERATORS", "LOW-OWNED PICKS • MULTI-WEEK UPSIDE"),
         ("TACTICAL AVOIDANCE • RISK BLUEPRINT", "WHERE POPULAR PICKS CARRY RISK"),
     )
@@ -1259,7 +1259,7 @@ def _sync_day2_agenda(payload: dict) -> None:
         agenda = agenda.replace(before, after, 1)
     source = source[:begin] + agenda + source[end:]
     before = "defensive contributions and expected minutes, ownership pressure, "
-    after = "defensive contributions and expected minutes, ownership pressure and the buy, sell, hold board, "
+    after = "defensive contributions and expected minutes, ownership pressure, "
     if source.count(before) != 1:
         raise ValueError("Day 2 agenda narration anchor changed")
     _set_cell_source(cell, source.replace(before, after, 1))
@@ -1305,6 +1305,10 @@ def _patch_final_audit_runtime_bindings(payload: dict) -> None:
         '        for _token in ("from day2.ownership_attack import render as _vx_mkt_render", "_vx_mkt_render(", "vx_page_header_html(", "vx_page_footer_html("):\n'
         '            if _src.count(_token) != 1:\n'
         '                raise RuntimeError(f"Final audit failed: Ownership Pressure shared renderer contract missing {_token!r}")\n'
+        '    elif _idx == 17:\n'
+        '        for _token in ("from day2.final_transfer_desk import render as _vx_final_render", "_vx_final_render(", "vx_page_header_html(", "vx_page_footer_html("):\n'
+        '            if _src.count(_token) != 1:\n'
+        '                raise RuntimeError(f"Final audit failed: transfer desk renderer contract missing {_token!r}")\n'
         '    elif "family=Bebas+Neue&family=Montserrat" not in _src:\n'
         '        raise RuntimeError(f"Final audit failed: cell {_idx} is missing the shared Bebas Neue / Montserrat font import.")'
     )
@@ -1352,6 +1356,8 @@ def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output
     from .retired_rank_matrix import without_rank_matrix
     without_rank_matrix(payload)
     _sync_day2_agenda(payload)
+    from .final_transfer_desk import patch_cells as patch_transfer_desk
+    patch_transfer_desk(payload)
     _patch_final_audit_runtime_bindings(payload)
     _audit_notebook(payload)
     return payload
@@ -1381,31 +1387,6 @@ def execute_notebook(notebook_path: Path, quality: str) -> None:
     stage("notebook-prepare")
     payload = prepare_notebook(notebook_path, quality, input_root, output)
     notebook_path = input_root / "edition.ipynb"
-
-    # Cards and animations remain unchanged: inject source-attributed language
-    # only into the existing Day 2 measured Ryan outro narration.
-    if os.environ.get("VORTEX_EDITORIAL_BRIEF"):
-        editorial_cell = payload["cells"][4]
-        editorial_source = _cell_source(editorial_cell)
-        audio_anchor = 'scene7_audio_path = os.path.join(AUDIO_DIR, "scene_07_ryan.mp3")'
-        if editorial_source.count(audio_anchor) != 1:
-            raise RuntimeError("Day 2 voice-only editorial anchor changed")
-        editorial_injection = "\n".join([
-            "from day2.editorial import spoken_comparison as _vx_spoken_expert_comparison",
-            "_vx_highlighted = list(s2_featured_4) + list(s5_top_10_diffs)",
-            "_vx_external_view = _vx_spoken_expert_comparison(int(target_gw), _vx_highlighted)",
-            "if _vx_external_view:",
-            "    scene7_narration = vx_full_word_narration(",
-            "        scene7_narration.replace(",
-            "            'Everything now comes down to the final decisions',",
-            "            _vx_external_view + ' Everything now comes down to the final decisions',",
-            "            1), context='Day 2 current expert perspective')",
-            "",
-            "",
-        ])
-        _set_cell_source(editorial_cell, editorial_source.replace(
-            audio_anchor, editorial_injection + audio_anchor, 1
-        ))
 
     # Preserve the immutable source and write only the private runner copy.
     notebook_path.write_text(
