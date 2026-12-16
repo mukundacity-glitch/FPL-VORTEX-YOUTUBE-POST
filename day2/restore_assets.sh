@@ -16,7 +16,7 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 
-for filename, seconds in (("opening.mp4", 8), ("outro.mp4", 8),
+for filename, seconds in (("outro.mp4", 8),
                           ("popup.mp4", 3), ("trans.mp4", 4)):
     video, = json.loads(subprocess.check_output([
         "ffprobe", "-v", "error", "-select_streams", "v:0",
@@ -25,5 +25,10 @@ for filename, seconds in (("opening.mp4", 8), ("outro.mp4", 8),
     ]))["streams"]
     if Fraction(video["avg_frame_rate"]) != 30 or int(video["nb_frames"]) != seconds * 30:
         raise SystemExit(f"Invalid Day 2 {filename}: expected {seconds}s of 30fps video; got {video}")
-print("[DAY 2] Approved landscape intro, outro, popup, transition and music verified.")
+# Replace the generated ident with the exact repository opening, after
+# restoring the other assets. Never modify the source or a Day 1 output.
+from day2.opening import stage_opening
+repo = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
+seconds = stage_opening(repo / "opening.mp4", Path(sys.argv[1]) / "opening.mp4")
+print(f"[DAY 2] Original opening staged: {seconds:.6f}s; outro, popup, transition and music verified.")
 PY

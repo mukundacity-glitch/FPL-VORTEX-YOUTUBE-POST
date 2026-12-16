@@ -15,6 +15,7 @@ from typing import Any
 
 from .common import required_file, write_json_atomic
 from .delivery_qa import verify_delivery
+from .opening import video_duration
 from .shared import SPECS
 
 
@@ -271,12 +272,10 @@ def _integrate_media_stream_copy(
         )
 
     program_duration = _duration(program_probe)
-    opening_duration = _duration(opening_probe)
+    opening_duration = video_duration(_stream(opening_probe, "video"))
     background_source_duration = _duration(background_probe)
     outro_source_duration = _duration(outro_probe)
 
-    if opening_duration <= 0.5:
-        raise RuntimeError("opening.mp4 is too short")
     if program_duration <= OUTRO_SECONDS + 0.5:
         raise RuntimeError(
             "Day 2 program is too short for the six-second outro contract"
@@ -469,6 +468,9 @@ def _integrate_media_stream_copy(
 
     try:
         fps_text = f"{fps.numerator}/{fps.denominator}"
+        # De-click the final opening audio samples without inserting a silent
+        # bumper or changing any main-program video or narration frames.
+        opening_fade = min(0.12, opening_duration / 4)
         opening_video_filter = (
             f"scale=w={width}:h={height}:force_original_aspect_ratio=decrease:"
             "force_divisible_by=2,"
@@ -483,7 +485,9 @@ def _integrate_media_stream_copy(
                 "-vf", opening_video_filter,
                 "-af", (
                     "aresample=48000,"
-                    "aformat=channel_layouts=stereo,"
+                    "aformat=channel_layouts=stereo,asetpts=N/SR/TB,apad,"
+                    f"atrim=duration={opening_duration:.6f},"
+                    f"afade=t=out:st={opening_duration - opening_fade:.6f}:d={opening_fade:.6f},"
                     f"alimiter=limit={PREENCODE_LIMIT_LINEAR:.6f}:level=0"
                 ),
                 "-c:v", "libx264",
@@ -672,6 +676,9 @@ def _integrate_media_stream_copy(
             "sha256": _sha256(opening),
             "duration": opening_duration,
             "original_audio_preserved": True,
+            "audio_tail_fade_seconds": opening_fade,
+            "duration_source": "video_stream",
+            "additional_idle_seconds": 0.0,
             "timeline_start": 0.0,
             "timeline_end": opening_duration,
         },
