@@ -3,9 +3,9 @@ from copy import deepcopy
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
-from .test_ownership_attack import fixture, NOW
-from .ownership_attack import build_market, packet, CATEGORIES
-from .final_transfer_desk import final_board, rank_board, script, render, validate_cues, player_opinion
+from day2.test_ownership_attack import fixture, NOW
+from day2.ownership_attack import build_market, packet, CATEGORIES
+from day2.final_transfer_desk import final_board, rank_board, script, render, validate_cues, player_opinion
 
 
 def sample():
