@@ -113,6 +113,7 @@ def _stamp(value):
 def build_market(bootstrap, fixtures, projections, target, *, now, ratings=None, recent=None):
     """Separate market facts from recommendations; use existing player forecasts unchanged."""
     actions = {key: [] for key in CATEGORIES}
+    pools = {key: [] for key in CATEGORIES}
     status = {key: "CURRENT GAMEWEEK DATA UNAVAILABLE" for key in CATEGORIES}
     teams = {t["id"]: t for t in bootstrap.get("teams", []) if type(t.get("id")) is int}
     elements = bootstrap.get("elements", [])
@@ -156,7 +157,8 @@ def build_market(bootstrap, fixtures, projections, target, *, now, ratings=None,
             status[key] = "OFFICIAL TRANSFER COUNTS UNAVAILABLE"
             continue
         leaderboard = sorted(((pid, n) for pid, n in values if n > 0), key=lambda p: (-p[1], p[0]))
-        actions[key] = [dict(directory[pid], signal=f"{count:,}") for pid, count in leaderboard[:3]]
+        pools[key] = [dict(directory[pid], signal=f"{count:,}") for pid, count in leaderboard]
+        actions[key] = pools[key][:3]
         status[key] = LABELS[key] if actions[key] else "NO RECORDED TRANSFERS"
 
     clock, _, fresh = _clock(bootstrap, now)
@@ -168,9 +170,10 @@ def build_market(bootstrap, fixtures, projections, target, *, now, ratings=None,
         rising = sorted((r for r in candidates if r is not None and r["expected_progress"] > 0
                          and r["likelihood"] > 0),
                         key=lambda r: (-r["likelihood"], -r["expected_progress"], -r["progress"], r["id"]))
-        actions["HOLD"] = [dict(directory[r["id"]], signal=f"↑ {r['likelihood']}/5") for r in rising[:3]]
+        pools["HOLD"] = [dict(directory[r["id"]], signal=f"↑ {r['likelihood']}/5") for r in rising]
+        actions["HOLD"] = pools["HOLD"][:3]
         status["HOLD"] = LABELS["HOLD"] if actions["HOLD"] else "NO VERIFIED PRICE-RISE CANDIDATES"
-    return dict(actions=actions, status=status, directory=directory)
+    return dict(actions=actions, status=status, directory=directory, pools=pools)
 
 
 def _fixtures(row, *, voice=False, compact=False):
@@ -262,6 +265,8 @@ def render(board, cues, duration, visual, header, footer, base_css):
     markets = "".join(panel(key + " · " + board["action_status"][key], board["actions"][key],
                             lambda p: p["signal"], board["action_status"][key], badges[key], group=key)
                       for key in CATEGORIES)
+    if board.get("rank_only"):
+        markets = ""
     cards = []
     for p, start, end in zip(featured, ticks, [*ticks[1:], duration]):
         assets = visual(p)
@@ -277,7 +282,7 @@ def render(board, cues, duration, visual, header, footer, base_css):
                      f'<div class="fixture-detail">{_esc(_fixtures(p))}</div>{stats_html}'
                      f'<div class="hero-points"><strong>{pts(p)}</strong> NEXT-GW xPTS</div></article>')
     return ('<!doctype html><html><head><meta charset="utf-8"><title>Ownership Pressure</title><style>'
-            + base_css + CSS + '</style></head><body>' + header
+            + base_css + CSS + ('.tables{grid-template-rows:minmax(0,1fr)}.market{display:none}' if board.get('rank_only') else '') + '</style></head><body>' + header
             + f'<div class="heading"><h1>OWNERSHIP <span>PRESSURE</span></h1><p>GAMEWEEK {board["gw"]} · FIXTURES &amp; PROJECTED POINTS</p></div>'
             + '<main class="layout"><div class="stage"><div class="standby"><b>OWNERSHIP PRESSURE</b>'
             + '<p>ONE GAMEWEEK AHEAD</p></div>' + "".join(cards)
@@ -398,6 +403,7 @@ def patch_cells(payload):
     start = audio.index("_s3_p1, _s3_p2, _s3_p3, _s3_p4, _s3_p5 = ")
     end = audio.index("_s3_audit_path = ", start)
     audio = audio[:start] + '''from day2.ownership_attack import build_market as _vx_mkt_build, select as _vx_mkt_select, packet as _vx_mkt_packet, narrate as _vx_mkt_voice, history as _vx_mkt_history
+from day2.final_transfer_desk import rank_board as _vx_rank_board
 from day2.elite_transfers import latest as _vx_mkt_elite, copy as _vx_mkt_copy
 from day2.shared import get_json as _vx_mkt_get
 _vx_mkt_boot = _day2_frozen("bootstrap")
@@ -421,6 +427,7 @@ _vx_mkt = _vx_mkt_build(_vx_mkt_boot, _vx_mkt_fixtures, _vx_day2_math.players,
 _vx_mkt_board = _vx_mkt_packet(market=_vx_mkt, protect=_s3_high, strict=_vx_strict,
     eo_status=_vx_strict_status, target=int(target_gw), footer=_vx_mkt_copy(_vx_elite)[0],
     exposure_label=_s3_exposure_label)
+_vx_mkt_board = _vx_rank_board(_vx_mkt_board)
 _vx_mkt_script, _vx_mkt_anchors = _vx_mkt_voice(_vx_mkt_board)
 scene3_narration = vx_full_word_narration(_vx_mkt_script, context="Scene 3 one-gameweek market board")
 scene3_audio_path = os.path.join(AUDIO_DIR, "scene_03_ryan.mp3")
@@ -432,7 +439,7 @@ if _vx_mkt_selection:
     for _vx_idx, (_vx_start, _vx_end) in enumerate(zip(_vx_mkt_cues, [*_vx_mkt_cues[1:], scene3_duration])):
         if _vx_mkt_board["featured"][_vx_idx]["feature_group"] in ("BUY", "SELL", "HOLD") and _vx_end - _vx_start > 60:
             raise RuntimeError("Market player narration exceeds the 60 second limit")
-    if not 8 <= scene3_duration <= 1000:
+    if not 8 <= scene3_duration <= 150:
         raise RuntimeError("Ownership Pressure narration is outside its bounded runtime")
 else:
     scene3_duration, _vx_mkt_cues = 0.0, []
