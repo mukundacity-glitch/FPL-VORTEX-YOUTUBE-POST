@@ -144,7 +144,7 @@ def build_market(bootstrap, fixtures, projections, target, *, now, ratings=None,
                               fixtures=games, short_fixtures=short_matches.get(p.get("team"), games), xpts=xpts if xpts is not None and xpts >= 0 else None,
                               price=p["now_cost"] / 10 if type(p.get("now_cost")) is int else None,
                               code=p.get("code"), team_code=team.get("code"), pos={1:"GK",2:"DEF",3:"MID",4:"FWD"}.get(p.get("element_type"), "—"))
-    enrich(directory, players, fixtures, projections, target, ratings or {}, recent or {})
+    enrich(directory, players, fixtures, projections, target, ratings or {}, recent or {}, teams=teams)
     nxt = [e for e in bootstrap.get("events", []) if e.get("is_next") is True]
     deadline = _stamp(nxt[0].get("deadline_time")) if len(nxt) == 1 else None
     if (len(nxt) != 1 or nxt[0].get("id") != target or deadline is None
@@ -212,7 +212,7 @@ def packet(*, market, protect, strict, eo_status, target, footer, exposure_label
 
 
 def narrate(board):
-    intro = f"Ownership pressure for Gameweek {board['gw']}. Transfer popularity is a market observation, not an automatic recommendation. Here is the evidence."
+    intro = f"Ownership pressure for Gameweek {board['gw']}. Here are the rank protection and differential projections." if board.get("rank_only") else f"Ownership pressure for Gameweek {board['gw']}. Transfer popularity is a market observation, not an automatic recommendation. Here is the evidence."
     phrases, blocks = [], [intro]
     for i, row in enumerate(board["featured"], 1):
         anchor = f"Player {i} is {row['full_name']}"
@@ -423,7 +423,7 @@ else:
     _vx_strict, _vx_strict_status, _vx_elite = [], "NOT SELECTED", {"state": "NOT SELECTED"}
 _vx_mkt = _vx_mkt_build(_vx_mkt_boot, _vx_mkt_fixtures, _vx_day2_math.players,
                        int(target_gw), now=_vx_mkt_clock, ratings=_vx_day2_math.ratings,
-                       recent=_vx_mkt_history(events, int(target_gw), lambda gw: _vx_mkt_get(f"{API_BASE}/event/{gw}/live/")) if _vx_mkt_selection else {})
+                       recent=_vx_mkt_history(events, int(target_gw), lambda gw: _vx_mkt_get(f"{API_BASE}/event/{gw}/live/")) if SCENE_SELECTION.get("scene_07_outro", False) else {})
 _vx_mkt_board = _vx_mkt_packet(market=_vx_mkt, protect=_s3_high, strict=_vx_strict,
     eo_status=_vx_strict_status, target=int(target_gw), footer=_vx_mkt_copy(_vx_elite)[0],
     exposure_label=_s3_exposure_label)
