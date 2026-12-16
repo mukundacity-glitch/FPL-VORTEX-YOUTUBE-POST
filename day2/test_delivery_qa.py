@@ -169,6 +169,10 @@ class RealConcatTests(unittest.TestCase):
                 report = integrate_media(root, assets)
             self.assertTrue(report["passed"])
             self.assertTrue(report["final"]["program_video_stream_copy"])
+            self.assertEqual(report["opening"]["transition"], "first_program_frame_dissolve")
+            self.assertEqual(report["opening"]["additional_intro_seconds"], 0.0)
+            self.assertAlmostEqual(report["opening"]["transition_seconds"], 0.4)
+            self.assertEqual(report["opening"]["source_resolution"], [854, 480])
             self.assertEqual(report["final"]["resolution"], [3840, 2160])
             self.assertEqual(report["final"]["fps"], 30)
             self.assertEqual(report["outro_music"]["excerpt_duration"], 6)
@@ -197,6 +201,45 @@ class RealConcatTests(unittest.TestCase):
                 self.assertEqual(ready["video_path"], root / "MP4" / FINAL_NAME)
                 self.assertEqual(ready["quality"], "final")
 
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg unavailable")
+class OpeningTransitionTests(unittest.TestCase):
+    def test_native_24fps_ident_to_30fps_program_without_extra_frames(self):
+        from day2.media import _opening_transition_filter
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def run(*args):
+                return subprocess.run(["ffmpeg", "-y", "-v", "error", *map(str, args)],
+                                      check=True, capture_output=True).stdout
+
+            for filename, colour, fps, duration in (
+                    ("ident.mp4", "red", 24, 8), ("program.mp4", "blue", 30, 2)):
+                run("-f", "lavfi", "-i", f"color={colour}:s=320x180:r={fps}",
+                    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+                    "-t", duration, "-c:v", "libx264", "-c:a", "aac", root / filename)
+            graph, fade = _opening_transition_filter(320, 180, Fraction(30), 8.0)
+            self.assertAlmostEqual(fade, 0.4)
+            output = root / "transition.mp4"
+            run("-filter_complex_threads", 1, "-i", root / "ident.mp4",
+                "-i", root / "program.mp4", "-filter_complex", graph,
+                "-map", "[v]", "-map", "0:a:0", "-t", 8,
+                "-c:v", "libx264", "-c:a", "aac", output)
+            info = json.loads(subprocess.check_output([
+                "ffprobe", "-v", "error", "-show_streams", "-of", "json", str(output),
+            ]))
+            video = next(s for s in info["streams"] if s["codec_type"] == "video")
+            self.assertEqual(int(video["nb_frames"]), 240)
+            self.assertTrue(any(s["codec_type"] == "audio" for s in info["streams"]))
+            def pixel(at):
+                return tuple(run("-ss", at, "-i", output, "-frames:v", 1,
+                                 "-vf", "scale=1:1", "-pix_fmt", "rgb24",
+                                 "-f", "rawvideo", "-")[:3])
+            early, middle, late = pixel(1), pixel(7.75), pixel(7.9)
+            self.assertGreater(early[0], early[2])
+            self.assertGreater(min(middle[0], middle[2]), 35)
+            self.assertGreater(late[2], late[0])
 
 
 if __name__ == "__main__":

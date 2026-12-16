@@ -231,6 +231,34 @@ def _assert_loudness_target(
         )
 
 
+def _opening_transition_filter(width: int, height: int, fps: Fraction,
+                               video_duration: float) -> tuple[str, float]:
+    """Dissolve into a preview of the first program frame, without consuming it.
+
+    Only the ident is encoded. The actual program begins at its original
+    first frame, with its complete narration, immediately after the ident.
+    """
+    rate = f"{fps.numerator}/{fps.denominator}"
+    end = max(0.0, video_duration - 1 / float(fps))
+    fade = min(0.4, end / 2)
+    if fade <= 0:
+        raise RuntimeError("Day 2 opening has no transition interval")
+    start = end - fade
+    graph = (
+        f"[0:v]scale=w={width}:h={height}:force_original_aspect_ratio=decrease:"
+        "force_divisible_by=2,"
+        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,"
+        f"setsar=1,fps={rate},format=yuv420p,settb=AVTB,setpts=PTS-STARTPTS[ident];"
+        "[1:v]trim=end_frame=1,loop=loop=-1:size=1:start=0,"
+        f"setpts=N/({float(fps):.12g}*TB),fps={rate},setsar=1,format=yuva420p,"
+        f"fade=t=in:st=0:d={fade:.6f}:alpha=1,settb=AVTB,"
+        f"setpts=PTS-STARTPTS+{start:.6f}/TB[preview];"
+        "[ident][preview]overlay=eof_action=pass:shortest=0:"
+        f"enable='gte(t,{start:.6f})',format=yuv420p[v]"
+    )
+    return graph, fade
+
+
 def _integrate_media_stream_copy(
     output_root: Path,
     asset_dir: Path,
@@ -469,18 +497,20 @@ def _integrate_media_stream_copy(
 
     try:
         fps_text = f"{fps.numerator}/{fps.denominator}"
-        opening_video_filter = (
-            f"scale=w={width}:h={height}:force_original_aspect_ratio=decrease:"
-            "force_divisible_by=2,"
-            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,"
-            f"setsar=1,fps={fps_text},format=yuv420p"
+        opening_video_duration = float(opening_video.get("duration") or opening_duration)
+        opening_video_filter, opening_fade = _opening_transition_filter(
+            width, height, fps, opening_video_duration,
         )
         _run(
             [
                 "ffmpeg", "-y", "-v", "error",
+                "-filter_complex_threads", "1",
                 "-i", str(opening),
+                "-i", str(program),
                 "-t", f"{opening_duration:.6f}",
-                "-vf", opening_video_filter,
+                "-filter_complex", opening_video_filter,
+                "-map", "[v]",
+                "-map", "0:a:0",
                 "-af", (
                     "aresample=48000,"
                     "aformat=channel_layouts=stereo,"
@@ -674,6 +704,10 @@ def _integrate_media_stream_copy(
             "original_audio_preserved": True,
             "timeline_start": 0.0,
             "timeline_end": opening_duration,
+            "transition": "first_program_frame_dissolve",
+            "transition_seconds": opening_fade,
+            "additional_intro_seconds": 0.0,
+            "source_resolution": [opening_width, opening_height],
         },
         "background_music": {
             "name": background.name,
