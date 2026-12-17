@@ -17,7 +17,7 @@ from .temporal import training_rows, instant
 
 
 def espn_unavailable(error):
-    return str(error) in {
+    return str(error).split("; ", 1)[0] in {
         "Feed unavailable: site.api.espn.com/apis/site/v2/sports/soccer/eng.1/" + endpoint
         for endpoint in ("scoreboard", "summary")
     }
@@ -112,7 +112,7 @@ def generate(output, cache, target_gw, *, validated_v3=None):
         source_stamp = min(source_stamp, doc["cutoff"], key=instant)
         counts, market = {}, {}
         available = {tid: dict(attack_multiplier=1., defence_multiplier=1.) for tid in teams}
-        market_status = "ESPN unavailable. Local V3 team rates, no market blend."
+        market_status = "ESPN unavailable. Verified master V3 team rates, no market blend."
         print("::warning::" + market_status, flush=True)
         fallback = True
     # Incumbent selection is fixed in FPL-FDR. Historical replay only supplies
@@ -126,7 +126,7 @@ def generate(output, cache, target_gw, *, validated_v3=None):
                         {"selected":"baseline"}, [], market, available, config, now, source_stamp)
     if fallback:
         for row in rows:
-            row.update(source="Verified local V3 team projection", availability_applied=False,
+            row.update(source="Verified master V3 team projection", availability_applied=False,
                        status="ESPN unavailable, model-only FDR")
     recorded = datetime.now(timezone.utc)
     for stamp in (instant(source_stamp), now):
