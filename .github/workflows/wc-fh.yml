@@ -3231,8 +3231,9 @@ jobs:
           # The restored notebook may display private inputs or write a job summary.
           GITHUB_STEP_SUMMARY=/dev/null python -m wc_fh.run_notebook "$WC_FH_NOTEBOOK_PATH" >"$WC_FH_OUTPUT_ROOT/execution.log" 2>&1 || {
             code=$?
-            checkpoint="$(head -c 72 "$WC_FH_CHECKPOINT")"
-            [[ "$checkpoint" =~ ^Cell\ [0-9]{1,2}[A-Z]?(\ [A-Za-z]+)?$ ]] || checkpoint="Setup or verification"
+            checkpoint="$(head -c 256 "$WC_FH_CHECKPOINT")"
+            checkpoint_pattern='^Cell [0-9]{1,2}[A-Z]?( [A-Za-z]+)?( at [A-Za-z_][A-Za-z0-9_]{0,47}:[0-9]{1,7}( > [A-Za-z_][A-Za-z0-9_]{0,47}:[0-9]{1,7}){0,2})?$'
+            [[ "$checkpoint" =~ $checkpoint_pattern ]] || checkpoint="Setup or verification"
             echo "::error::WC/FH notebook failed (exit $code). $checkpoint"
             exit "$code"
           }
