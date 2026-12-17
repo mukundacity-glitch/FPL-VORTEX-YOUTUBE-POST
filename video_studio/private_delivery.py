@@ -17,9 +17,26 @@ from video_studio.media_packager import probe,stream,duration,run
 from video_studio.release_contract import require_release,review_identity,digest_json
 from vortex.youtube_private_upload import (_youtube_service,_verify_channel,
     _find_existing_gameweek_video,_insert_private_video,_official_season_identity)
-from xg_defcon_pipeline import _verify_private_draft
+
 
 SECRET='STUDIO_UPLOAD_JOURNAL'
+
+
+def _verify_private_draft(youtube, video_id, expected_channel, marker):
+    response = youtube.videos().list(
+        part="snippet,status", id=video_id,
+        fields="items(id,snippet(channelId,tags),status(privacyStatus,publishAt,uploadStatus))"
+    ).execute(num_retries=3)
+    items = response.get("items") or []
+    if len(items) != 1:
+        raise RuntimeError("Could not independently verify one uploaded video")
+    item = items[0]
+    snippet, status = item.get("snippet") or {}, item.get("status") or {}
+    if (item.get("id") != video_id or snippet.get("channelId") != expected_channel
+            or marker not in (snippet.get("tags") or [])
+            or status.get("privacyStatus") != "private" or status.get("publishAt")
+            or status.get("uploadStatus") not in {"uploaded", "processed"}):
+        raise RuntimeError("Expected an accepted, unscheduled private draft on the configured channel")
 
 
 def checked_final(path,receipt,episode,bindings,approval):
