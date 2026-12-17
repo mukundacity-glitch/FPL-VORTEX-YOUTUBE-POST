@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 import json
+from video_studio.speech_text import clean_spoken, require_speech_only
 
 PROFILES = {'draft': {'width': 854, 'height': 480, 'fps': 10},
             'final': {'width': 3840, 'height': 2160, 'fps': 30}}
@@ -31,7 +32,7 @@ def parse_section(text, *, defaults=None):
     defaults = dict(defaults or {'voice': 'en-GB-RyanNeural', 'rate': '+7%', 'pitch': '+0Hz', 'volume': '+0%'})
     matches = list(HEADER.finditer(text))
     if not matches:
-        return {'script': text, 'narration': defaults, 'directions': {}, 'unresolved': []}
+        return {'script': require_speech_only(clean_spoken(text)), 'narration': defaults, 'directions': {}, 'unresolved': []}
     if any(m[1].strip().upper() not in HEADINGS for m in matches):
         raise ValueError('Unknown section instruction heading.')
     blocks = {}
@@ -69,7 +70,7 @@ def parse_section(text, *, defaults=None):
         else:
             directions['narration_'+key] = value
             unresolved.append('narration_'+key)
-    return {'script':script, 'narration':defaults, 'directions':directions, 'unresolved':unresolved}
+    return {'script':require_speech_only(clean_spoken(script)), 'narration':defaults, 'directions':directions, 'unresolved':unresolved}
 
 
 def prepare_sections(scripts, profile, lock):

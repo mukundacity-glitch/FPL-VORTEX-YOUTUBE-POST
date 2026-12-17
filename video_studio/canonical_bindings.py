@@ -4,17 +4,22 @@ import gzip
 import json
 import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 from video_studio.episode_inputs import fetch
 from video_studio.next6_xpts import build_next6_xpts
 from video_studio.master_reports import build_reports, load_observations
+from video_studio.colab_report_bindings import build_colab_observations
+from video_studio.xg_player_stats import build_xg_player_stats
+from video_studio.owned_game_state import load_game_state
 from video_studio.official_assets import stage_assets
-from video_studio.archive_reports import load_archive_reports
+from video_studio.player_history import historical_points
+from video_studio.archive_reports import load_current_observed_reports
 from vortex.day1_master_xpts import canonical_view, verify_master_checkout, MAX_FORECAST_BYTES
 
 
-def bind_model(plan, bootstrap, fixtures, view, receipt, *, reports=None, blocked=None, observations=None, shot_maps=None):
+def bind_model(plan, bootstrap, fixtures, view, receipt, *, reports=None, blocked=None, observations=None, shot_maps=None, point_history=None):
     if plan['target_gameweek'] != view['start_gameweek']:
         raise ValueError('Script and model target Gameweeks differ')
     if view['forecast_recomputed'] is not False or view['forecast_sha256'] != receipt['forecast_sha256']:
@@ -33,7 +38,12 @@ def bind_model(plan, bootstrap, fixtures, view, receipt, *, reports=None, blocke
     shot_maps = shot_maps or {}
     if plan.get('review') is not None:
         reports['MANAGER_REVIEW'] = plan['review']
+    roster={p['id']:p for p in bootstrap['elements']}
     for row in all_players:
+        p=roster[row['player_id']]
+        row['full_name']=' '.join(str(p.get(k) or '') for k in ('first_name','second_name')).strip() or row['name']
+        row['ownership_pct']=float(p['selected_by_percent']) if p.get('selected_by_percent') is not None else None
+        row['historical_points']=(point_history or {}).get(row['player_id'],[])
         row['observed'] = observations.get(row['player_id'])
         row['shot_heatmap'] = shot_maps.get(row['player_id'])
     scenes = []
@@ -98,6 +108,7 @@ def main():
     parser.add_argument('--master-directory', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--observation-directory', type=Path)
+    parser.add_argument('--history-directory', type=Path)
     parser.add_argument('--asset-directory', type=Path)
     parser.add_argument('--require-ranked-reports', action='store_true')
     args = parser.parse_args()
@@ -117,25 +128,53 @@ def main():
                 print('Master observations unavailable or failed integrity checks; affected reports blocked.')
         document = json.loads(raw)
         reports, blocked, observations = build_reports(document, players, clubs, observation_commit=commit)
+        # Use the original Colab completed-fixture calculation for descriptive
+        # boards. It includes verified provisional fixtures without changing the
+        # settled historical cutoff of the canonical forecasting engine.
+        with tempfile.TemporaryDirectory(prefix='studio-colab-observations-') as cache:
+            colab_reports, observations = build_colab_observations(bootstrap, fixtures,
+                target_gameweek=plan['target_gameweek'], cache_dir=Path(cache), fetch=fetch)
+        reports.update(colab_reports)
+        for source in colab_reports:
+            blocked.pop(source, None)
+        print('Colab completed-fixture observations reconciled through the previous Gameweek.')
         maps = {}
         if document['metadata']['provider_commit'] != receipt['provider_commit']:
             raise ValueError('Forecast and observation provider commit differ')
         try:
-            historical, unavailable, maps = load_archive_reports(document, bootstrap, fixtures)
+            supplement={}
+            historical, unavailable, maps = load_current_observed_reports(document, bootstrap, fixtures,
+                observation_rows=list(observations.values()),supplement_out=supplement)
+            original=reports['xG']
+            reports['xG']={**original,**build_xg_player_stats(bootstrap['elements'],list(observations.values()),supplement)}
+            print('Original CC/PENS supplement joined only where official player and fixture coverage agrees.')
             reports.update(historical)
             for source in historical:
                 blocked.pop(source, None)
             blocked.update(unavailable)
-            print('Pinned historical match archive checked against canonical settled fixtures.')
-        except (ValueError, KeyError, OSError, RuntimeError, TypeError) as exc:
+            print('Pinned current observational match archive checked against completed fixtures.')
+        except (ValueError, KeyError, OSError, RuntimeError, TypeError, subprocess.SubprocessError) as exc:
             # Only audited static messages from the archive validator are safe.
             import traceback
             locations=[f'{Path(frame.filename).name}:{frame.lineno}' for frame in traceback.extract_tb(exc.__traceback__) if Path(frame.filename).name in ('archive_reports.py','game_state_math.py','opponent_exploit_math.py')]
+            blocked['OPPONENT_EXPLOIT']='Current completed-fixture positional shot or appearance evidence incomplete; older cutoff prohibited'
             print('Pinned historical match archive unavailable or failed coverage checks; no substitute inserted. '+type(exc).__name__+' at '+' -> '.join(locations))
+        if args.history_directory is not None:
+            reports['GAME_STATE']=load_game_state(args.history_directory,bootstrap,fixtures,plan['target_gameweek'])
+            blocked.pop('GAME_STATE',None)
+            print('Owned game-state archive reconciled against current official fixture scores and timelines.')
+        # Reuse the original joint reference-chip planner on the verified forecast.
+        from video_studio.chip_strategy import build_chip_plan
+        timing=build_chip_plan(bootstrap,view)
+        if timing['forecast_sha256']!=receipt['forecast_sha256'] or timing['gameweek']!=plan['target_gameweek']:
+            raise ValueError('Chip timing forecast provenance mismatch')
+        reports['CHIP_STRATEGY']['reference_timing']=timing
+        print('Original Colab reference-chip schedule calculated from verified canonical forecast.')
+        point_history=historical_points(bootstrap,fixtures,plan['target_gameweek'],fetch)
         bindings = bind_model(plan, bootstrap, fixtures, view, receipt, reports=reports,
-                              blocked=blocked, observations=observations, shot_maps=maps)
+                              blocked=blocked, observations=observations, shot_maps=maps, point_history=point_history)
         bindings['speech_roster'] = {'elements': [{k: p.get(k) for k in ('id','first_name','second_name','web_name')} for p in bootstrap['elements']],
-                                     'teams': [{k: t.get(k) for k in ('short_name','name')} for t in bootstrap['teams']]}
+                                     'teams': [{k: t.get(k) for k in ('id','short_name','name')} for t in bootstrap['teams']]}
         if args.require_ranked_reports:
             issues=coverage_issues(bindings)
             if issues:

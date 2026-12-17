@@ -4,6 +4,7 @@ import re
 import html
 
 from video_studio import episode_inputs
+from video_studio.speech_text import clean_spoken, require_speech_only, INLINE_CUE, CUE_START, decorative_prefix
 
 TITLES = {
     'INTRO & HOOK': 'intro',
@@ -62,29 +63,23 @@ BLOCKS.update({'animation style':'ANIMATION','animation direction':'ANIMATION',
                'layout':'GRAPHICS','production settings':'GRAPHICS',
                'sound effects':'GRAPHICS','music':'GRAPHICS','duration':'TIMING',
                'camera movement':'ANIMATION','narration text':'SCRIPT',
-               'spoken text':'SCRIPT','voice-over script':'SCRIPT'})
+               'spoken text':'SCRIPT','voice-over script':'SCRIPT',
+               'sfx':'GRAPHICS','b-roll':'GRAPHICS','b roll':'GRAPHICS',
+               'editor notes':'GRAPHICS','production notes':'GRAPHICS',
+               'render instructions':'GRAPHICS','on screen text':'GRAPHICS'})
 LABELS = '|'.join(re.escape(k) for k in sorted(BLOCKS, key=len, reverse=True))
 LABEL = re.compile(r'^\s*(?:#{1,6}\s*)?(?:[-•]\s*)?(?:\*\*|__)?(' + LABELS +
                    r')(?:\*\*|__)?\s*(?::\s*(?:\*\*|__)?\s*(.*)|\s*)$', re.I)
 
 
 def spoken_plain(text):
-    """Strip presentation syntax, not the speaker's words or numerical values."""
-    text = html.unescape(text)
-    text = re.sub(r'!\[[^\]]*\]\([^)]*\)', '', text)
-    text = re.sub(r'\[([^\]]+)\]\((?:https?://)[^)]*\)', r'\1', text)
-    text = re.sub(r'(?m)^\s*(?:[-•]\s+|#{1,6}\s+)', '', text)
-    text = re.sub(r'(?<!\w)(?:\*\*|__|\*)(?=\S)|(?<=\S)(?:\*\*|__|\*)(?!\w)', '', text)
-    text = re.sub(r'[\x60]+', '', text)
-    # Unpaired asterisks from pasted Markdown are not words.
-    text = text.replace('*','')
-    return text.strip()
+    return require_speech_only(clean_spoken(text))
 
 
 def label_line(line):
     # Icons/emoji, Markdown headings, emphasis and an optional descriptive
     # parenthesis are common in pasted production scripts.
-    clean = re.sub(r'^\s*(?:#{1,6}\s*)?(?:[-•]\s*)?', '', line)
+    clean = re.sub(r'^\s*(?:>\s*)?(?:#{1,6}\s*)?(?:[-•]\s*)?', '', line)
     clean = re.sub(r'^[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F\s]+', '', clean)
     clean = re.sub(r'^(\*\*|__)([^*_\n]+?)\1(?=\s|:|$)', r'\2', clean)
     clean = re.sub(r'^[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F\s]+', '', clean)
@@ -137,6 +132,7 @@ def heading(line, headings):
 def logical_lines(text):
     """Restore explicit structure when a single-line input flattens the paste."""
     text = html.unescape(text).replace('\r\n', '\n').replace('\r', '\n').replace('\ufeff', '')
+    text = re.sub(r'(?i)<br\s*/?>', '\n', text)
     titles = '|'.join(re.escape(t).replace('–', '[-–—]') for t in TITLES)
     flattened = '\n' not in text.strip()
     if flattened:
@@ -144,6 +140,9 @@ def logical_lines(text):
                       r')\s*(?:' + titles + r')(?=[\s*_\]:]|$))', '\n', text)
         text = re.sub(r'(?i)[ \t]+(?=(?:\*\*|__)?(?:' + LABELS +
                       r')(?:\*\*|__)?\s*:)', '\n', text)
+    # Marked inline labels also occur in multiline rich-text pastes.
+    text = re.sub(r'(?i)[ \t]+(?=(?:\*\*|__)(?:' + LABELS + r')(?:\*\*|__)?\s*:)', '\n', text)
+    text = re.sub(r'(?i)(?<=[.!?])[ \t]+(?=(?:' + LABELS + r')\s*:)', '\n', text)
     return text.splitlines()
 
 
@@ -170,6 +169,21 @@ def parse_master_script(text):
             continue
         if not line.strip() or re.fullmatch(r'\s*(?:---+|___+|\*\*\*+|\x60{3,}(?:\w+)?)\s*', line):
             continue
+        if current is not None and re.fullmatch(r'\s*[\[(]?' + RANGE + r'[\])]?\s*', line.strip().strip('*_# '), re.I):
+            sections[current].setdefault('TIMING', []).append(line.strip().strip('*_# '))
+            block = 'ANIMATION'
+            continue
+        if current is not None:
+            cues = INLINE_CUE.findall(line)
+            if cues:
+                sections[current].setdefault('ANIMATION', []).extend(cues)
+                line = INLINE_CUE.sub('', line).strip()
+                if not line:
+                    # A standalone bracketed cue starts a production block;
+                    # inline cues within narration do not change the block.
+                    block = 'GRAPHICS'
+                    sections[current].setdefault(block, []).extend(cues)
+                    continue
         label = re.fullmatch(r'\s*(?:#{1,6}\s*)?\[([^]]+)\]\s*', line)
         inline = LABEL.match(line) or LABEL.match(label_line(line))
         if not inline:
@@ -197,6 +211,10 @@ def parse_master_script(text):
                 sections[current].setdefault(block, []).append(inline[2])
         elif re.fullmatch(r'\s*[\[(]?' + RANGE + r'[\])]?\s*', line.strip().strip('*_# '), re.I):
             sections[current].setdefault('TIMING', []).append(line.strip().strip('*_# '))
+            block = 'ANIMATION'
+        elif CUE_START.match(decorative_prefix(line)):
+            block = 'ANIMATION'
+            sections[current].setdefault(block, []).append(line)
         elif production_heading(line):
             block = production_heading(line)
             sections[current].setdefault(block, []).append(line)

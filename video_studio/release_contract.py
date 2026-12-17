@@ -6,7 +6,7 @@ asset bytes. A renderer or a passed unit test cannot declare editorial review.
 import hashlib
 import json
 from pathlib import Path
-from video_studio.episode_boards import TITLES, scene_panels, FIELDS, ranked_rows
+from video_studio.episode_boards import TITLES, scene_panels, FIELDS, OPTIONAL_FIELDS, ranked_rows
 
 REVIEW_FLAGS=('script_statistics_match','scene_directions_match','player_kits_match',
               'visual_layout_passed','ryan_audio_and_timing_passed')
@@ -41,7 +41,7 @@ def release_blockers(episode,bindings,approval):
                 problems.append('Required verified scene evidence is missing')
             if panel['type']=='report' and panel['source'] in FIELDS:
                 rows=ranked_rows(panel['data'])
-                if not rows or any(row.get(field) is None for row in rows for field,_,_ in FIELDS[panel['source']]):
+                if not rows or any(row.get(field) is None for row in rows for field,_,_ in FIELDS[panel['source']] if field not in OPTIONAL_FIELDS.get(panel['source'],set())):
                     problems.append('Displayed report contains unavailable statistics')
             if panel['type']=='report' and panel['source']=='CHIP_STRATEGY':
                 if not panel['data'].get('wildcard') or not panel['data'].get('free_hit'):

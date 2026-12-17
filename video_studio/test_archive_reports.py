@@ -51,6 +51,19 @@ class ArchiveReportsTests(unittest.TestCase):
         args=self.data();args[2][0]['finished']=False
         with self.assertRaises(ValueError):build_archive_reports(*args)
 
+    def test_provisional_observed_round_uses_exact_completed_fixtures(self):
+        doc,boot,fixtures,batches=self.data()
+        fixtures[0]['finished']=False
+        fixtures[0]['finished_provisional']=True
+        period={'target_gameweek':2,'gameweek':1,'provisional':True,'fixtures':fixtures}
+        reports,_,_=build_archive_reports(doc,boot,fixtures,batches,observed_period=period)
+        self.assertEqual(reports['GAME_STATE']['verified_fixture_count'],2)
+        self.assertTrue(reports['GAME_STATE']['observed_period']['provisional'])
+        self.assertNotIn('settled_gameweeks',reports['GAME_STATE'])
+        batches[1]['shots']=[r for r in batches[1]['shots'] if r['match_id']!='1']
+        with self.assertRaisesRegex(ValueError,'Incomplete verified shot or appearance coverage'):
+            build_archive_reports(doc,boot,fixtures,batches,observed_period=period)
+
     def test_provider_naive_utc_matches_only_exact_official_kickoff(self):
         args=self.data()
         for row in args[3][1]['matches']:

@@ -103,3 +103,30 @@ Fade to a pitch."""
         self.assertEqual(out['directions']['animation'],'Fade to a pitch.')
         with self.assertRaisesRegex(ValueError,'explicit Narration'):
             parse_master_script('INTRO\nWords mixed with instructions.\nAnimation: Fade.')
+
+    def test_multiline_mixed_paste_keeps_words_and_directions_separate(self):
+        s = """## 1. INTRO & HOOK
+🎙️ **Narration:** Is it time to sell **Isak**?
+- Buy _Calvert-Lewin_ — he's priced at £6.4m.
+*** 
+[00:05]
+- Show the player card.
+**NARRATION:** He gained -4 points. [Cut to table] Let's look ahead.
+**Animation:** Reveal the graph. **Narration:** Keep your transfer flexible.
+Our target is GW16–21. Graphics: Two-column board.
+Narration: That's the plan."""
+        out=parse_section(parse_master_script(s)['intro'])
+        self.assertEqual(out['script'],"Is it time to sell Isak?\nBuy Calvert-Lewin, he's priced at £6.4m.\nHe gained -4 points.  Let's look ahead.\nKeep your transfer flexible.\nOur target is GW16–21.\nThat's the plan.")
+        self.assertIn('Cut to table',out['directions']['animation'])
+        self.assertIn('Show the player card',out['directions']['animation'])
+        self.assertIn('Two-column board',out['directions']['graphics'])
+        self.assertIn('00:05',out['directions']['timing'])
+
+    def test_all_twelve_chapters_exclude_markup_and_instructions(self):
+        s='\n'.join(f'## {i}. {title}\n**NARRATION:** **Exact** words {i}.\n---\n**Animation:** Show the board.\n**Graphics:** Render cards.' for i,title in enumerate(TITLES,1))
+        output=require_locked_sections(parse_master_script(s))
+        for i,section in enumerate(output.values(),1):
+            part=parse_section(section)
+            self.assertEqual(part['script'],f'Exact words {i}.')
+            self.assertEqual(part['directions']['animation'],'Show the board.')
+            self.assertEqual(part['directions']['graphics'],'Render cards.')

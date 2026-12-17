@@ -7,6 +7,8 @@ No script, audio, PNG or video is written to a public Actions artifact.
 import argparse
 import asyncio
 import hashlib
+import html
+import unicodedata
 import json
 import math
 import os
@@ -14,14 +16,60 @@ from pathlib import Path
 import re
 import subprocess
 
-from video_studio.episode_boards import BoardRenderer, scene_panels
+from video_studio.episode_boards import BoardRenderer, scene_panels, TITLES, FIELDS, OPTIONAL_FIELDS, ranked_rows
 from video_studio.media_packager import assemble, probe, stream, duration, run
 from video_studio.narration_settings import narration_contract
 from video_studio.voice_runtime import prepare_voice_review
-from video_studio.release_contract import require_release,review_identity
+from video_studio.speech_text import require_speech_only
+from video_studio.speech_sync import ranked_focus_stages
+from video_studio.release_contract import require_release,review_identity,digest_json
+
+
+def renderer_revision():
+    """Bind draft delivery to Studio production code, not unrelated repo commits."""
+    root=Path(__file__).resolve().parent
+    return digest_json({p.name:hashlib.sha256(p.read_bytes()).hexdigest()
+                        for p in sorted(root.glob('*.py')) if not p.name.startswith('test_')})
+
+
+def verify_scene_coverage(episode, plans):
+    """Reject a nominally complete episode containing placeholder/missing rows."""
+    if tuple(episode['script_order'])!=tuple(TITLES) or [p['section'] for p in plans]!=list(TITLES):
+        raise ValueError('Locked twelve chapter coverage incomplete')
+    for plan in plans:
+        for panel in plan['panels']:
+            if panel['type']=='unavailable':
+                raise ValueError('Required verified scene evidence missing')
+            if panel['type']=='report' and panel['source'] in FIELDS:
+                rows=ranked_rows(panel['data'])
+                if len(rows)!=16 or any(
+                    (not isinstance(row.get(field),(int,float)) or isinstance(row.get(field),bool)
+                    or not math.isfinite(row[field]))
+                    for row in rows for field,_,_ in FIELDS[panel['source']]
+                    if not (field in OPTIONAL_FIELDS.get(panel['source'],set()) and row.get(field) is None)):
+                    raise ValueError('Ranked board lacks sixteen complete verified rows')
+
+
+def boundary_audit(spoken, cues):
+    """Compare Ryan's returned word boundaries to the actual normalized input.
+
+    This detects dropped/reordered speech input, not human listening approval.
+    No text is exposed in receipts or logs.
+    """
+    def normalize(text):
+        return ''.join(ch for ch in unicodedata.normalize('NFKC',html.unescape(text)).casefold()
+                       if ch.isalnum())
+    expected=normalize(spoken)
+    actual=normalize(' '.join(c['text'] for c in cues))
+    starts=[c['start'] for c in cues]
+    ordered=all(a<=b for a,b in zip(starts,starts[1:]))
+    return {'normalized_input_characters':len(expected),'boundary_characters':len(actual),
+            'exact_normalized_text_match':bool(expected) and expected==actual,
+            'ordered_boundaries':ordered}
 
 
 async def speech(text, settings, target):
+    require_speech_only(text)
     import edge_tts
     if settings['voice']!='en-GB-RyanNeural':
         raise ValueError('Unapproved narrator')
@@ -91,17 +139,24 @@ def stage_times(seconds,fps,animate):
     return [(i/n,(edges[i+1]-edges[i])/fps) for i in range(n)]+[(1.,(frames-moving)/fps)]
 
 
-def encode_scene(renderer, section, panels, audio, directory, seconds):
+def encode_scene(renderer, section, panels, audio, directory, seconds, *, cues=None, roster=None, sync_audit=None):
     directory.mkdir(parents=True,exist_ok=False)
     fps=renderer.profile['fps']
     lengths=intervals(seconds,len(panels),fps)
-    manifest=[];n=0
+    manifest=[];n=0;offset=0.
     for panel,length in zip(panels,lengths):
-        for progress,hold in stage_times(length,fps,panel['type'] in ('player','report','shot_heatmap','next6_fixtures','transfer_market')):
+        if cues is not None and panel['type']=='report' and panel.get('source') in FIELDS:
+            stages,focus=ranked_focus_stages(ranked_rows(panel['data']),cues,roster or {},start=offset,seconds=length,fps=fps)
+            if sync_audit is not None:sync_audit.append({'source':panel['source'],**focus})
+            visual_stages=[({**panel,'active_rank':rank},1.,hold) for rank,hold in stages]
+        else:
+            visual_stages=[(panel,p,hold) for p,hold in stage_times(length,fps,panel['type'] in ('intro_player','player','report','shot_heatmap','next6_fixtures','transfer_market'))]
+        for visual,progress,hold in visual_stages:
             if hold<=0:continue
             frame=directory/f'frame-{n:05d}.png';n+=1
-            renderer.render(section,panel,progress).save(frame,format='PNG')
+            renderer.render(section,visual,progress).save(frame,format='PNG')
             manifest.extend([f"file '{frame.name}'",f'duration {hold:.9f}'])
+        offset+=length
     manifest.append(f"file '{frame.name}'")
     listing=directory/'frames.txt';listing.write_text('\n'.join(manifest)+'\n')
     result=directory/'scene.mp4'
@@ -122,6 +177,18 @@ def encode_scene(renderer, section, panels, audio, directory, seconds):
     return result
 
 
+def prepare_all_speech(episode,bindings,plans,*,final=False):
+    """Validate every chapter's narration before requesting any audio."""
+    prepared={}
+    for plan in plans:
+        section=plan['section']
+        ids=[panel['row']['player_id'] for panel in plan['panels'] if panel['type'] in ('player','intro_player')]
+        item=episode['sections'][section]
+        prepared[section]=prepare_voice_review(item['script'],bindings['speech_roster'],ids,draft=not final)
+        require_speech_only(prepared[section][0])
+    return prepared
+
+
 def render_episode(episode,bindings,work,design,media_root,*,speak=speech,approval=None):
     final=episode['render_profile']['name']=='final'
     if final:require_release(episode,bindings,approval)
@@ -129,28 +196,42 @@ def render_episode(episode,bindings,work,design,media_root,*,speak=speech,approv
     work.mkdir(parents=True,exist_ok=False)
     renderer=BoardRenderer(episode,bindings,design,Path(media_root)/'1.png')
     plans=scene_panels(episode,bindings)
+    verify_scene_coverage(episode,plans)
+    prepared_speech=prepare_all_speech(episode,bindings,plans,final=final)
+    print('Studio narration preflight completed for all twelve chapters.',flush=True)
     clips=[];audit=[];body_clock=0.
     for i,plan in enumerate(plans):
         section=plan['section'];item=episode['sections'][section]
         audio=work/f'voice-{i:02d}.mp3'
-        ids=[panel['row']['player_id'] for panel in plan['panels'] if panel['type']=='player']
-        spoken, voice_review=prepare_voice_review(item['script'],bindings['speech_roster'],ids,draft=not final)
+        spoken, voice_review=prepared_speech[section]
         if not voice_review['validation_passed']:
             print(f"::warning::Studio draft scene {i+1}: pronunciation review required ({voice_review['unresolved_count']} unresolved tokens); not approved for final release.",flush=True)
         cues=asyncio.run(speak(spoken,item['narration'],audio))
         measured=duration(probe(audio))
         if not cues or any(c['start']<0 or c['start']>measured+.25 for c in cues):
             raise ValueError('Speech timing outside audio')
+        comparison=boundary_audit(spoken,cues)
+        if not comparison['ordered_boundaries']:
+            raise ValueError('Narration word boundaries out of order')
+        if not comparison['exact_normalized_text_match']:
+            if final:raise ValueError('Ryan word boundaries do not reproduce normalized speech input')
+            print(f'::warning::Studio scene {i+1}: Ryan text boundary comparison requires listening review.',flush=True)
         desired=requested_window(item['directions'])
         seconds=max(measured,.1)
         if desired is not None:
             seconds=max(seconds,desired[1]-desired[0])
         if i==len(plans)-1:seconds=max(seconds,measured+6)
-        clip=encode_scene(renderer,section,plan['panels'],audio,work/f'scene-{i:02d}',seconds)
+        sync=[]
+        clip=encode_scene(renderer,section,plan['panels'],audio,work/f'scene-{i:02d}',seconds,
+            cues=cues,roster=bindings['speech_roster'],sync_audit=sync)
         actual=duration(probe(clip))
         audit.append({'section':section,'speech_seconds':measured,'scene_seconds':actual,
                       'word_boundary_count':len(cues),'requested_window':desired,
-                      'voice_review':voice_review,
+                      'source_narration_sha256':hashlib.sha256(item['script'].encode('utf-8')).hexdigest(),
+                      'tts_input_sha256':hashlib.sha256(spoken.encode('utf-8')).hexdigest(),
+                      'tts_boundaries_sha256':digest_json(cues),
+                      'audio_sha256':hashlib.sha256(audio.read_bytes()).hexdigest(),
+                      'voice_review':voice_review,'boundary_audit':comparison,'ranked_focus_audit':sync,
                       'body_start':body_clock,'panel_count':len(plan['panels']),
                       'unresolved_directions':list(item['unresolved'])})
         clips.append(clip);body_clock+=actual+.5
@@ -162,6 +243,7 @@ def render_episode(episode,bindings,work,design,media_root,*,speak=speech,approv
         digest=hashlib.file_digest(handle,'sha256').hexdigest()
     report.update({'sha256':digest,
         'scenes':audit,'identity':review_identity(episode,bindings),
+        'renderer_revision':renderer_revision(),
         'status':'final_rendered_not_published' if final else 'draft_rendered_not_published'})
     (work/'render-receipt.json').write_text(json.dumps(report,indent=2,allow_nan=False))
     return report
@@ -200,6 +282,16 @@ def main():
         print(safe_failure_summary(exc), flush=True)
         raise SystemExit('Studio render failed or production blocked. No upload attempted.') from None
     print(f"Native {episode['render_profile']['name']} MP4 assembled and decoded successfully: {len(report['scenes'])} narrated scenes.")
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as summary:
+            summary.write('\n## Studio media receipt (automated checks only)\n\n')
+            summary.write('| Chapter | Panels | Audio seconds | Boundary match | Pronunciation | Unresolved cues |\n')
+            summary.write('|---|---:|---:|---|---|---:|\n')
+            for scene in report['scenes']:
+                summary.write(f"| {TITLES[scene['section']]} | {scene['panel_count']} | {scene['speech_seconds']:.1f} | "
+                    f"{'Match' if scene['boundary_audit']['exact_normalized_text_match'] else 'Review'} | "
+                    f"{'Pass' if scene['voice_review']['validation_passed'] else 'Review'} | {len(scene['unresolved_directions'])} |\n")
+            summary.write('\nThis receipt is not independent visual or listening approval.\n')
     print('No unpublished media was uploaded to public Actions artifacts.')
 
 
