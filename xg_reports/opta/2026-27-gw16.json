@@ -1,0 +1,78 @@
+{
+  "season": "2026-27",
+  "gameweek": 16,
+  "as_of": "2026-12-17T19:42:00Z",
+  "source": "User-supplied Opta article; not independently verified",
+  "matches": [
+    {
+      "home": "BRE",
+      "away": "NEW",
+      "home_win": 0.496,
+      "draw": 0.254,
+      "away_win": 0.25
+    },
+    {
+      "home": "BOU",
+      "away": "COV",
+      "home_win": 0.609,
+      "draw": 0.206,
+      "away_win": 0.185
+    },
+    {
+      "home": "LEE",
+      "away": "FUL",
+      "home_win": 0.539,
+      "draw": 0.236,
+      "away_win": 0.225
+    },
+    {
+      "home": "MCI",
+      "away": "HUL",
+      "home_win": 0.631,
+      "draw": 0.196,
+      "away_win": 0.173
+    },
+    {
+      "home": "LIV",
+      "away": "TOT",
+      "home_win": 0.531,
+      "draw": 0.24,
+      "away_win": 0.229
+    },
+    {
+      "home": "BHA",
+      "away": "IPS",
+      "home_win": 0.667,
+      "draw": null,
+      "away_win": null
+    },
+    {
+      "home": "NFO",
+      "away": "EVE",
+      "home_win": 0.442,
+      "draw": 0.269,
+      "away_win": 0.289
+    },
+    {
+      "home": "SUN",
+      "away": "CRY",
+      "home_win": 0.455,
+      "draw": 0.269,
+      "away_win": 0.276
+    },
+    {
+      "home": "ARS",
+      "away": "MUN",
+      "home_win": 0.706,
+      "draw": 0.167,
+      "away_win": 0.127
+    },
+    {
+      "home": "CHE",
+      "away": "AVL",
+      "home_win": 0.438,
+      "draw": 0.268,
+      "away_win": 0.294
+    }
+  ]
+}
