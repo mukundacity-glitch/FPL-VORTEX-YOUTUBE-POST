@@ -28,6 +28,9 @@ class Contracts(unittest.TestCase):
                  "matches":[{"home":"MCI","away":"HUL","home_win":.631,"draw":.196,"away_win":.173}]}
         r=opta_rows(payload,p,datetime(2026,12,17,20,tzinfo=timezone.utc))
         self.assertAlmostEqual(r[0]["gap"]*100,21.3)
+        payload["matches"][0]["draw"]=None
+        payload["matches"][0]["away_win"]=None
+        self.assertAlmostEqual(opta_rows(payload,p,datetime(2026,12,17,20,tzinfo=timezone.utc))[0]["gap"]*100,21.3)
         payload["matches"][0]["away_win"]=.5
         with self.assertRaises(ValueError):
             opta_rows(payload,p,datetime(2026,12,17,20,tzinfo=timezone.utc))

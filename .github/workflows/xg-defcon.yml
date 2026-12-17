@@ -58,6 +58,11 @@ jobs:
         env:
           FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
         run: python _forecast_consumer/consumer/current.py --output "$RUNNER_TEMP/current-edition"
+      - name: Read fresh observed club xG (not research forecasts)
+        if: steps.gate.outputs.run == 'true'
+        env:
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
+        run: python xg_reports/club_observations.py --catalog _forecast_consumer/consumer/consumer.json --output "$RUNNER_TEMP/club-observations.json"
       - name: Install report dependencies
         if: steps.gate.outputs.run == 'true'
         run: |

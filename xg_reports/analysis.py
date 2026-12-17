@@ -84,10 +84,15 @@ def team_observations(data,team,home):
             "last5_gc":sum(r[3] for r in all_rows[:5]) if len(all_rows)>=5 else None,
             "season_cs":sum(r[3]==0 for r in all_rows),"season_matches":len(all_rows)}
 
-def make_plan(doc,boot,fixtures):
+def make_plan(doc,boot,fixtures,club_xg=None):
     gw=doc["metadata"]["start_gameweek"]
     teams={t["id"]:t for t in boot["teams"]}
     data=observed(fixtures,teams,gw)
+    club_xg=club_xg or {}
+    def evidence(team,home):
+        result=team_observations(data,team,home)
+        result.update(club_xg.get((team,home),{"venue_xg":None,"venue_xgc":None}))
+        return result
     if len(teams)!=20:
         raise ValueError("Expected all 20 clubs")
     sides=[]; totals=defaultdict(lambda:{"goals":0.0,"cs":0.0,"matches":0})
@@ -108,8 +113,8 @@ def make_plan(doc,boot,fixtures):
                     "home":home,"goals":goals,"cs":cs,"win":valid_number(r[side+"_win_probability"],0,1),
                     "attack_fdr":valid_number(r["attack_fdr_"+side],1,5),
                     "defence_fdr":valid_number(r["defence_fdr_"+side],1,5),
-                    "own_observed":team_observations(data,t,home),
-                    "opponent_observed":team_observations(data,o,not home)})
+                    "own_observed":evidence(t,home),
+                    "opponent_observed":evidence(o,not home)})
     if not sides:
         raise ValueError("No resolved forecast fixtures")
     by_team=defaultdict(lambda:{"goals":0.0,"cs":0.0,"fixtures":[]})
@@ -164,12 +169,13 @@ def opta_rows(payload, plan, now):
         if key not in expected or key in seen:
             raise ValueError("Opta fixture identity mismatch")
         seen.add(key)
-        vals=[valid_number(r[k],0,1) for k in ("home_win","draw","away_win")]
-        if abs(sum(vals)-1)>0.002:
-            raise ValueError("Opta probabilities do not sum to one")
+        home=valid_number(r["home_win"],0,1)
+        known=[valid_number(r[k],0,1) for k in ("draw","away_win") if r.get(k) is not None]
+        if home+sum(known)>1.002 or (len(known)==2 and abs(home+sum(known)-1)>0.002):
+            raise ValueError("Opta probability totals invalid")
         s=expected[key]
-        result.append({"home":key[0],"away":key[1],"opta":vals[0],"vortex":s["win"],"gap":vals[0]-s["win"],
-                       "source":payload["source"]})
+        result.append({"home":key[0],"away":key[1],"opta":home,"vortex":s["win"],"gap":home-s["win"],
+                       "opta_draw":r.get("draw"),"opta_away_win":r.get("away_win"),"source":payload["source"]})
     if seen!=set(expected):
         raise ValueError("Opta fixture coverage incomplete")
     return sorted(result,key=lambda r:-abs(r["gap"]))
@@ -227,7 +233,15 @@ def generate(n,output,edition):
     now=datetime.now(timezone.utc)
     boot=n.fpl_bootstrap(); fixtures=n.fpl_fixtures()
     doc,receipt=load_edition(edition,boot,fixtures,now)
-    p=make_plan(doc,boot,fixtures)
+    from club_observations import verified_venue_xg
+    try:
+        club_xg=verified_venue_xg(edition.parent/"club-observations.json",fixtures,
+                                   doc["metadata"]["season"],doc["metadata"]["start_gameweek"],now)
+        xg_source="MY-FPL-DATA observed match xG; matched to settled FPL scores"
+    except (ValueError,KeyError,TypeError,OSError) as exc:
+        club_xg={}
+        xg_source="Observed venue xG unavailable: "+type(exc).__name__
+    p=make_plan(doc,boot,fixtures,club_xg)
     try:
         comparison,source=load_opta(p,now)
     except (ValueError,KeyError,TypeError,OSError) as exc:
@@ -262,12 +276,13 @@ def generate(n,output,edition):
          source[:115]],
         f"GW{gw}: biggest home-win forecast gap is {comparison[0]['home']} vs {comparison[0]['away']} ({comparison[0]['gap']*100:+.1f} pp)." if comparison
         else f"GW{gw}: VORTEX forecasts are current; Opta comparison is unavailable. No external forecast has been substituted.")
-    add("ATTACKING TARGETS",[("CLUB / FIXTURE",330),("TEAM xG",225),("OPP VEN GC",245),("OPP L5 GC",230)],
-        [(s["team"]+" "+s["opponent"],value(s["goals"]),value(s["opponent_observed"]["venue_gc"]),
-          value(s["opponent_observed"]["last5_gc"],".0f")) for s in side_a[:10]],
-        ["xG = projected team goals, not observed xG. GC = goals conceded.",
-         "Opponent venue GC per match; L5 GC = total last five settled matches.",
-         "Rows ranked per fixture; team summary includes doubles."],
+    add("ATTACKING TARGETS",[("CLUB / FIXTURE",280),("PROJ xG",175),("OWN xG",175),("OPP xGC",175),("OPP L5 GC",225)],
+        [(s["team"]+" "+s["opponent"],value(s["goals"]),value(s["own_observed"]["venue_xg"]),
+          value(s["opponent_observed"]["venue_xgc"]),value(s["opponent_observed"]["last5_gc"],".0f")) for s in side_a[:10]],
+        ["PROJ xG = predicted team goals; OWN xG and OPP xGC = observed venue averages.",
+         "L5 GC = goals conceded in opponent's last five settled matches.",
+         "Rows ranked per fixture; team summary includes doubles.",
+         xg_source],
         f"GW{gw} attack: {side_a[0]['team']} vs {side_a[0]['opponent']} leads fixture xG ({side_a[0]['goals']:.2f}).")
     add("PLAYER TARGETS",[("PLAYER / CLUB",340),("PRICE",135),("xPTS",145),("xMINS",145),("xGI/90",135),("OWN%",130)],
         [(r["name"]+" "+r["team"],f'£{r["price"]:.1f}',value(r["xpts"],".1f"),value(r["xmins"],".0f"),
@@ -276,12 +291,12 @@ def generate(n,output,edition):
          "OWN% = overall ownership, not effective ownership.",
          "£m; available players with at least 60 projected minutes only."],
         f"GW{gw}: {captain['name']} leads eligible players with {captain['xpts']:.1f} xPts and {captain['xmins']:.0f} xMins.")
-    add("DEFENSIVE TARGETS",[("CLUB / FIXTURE",330),("CS CHANCE",225),("OWN VEN GC",245),("OPP VEN GF",230)],
+    add("DEFENSIVE TARGETS",[("CLUB / FIXTURE",280),("CS CHANCE",190),("OWN GC",175),("OWN xGC",190),("OPP GF",195)],
         [(s["team"]+" "+s["opponent"],f'{s["cs"]:.1%}',value(s["own_observed"]["venue_gc"]),
-          value(s["opponent_observed"]["venue_gf"])) for s in side_d[:10]],
+          value(s["own_observed"]["venue_xgc"]),value(s["opponent_observed"]["venue_gf"])) for s in side_d[:10]],
         ["CS = per-fixture clean-sheet probability. GC/GF = actual goals per game.",
-         "Venue observations use only settled official results.",
-         "DEFCON remains separately covered in the existing DEFCON report."],
+         "Observed xGC = venue average; DEFCON is covered in its own report.",
+         xg_source],
         f"GW{gw}: {side_d[0]['team']} leads fixture clean-sheet probability ({side_d[0]['cs']:.1%}).")
     add("FINAL VERDICT",[("TARGET / HORIZON",480),("GOALS / EXPECTED CS",550)],
         [(r["team"]+f" GW{gw}-{p['end']}",f'{r["goals"]:.2f} / {r["cs"]:.2f}') for r in p["longterm"][:8]]
@@ -303,7 +318,7 @@ def generate(n,output,edition):
         (out/f"Analysis {i}.txt").write_text(text+"\n",encoding="utf-8")
     metadata={"gameweek":gw,"season":season,"forecast_sha256":receipt["forecast_sha256"],
               "engine_commit":receipt["engine_commit"],"calculated_at":receipt["calculated_at"],
-              "scope":receipt["scope"],"opta_source":source,"opta_available":bool(comparison),
+              "scope":receipt["scope"],"observed_xg_source":xg_source,"opta_source":source,"opta_available":bool(comparison),
               "opta_comparison":comparison,"team_fixtures":p["sides"],"players":p["players"][:20],
               "longterm":p["longterm"],"captain":captain,"balanced":balance,"publication":"private draft only"}
     (out/"metadata.json").write_text(json.dumps(metadata,indent=2,allow_nan=False)+"\n")
