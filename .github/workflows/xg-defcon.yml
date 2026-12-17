@@ -26,6 +26,12 @@ jobs:
           python-version: '3.11'
       - run: python -m unittest discover -s xg_reports/tests -v
       - run: python -m compileall -q xg_reports
+      - name: Install dependencies for exact notebook and graphic smoke tests
+        run: python -m pip install -r xg_reports/requirements.txt
+      - name: Execute imported notebook cells and render all three sample boards
+        env:
+          XG_RENDER_SMOKE: '1'
+        run: python -m unittest discover -s xg_reports/tests -p 'test_render*.py' -v
   reports:
     needs: contracts
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -68,8 +74,6 @@ jobs:
         run: |
           python -m pip install -r xg_reports/requirements.txt
           python -m playwright install --with-deps chromium
-          sudo apt-get update
-          sudo apt-get install -y rclone
       - name: Restore repository-independent public data cache
         if: steps.gate.outputs.run == 'true'
         uses: actions/cache@v4
@@ -78,7 +82,7 @@ jobs:
           key: xg-analytics-cache-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             xg-analytics-cache-v1-${{ runner.os }}-
-      - name: Render eight existing reports and six new analysis boards
+      - name: Render eight existing reports and three new analysis boards
         if: steps.gate.outputs.run == 'true'
         env:
           FOTMOB_API_KEY: ${{ secrets.FOTMOB_API_KEY }}

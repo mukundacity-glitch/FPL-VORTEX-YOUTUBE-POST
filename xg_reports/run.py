@@ -88,12 +88,23 @@ def main(output, edition):
         if tuple(n.REPORT_NAMES)!=REPORTS:
             raise ValueError("Unexpected report inventory")
         results=n.run_all(force=True)
+        if not isinstance(results,dict):
+            raise RuntimeError("Original notebook returned no current results")
         failures=[name for name in REPORTS if results.get(name) is None]
         if failures:
             raise RuntimeError("Original reports not current: "+", ".join(failures))
         for name in REPORTS:
             validate_report(output/name, n.OUTPUT_SIZE)
         generate(n, output, edition)
+        for i in range(1,4):
+            from PIL import Image
+            with Image.open(output/"GW_TARGETS"/f"Analysis {i}.png") as picture:
+                if picture.size!=n.OUTPUT_SIZE:
+                    raise ValueError("Analysis resolution mismatch")
+                picture.verify()
+            text=(output/"GW_TARGETS"/f"Analysis {i}.txt").read_text().strip()
+            if n.x_len(text)>280 or len(re.findall(r"(?<!\w)#\w+",text))!=3:
+                raise ValueError("Analysis caption invalid")
         summary={"status":"ready","reports":list(REPORTS)+["GW_TARGETS"],
                  "checked_utc":datetime.now(timezone.utc).isoformat(),
                  "source_sha256":SOURCE_HASH,"publication":"private Drive output only"}

@@ -229,6 +229,100 @@ def render(n,title,subtitle,columns,rows,notes,footer):
     n._footer(d,footer)
     return im
 
+def table(n,d,columns,rows,top,height):
+    widths=[w for _,w in columns]
+    if sum(widths)!=1030 or not rows or any(len(r)!=len(columns) for r in rows):
+        raise ValueError("Invalid compact table")
+    x=25
+    d.rounded_rectangle((25,top,1055,top+57),radius=6,fill=NAVY)
+    for (label,w) in columns:
+        n._txt(d,label,x+5,top+18,w-10,24,"white",True,"center",minimum=16)
+        x+=w
+    rh=(height-57)/len(rows)
+    for i,row in enumerate(rows):
+        y=top+57+i*rh
+        d.rectangle((25,y,1055,y+rh-2),fill="#F0F5F8" if i%2 else "#FFFFFF")
+        x=25
+        for j,(cell,w) in enumerate(zip(row,widths)):
+            n._txt(d,str(cell),x+6,y+rh/2-16,w-12,29,NAVY if j==0 else GREEN,True,
+                   "left" if j==0 else "center",minimum=18)
+            x+=w
+        d.line((25,y+rh-2,1055,y+rh-2),fill="#CBD5E1")
+
+def heading(n,d,text,y):
+    n._txt(d,text,25,y,1030,34,NAVY,True,"left",minimum=23)
+
+def notes(n,d,lines,y):
+    for i,line in enumerate(lines):
+        n._txt(d,line,25,y+i*43,1030,25,MUTED,False,"left",minimum=17)
+
+def write_board(n,out,i,im,caption,rows,gw):
+    n._portrait_save(im,out/f"Analysis {i}.png",{"data":rows})
+    text=n.human_caption(caption,["FPL",f"FPLGW{gw}","FPLVORTEX"])
+    if n.x_len(text)>280 or len(re.findall(r"(?<!\w)#\w+",text))!=3:
+        raise ValueError("Analysis caption violates X contract")
+    (out/f"Analysis {i}.txt").write_text(text+"\n",encoding="utf-8")
+
+def render_boards(n,out,p,receipt,comparison,source,xg_source):
+    gw=p["gw"]; season=p["season"]; t=p["teams"]; captain=p["players"][0]
+    short=lambda team_id:t[team_id]["short_name"]
+    side_a=sorted(p["sides"],key=lambda s:(-s["goals"],s["fixture_id"],s["team_id"]))
+    side_d=sorted(p["sides"],key=lambda s:(-s["cs"],s["fixture_id"],s["team_id"]))
+    best_a=short(p["attack"][0]);best_d=short(p["defence"][0]);balance=short(p["balanced"])
+    sub=f"Premier League {season} | GW{gw} | Pre-deadline estimates"
+    footer=["VORTEX live forecast draft • official FPL observations",
+            "Forecast "+receipt["calculated_at"][:16].replace("T"," ")+" UTC",
+            "Predictions are not guarantees. Ownership is not EO."]
+    out.mkdir(parents=True,exist_ok=True)
+    # Analysis 1: attacking and defensive evidence in one readable native 4K board.
+    im,d=n._portrait("TEAM TARGETS",sub)
+    heading(n,d,"ATTACK | PROJECTED GOALS",250)
+    ca=[("CLUB / FIXTURE",290),("PROJ xG",185),("OWN xG",185),("OPP xGC",185),("OPP L5 GC",185)]
+    ra=[(s["team"]+" "+s["opponent"],value(s["goals"]),value(s["own_observed"]["venue_xg"]),
+         value(s["opponent_observed"]["venue_xgc"]),value(s["opponent_observed"]["last5_gc"],".0f")) for s in side_a[:6]]
+    table(n,d,ca,ra,303,600)
+    heading(n,d,"DEFENCE | CLEAN SHEET PROBABILITY",934)
+    cd=[("CLUB / FIXTURE",290),("CS%",185),("OWN GC",185),("OWN xGC",185),("OPP GF",185)]
+    rd=[(s["team"]+" "+s["opponent"],f'{s["cs"]:.1%}',value(s["own_observed"]["venue_gc"]),
+         value(s["own_observed"]["venue_xgc"]),value(s["opponent_observed"]["venue_gf"])) for s in side_d[:6]]
+    table(n,d,cd,rd,987,565)
+    notes(n,d,[f"Balanced target: {balance} | Attack: {best_a} | Defence: {best_d}",
+       "Observed xG/xGC and GF/GC are venue averages; L5 GC is total.",xg_source],1583)
+    n._footer(d,footer)
+    write_board(n,out,1,im,f"GW{gw}: {balance} is the balanced target. {best_a} leads team projected goals; {best_d} leads expected clean sheets. Data-led targets, not guarantees.",{"attack":ra,"defence":rd},gw)
+    # Analysis 2: top eligible player estimates, no independent-model substitution.
+    im,d=n._portrait("PLAYER TARGETS",sub)
+    heading(n,d,"CAPTAINCY & AVAILABLE PLAYERS",250)
+    n._txt(d,f'{captain["name"]}  |  {captain["xpts"]:.2f} xPts  |  {captain["xmins"]:.0f} xMins',
+           25,308,1030,40,GREEN,True,"left",minimum=26)
+    cp=[("PLAYER / CLUB",310),("£M",125),("xPTS",160),("xMINS",150),("xGI/90",150),("OWN%",135)]
+    rp=[(r["name"]+" "+r["team"],f'{r["price"]:.1f}',value(r["xpts"],".2f"),value(r["xmins"],".0f"),
+          value(r["xgi90"]),value(r["ownership"],".1f")) for r in p["players"][:10]]
+    table(n,d,cp,rp,389,1070)
+    notes(n,d,["VORTEX xPts/xMins; official observed season xGI/90 and ownership.",
+       "Available players with at least 60 projected minutes; no flagged-player override.",
+       f"Top eligible captain candidate: {captain['name']}. Check deadline news."],1495)
+    n._footer(d,footer)
+    write_board(n,out,2,im,f"GW{gw}: {captain['name']} leads eligible VORTEX player projections with {captain['xpts']:.2f} xPts. Availability, minutes and underlying threat matter.",rp,gw)
+    # Analysis 3: model disagreement, not proof of accuracy; no stale external feed.
+    im,d=n._portrait("MODEL COMPARISON",sub)
+    heading(n,d,"HOME WIN PROBABILITY | OPTA VS VORTEX",250)
+    cc=[("FIXTURE",325),("OPTA",230),("VORTEX",235),("GAP PP",240)]
+    rc=[(r["home"]+" v "+r["away"],f'{r["opta"]:.1%}',f'{r["vortex"]:.1%}',f'{r["gap"]*100:+.1f}') for r in comparison]
+    if not rc:
+        rc=[("Current Opta","N/A","N/A","N/A")]
+    table(n,d,cc,rc,303,990 if comparison else 230)
+    largest=comparison[0] if comparison else None
+    heading(n,d,"GW VERDICT",1330 if comparison else 600)
+    y=1384 if comparison else 660
+    notes(n,d,[f"Balanced: {balance} | Attack: {best_a} | Defence: {best_d}",
+       f"Captain candidate: {captain['name']}",
+       (f"Largest gap: {largest['home']} v {largest['away']} ({largest['gap']*100:+.1f} pp)." if largest else "No verified current Opta comparison."),
+       "Gap = Opta minus VORTEX, percentage points; not an accuracy ranking.",
+       source[:105]],y)
+    n._footer(d,footer)
+    write_board(n,out,3,im,(f"GW{gw}: largest home-win forecast disagreement is {largest['home']} vs {largest['away']} ({largest['gap']*100:+.1f} pp). Model disagreement is not proof of accuracy." if largest else f"GW{gw}: current VORTEX forecasts; Opta data unavailable. No external prediction has been substituted."),rc,gw)
+
 def generate(n,output,edition):
     now=datetime.now(timezone.utc)
     boot=n.fpl_bootstrap(); fixtures=n.fpl_fixtures()
@@ -245,82 +339,16 @@ def generate(n,output,edition):
     try:
         comparison,source=load_opta(p,now)
     except (ValueError,KeyError,TypeError,OSError) as exc:
-        # Comparison is explicitly absent, never invented or silently replaced.
         comparison=[];source="Opta comparison unavailable: "+type(exc).__name__
-    gw=p["gw"]; season=p["season"]; t=p["teams"]; captain=p["players"][0]
-    short=lambda team_id:t[team_id]["short_name"]
-    side_a=sorted(p["sides"],key=lambda s:(-s["goals"],s["fixture_id"],s["team_id"]))
-    side_d=sorted(p["sides"],key=lambda s:(-s["cs"],s["fixture_id"],s["team_id"]))
-    by=p["by_team"]
-    best_a=short(p["attack"][0]); best_d=short(p["defence"][0]); balance=short(p["balanced"])
-    long=p["longterm"][0]["team"] if p["longterm"] else "N/A"
-    sub=f"Premier League {season} | FPL GW{gw} | Forecasts, not results"
-    footer=["VORTEX verified live forecast draft • official FPL observed scores",
-            "Not guaranteed returns; not an Opta or official FPL prediction.",
-            "Forecast: "+receipt["calculated_at"][:16].replace("T"," ")+" UTC"]
-    boards=[]
-    def add(title,columns,rows,notes,caption):
-        boards.append((title,columns,rows,notes,caption))
-    add("GAMEWEEK TARGETS",[("DECISION",505),("TARGET",525)],
-        [("Balanced team",balance),("Most expected goals",best_a),("Most expected clean sheets",best_d),
-         ("Top projected captain",captain["name"]),("Five-GW attack",long)],
-        ["Balanced = lowest combined attacking and defensive rank.",
-         "Team totals include all confirmed fixtures; doubles sum expected returns.",
-         "Captain ranking uses available players with at least 60 projected minutes."],
-        f"GW{gw} targets: {balance} balanced, {best_a} attack, {best_d} defence. {captain['name']} leads eligible VORTEX xPts.")
-    add("MODEL COMPARISON",[("FIXTURE",340),("OPTA H WIN",225),("VORTEX H WIN",240),("GAP PP",225)],
-        [(r["home"]+" v "+r["away"],f'{r["opta"]:.1%}',f'{r["vortex"]:.1%}',f'{r["gap"]*100:+.1f}') for r in comparison]
-        if comparison else [("Current Opta","N/A","N/A","N/A")],
-        ["Home-win probability; gap = Opta minus VORTEX in percentage points.",
-         "Forecast disagreement is not evidence of model accuracy.",
-         source[:115]],
-        f"GW{gw}: biggest home-win forecast gap is {comparison[0]['home']} vs {comparison[0]['away']} ({comparison[0]['gap']*100:+.1f} pp)." if comparison
-        else f"GW{gw}: VORTEX forecasts are current; Opta comparison is unavailable. No external forecast has been substituted.")
-    add("ATTACKING TARGETS",[("CLUB / FIXTURE",280),("PROJ xG",175),("OWN xG",175),("OPP xGC",175),("OPP L5 GC",225)],
-        [(s["team"]+" "+s["opponent"],value(s["goals"]),value(s["own_observed"]["venue_xg"]),
-          value(s["opponent_observed"]["venue_xgc"]),value(s["opponent_observed"]["last5_gc"],".0f")) for s in side_a[:10]],
-        ["PROJ xG = predicted team goals; OWN xG and OPP xGC = observed venue averages.",
-         "L5 GC = goals conceded in opponent's last five settled matches.",
-         "Rows ranked per fixture; team summary includes doubles.",
-         xg_source],
-        f"GW{gw} attack: {side_a[0]['team']} vs {side_a[0]['opponent']} leads fixture xG ({side_a[0]['goals']:.2f}).")
-    add("PLAYER TARGETS",[("PLAYER / CLUB",340),("PRICE",135),("xPTS",145),("xMINS",145),("xGI/90",135),("OWN%",130)],
-        [(r["name"]+" "+r["team"],f'£{r["price"]:.1f}',value(r["xpts"],".1f"),value(r["xmins"],".0f"),
-          value(r["xgi90"]),value(r["ownership"],".1f")) for r in p["players"][:10]],
-        ["xPts/xMins: verified VORTEX edition. xGI/90: official season observations.",
-         "OWN% = overall ownership, not effective ownership.",
-         "£m; available players with at least 60 projected minutes only."],
-        f"GW{gw}: {captain['name']} leads eligible players with {captain['xpts']:.1f} xPts and {captain['xmins']:.0f} xMins.")
-    add("DEFENSIVE TARGETS",[("CLUB / FIXTURE",280),("CS CHANCE",190),("OWN GC",175),("OWN xGC",190),("OPP GF",195)],
-        [(s["team"]+" "+s["opponent"],f'{s["cs"]:.1%}',value(s["own_observed"]["venue_gc"]),
-          value(s["own_observed"]["venue_xgc"]),value(s["opponent_observed"]["venue_gf"])) for s in side_d[:10]],
-        ["CS = per-fixture clean-sheet probability. GC/GF = actual goals per game.",
-         "Observed xGC = venue average; DEFCON is covered in its own report.",
-         xg_source],
-        f"GW{gw}: {side_d[0]['team']} leads fixture clean-sheet probability ({side_d[0]['cs']:.1%}).")
-    add("FINAL VERDICT",[("TARGET / HORIZON",480),("GOALS / EXPECTED CS",550)],
-        [(r["team"]+f" GW{gw}-{p['end']}",f'{r["goals"]:.2f} / {r["cs"]:.2f}') for r in p["longterm"][:8]]
-        or [("Long-term schedule pending","N/A")],
-        [f"Captain: {captain['name']} | Balanced: {balance} | GW attack: {best_a}",
-         f"GW defence: {best_d} | Longer-term attack: {long}",
-         "Five-GW figures are sums; incomplete schedules are excluded.",
-         (f"Biggest model gap: {comparison[0]['home']} {comparison[0]['gap']*100:+.1f} pp" if comparison else "No current Opta gap available.")],
-        f"GW{gw} verdict: {balance} balanced, {captain['name']} captain, {long} longer-term attack. Forecasts, not guarantees.")
-    out=output/"GW_TARGETS";out.mkdir(exist_ok=True)
+    out=output/"GW_TARGETS"
     n.load_fonts(output/"_assets"/"fonts")
-    for i,(title,columns,rows,notes,caption) in enumerate(boards,1):
-        image=render(n,title,sub,columns,rows,notes,footer)
-        path=out/f"Analysis {i}.png"
-        n._portrait_save(image,path,{"data":rows,"columns":[c[0] for c in columns]})
-        text=n.human_caption(caption,["FPL",f"FPLGW{gw}","FPLVORTEX"])
-        if len(text)>280 or len(re.findall(r"(?<!\w)#\w+",text))!=3:
-            raise ValueError("Analysis caption violates X contract")
-        (out/f"Analysis {i}.txt").write_text(text+"\n",encoding="utf-8")
-    metadata={"gameweek":gw,"season":season,"forecast_sha256":receipt["forecast_sha256"],
+    render_boards(n,out,p,receipt,comparison,source,xg_source)
+    metadata={"gameweek":p["gw"],"season":p["season"],"forecast_sha256":receipt["forecast_sha256"],
               "engine_commit":receipt["engine_commit"],"calculated_at":receipt["calculated_at"],
               "scope":receipt["scope"],"observed_xg_source":xg_source,"opta_source":source,"opta_available":bool(comparison),
               "opta_comparison":comparison,"team_fixtures":p["sides"],"players":p["players"][:20],
-              "longterm":p["longterm"],"captain":captain,"balanced":balance,"publication":"private draft only"}
+              "captain":p["players"][0],"balanced":p["teams"][p["balanced"]]["short_name"],
+              "publication":"private draft only"}
     (out/"metadata.json").write_text(json.dumps(metadata,indent=2,allow_nan=False)+"\n")
-    (out/"status.json").write_text(json.dumps({"current":True,"gameweek":gw,"analyses":6,
+    (out/"status.json").write_text(json.dumps({"current":True,"gameweek":p["gw"],"analyses":3,
              "opta_available":bool(comparison)},indent=2)+"\n")
