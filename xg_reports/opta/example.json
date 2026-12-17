@@ -1,0 +1,15 @@
+{
+  "season": "YYYY-YY",
+  "gameweek": 1,
+  "as_of": "YYYY-MM-DDTHH:MM:SSZ",
+  "source": "Authorised provider URL or attribution",
+  "matches": [
+    {
+      "home": "ARS",
+      "away": "MCI",
+      "home_win": 0.4,
+      "draw": 0.3,
+      "away_win": 0.3
+    }
+  ]
+}

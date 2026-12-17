@@ -1,114 +1,105 @@
 name: XG-DEFCON
-run-name: "XG-DEFCON • ${{ github.event_name == 'pull_request' && 'offline checks' || 'private YouTube draft' }}"
-
+run-name: FPL VORTEX • nine Drive analytics reports
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '17 11 * * *'
   pull_request:
     paths:
       - '.github/workflows/xg-defcon.yml'
-      - 'xg_defcon_pipeline.py'
-      - 'xg_defcon_shorts.py'
-      - 'tests/test_xg_defcon*.py'
-
+      - 'xg_reports/**'
 permissions:
   contents: read
-
 concurrency:
-  # Keep the existing manual queue identity across rollout; PR checks use a separate queue.
-  group: ${{ github.event_name == 'pull_request' && format('xg-defcon-qa-{0}', github.ref) || 'fpl-vortex-xg-defcon-public' }}
+  group: xg-reports-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
   cancel-in-progress: false
-
 jobs:
-  offline-contracts:
-    if: github.event_name == 'pull_request'
+  contracts:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-      - run: python -m unittest discover -s tests -p 'test_xg_defcon*.py' -v
-
-  xg-defcon:
-    name: Create private xG + DEFCON + GAME_STATE draft
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+          python-version: '3.11'
+      - run: python -m unittest discover -s xg_reports/tests -v
+      - run: python -m compileall -q xg_reports
+  reports:
+    needs: contracts
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
-    env:
-      XG_DEFCON_ROOT: /tmp/fpl-vortex-xg-defcon-${{ github.run_id }}
-      PYTHONUNBUFFERED: "1"
-
+    timeout-minutes: 120
     steps:
-      - name: Checkout only the current repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-
-      - name: Install media and Drive tools
-        shell: bash
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: xg_reports/requirements.txt
+      - name: Check next official FPL deadline
+        id: gate
+        run: python xg_reports/run.py gate
+      - name: Read current canonical forecast consumer (read only)
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: main
+          token: ${{ secrets.FPL_DATA_READ_TOKEN }}
+          path: _forecast_consumer
+          persist-credentials: false
+          sparse-checkout: consumer
+      - name: Download and validate current forecast edition
+        if: steps.gate.outputs.run == 'true'
+        env:
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
+        run: python _forecast_consumer/consumer/current.py --output "$RUNNER_TEMP/current-edition"
+      - name: Install report dependencies
+        if: steps.gate.outputs.run == 'true'
         run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg rclone
-          python -m pip install --upgrade pip
-          python -m pip install \
-            "numpy>=1.26,<3" \
-            "pandas>=2.2,<3" \
-            "requests>=2.32,<3" \
-            "matplotlib>=3.9,<4" \
-            "Pillow>=10.4,<13" \
-            "edge-tts==7.2.8" \
-            "ipython>=8.27,<10" \
-            "playwright==1.55.0" \
-            "google-api-python-client>=2.147,<3" \
-            "google-auth>=2.35,<3" \
-            "google-auth-httplib2>=0.2,<1"
+          python -m pip install -r xg_reports/requirements.txt
           python -m playwright install --with-deps chromium
-
-      - name: Test horizontal 16:9 media and narration contract
-        shell: bash
-        run: python -m unittest discover -s tests -p 'test_xg_defcon*.py' -v
-
-      - name: Restore hash-pinned notebook and archived data; generate approved 16:9 media
-        shell: bash
+          sudo apt-get update
+          sudo apt-get install -y rclone
+      - name: Restore repository-independent public data cache
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/xg-output/_assets
+          key: xg-analytics-cache-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            xg-analytics-cache-v1-${{ runner.os }}-
+      - name: Render eight existing reports and six new analysis boards
+        if: steps.gate.outputs.run == 'true'
+        env:
+          FOTMOB_API_KEY: ${{ secrets.FOTMOB_API_KEY }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          BIGBALLS_API_KEY: ${{ secrets.BIGBALLS_API_KEY }}
+          PLAYER_ELO_API_KEY: ${{ secrets.PLAYER_ELO_API_KEY }}
+          OPTA_FORECAST_URL: ${{ vars.OPTA_FORECAST_URL }}
+        run: python xg_reports/run.py generate --output "$RUNNER_TEMP/xg-output" --edition "$RUNNER_TEMP/current-edition"
+      - name: Save and independently check reports in existing Drive folders
+        if: steps.gate.outputs.run == 'true'
         env:
           GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
           GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
           GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
-        run: |
-          set -euo pipefail
-          GITHUB_STEP_SUMMARY=/dev/null python xg_defcon_pipeline.py prepare >/dev/null 2>&1 || { echo "::error::Could not prepare approved production inputs."; exit 1; }
-
-      - name: Execute xG DEFCON and GAME_STATE source (no OAuth credentials)
-        shell: bash
-        run: |
-          set -euo pipefail
-          GITHUB_STEP_SUMMARY=/dev/null python xg_defcon_pipeline.py execute >/dev/null 2>&1 || { echo "::error::Source notebook or required report checks failed."; exit 1; }
-
-      - name: Render 16:9 FPL analysis video with British narration and Creative Claw audio
-        shell: bash
-        run: |
-          set -euo pipefail
-          GITHUB_STEP_SUMMARY=/dev/null python xg_defcon_shorts.py >/dev/null 2>&1 || { echo "::error::Video rendering or final media checks failed."; exit 1; }
-
-      - name: Upload and independently verify an unscheduled private YouTube draft
-        shell: bash
-        env:
-          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
-          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
-          YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
-          YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
-          YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
-          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
-        run: |
-          set -euo pipefail
-          GITHUB_STEP_SUMMARY=/dev/null python xg_defcon_pipeline.py publish >/dev/null 2>&1 || { echo "::error::Private draft not confirmed. Check the configured channel in YouTube Studio before retrying an upload."; exit 1; }
-          echo "Private draft verified on the configured channel. Nothing was scheduled."
+        run: python xg_reports/drive.py "$RUNNER_TEMP/xg-output"
+      - name: Preserve report evidence (no cached inputs or credentials)
+        if: always() && steps.gate.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: xg-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/xg-output/*/*.png
+            ${{ runner.temp }}/xg-output/*/*.txt
+            ${{ runner.temp }}/xg-output/*/*.json
+            ${{ runner.temp }}/xg-output/*/*.csv
+            ${{ runner.temp }}/xg-output/*.json
+            !${{ runner.temp }}/xg-output/_assets/**
+          if-no-files-found: warn
+          retention-days: 3
