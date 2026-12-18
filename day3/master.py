@@ -65,10 +65,14 @@ def validate_edition(doc, bootstrap, fixtures, gw, *, now=None):
     year = min(int(e["deadline_time"][:4]) for e in events.values())
     deadline = instant(events[gw]["deadline_time"])
     cutoff, calculated = instant(doc["cutoff"]), instant(doc["calculated_at"])
-    if (doc["schema"] != "day1-live-forecast-v1" or doc["model"] != "original"
-            or doc["master_source_commit"] != MASTER_COMMIT or doc["selected_player_model"] != MODEL
+    hub = (doc["schema"] == "hub-inputs-v1" and doc["forecast_recomputed"] is False
+           and len(doc.get("hub_digest","")) == 64 and len(doc["master_source_commit"]) == 40)
+    local = (doc["schema"] == "day1-live-forecast-v1" and doc["forecast_recomputed"] is True
+             and doc["master_source_commit"] == MASTER_COMMIT)
+    if (not (hub or local) or doc["model"] != "original"
+            or doc["selected_player_model"] != MODEL
             or doc["consumer_scope"] != "day1_research_estimates"
-            or doc["forecast_recomputed"] is not True or doc["production_enabled"] is not False
+            or doc["production_enabled"] is not False
             or doc["season"] != f"{year}-{(year+1)%100:02d}" or doc["start_gameweek"] != gw
             or doc["through_gameweek"] != 38 or instant(doc["deadline"]) != deadline
             or not cutoff <= calculated <= now < deadline

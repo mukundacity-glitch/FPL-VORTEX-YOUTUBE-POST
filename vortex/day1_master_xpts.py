@@ -226,7 +226,7 @@ def verify_master_checkout(directory, receipt):
     directory = Path(directory).resolve()
     root = directory.parents[1]
     expected = root / "exports" / "topic3_current"
-    if directory != expected:
+    if directory not in (expected,root/"exports"/"metrics_current"):
         raise ValueError("Unexpected master export path")
     def git(*args):
         try:
@@ -244,7 +244,7 @@ def verify_master_checkout(directory, receipt):
     for key in ("run_id","run_attempt"):
         if not re.fullmatch(r"[1-9][0-9]*",str(receipt[key])):
             raise ValueError("Invalid master run identity")
-    paths=["exports/topic3_current/receipt.json","exports/topic3_current/current-predictions.json.gz"]
+    paths=[f"exports/{directory.name}/{name}" for name in ("receipt.json","current-predictions.json.gz")]
     git("ls-files","--error-unmatch","--",*paths)
     if git("status","--porcelain","--",*paths):
         raise ValueError("Master export working tree changed")
@@ -252,7 +252,9 @@ def verify_master_checkout(directory, receipt):
     if not publications[0] or publications[0]!=publications[1]:
         raise ValueError("Master receipt and forecast were not published together")
     publication=publications[0]
-    if git("show","-s","--format=%s",publication)!="Archive selected FPL forecast and settled evaluation [skip ci]":
+    subject = ("Publish provisional FPL metrics [skip ci]" if directory.name == "metrics_current"
+               else "Archive selected FPL forecast and settled evaluation [skip ci]")
+    if git("show","-s","--format=%s",publication)!=subject:
         raise ValueError("Master export was not published by the expected archive workflow")
     if git("show","-s","--format=%ae",publication)!="41898282+github-actions[bot]@users.noreply.github.com":
         raise ValueError("Unexpected master export commit author")
@@ -266,6 +268,9 @@ def stage_master(directory, output, target_gw):
     """Read one checked-out master export commit, verify run and official identity."""
     from vortex.day1_preflight import fetch_json
     directory,output = Path(directory),Path(output)
+    metrics = directory.with_name("metrics_current")
+    if directory.name == "topic3_current" and (metrics/"receipt.json").is_file():
+        directory = metrics
     receipt = json.loads((directory/"receipt.json").read_bytes())
     with gzip.open(directory/"current-predictions.json.gz","rb") as stream:
         raw = stream.read(MAX_FORECAST_BYTES+1)

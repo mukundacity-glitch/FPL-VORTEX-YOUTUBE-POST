@@ -1,4 +1,4 @@
-"""Local V3 predictions and FDR display values from one checked episode."""
+"""Hub-first V3 predictions and FDR display values from one checked episode."""
 from functools import partial
 from pathlib import Path
 import hashlib
@@ -14,19 +14,23 @@ from .ratings import canonical_team_projection, load_fixture_ratings
 
 def compute(directory):
     root = Path(directory)
-    captured = capture_observations()
-    source = captured["official"]
-    prepared = stage4b.run(history_cache=root/"history", capture=lambda: captured)
-    doc = stage4c.run_live_pipeline(
-        history_cache=root/"history", prepare=lambda **_: prepared,
-        predict=partial(forecast.calculate_predictions, notebook=None))
-    doc.update(master_source_commit=MASTER_COMMIT, selected_player_model=MODEL,
-               consumer_scope="day1_research_estimates")
+    from hub_inputs import player_edition
+    from .model.ingestion.official_team_feed import coherent_pair, fetch
+    try:
+        first, second = coherent_pair(fetch)
+        boot, fixtures = json.loads(first[0]), json.loads(second[0])
+        doc, inputs = player_edition(boot, fixtures)
+        validate_edition(doc, boot, fixtures, doc["start_gameweek"])
+        source = dict(bootstrap=boot, official_fixtures=fixtures)
+        print("Verified MY-FPL-DATA input", doc["hub_digest"], flush=True)
+    except (OSError, ValueError, KeyError, TypeError, EOFError) as exc:
+        print("::warning::Hub unavailable or rejected. Using local V3:", type(exc).__name__)
+        doc, source, inputs = local_inputs(root)
     directory = root/"ratings"
     generate(directory, root/"cache", doc["start_gameweek"],
              validated_v3=partial(validate_edition, doc))
     os.environ["VORTEX_WC_FH_FDR_DIR"] = str(directory)
-    return (*bind(doc, source, prepared["model_inputs"]), source["official_fixtures"])
+    return (*bind(doc, source, inputs), source["official_fixtures"])
 
 
 def bind(doc, source, inputs):
@@ -51,3 +55,15 @@ def bind(doc, source, inputs):
                    forecast_sha256=hashlib.sha256(json.dumps(
                        result, sort_keys=True, allow_nan=False).encode()).hexdigest())
     return result, receipt, boot
+
+
+def local_inputs(root):
+    captured = capture_observations()
+    source = captured["official"]
+    prepared = stage4b.run(history_cache=root/"history", capture=lambda: captured)
+    doc = stage4c.run_live_pipeline(
+        history_cache=root/"history", prepare=lambda **_: prepared,
+        predict=partial(forecast.calculate_predictions, notebook=None))
+    doc.update(master_source_commit=MASTER_COMMIT, selected_player_model=MODEL,
+               consumer_scope="day1_research_estimates")
+    return doc, source, prepared["model_inputs"]
