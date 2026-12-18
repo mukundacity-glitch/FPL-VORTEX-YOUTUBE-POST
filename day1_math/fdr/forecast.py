@@ -1,4 +1,4 @@
-"""Exact FPL-FDR production forecast equations, copied at 732d3d0929bf0eeb0e7e2c83d01df85382d62fb9."""
+"""FPL-FDR equations with conditional score intervals."""
 from datetime import datetime
 import numpy as np
 from . import odds
@@ -24,6 +24,7 @@ def forecasts(boot, fixtures, base, state, calibration, report, evaluated, marke
             continue
         fid, gw, home, away = fixture['id'], fixture['event'], fixture['team_h'], fixture['team_a']
         weight, news_applied, market_status = 0., False, 'unavailable'
+        intervals = None
         if fixture.get('finished'):
             record = old.get(fid)
             if not record:
@@ -57,8 +58,10 @@ def forecasts(boot, fixtures, base, state, calibration, report, evaluated, marke
                     size = max(len(matrix), len(market_matrix))
                     matrix = (1 - weight) * np.pad(matrix, ((0,size-len(matrix)),)*2) + weight * np.pad(market_matrix, ((0,size-len(market_matrix)),)*2)
             values = summary(matrix)
+            from .uncertainty import score_intervals
+            intervals = score_intervals(matrix)
             stamp, status = source_stamp, 'current research forecast'
-            ledger[str(fid)] = {'as_of_utc': now.isoformat(), 'prediction': values, 'model_version': config['model_version'], 'market_weight': weight}
+            ledger[str(fid)] = {'as_of_utc': now.isoformat(), 'prediction': values, 'model_version': config['model_version'], 'market_weight': weight, 'score_intervals':intervals}
         for side, other, tid, oid, venue in (('home','away',home,away,'H'),('away','home',away,home,'A')):
             attack = band(values[side+'_xg'], config['probability']['attack_thresholds'])
             defence = band(values[side+'_cs'], config['probability']['defence_thresholds'])
@@ -75,10 +78,11 @@ def forecasts(boot, fixtures, base, state, calibration, report, evaluated, marke
                    'actual_goals_against': fixture.get('team_a_score' if venue == 'H' else 'team_h_score'),
                    'market_as_of_utc': market.get(fid,{}).get('as_of_utc') if weight else None,
                    'official_fdr': fixture.get('team_h_difficulty' if venue == 'H' else 'team_a_difficulty'),
-                   'uncertainty_status': 'No validated credible interval for retained incumbent',
+                   'score_interval':intervals[side] if intervals else None,
+                   'score_interval_level':intervals['level'] if intervals else None,
+                   'uncertainty_status': 'Conditional outcome interval; no validated parameter interval' if intervals else 'No original forecast interval',
                    'rest_status': 'Not applied: complete all-competition rest feed unavailable', 'travel_status': 'not available'}
             if not 0 <= row['cs_probability'] <= 1 or abs(row['win_probability'] + row['draw_probability'] + row['loss_probability'] - 1) > config['probability']['epsilon']:
                 raise ValueError('Forecast probability contract violated')
             rows.append(row)
     return rows, ledger
-
