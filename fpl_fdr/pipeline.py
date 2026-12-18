@@ -413,6 +413,9 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
                'odds_updated_utc':min((r['market_as_of_utc'] for r in rows if r.get('market_as_of_utc')), default=None),
                'market_fixtures_applied':len({r['fixture_id'] for r in rows if r.get('market_weight',0)>0}),
                'stale':any(f.stale for f in client.feeds.values()), 'warnings':warnings+client.errors, 'market_status':market_status}
+    if not snapshot:
+        from hub_inputs import team_inputs
+        payload["hub_inputs"] = team_inputs(boot, fixture_rows)
     from .market_board import build as build_market_board
     from .market_coverage import recover
     # Use the already retrieved raw market response: the incumbent's strict

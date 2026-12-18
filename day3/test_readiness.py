@@ -13,6 +13,7 @@ from day3 import live_evidence, readiness
 
 class ReadinessTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(os.environ, DAY3_ALLOW_PARTIAL="0"))
         now = datetime.now(timezone.utc)
         self.deadline = (now + timedelta(days=1)).isoformat()
         self.events = [{"id": 14, "deadline_time": (now - timedelta(days=1)).isoformat()},

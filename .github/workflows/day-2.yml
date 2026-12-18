@@ -92,7 +92,9 @@ jobs:
           repository: mukundacity-glitch/MY-FPL-DATA
           ref: main
           path: .day2-master-data
-          sparse-checkout: exports/topic3_current
+          sparse-checkout: |
+            exports/topic3_current
+            exports/metrics_current
           fetch-depth: 50
           persist-credentials: false
 
@@ -416,7 +418,9 @@ jobs:
           repository: mukundacity-glitch/MY-FPL-DATA
           ref: main
           path: .day2-master-data
-          sparse-checkout: exports/topic3_current
+          sparse-checkout: |
+            exports/topic3_current
+            exports/metrics_current
           fetch-depth: 50
           persist-credentials: false
       - name: Validate actual master export through Day 2 production consumer without publishing
