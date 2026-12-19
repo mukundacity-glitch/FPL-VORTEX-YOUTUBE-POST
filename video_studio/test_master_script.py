@@ -101,5 +101,41 @@ Fade to a pitch."""
         self.assertEqual(out['script'],'Welcome managers.')
         self.assertEqual(out['directions']['timing'],'00:00–00:25')
         self.assertEqual(out['directions']['animation'],'Fade to a pitch.')
-        with self.assertRaisesRegex(ValueError,'explicit Narration'):
-            parse_master_script('INTRO\nWords mixed with instructions.\nAnimation: Fade.')
+        mixed=parse_master_script('INTRO\nWords mixed with instructions.\nAnimation: Fade.')['intro']
+        self.assertEqual(parse_section(mixed)['script'],'Words mixed with instructions.')
+        self.assertEqual(parse_section(mixed)['directions']['animation'],'Fade.')
+
+
+class InlineCueStrippingTests(unittest.TestCase):
+    def test_inline_cues_are_never_spoken(self):
+        from video_studio.master_script import spoken_plain
+        raw = ('[Camera pushes in] Welcome back! (pause 2s) *Cut to chart* Salah (GW17, £12.5m) leads '
+               'with 3.2 xPts. [SFX: whoosh] #FF00AA {zoom in} (Animation: lion head reveal) Haaland *really* delivers.')
+        self.assertEqual(spoken_plain(raw),
+                         'Welcome back! Salah (GW17, £12.5m) leads with 3.2 xPts. Haaland really delivers.')
+
+    def test_labelled_script_block_strips_inline_cues(self):
+        from video_studio.master_script import parse_master_script
+        out = parse_master_script('## INTRO & HOOK\n**Animation:** Fade in\n**Script:** [Cut to logo] Hello Vortex. (beat) Let us go.\n')
+        self.assertIn('Hello Vortex. Let us go.', out['intro'])
+        self.assertNotIn('Cut to logo', out['intro'].split('[ANIMATION]')[-1].split('[SCRIPT]')[-1])
+
+
+class AnyFormatSpeechOnlyTests(unittest.TestCase):
+    def speak(self, body):
+        return parse_section(parse_master_script('## INTRO & HOOK\n' + body)['intro'])['script']
+
+    def test_unlabeled_cues_and_timestamps_are_not_spoken(self):
+        self.assertEqual(self.speak('0:00-0:08 Logo sting, neon glow\nWelcome back to Vortex.\nFade to black\nLet us dive in.\n'),
+                         'Welcome back to Vortex.\nLet us dive in.')
+
+    def test_speaker_labels_and_quotes(self):
+        self.assertEqual(self.speak('Visual: lion head reveal\nNarrator: "Welcome back."\nVO: Gameweek 17 is live.\nOn screen: title card\n'),
+                         'Welcome back.\nGameweek 17 is live.')
+
+    def test_one_line_animation_label_does_not_swallow_speech(self):
+        self.assertEqual(self.speak('Animation: fade in\nWelcome back.\nTransition: wipe left\n'), 'Welcome back.')
+
+    def test_real_sentences_starting_with_cue_words_are_kept(self):
+        raw = 'Zoom out and look at the bigger picture here.\nShow me the numbers, because they matter.'
+        self.assertEqual(self.speak(raw), raw)

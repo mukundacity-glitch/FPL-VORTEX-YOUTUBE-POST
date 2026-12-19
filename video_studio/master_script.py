@@ -63,14 +63,69 @@ BLOCKS.update({'animation style':'ANIMATION','animation direction':'ANIMATION',
                'sound effects':'GRAPHICS','music':'GRAPHICS','duration':'TIMING',
                'camera movement':'ANIMATION','narration text':'SCRIPT',
                'spoken text':'SCRIPT','voice-over script':'SCRIPT'})
+BLOCKS.update({'narrator': 'SCRIPT', 'vo': 'SCRIPT', 'v.o.': 'SCRIPT', 'host': 'SCRIPT',
+               'speaker': 'SCRIPT', 'voice': 'SCRIPT', 'dialogue': 'SCRIPT', 'said': 'SCRIPT'})
 LABELS = '|'.join(re.escape(k) for k in sorted(BLOCKS, key=len, reverse=True))
 LABEL = re.compile(r'^\s*(?:#{1,6}\s*)?(?:[-•]\s*)?(?:\*\*|__)?(' + LABELS +
                    r')(?:\*\*|__)?\s*(?::\s*(?:\*\*|__)?\s*(.*)|\s*)$', re.I)
 
 
+CUE_WORDS = (r'pause|beat|cut|cuts|zoom|pan|fade|wipe|swipe|dissolve|sfx|fx|whoosh|music|sound|'
+             r'animation|animate|camera|transition|visual|visuals|graphic|graphics|on[- ]screen|b-?roll|'
+             r'show|display|reveal|highlight|overlay|lower[- ]third|slide|scene|shot|text|logo|chart|'
+             r'cue|vo|voice|sting|stinger|flash|glow|shake|bounce|spin|silence')
+INLINE_CUE = re.compile(r'(?i)^\s*(?:' + CUE_WORDS + r')\b|^\s*\d+(?:\.\d+)?\s*(?:s|sec|secs|seconds?|ms)\s*$')
+
+
+def strip_inline_cues(text):
+    """Remove stage directions embedded inside spoken lines; never speak them."""
+    text = re.sub(r'\[[^\]\n]*\]', '', text)
+    text = re.sub(r'\{[^}\n]*\}', '', text)
+    text = re.sub(r'<[^>\n]{1,120}>', '', text)
+    text = re.sub(r'\(([^()\n]*)\)', lambda m: '' if INLINE_CUE.match(m[1]) else m[0], text)
+    text = re.sub(r'(?<![\w*])\*([^*\n]+)\*(?![\w*])', lambda m: '' if INLINE_CUE.match(m[1]) else m[0], text)
+    text = re.sub(r'(?<![\w&])#[0-9A-Fa-f]{6}\b|(?<!\w)0x[0-9A-Fa-f]{6}\b', '', text)
+    text = re.sub(r'[ \t]{2,}', ' ', text)
+    text = re.sub(r'[ \t]+([,.;:!?])', r'\1', text)
+    return re.sub(r'(?m)[ \t]+$', '', text)
+
+
+STRONG_CUE = re.compile(r'(?i)^(?:fade|cross-?fade|cuts?\s+(?:to|back)|match cut|zoom|pan\b|wipe|dissolve|transition|swipe|sfx|b-?roll|stinger?|sting\b|camera|overlay|lower[- ]third|title card|logo\b|whoosh|flash|glow|shake|bounce|push in|pull out|slow[- ]?mo|freeze frame|(?:text|chart|card|panel|graphic)\s+(?:appears|animates|pops|slides|builds|flips))')
+WEAK_CUE = re.compile(r'(?i)^(?:show|display|reveal|highlight|slide|music|sound|animate|animation|visual|graphic|text|cue|scene|beat|pause)\b')
+QUOTES = '"\u201c\u201d\u2018\u2019\''
+
+
+def direction_line(line):
+    """True for a whole line that is a production direction, not speech."""
+    t = re.sub(r'^\s*(?:>+\s*)?(?:[-•*]\s+)?', '', line).strip().strip('*_ ').strip()
+    if not t:
+        return False
+    if re.fullmatch(r'[\[({<].*[\])}>]', t):
+        return True
+    if re.fullmatch(r'(?:#[0-9A-Fa-f]{6}|0x[0-9A-Fa-f]{6})(?:\s*[,/]\s*(?:#[0-9A-Fa-f]{6}|0x[0-9A-Fa-f]{6}))*', t):
+        return True
+    if re.match(r'^\(?' + RANGE + r'\)?\s*(?:[-|:–—·]|\s)\s*\S', t) and not re.match(r'^\d{1,2}:\d{2}\s*(?:am|pm)\b', t, re.I):
+        return True
+    words = len(t.split())
+    ends = bool(re.search(r'[.!?]["\u201d\']?$', t))
+    if STRONG_CUE.match(t) and (not ends or words <= 6):
+        return True
+    if WEAK_CUE.match(t) and not ends and words <= 8:
+        return True
+    return False
+
+
+def unquote(line):
+    t = line.strip()
+    if len(t) > 1 and t[0] in QUOTES and t[-1] in QUOTES:
+        t = t[1:-1].strip()
+    return re.sub(r'^\s*>+\s?', '', t) if t.startswith('>') else t
+
+
 def spoken_plain(text):
-    """Strip presentation syntax, not the speaker's words or numerical values."""
-    text = html.unescape(text)
+    """Strip presentation syntax and embedded stage directions, not the speaker's words or numbers."""
+    text = strip_inline_cues(html.unescape(text))
+    text = '\n'.join(unquote(line) for line in text.split('\n') if not direction_line(line))
     text = re.sub(r'!\[[^\]]*\]\([^)]*\)', '', text)
     text = re.sub(r'\[([^\]]+)\]\((?:https?://)[^)]*\)', r'\1', text)
     text = re.sub(r'(?m)^\s*(?:[-•]\s+|#{1,6}\s+)', '', text)
@@ -195,14 +250,20 @@ def parse_master_script(text):
                 explicit_spoken.add(current)
             if inline and inline[2]:
                 sections[current].setdefault(block, []).append(inline[2])
+                if block != 'SCRIPT':
+                    block = 'SCRIPT'
         elif re.fullmatch(r'\s*[\[(]?' + RANGE + r'[\])]?\s*', line.strip().strip('*_# '), re.I):
             sections[current].setdefault('TIMING', []).append(line.strip().strip('*_# '))
+        elif block == 'SCRIPT' and re.match(r'^\s*[-•*]?\s*\(?' + RANGE + r'\)?\s*(?:[·|:–—-]|\s)\s*\S', line) and direction_line(line):
+            sections[current].setdefault('ANIMATION', []).append(line)
         elif production_heading(line):
             block = production_heading(line)
             sections[current].setdefault(block, []).append(line)
         elif label:
             block = 'GRAPHICS'
             sections[current].setdefault(block, []).append(line)
+        elif block == 'SCRIPT' and direction_line(line):
+            sections[current].setdefault('ANIMATION', []).append(line)
         else:
             sections[current].setdefault(block, []).append(line)
     if not sections:
@@ -215,8 +276,6 @@ def parse_master_script(text):
             continue
         if 'SCRIPT' in populated:
             populated['SCRIPT'] = spoken_plain(populated['SCRIPT'])
-        if populated.get('SCRIPT') and key not in explicit_spoken and any(name in populated for name in ('ANIMATION','GRAPHICS','TRANSITION','NARRATION')):
-            raise ScriptFormatError('Mixed production directions require an explicit Narration or Script label for spoken text.')
         if not populated.get('SCRIPT'):
             raise ScriptFormatError('A slide has directions but no spoken narration. Add Narration: before spoken words.')
         if set(populated) == {'SCRIPT'}:
