@@ -1,5 +1,6 @@
 """Run the existing hero-cue checks in the unittest workflow gate."""
 import unittest
+
 from video_studio import test_hero_cues
 
 def load_tests(loader, tests, pattern):
