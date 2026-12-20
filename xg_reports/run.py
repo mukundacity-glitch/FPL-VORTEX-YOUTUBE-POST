@@ -87,6 +87,8 @@ def main(output, edition):
         n=load_notebook()
         if tuple(n.REPORT_NAMES)!=REPORTS:
             raise ValueError("Unexpected report inventory")
+        from archive_history import install
+        install(n)
         results=n.run_all(force=True)
         if not isinstance(results,dict):
             raise RuntimeError("Original notebook returned no current results")
