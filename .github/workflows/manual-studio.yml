@@ -62,9 +62,7 @@ jobs:
           import sys
           from pathlib import Path
           from video_studio.master_script import parse_master_script, require_locked_sections, ScriptFormatError
-          from video_studio.episode_inputs import configured_manager_id, script_text
-          from video_studio.render_contract import prepare_sections
-          from video_studio.narration_settings import narration_contract
+          from video_studio.episode_inputs import configured_manager_id, prepare_validated_sections
 
           event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
           fresh = event.get("inputs", {}).get("master_script", "")
@@ -74,9 +72,7 @@ jobs:
           try:
               sections = require_locked_sections(parse_master_script(script))
               manager_id = configured_manager_id(os.environ)
-              for text in sections.values():
-                  script_text(text, manager_id)
-              prepare_sections(sections, os.environ["STUDIO_RENDER_PROFILE"], narration_contract())
+              prepare_validated_sections(sections, manager_id, os.environ["STUDIO_RENDER_PROFILE"])
           except ScriptFormatError as exc:
               sys.exit(str(exc))
           except ValueError:
