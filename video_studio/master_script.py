@@ -173,10 +173,26 @@ def normalize(text):
     return ' '.join(text.casefold().split())
 
 
+def ranged_heading(line, headings):
+    """Recognize a timed chapter heading and retain its visual note."""
+    titles = '|'.join(re.escape(title).replace(r'\-', '[-\u2013\u2014]') for title in TITLES)
+    duration = r'\(\s*\d+(?:\.\d+)?\s*(?:seconds?|secs?|s|minutes?|mins?|m)(?:\s*\d+\s*(?:seconds?|secs?|s))?\s*\)'
+    pattern = (r'\s*(' + TIME + r'\s*(?:[-\u2013\u2014]|to)\s*' + TIME
+               + r')\s*\|\s*(' + titles + r')\s*(?:' + duration
+               + r')?\s*(?:[-\u2013\u2014:]\s*(.+?))?\s*')
+    match = re.fullmatch(pattern, line, re.I)
+    if not match:
+        return None
+    return headings.get(normalize(match.group(2))), [match.group(1)], match.group(3)
+
 def heading(line, headings):
+    ranged = ranged_heading(line, headings)
+    if ranged:
+        return ranged[:2]
     candidate = line.strip().strip('*_# ')
     candidate = re.sub(r'^' + NUMBER, '', candidate, flags=re.I)
     candidate = re.sub(DURATION, '', candidate, flags=re.I)
+    candidate = re.sub(r'\s*\(\s*\d+(?:\.\d+)?\s*(?:s|m)(?:\s+\d+\s*s)?\s*\)\s*$', '', candidate, flags=re.I)
     timing = []
     def remove_time(match):
         timing.append(match.group(1))
@@ -186,6 +202,8 @@ def heading(line, headings):
                        remove_time, candidate, count=1, flags=re.I)
     candidate = re.sub(r'\s*[-|:–—]?\s*[\[(]?\s*(' + RANGE + r')\s*[\])]?\s*$',
                        remove_time, candidate, count=1, flags=re.I)
+    if timing:
+        candidate = candidate.lstrip('|').strip()
     return headings.get(normalize(candidate)), timing
 
 
@@ -194,13 +212,37 @@ def logical_lines(text):
     text = html.unescape(text).replace('\r\n', '\n').replace('\r', '\n').replace('\ufeff', '')
     titles = '|'.join(re.escape(t).replace('–', '[-–—]') for t in TITLES)
     flattened = '\n' not in text.strip()
+    timed_section = TIME + r'\s*(?:[-\u2013\u2014]|to)\s*' + TIME + r'\s*\|\s*(?:' + titles + r')'
     if flattened:
+        if re.search(timed_section, text, re.I):
+            text = re.sub(r'[ \t]*={3,}[ \t]*', '\n', text)
+            text = re.sub(r'(?i)[ \t]+(?=' + timed_section + r'(?=\s*(?:\(|$|animation\s*:|narration\s*:)))', '\n', text)
         text = re.sub(r'(?i)[ \t]+(?=(?:#{1,6}\s+|\*\*|\[|' + NUMBER +
                       r')\s*(?:' + titles + r')(?=[\s*_\]:]|$))', '\n', text)
         text = re.sub(r'(?i)(?<!\d\.)(?<!\d\))(?<![#*\]])[ \t]+(?=(?:' + titles + r')[ \t]+(?:\*\*|__)?(?:' + LABELS + r')(?:\*\*|__)?\s*:)', '\n', text)
         text = re.sub(r'(?i)[ \t]+(?=(?:\*\*|__)?(?:' + LABELS +
                       r')(?:\*\*|__)?\s*:)', '\n', text)
-    return text.splitlines()
+    lines = text.splitlines()
+    if not flattened:
+        for i, line in enumerate(lines):
+            if not re.fullmatch(r'\s*CHAPTERS\s*', line, re.I):
+                continue
+            j = i + 1
+            saw_entry = False
+            while j < len(lines):
+                item = lines[j].strip()
+                if not item or re.fullmatch(r'={3,}', item):
+                    j += 1
+                    continue
+                if re.fullmatch(TIME + r'\s+(?:' + titles + r')', item, re.I):
+                    saw_entry = True
+                    j += 1
+                    continue
+                break
+            if saw_entry and j < len(lines) and re.match(r'^\s*' + timed_section, lines[j], re.I):
+                lines = lines[:i] + lines[j:]
+            break
+    return lines
 
 
 TRAILER = re.compile(r"(?:(?<=\s)|^)(?:\d{1,2}\.\s+(?=[A-Z]{3})[A-Z0-9&/,'\u2013-]+(?:\s+[A-Z0-9&/,'\u2013-]+)+\b|DATA NOTES\b)")
@@ -239,8 +281,11 @@ def parse_master_script(text):
             block = 'SCRIPT'
             if timing:
                 sections[key].setdefault('TIMING', []).extend(timing)
+            ranged = ranged_heading(line, headings)
+            if ranged and ranged[2]:
+                sections[key].setdefault('GRAPHICS', []).append(ranged[2])
             continue
-        if not line.strip() or re.fullmatch(r'\s*(?:---+|___+|\*\*\*+|\x60{3,}(?:\w+)?)\s*', line):
+        if not line.strip() or re.fullmatch(r'\s*(?:={3,}|---+|___+|\*\*\*+|\x60{3,}(?:\w+)?)\s*', line):
             continue
         label = re.fullmatch(r'\s*(?:#{1,6}\s*)?\[([^]]+)\]\s*', line)
         inline = LABEL.match(line) or LABEL.match(label_line(line))

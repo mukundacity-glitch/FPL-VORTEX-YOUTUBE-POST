@@ -55,3 +55,16 @@ class SceneRoutingTests(unittest.TestCase):
         self.assertEqual(result['ambiguous_players'][0]['candidate_ids'], [1, 2])
         self.assertEqual(resolve_scene('intro', 'N.Jackson', roster=roster)['player_ids'], [1])
         self.assertEqual(resolve_scene('intro', 'I like rice.', roster=roster)['player_ids'], [])
+
+    def test_explicit_graphics_cues_route_without_changing_narration(self):
+        scripts = {'intro': 'Look at this.'}
+        cues = {'intro': 'Show FDR, then the wildcard strategy.'}
+        result = route_episode(scripts, self.fields, cues=cues)
+        self.assertEqual(result['scene_routes'][0]['data_sources'], ['NEXT6_XPTS', 'CHIP_STRATEGY'])
+        self.assertEqual(result['scene_routes'][0]['routing_basis'], 'cue_topic_match')
+        self.assertEqual(scripts['intro'], 'Look at this.')
+
+    def test_graphics_and_spoken_sources_are_combined_without_duplicates(self):
+        route = resolve_scene('intro', 'Top xG players.', cue_text='Show xG and fixture difficulty')
+        self.assertEqual(route['data_sources'], ['xG', 'NEXT6_XPTS'])
+        self.assertEqual(route['routing_basis'], 'script_and_cue_topic_match')

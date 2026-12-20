@@ -161,3 +161,27 @@ class AgentOutputPasteTests(unittest.TestCase):
 
     def test_plain_titles_pasted_as_one_line(self):
         self.check(' '.join(self.doc().split()))
+
+
+class TimedChapterDiscoveryTests(unittest.TestCase):
+    def doc(self):
+        outline = '\n'.join('00:00 ' + title for title in TITLES)
+        body = ('\n' + '=' * 72 + '\n').join(
+            f'00:00 \u2013 00:40 | {title} (40s) \u2014 Board {i}\nAnimation: Show board {i}.\nNarration: Exact words {i}, unchanged.'
+            for i, title in enumerate(TITLES, 1))
+        return 'CHAPTERS\n' + outline + '\n====\n' + body
+
+    def check(self, text):
+        sections = require_locked_sections(parse_master_script(text))
+        self.assertEqual(list(sections), list(TITLES.values()))
+        for i, section in enumerate(sections.values(), 1):
+            result = parse_section(section)
+            self.assertEqual(' '.join(result['script'].split()), f'Exact words {i}, unchanged.')
+            self.assertIn(f'Show board {i}.', result['directions']['animation'])
+            self.assertIn(f'Board {i}', result['directions']['graphics'])
+
+    def test_timed_chapters_multiline(self):
+        self.check(self.doc())
+
+    def test_timed_chapters_flattened(self):
+        self.check(' '.join(self.doc().splitlines()))
