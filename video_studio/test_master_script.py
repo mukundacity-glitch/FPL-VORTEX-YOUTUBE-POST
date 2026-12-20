@@ -139,3 +139,25 @@ class AnyFormatSpeechOnlyTests(unittest.TestCase):
     def test_real_sentences_starting_with_cue_words_are_kept(self):
         raw = 'Zoom out and look at the bigger picture here.\nShow me the numbers, because they matter.'
         self.assertEqual(self.speak(raw), raw)
+
+
+class AgentOutputPasteTests(unittest.TestCase):
+    """Plain (no ##) titles, extra report sections after the script, and one-line pastes."""
+
+    def doc(self):
+        body = [f"{t}\n\nAnimation:\nShow the Gabriel hero card.\n\nNarration:\nSection {i} words. Verdict: Hold or Buy.\n"
+                for i, t in enumerate(TITLES, 1)]
+        return ("I audited the folder.\n\n1. COMPLETE MACHINE-READABLE SCRIPT\n\n" + "\n".join(body) +
+                "\n2. COMPLETE PRODUCTION STORYBOARD\n\nTimecodes at 60 FPS.\n\n8. DATA NOTES\n\n1. Folder: sourced from Drive.\n")
+
+    def check(self, text):
+        sections = require_locked_sections(parse_master_script(text))
+        self.assertEqual(len(sections), 12)
+        for number, value in enumerate(sections.values(), 1):
+            self.assertEqual(' '.join(parse_section(value)['script'].split()), f'Section {number} words. Verdict: Hold or Buy.')
+
+    def test_plain_titles_with_line_breaks_and_trailing_reports(self):
+        self.check(self.doc())
+
+    def test_plain_titles_pasted_as_one_line(self):
+        self.check(' '.join(self.doc().split()))

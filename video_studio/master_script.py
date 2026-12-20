@@ -197,12 +197,29 @@ def logical_lines(text):
     if flattened:
         text = re.sub(r'(?i)[ \t]+(?=(?:#{1,6}\s+|\*\*|\[|' + NUMBER +
                       r')\s*(?:' + titles + r')(?=[\s*_\]:]|$))', '\n', text)
+        text = re.sub(r'(?i)[ \t]+(?=(?:' + titles + r')[ \t]+(?:\*\*|__)?(?:' + LABELS + r')(?:\*\*|__)?\s*:)', '\n', text)
         text = re.sub(r'(?i)[ \t]+(?=(?:\*\*|__)?(?:' + LABELS +
                       r')(?:\*\*|__)?\s*:)', '\n', text)
     return text.splitlines()
 
 
+TRAILER = re.compile(r"(?:(?<=\s)|^)(?:\d{1,2}\.\s+(?=[A-Z]{3})[A-Z0-9&/,'\u2013-]+(?:\s+[A-Z0-9&/,'\u2013-]+)+\b|DATA NOTES\b)")
+
+
+def cut_trailer(text):
+    """Remove numbered all-caps report headings (and DATA NOTES) that follow the final section."""
+    last = None
+    for found in re.finditer(r'(?i)FINAL THOUGHTS', text):
+        last = found
+    if last:
+        tail = TRAILER.search(text, last.end())
+        if tail:
+            return text[:tail.start()].rstrip()
+    return text
+
+
 def parse_master_script(text):
+    text = cut_trailer(text)
     if not text.strip():
         raise ScriptFormatError('No script supplied and no saved script available.')
     headings = {normalize(title): key for title, key in TITLES.items()}
