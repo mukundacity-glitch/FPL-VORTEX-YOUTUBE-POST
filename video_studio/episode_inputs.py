@@ -77,9 +77,10 @@ def build_episode(manager_id, intro='', review='', final='', *, intro_brief='', 
         raise NoSectionsError('Enter at least one section before running Studio.')
     prepared = prepare_sections(scripts, profile, narration_contract())
     scripts = prepared['scripts']
+    cues = {k: '\n'.join(v['directions'].get(n, '') for n in ('animation', 'graphics')) for k, v in prepared['sections'].items()}
     now = now or dt.datetime.now(dt.timezone.utc)
     bootstrap = get('bootstrap-static/')
-    routing = route_episode(scripts, dict(zip(REPORT_SCRIPT_FIELDS, SECTIONS)), bootstrap['elements'])
+    routing = route_episode(scripts, dict(zip(REPORT_SCRIPT_FIELDS, SECTIONS)), bootstrap['elements'], cues)
     if tuple(scripts)==SCRIPT_ORDER:
         # A full Studio episode uses the locked chapter sources, not incidental
         # keywords elsewhere in the narration. Intro and closing retain heroes.

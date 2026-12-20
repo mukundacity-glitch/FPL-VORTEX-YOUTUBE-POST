@@ -43,6 +43,7 @@ def bind_model(plan, bootstrap, fixtures, view, receipt, *, reports=None, blocke
         sources = scene['data_sources']
         scenes.append({'section': scene['section'], 'sources': sources,
                        'player_cards': [by_id[pid] for pid in ids if pid in by_id],
+                       'cue_player_cards': [by_id[pid] for pid in scene.get('cue_player_ids', []) if pid in by_id],
                        'missing_player_ids': absent,
                        'ambiguous_players': scene['ambiguous_players'],
                        'unbound_sources': [s for s in sources if s != 'NEXT6_XPTS' and s not in reports],

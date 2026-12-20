@@ -57,7 +57,7 @@ def scene_panels(episode, bindings):
                     panels.append({'type':'transfer_market','data':report})
                 if source=='NEXT6_XPTS' and section=='next6_xpts' and report['rows'] and report['rows'][0].get('weeks'):
                     panels.append({'type':'next6_fixtures','data':report})
-        for row in (scene['player_cards'] if section not in REPORTS else []):
+        for row in (scene['player_cards'] if section not in REPORTS else scene.get('cue_player_cards', [])):
             panels.append({'type':'player','row':row})
             if row.get('shot_heatmap'):
                 panels.append({'type':'shot_heatmap','row':row})
