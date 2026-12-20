@@ -9,9 +9,14 @@ class InputTests(unittest.TestCase):
         self.now = dt.datetime(2026, 12, 14, tzinfo=dt.timezone.utc)
         self.secret = '987654321'
         self.picks = [dict(element=i, position=i, multiplier=2 if i==1 else int(i<=11), is_captain=i==1, is_vice_captain=i==2) for i in range(1,16)]
-        self.payloads = {'bootstrap-static/': {'events':[dict(id=15,deadline_time='2026-12-12T12:00:00Z',data_checked=False),dict(id=16,deadline_time='2026-12-19T12:00:00Z')], 'elements':[dict(id=i,web_name=f'Player {i}') for i in range(1,16)]},
+        self.payloads = {'bootstrap-static/': {'events':[dict(id=15,deadline_time='2026-12-12T12:00:00Z',data_checked=False),dict(id=16,deadline_time='2026-12-19T12:00:00Z')], 'elements':[dict(id=i,web_name=f'Player {i}',team=1+(i-1)//5) for i in range(1,16)],
+            'teams':[dict(id=n,code=100+n,name=nm,short_name=sh) for n,nm,sh in ((1,'Arsenal','ARS'),(2,'Chelsea','CHE'),(3,'Leeds','LEE'),(4,'Fulham','FUL'))]},
             f'entry/{self.secret}/history/': {'current':[dict(event=14,overall_rank=2000),dict(event=15,points=55,total_points=900,overall_rank=1700,points_on_bench=7,event_transfers_cost=4)], 'entry':self.secret},
-            f'entry/{self.secret}/event/15/picks/': {'picks':self.picks,'entry':self.secret,'manager_name':'PRIVATE'}}
+            f'entry/{self.secret}/event/15/picks/': {'picks':self.picks,'entry':self.secret,'manager_name':'PRIVATE'},
+            # Arsenal v Chelsea finished; Leeds v Fulham is tomorrow (UK) and not started.
+            'fixtures/?event=15': [dict(id=1,event=15,team_h=1,team_a=2,finished=False,finished_provisional=True,started=True,kickoff_time='2026-12-13T15:00:00Z'),
+                                   dict(id=2,event=15,team_h=3,team_a=4,finished=False,finished_provisional=False,started=False,kickoff_time='2026-12-15T20:00:00Z')],
+            'event/15/live/': {'elements':[dict(id=i,stats=dict(total_points=5 if i<=10 else 0,minutes=90 if i<=10 else 0)) for i in range(1,16)]}}
 
     def build(self, intro='Welcome back!', **kwargs):
         return build_episode(self.secret,intro,get=self.payloads.__getitem__,now=self.now,**kwargs)
@@ -108,6 +113,25 @@ class InputTests(unittest.TestCase):
         self.assertEqual(plan['report_scripts']['GAME_STATE'], plan['scripts']['intro'])
         self.assertIsNone(plan['review'])
         self.assertEqual(plan['scene_routes'][0]['data_sources'], ['GAME_STATE'])
+
+    def test_partial_gameweek_marks_pending_players_and_adds_one_notice(self):
+        script='Player 1 delivered.\nPlayer 11 is still to play.\nBack to the rest.'
+        p=self.build(review=script,final='Good luck!')
+        review=p['review']
+        status={x['player_id']:x for x in review['squad']}
+        self.assertEqual((status[1]['status'],status[1]['gw_points']),('played',5))
+        # The live feed lists zero for unplayed players; the review must not show it.
+        self.assertEqual((status[11]['status'],status[11]['gw_points']),('pending',None))
+        self.assertFalse(review['fixtures_complete'])
+        self.assertEqual((review['fixture_status']['finished'],review['fixture_status']['to_play']),(1,1))
+        self.assertTrue(review['points_check']['matches'])
+        notice='There is still one fixture to play this gameweek. Leeds face Fulham tomorrow, Tuesday.'
+        self.assertEqual(review['status_notice'],notice)
+        self.assertEqual(p['auto_narration'],{'section':'review','text':notice})
+        # Original lines are untouched and in order; the notice follows the pending player's line.
+        self.assertEqual(p['sections']['review']['script'].split('\n'),
+                         ['Player 1 delivered.','Player 11 is still to play.',notice,'Back to the rest.'])
+        self.assertEqual(p['scripts']['review'],p['sections']['review']['script'])
 
     def test_misplaced_manager_review(self):
         plan = self.build('My squad and my bench.', review='')

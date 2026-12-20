@@ -7,6 +7,7 @@ import re
 import urllib.request
 from pathlib import Path
 from video_studio.scene_routing import route_episode
+from video_studio import fixture_status
 from video_studio.render_contract import prepare_sections
 from video_studio.narration_settings import narration_contract
 
@@ -133,9 +134,25 @@ def build_episode(manager_id, intro='', review='', final='', *, intro_brief='', 
                        'overall_rank': rank, 'rank_movement': previous_rank-rank if rank is not None and previous_rank is not None else None,
                        'bench_points': integer(current.get('points_on_bench'), nullable=True),
                        'transfer_cost': integer(current.get('event_transfers_cost'), nullable=True), 'squad': players}
+        # Which games are finished, live or still to come; unplayed players keep no points.
+        review_data.update(fixture_status.review_status(
+            players, data, bootstrap, get(f'fixtures/?event={w}'), get(f'event/{w}/live/'),
+            review_data['points'], review_data['transfer_cost'], now))
+        review_data['fixtures_complete'] = review_data['fixture_status']['complete']
+    auto_narration = None
+    if review_data and review_data['status_notice']:
+        # The script is never rewritten: one generated sentence is added as its own line.
+        target = next((r['section'] for r in routing['scene_routes'] if 'MANAGER_REVIEW' in r['data_sources']), None)
+        if target in prepared['sections']:
+            section = prepared['sections'][target]
+            section['script'] = fixture_status.insert_notice(
+                section['script'], review_data['status_notice'],
+                set(review_data['pending_player_ids']), bootstrap['elements'])
+            scripts[target] = section['script']
+            auto_narration = {'section': target, 'text': review_data['status_notice']}
     # No entry ID, manager name, team name, profile URL, raw payload or token survives.
     return {'schema': 'studio-episode-input-v1', 'target_gameweek': gw, 'scripts': scripts,
-            'review': review_data, **routing,
+            'review': review_data, 'auto_narration': auto_narration, **routing,
             'render_profile': prepared['render_profile'], 'sections': prepared['sections'],
             'unresolved_sections': prepared['unresolved_sections'],
             'script_order': list(scripts), 'report_scripts': report_scripts,
@@ -166,6 +183,13 @@ def main():
         # Do not expose exception strings; HTTP errors often contain the entry URL.
         raise SystemExit('Studio input preparation failed. Check script, manager configuration and FPL availability.') from None
     print('Studio inputs prepared for '+plan['render_profile']['name']+'. No video rendered or uploaded.')
+    review = plan['review'] or {}
+    if review and not review['fixtures_complete']:
+        status = review['fixture_status']
+        print(f"::notice::Gameweek in progress: {status['finished']} of {status['total']} fixtures finished; "
+              "unplayed players show no points and the narrator states the remaining fixtures.")
+    if review and not review['points_check']['matches']:
+        print('::warning::Studio review: points rebuilt from official live data differ from the FPL-reported total. Check before release.')
     if plan['unresolved_sections']:
         print('Some animation/timing/graphics directions still require renderer support; they are not spoken text.')
 

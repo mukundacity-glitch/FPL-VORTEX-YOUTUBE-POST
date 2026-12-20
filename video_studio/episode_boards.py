@@ -162,7 +162,13 @@ class BoardRenderer:
                 text(center,top+face+3,p['name'],56,WHITE,True,'mt',limit=space-16,min_size=34)
                 tag='C' if p.get('captain') else 'VC' if p.get('vice_captain') else ''
                 if p.get('xpts') is not None:tag=(tag+' · ' if tag else '')+value_text(p['xpts'],1)+' xPts'
-                if tag:text(center,top+face+61,tag,46,GOLD,True,'mt',limit=space-16,min_size=34)
+                # Review squads: observed points, or an honest "to play" (never a fake zero).
+                status=p.get('status');colour=GOLD
+                if status in ('pending','no_fixture'):
+                    tag=(tag+' · ' if tag else '')+('TO PLAY' if status=='pending' else 'NO GAME');colour=MUTED
+                elif status in ('played','live','partial') and p.get('gw_points') is not None:
+                    tag=(tag+' · ' if tag else '')+f"{p['gw_points']} PTS"+(' · LIVE' if status=='live' else '');colour=GREEN
+                if tag:text(center,top+face+61,tag,46,colour,True,'mt',limit=space-16,min_size=34)
             band=field_h/4
             for row,group in enumerate(groups):
                 cell=w/len(group)
@@ -318,8 +324,15 @@ class BoardRenderer:
                 else:
                     line(160,1950,f'{len(rows)} verified rows · Gold accent = top five discussed',3400)
             elif source=='MANAGER_REVIEW':
-                line(160,465,f"GW{data['gameweek']} · "+('PROVISIONAL' if data['provisional'] else 'SETTLED'))
+                fx=data.get('fixture_status')
+                header=f"GW{data['gameweek']} · "+('PROVISIONAL' if data['provisional'] else 'SETTLED')
+                if fx and not fx['complete']:
+                    header+=f" · {fx['finished']} OF {fx['total']} FIXTURES FINISHED"
+                line(160,465,header)
                 pitch_board(data['squad'],160,580,2350,1320)
+                if fx and fx['to_play']:
+                    waiting=[f"{r['home']} v {r['away']} {r['label']}" for r in fx['fixtures'] if r['state'] in ('upcoming','unscheduled')]
+                    line(160,1950,'STILL TO PLAY (UK): '+' · '.join(waiting),3520)
                 for i,(k,label) in enumerate([('points','GW POINTS'),('overall_rank','OVERALL RANK'),('rank_movement','RANK MOVEMENT'),('bench_points','BENCH POINTS'),('transfer_cost','TRANSFER COST')]):
                     x=2580;y=580+i*256
                     rect((x,y,3680,y+238),self.colors['navy_end'])
