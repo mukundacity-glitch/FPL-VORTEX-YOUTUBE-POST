@@ -38,6 +38,11 @@ class PrivateDeliveryTests(unittest.TestCase):
         self.bindings['reports'].pop('GAME_STATE')
         self.assertIn('Required verified scene evidence is missing',release_blockers(self.episode,self.bindings,self.approval))
 
+    def test_prior_voice_policy_approval_is_rejected(self):
+        del self.approval['identity']['voice_render_policy']
+        self.assertIn('Exact episode, source and asset review not recorded',
+                      release_blockers(self.episode,self.bindings,self.approval))
+
     def deliver(self):
         return upload('video.mp4',self.receipt,self.episode,self.bindings,self.approval,self.journal,
             service=self.api,verify_channel=self.channel,find=self.find,insert=self.insert,
