@@ -48,6 +48,34 @@ def script_text(value, manager_id, *, required=False):
     return value
 
 
+def prepare_validated_sections(supplied, manager_id, profile):
+    """Validate narration and sanitize a configured manager reference in visual cues."""
+    manager_id = manager_secret(manager_id)
+    scripts = {}
+    for key, value in supplied.items():
+        value = value.strip()
+        if any(ord(c) < 32 and c not in '\n\r\t' for c in value):
+            raise ValueError('Invalid script text.')
+        if value:
+            scripts[key] = value
+    if not scripts:
+        raise NoSectionsError('Enter at least one section before running Studio.')
+    prepared = prepare_sections(scripts, profile, narration_contract())
+    pattern = re.compile(r'(?i)\bmanager\s+id\s*[:#]?\s*([0-9]+)\b')
+    def configured_reference(match):
+        if match.group(1) != manager_id:
+            raise ValueError('Visual manager reference does not match Studio manager.')
+        return 'configured manager'
+    for section in prepared['sections'].values():
+        script_text(section['script'], manager_id, required=True)
+        for key, value in section['directions'].items():
+            script_text(key, manager_id)
+            if key in ('animation', 'graphics'):
+                value = pattern.sub(configured_reference, value)
+            section['directions'][key] = script_text(value, manager_id)
+    return prepared
+
+
 def fetch(path):
     # Only the official FPL endpoint. No raw URL, response or exception in logs.
     request = urllib.request.Request(API + path, headers={'User-Agent': 'FPL-VORTEX-Studio/1.0'})
@@ -72,11 +100,7 @@ def build_episode(manager_id, intro='', review='', final='', *, intro_brief='', 
     if set(report_scripts) - set(REPORT_SCRIPT_FIELDS):
         raise ValueError('Unknown report script field.')
     supplied = {'intro': intro, 'intro_brief': intro_brief, 'review': review, 'final': final, **report_scripts}
-    validated = {key: script_text(supplied.get(key, ''), manager_id) for key in SCRIPT_ORDER}
-    scripts = {key: value for key, value in validated.items() if value}
-    if not scripts:
-        raise NoSectionsError('Enter at least one section before running Studio.')
-    prepared = prepare_sections(scripts, profile, narration_contract())
+    prepared = prepare_validated_sections({k: supplied.get(k, "") for k in SCRIPT_ORDER}, manager_id, profile)
     scripts = prepared['scripts']
     cues = {k: '\n'.join(v['directions'].get(n, '') for n in ('animation', 'graphics')) for k, v in prepared['sections'].items()}
     now = now or dt.datetime.now(dt.timezone.utc)

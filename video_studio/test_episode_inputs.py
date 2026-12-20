@@ -155,3 +155,27 @@ class InputTests(unittest.TestCase):
         self.assertEqual(routes['team_stats']['data_sources'], ['TEAM_STATS', 'NEXT6_XPTS'])
         self.assertEqual(routes['game_state']['data_sources'], ['GAME_STATE'])
         self.assertEqual(routes['team_stats']['routing_basis'], 'locked_full_episode_with_cues')
+
+    def test_visual_manager_reference_is_private_and_not_spoken(self):
+        from video_studio.episode_inputs import prepare_validated_sections
+        review = f'[SCRIPT]\nExact review words.\n[ANIMATION]\nSoccer pitch for Manager ID {self.secret} with a rank ladder.\n[GRAPHICS]\nShow FDR.'
+        preflight = prepare_validated_sections({'review': review}, self.secret, 'draft')
+        plan = self.build("Intro.", intro_brief="Brief.", review=review, final="Final.", report_scripts={k: "Narration." for k in REPORT_SCRIPT_FIELDS})
+        self.assertEqual(plan['scripts']['review'], 'Exact review words.')
+        self.assertEqual(plan['sections']['review'], preflight['sections']['review'])
+        self.assertIn('configured manager', plan['sections']['review']['directions']['animation'])
+        self.assertNotIn(self.secret, json.dumps(preflight))
+        self.assertNotIn(self.secret, json.dumps(plan))
+        route = next(r for r in plan['scene_routes'] if r['section'] == 'review')
+        self.assertIn('MANAGER_REVIEW', route['data_sources'])
+
+    def test_visual_mismatch_and_spoken_identity_fail_before_fetch(self):
+        values = (
+            '[SCRIPT]\nWords.\n[ANIMATION]\nManager ID 987654322',
+            f'[SCRIPT]\nManager ID {self.secret}\n[ANIMATION]\nPitch.',
+            f'[SCRIPT]\nWords.\n[TIMING]\n{self.secret}',
+            '[SCRIPT]\nWords.\n[GRAPHICS]\nhttps://fantasy.premierleague.com/entry/999/',
+        )
+        for value in values:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                build_episode(self.secret, review=value, get=lambda _: self.fail('Unexpected API call'), now=self.now)
