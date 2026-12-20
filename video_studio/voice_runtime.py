@@ -59,3 +59,21 @@ def prepare_voice_review(text,bootstrap,player_ids,*,draft=False):
 
 def prepare_voice(text,bootstrap,player_ids):
     return prepare_voice_review(text,bootstrap,player_ids)[0]
+
+
+VOICE_RENDER_POLICY = "verbatim-tts-v1"
+
+def prepare_verbatim_voice_review(text,bootstrap,player_ids,*,draft=False):
+    """Preserve submitted text; normalizer results are diagnostics, not TTS input.
+
+    A successful diagnostic does not validate the generated audio. Human audio
+    review is still required, including pronunciation and exact wording.
+    """
+    if not isinstance(text,str) or not text.strip():
+        raise ValueError("Narration is empty")
+    normalized,diagnostic=prepare_voice_review(text,bootstrap,player_ids,draft=draft)
+    return text,{"tts_input_policy":VOICE_RENDER_POLICY,
+                 "normalizer_validation_passed":diagnostic["validation_passed"],
+                 "unresolved_count":diagnostic["unresolved_count"],
+                 "normalizer_would_change_text":normalized!=text,
+                 "audio_review_required":True}

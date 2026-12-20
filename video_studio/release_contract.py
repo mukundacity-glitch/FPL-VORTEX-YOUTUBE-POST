@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 from video_studio.episode_boards import TITLES, scene_panels, FIELDS, ranked_rows
+from video_studio.voice_runtime import VOICE_RENDER_POLICY
 
 REVIEW_FLAGS=('script_statistics_match','scene_directions_match','player_kits_match',
               'visual_layout_passed','ryan_audio_and_timing_passed')
@@ -19,7 +20,8 @@ def digest_json(data):
 
 def review_identity(episode,bindings):
     assets=bindings['official_assets']
-    return {'episode_sha256':digest_json(episode),
+    return {'voice_render_policy':VOICE_RENDER_POLICY,
+            'episode_sha256':digest_json(episode),
             'forecast_sha256':bindings['provenance']['forecast_sha256'],
             'bindings_sha256':digest_json({
                 'reports':bindings['reports'],'next6_xpts':bindings['next6_xpts'],
