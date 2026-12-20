@@ -114,7 +114,7 @@ class InputTests(unittest.TestCase):
         self.assertIsNone(plan['review'])
         self.assertEqual(plan['scene_routes'][0]['data_sources'], ['GAME_STATE'])
 
-    def test_partial_gameweek_marks_pending_players_and_adds_one_notice(self):
+    def test_partial_gameweek_marks_pending_players_without_changing_script(self):
         script='Player 1 delivered.\nPlayer 11 is still to play.\nBack to the rest.'
         p=self.build(review=script,final='Good luck!')
         review=p['review']
@@ -127,14 +127,31 @@ class InputTests(unittest.TestCase):
         self.assertTrue(review['points_check']['matches'])
         notice='There is still one fixture to play this gameweek. Leeds face Fulham tomorrow, Tuesday.'
         self.assertEqual(review['status_notice'],notice)
-        self.assertEqual(p['auto_narration'],{'section':'review','text':notice})
-        # Original lines are untouched and in order; the notice follows the pending player's line.
-        self.assertEqual(p['sections']['review']['script'].split('\n'),
-                         ['Player 1 delivered.','Player 11 is still to play.',notice,'Back to the rest.'])
-        self.assertEqual(p['scripts']['review'],p['sections']['review']['script'])
+        self.assertIsNone(p["auto_narration"])
+        self.assertEqual(p["sections"]["review"]["script"], script)
+        self.assertEqual(p["scripts"]["review"], script)
 
     def test_misplaced_manager_review(self):
         plan = self.build('My squad and my bench.', review='')
         self.assertEqual(plan['review']['points'], 55)
         self.assertEqual(plan['script_order'], ['intro'])
         self.assertEqual(plan['scene_routes'][0]['data_sources'], ['MANAGER_REVIEW'])
+
+    def test_graphics_cues_reach_the_episode_routes_without_being_spoken(self):
+        intro = '[SCRIPT]\nLook at this.\n[GRAPHICS]\nShow FDR and wildcard strategy.'
+        plan = self.build(intro)
+        self.assertEqual(plan['scripts']['intro'], 'Look at this.')
+        self.assertEqual(plan['sections']['intro']['script'], 'Look at this.')
+        self.assertEqual(plan['scene_routes'][0]['data_sources'], ['NEXT6_XPTS', 'CHIP_STRATEGY'])
+        self.assertEqual(plan['scene_routes'][0]['routing_basis'], 'cue_topic_match')
+
+    def test_locked_episode_keeps_chapter_source_and_explicit_graphics_cues(self):
+        values = {k: 'Narration.' for k in REPORT_SCRIPT_FIELDS}
+        values['team_stats'] = '[SCRIPT]\nKeep these words.\n[GRAPHICS]\nShow FDR.'
+        values['game_state'] = 'This mentions xG, but is still game state.'
+        plan = self.build('Intro', intro_brief='Brief', review='Review', final='Final', report_scripts=values)
+        routes = {r['section']: r for r in plan['scene_routes']}
+        self.assertEqual(plan['scripts']['team_stats'], 'Keep these words.')
+        self.assertEqual(routes['team_stats']['data_sources'], ['TEAM_STATS', 'NEXT6_XPTS'])
+        self.assertEqual(routes['game_state']['data_sources'], ['GAME_STATE'])
+        self.assertEqual(routes['team_stats']['routing_basis'], 'locked_full_episode_with_cues')

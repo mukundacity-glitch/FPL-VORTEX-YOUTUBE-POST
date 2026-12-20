@@ -14,6 +14,8 @@ SIGNATURES = {
     'MANAGER_REVIEW': r'\b(?:my gameweek review|my (?:squad|starting xi|bench|captain|vice[- ]captain|overall rank|rank movement|gameweek points|transfer hits)|i scored \d+ points)\b',
 }
 
+# FDR uses the verified next-fixtures panel bound with NEXT6_XPTS.
+SIGNATURES['NEXT6_XPTS'] += r'|\b(?:fdr|fixture difficulty)\b'
 
 def resolve_players(text, roster):
     """Match official full names and exact-case web names, not fuzzy guesses."""
@@ -82,15 +84,19 @@ def resolve_scene(section, text, default_report=None, roster=(), cue_text=''):
     """
     if not text.strip():
         raise ValueError('Blank sections must not be routed.')
-    matches = []
-    for source, pattern in SIGNATURES.items():
-        match = re.search(pattern, text, flags=re.IGNORECASE)
-        if match:
-            matches.append((match.start(), source))
-    matches.sort()
-    sources = [source for _, source in matches]
+    def topic_sources(value):
+        matches = []
+        for source, pattern in SIGNATURES.items():
+            match = re.search(pattern, value, flags=re.IGNORECASE)
+            if match:
+                matches.append((match.start(), source))
+        return [source for _, source in sorted(matches)]
+    script_sources = topic_sources(text)
+    cue_sources = topic_sources(cue_text)
+    sources = list(dict.fromkeys(script_sources + cue_sources))
     if sources:
-        basis = 'script_topic_match'
+        basis = ('script_and_cue_topic_match' if script_sources and cue_sources
+                 else 'script_topic_match' if script_sources else 'cue_topic_match')
     elif default_report:
         sources = [default_report]
         basis = 'box_fallback_no_topic_match'
@@ -102,7 +108,7 @@ def resolve_scene(section, text, default_report=None, roster=(), cue_text=''):
     player_ids, ambiguous = resolve_players(text, roster)
     frame_ids, cue_ids, skipped = cue_players(section, cue_text, roster)
     player_ids = player_ids + [p for p in frame_ids if p not in player_ids]
-    return {'section': section, 'data_sources': sources, 'routing_basis': basis,
+    return {'section': section, 'data_sources': sources, 'cue_data_sources': cue_sources, 'routing_basis': basis,
             'player_ids': player_ids, 'ambiguous_players': ambiguous,
             'cue_player_ids': cue_ids, 'skipped_cue_players': skipped,
             'player_card_style': 'vortex_reference_hero_6gw' if player_ids or cue_ids else None}

@@ -83,13 +83,14 @@ def build_episode(manager_id, intro='', review='', final='', *, intro_brief='', 
     bootstrap = get('bootstrap-static/')
     routing = route_episode(scripts, dict(zip(REPORT_SCRIPT_FIELDS, SECTIONS)), bootstrap['elements'], cues)
     if tuple(scripts)==SCRIPT_ORDER:
-        # A full Studio episode uses the locked chapter sources, not incidental
-        # keywords elsewhere in the narration. Intro and closing retain heroes.
+        # Keep locked chapter sources and explicit visual cues; ignore incidental
+        # spoken keywords. Intro and closing retain heroes.
         defaults=dict(zip(REPORT_SCRIPT_FIELDS,SECTIONS));defaults['review']='MANAGER_REVIEW'
         for route in routing['scene_routes']:
             section=route['section']
-            route['data_sources']=[defaults[section]] if section in defaults else []
-            route['routing_basis']='locked_full_episode'
+            locked = [defaults[section]] if section in defaults else []
+            route['data_sources'] = list(dict.fromkeys(locked + route['cue_data_sources']))
+            route['routing_basis'] = 'locked_full_episode_with_cues' if route['cue_data_sources'] else 'locked_full_episode'
         routing['report_order']=list(SECTIONS)
         routing['report_script_sections']={s:[k] for k,s in zip(REPORT_SCRIPT_FIELDS,SECTIONS)}
         routing['needs_manager_review']=True
@@ -139,17 +140,8 @@ def build_episode(manager_id, intro='', review='', final='', *, intro_brief='', 
             players, data, bootstrap, get(f'fixtures/?event={w}'), get(f'event/{w}/live/'),
             review_data['points'], review_data['transfer_cost'], now))
         review_data['fixtures_complete'] = review_data['fixture_status']['complete']
+    # Preserve supplied narration; fixture status remains available to graphics.
     auto_narration = None
-    if review_data and review_data['status_notice']:
-        # The script is never rewritten: one generated sentence is added as its own line.
-        target = next((r['section'] for r in routing['scene_routes'] if 'MANAGER_REVIEW' in r['data_sources']), None)
-        if target in prepared['sections']:
-            section = prepared['sections'][target]
-            section['script'] = fixture_status.insert_notice(
-                section['script'], review_data['status_notice'],
-                set(review_data['pending_player_ids']), bootstrap['elements'])
-            scripts[target] = section['script']
-            auto_narration = {'section': target, 'text': review_data['status_notice']}
     # No entry ID, manager name, team name, profile URL, raw payload or token survives.
     return {'schema': 'studio-episode-input-v1', 'target_gameweek': gw, 'scripts': scripts,
             'review': review_data, 'auto_narration': auto_narration, **routing,
