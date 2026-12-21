@@ -1,27 +1,27 @@
-# Day 2: private 4K design proof
+# Day 2 — one native 4K player dashboard
 
-**Development only.** This is a native 3840×2160/30 fps rendering proof, not the weekly replacement or a publication path. Nothing in this entry point can post to YouTube or Buffer. `day2-rebuild` already differs from production outside these new edits, including removal of `.github/workflows/day-2.yml`; do not merge it into `main`.
+The private Day 2 renderer uses one dashboard for Buy, Hold, Sell, Avoid and direct player review. The former prototype's chart cards and separate forecast mock card are removed. The left portrait hero and last settled-round panel, center season tiles, right form and transfers, and bottom-right fixture strip follow the December 21 reference. The player crest is official; the original FPL Vortex logo and hub fonts are retained. The pitch/stadium treatment is drawn at native UHD; the supplied JPEG is a composition reference, not a render layer or data source.
 
-## What runs
+## Run without publishing
 
-1. Stage observed inputs with `python -m day2.data --hub-revision FULL_HUB_COMMIT --out /tmp/verified-day2`. Fetch status and gzip from the same immutable MY-FPL-DATA commit. The status/digest, source revision, archived snapshot, season, next deadline, identity coverage, settled history and fixture timelines must agree. Eight hours is the maximum age. Neither an official statistics endpoint nor the archive's embedded forecast is used. Incomplete round data is excluded from settled charts; historical nulls are not converted to zero. The renderer selects at most five completed appearances per player only after intake; the full settled history remains available for the approved forecast integration. It shows a dash when the hub cannot attribute an observed metric in a Double Gameweek.
-2. Supply approved hub brand assets as `tokens.json`, `Bebas.ttf`, `Barlow.ttf`, and `logo.png`. Use `design_system/premium_4k/tokens.json`, its two OFL fonts, and `assets/logo.png`, respectively. The preview's layout uses the locked 38/62 proportions and full-width broadcast palette rather than copying the reference video's graphics.
-3. Record the three matching voice cues to local audio files. The renderer measures the actual audio duration to time each scene. The approved Ryan voice is still unchanged in production. The sample was narrated locally with Piper Cori (UK English, public-domain training data) after the approved speech endpoint returned HTTP 403 in the preview environment. This is **not** a production voice substitution.
-4. Run the isolated renderer:
+1. Prepare current verified input using `python -m day2.data --hub-revision FULL_HUB_COMMIT --out /tmp/verified-day2`. Run the Day 2 expert notebook or CLI to produce `editorial-brief.json` from the same edition.
+2. In your local render environment install the Day 2 dependencies plus Pillow (13.0.0 verified here), and have FFmpeg/FFprobe available. Stage approved hub assets as `tokens.json`, `Bebas.ttf`, `Barlow.ttf`, and `logo.png`: the canonical premium 4K design-system tokens and fonts and hub brand logo. A checked-in Barlow Condensed SemiBold is also available under `day2/assets/`. The only additional fetch in the render is optional official portraits and crests, identified by verified hub codes.
+3. Render a private sequence. The brief selects up to ten per section in Buy, Hold, Sell, Avoid order and is checked against the live edition. Or choose one or more verified player IDs explicitly with repeated `--player-id` for visual QA.
 
-```sh
+```bash
 python -m day2.private_preview --input /tmp/verified-day2 --assets /tmp/day2-assets \
-  --fetch-identities --voices /tmp/cue-1.wav /tmp/cue-2.wav /tmp/cue-3.wav \
-  --output /tmp/day2-private-4k.mp4
+  --brief /tmp/day2-editorial/editorial-brief.json --fetch-identities \
+  --output /tmp/day2-private-4k.mp4 --still /tmp/day2-card-4k.png
 ```
 
-The prototype uses Declan Rice and Harvey Barnes to demonstrate the native renderer on the locked example; eventual weekly selection remains separate. The official image adapter's 500px portrait endpoint is keyed to the verified player code. Crests are addressed by the verified team code, image payloads are checked and a receipt records their source/hash. If a required identity image cannot be fetched, the private render stops rather than mixing up identities. Staged statistics are checked again against the manifest before render.
+The preview is silent by default. Supply one existing Ryan narration file per selected card in that order with `--voices` to mux it and hold the card until the voice line finishes. The renderer does not synthesize a new voice or change production rate, pitch, pacing or mix settings. The silent QA render does not imply a complete narrated-video release.
 
-## Evidence and scope
+## Data and motion checks
 
-- Original Day 2 notebook: MY-FPL-DATA `legacy_benchmarks/v1/notebooks/DAY2_source.ipynb`, reviewed read-only. Its player visuals, scene headers and featured-card/FDR code are identifiable; the old math was neither executed nor copied.
-- First-party xG/DEFCON presentation reference identified in the video repo's `main` at `789e49789b9f3a56eff570eb522bf55cadd0c52b`: `xg_reports/source/FINAL_XG-8 POST.ipynb` and `day2/defcon_slide.py`. The notebook's report layouts were inspected; the vertical report is not substituted for the landscape hero renderer. Broader exact chart reuse and historical xPts provenance remain to be implemented.
-- Example hub snapshot `59d2e0d26860bfe9ade66f2e24ea253a23a4710c`: GW17 is the target, GW16 has an unresolved fixture, and GW1–15 are settled. The preview visibly separates those observations from the next-five fixture view. Fixtures are not advertised as verified V6 difficulty ratings.
-- Successful forecast actions were observed at 05:46 and 15:31 UTC on Dec 21; archive actions have independent triggers (including 17:52 UTC). Do not assume a fixed six-hour successful refresh. The eight-hour archive gate is unchanged.
-- The hub's `consumer/engine-policy.json` marks V6 `candidate_not_production` and has no approved release ref or engine commit. The research interface `from vortex_math import metrics` exists, but neither the research branch nor the precomputed draft is approved for Day 2. Consequently no forecast values, transfer verdict, or FDR values are displayed. Obtain an approved immutable V6 release and validated input edition before implementing that production binding and parity gate.
-- Still required: full historical chart suite and automation, approved V6 binding and private parity render, complete editorial/audio/media validation, and explicit integration and release authorization. No production workflow, schedule, credentials, upload routing, or source repository was changed.
+- The player header is bound to the canonical ID, club, actual price and observed ownership. Season tiles and the latest-round panel use settled data only; the latter displays the corresponding round even if the player did not appear. Upcoming fixtures and latest observations have separate gameweek labels.
+- Chart bars are the last five completed **appearances**, chronological by kickoff. This preserves the user's latest five-match rule. A missed match doesn't become a zero, and both played fixtures in a Double Gameweek can appear. Unknown per-match double values are shown as dashes so they are not fabricated.
+- Market totals display only if the vetted archive provides both incoming and outgoing counts; the current fixture edition does not. Likewise, FDR and xPts are withheld pending the approved V6 path; the fixture tiles show actual opponent, gameweek and venue, not invented color ratings. The supplied graphic's numbers were not used.
+- The composer draws 3840×2160 at 30 fps natively and animates portrait entrance, stat tiles, point bars and individual fixture reveals. The approved portraits/crest assets are not claimed to be native UHD; their layout and all text/chart layers are drawn at UHD.
+- Verified GW17 visual sample: Barnes and Barry, archive at `59d2e0d26860bfe9ade66f2e24ea253a23a4710c`, observations through settled GW15 with a GW16 fixture still pending. Verified 14 seconds, 420 frames, H.264, full decode and start/reveal/final-frame checks on both players. No production workflow or asset source has been changed.
+
+The working `main` workflow and shared legacy notebook/publishing wrappers are outside this change. The rebuild branch already deletes the live Day 2 workflow relative to `main`; do not merge it as-is. No public or private YouTube upload happens from this renderer.
