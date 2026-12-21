@@ -6,6 +6,7 @@ from playwright.async_api import async_playwright
 Usage: python audit.py <output_dir>   (run build_harness.py with the same dir first)
 """
 import pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 S = str(pathlib.Path(sys.argv[1]).resolve())
 html = S + "/harness.html"
 tag = "audit"
@@ -14,8 +15,10 @@ vx = json.load(open(S + '/vx.json'))
 # Every visible text box on screen, split into "inside the hero card" and "outside".
 COLLECT = r"""
 () => {
-  const hero = document.querySelector('#vxHeroWrap');
-  const card = hero.querySelector('.vx-player-card');
+  const spotlight = document.querySelector('#vxApprovedSpotlight');
+  const hero = spotlight.querySelector('.vxh-host');
+  const card = hero.querySelector('.vxh-card');
+  const overlay = spotlight.getBoundingClientRect();
   const accOpacity = el => {
     let o = 1;
     for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
@@ -36,6 +39,10 @@ COLLECT = r"""
     const r = document.createRange(); r.selectNodeContents(n);
     for (const b of r.getClientRects()) {
       if (b.width < 1 || b.height < 1) continue;
+      // The opaque spotlight replaces the pitch during featured narration.
+      // Text underneath it isn't visible, but everything in the graph and rails is.
+      if (!spotlight.contains(el) && b.left >= overlay.left && b.right <= overlay.right &&
+          b.top >= overlay.top && b.bottom <= overlay.bottom) continue;
       const rec = {t: t.slice(0, 28), x: b.left, y: b.top, w: b.width, h: b.height};
       (hero.contains(el) ? out.inside : out.outside).push(rec);
     }
@@ -43,19 +50,12 @@ COLLECT = r"""
   if (card) {
     const cb = card.getBoundingClientRect();
     out.cardBox = {x: cb.left, y: cb.top, w: cb.width, h: cb.height};
-    card.querySelectorAll('[data-pc-fit]').forEach(e => {
-      const prev = e.style.textOverflow; e.style.textOverflow = 'clip';
-      if (e.scrollWidth > e.clientWidth) out.overflow.push(e.textContent.trim().slice(0, 30));
-      e.style.textOverflow = prev;
+    card.querySelectorAll('h2, dt, dd, .vxh-fixture').forEach(e => {
+      if (e.scrollWidth > e.clientWidth + 2 || e.scrollHeight > e.clientHeight + 2)
+        out.overflow.push(e.textContent.trim().slice(0,30));
     });
   }
   out.tiny = [];
-  if (card) card.querySelectorAll('[data-pc-fit]').forEach(e => {
-    const fitted = parseFloat(getComputedStyle(e).fontSize);
-    const keep = e.style.fontSize; e.style.fontSize = '';
-    const natural = parseFloat(getComputedStyle(e).fontSize); e.style.fontSize = keep;
-    if (natural > 0 && fitted / natural < 0.6) out.tiny.push(e.textContent.trim().slice(0, 24) + ' x' + (fitted / natural).toFixed(2));
-  });
   const hb = hero.getBoundingClientRect();
   out.heroBox = {x: hb.left, y: hb.top, w: hb.width, h: hb.height};
   return out;
@@ -104,6 +104,15 @@ def variant(**kw):
     base.update(kw)
     return base
 
+async def add_shared_spotlight(page):
+    from vortex.day1_spotlight import spotlight_markup
+    root = pathlib.Path(__file__).resolve().parents[2]
+    css, js = spotlight_markup()
+    await page.add_style_tag(path=str(root / "vortex/day1_review_panels.css"))
+    await page.add_style_tag(content=css.split(">",1)[1].removesuffix("</style>"))
+    await page.add_script_tag(content=js.split(">",1)[1].removesuffix("</script>"))
+
+
 async def verify_final_hold(browser):
     """Exercise the original review JS and real spotlight wrapper at both output sizes."""
     root = pathlib.Path(__file__).resolve().parents[2]
@@ -123,9 +132,7 @@ async def verify_final_hold(browser):
                 r.metric_times.hit = [r.narration_end - .2, r.narration_end + .5];
                 return r.narration_end;
             }""")
-            await pg.add_style_tag(path=str(root / "vortex/day1_review_panels.css"))
-            await pg.add_style_tag(path=str(root / "vortex/day1_spotlight.css"))
-            await pg.add_script_tag(path=str(root / "vortex/day1_spotlight.js"))
+            await add_shared_spotlight(pg)
             earlier = await pg.evaluate("t => window.__auditLayout(t)", hold - .1)
             assert earlier["activeMetrics"] == ["hit"], (profile, earlier)
             snapshots = []
@@ -175,6 +182,8 @@ async def main():
         pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto('file://' + html)
         await pg.wait_for_function('window.__ready===true', timeout=20000)
+        await add_shared_spotlight(pg)
+        await pg.evaluate('document.fonts.ready')
 
         # Market cards remain readable after metrics and restore the review on rewind.
         for item in vx.get('market_cards', []):
@@ -184,7 +193,7 @@ async def main():
                 await pg.wait_for_timeout(150)
                 res = await pg.evaluate(COLLECT)
                 ok &= check('market ' + item['action'] + ' ' + str(offset), res)
-                actual = await pg.evaluate("document.querySelector('#vxHeroWrap .vx-player-card')?.dataset.playerId")
+                actual = await pg.evaluate("document.querySelector('#vxApprovedSpotlight')?.dataset.playerId")
                 ok &= actual == str(item['card']['id'])
             if item['action'] == 'BUY':
                 await pg.evaluate('t=>window.__seek(t)', seg['t0'] + 3)
@@ -210,7 +219,10 @@ async def main():
             'long result chip': variant(verdict_sub='GW 9 | 13 PTS SO FAR | 90 MIN | MANCHESTER CITY H 2-1', captain=True),
         }
         for label, payload in stress.items():
-            await pg.evaluate("pl=>{const hw=document.querySelector('#vxHeroWrap'); window.VXPlayerCard.mount(hw, pl); hw.dataset.pid='x'; }", payload)
+            await pg.evaluate('''pl=>window.VXHero.mountHero(document.querySelector('#vxApprovedSpotlight .vxh-host'),{
+                name:pl.name, club:pl.club, position:pl.position, price:pl.price, ownership:pl.ownership,
+                portrait:pl.player_image, stats:pl.display_stats, fixtures:pl.fixtures
+            })''',payload)
             await pg.wait_for_timeout(500)
             res = await pg.evaluate(COLLECT)
             ok &= check('stress: ' + label, res)

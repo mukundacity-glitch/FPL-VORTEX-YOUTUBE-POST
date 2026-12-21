@@ -80,7 +80,7 @@ main.decision-active>.panel{visibility:hidden}
    and tables keep their content in a non-overlapping left lane. */
 #market-speaking-player .intro-premium-card{z-index:3;right:var(--card-right);top:var(--card-top);transform-origin:top right}
 #market-speaking-player .intro-premium-card[hidden]{display:none!important}
-main.with-spoken-player{width:2188.8px}
+main.with-spoken-player{width:57vw}
 main.with-spoken-player .market-strip{gap:14px;padding:18px}
 main.with-spoken-player .decision-pair{gap:18px}
 main.with-spoken-player .decision-data{padding:20px 24px}
@@ -102,7 +102,9 @@ main.with-spoken-player .focus-alt{grid-template-columns:minmax(0,1fr);gap:5px}
 main.with-spoken-player .focus-alt .decision-fixtures{grid-column:auto;grid-row:auto}
 
 /* Scene 4 dense layout: six transfer rows + five price rows per panel. */
-body{grid-template-rows:152px minmax(0,1fr) 90px;row-gap:28px;padding-top:162px;padding-bottom:116px}
+body{grid-template-rows:152px minmax(0,1fr) 90px;row-gap:28px}
+/* Keep the Market safe area when the shared capture styles reset body padding. */
+body.market-outlook{padding:162px 116px 116px!important}
 header{gap:25px;padding-bottom:16px}
 header img{width:92px;height:92px}
 header span{font-size:25px}.market-handle{font-size:23px;margin-left:14px;color:#b8aacb}
@@ -217,7 +219,16 @@ main.with-spoken-player .price-progress small{font-size:23px}
    so the footer occupies its reserved track and all eleven market rows fit. */
 #market-speaking-player{position:absolute;inset:0;pointer-events:none}
 
-/* Cell 20 scales the 3840x2160 body into the output viewport and resets its
-   padding. Keep the authored Market safe area in design pixels, overriding
-   only that generic reset. The outer body transform remains untouched. */
-body.market-outlook{padding:162px 116px 116px!important}
+/* Featured cues use one identity on the left, not competing player cards. */
+.vxh-market-screen{grid-template-columns:minmax(0,1.03fr) minmax(0,1.12fr);grid-template-rows:80px minmax(0,1fr) 56px;gap:22px}
+.vxh-market-screen .decision-heading,.vxh-market-screen .decision-note{grid-column:1/-1}
+.vxh-market-identity,.vxh-market-evidence{min-height:0;min-width:0;transform:translateY(calc((1 - var(--enter)) * 10px))}
+.vxh-market-evidence{display:grid;grid-template-rows:minmax(0,1fr) 142px;gap:15px}
+.vxh-market-chart{background:#132b40;border:2px solid #3c606f;border-radius:22px;padding:34px;display:flex;flex-direction:column;justify-content:space-evenly;gap:16px;min-height:0;overflow:hidden}
+.vxh-market-chart h3{font-size:52px;color:#91ddd0;margin:0 0 8px}
+.vxh-market-series{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;align-items:center;font-size:41px;font-weight:750;line-height:1.13;margin-bottom:6px}
+.vxh-market-series span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vxh-market-series:nth-of-type(even) i{background:#eec979}
+.vxh-market-series .decision-track{height:13px}
+.vxh-market-summary{font-size:35px;line-height:1.12;color:#cfe3eb;margin:0;overflow-wrap:anywhere}
+.vxh-market-evidence .vxh-readout{font-size:48px}

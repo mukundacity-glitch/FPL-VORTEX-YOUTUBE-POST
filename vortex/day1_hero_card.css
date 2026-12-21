@@ -1,0 +1,42 @@
+/* Shared Day 1 hero identity; host positions are set by each approved scene. */
+.vxh-host{container-type:inline-size;min-width:0;min-height:0}
+.vxh-card{box-sizing:border-box;width:100%;height:100%;min-height:0;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:1.15cqw;overflow:hidden;padding:1.65cqw;border:1px solid #43677c;border-radius:1.7cqw;background:radial-gradient(ellipse at 80% 53%,#254c63,#112639 56%);color:#f6f8f7;text-align:left;font-family:ReviewInter,Inter,Arial,sans-serif}
+.vxh-card .vxh-header{display:block;position:static;margin:0;padding:.6cqw 1.6cqw;border:0;border-left:.44cqw solid #eac77b;border-radius:0;background:#102233;height:auto;min-height:0}
+.vxh-card .vxh-header small{display:block;font-size:1.6cqw;font-weight:800;letter-spacing:.12em;color:#a8dedb}
+.vxh-card .vxh-header h2{margin:.28cqw 0 0;font:800 4.7cqw/.98 ReviewDisplay,"Arial Narrow",Arial,sans-serif;color:#fcf9f0;overflow-wrap:anywhere;text-transform:uppercase}
+.vxh-meta{display:flex;align-items:center;gap:1cqw;padding:.76cqw 1.1cqw;background:#102438;color:#e5f0f7;font-size:2.05cqw;line-height:1.15;min-width:0}
+.vxh-meta .vxh-crest{width:3.7cqw;height:3.7cqw;object-fit:contain;flex:none}
+.vxh-market{display:flex;flex-wrap:wrap;gap:.35cqw 1.6cqw;font-size:1.64cqw;color:#b9d1df;margin-top:.35cqw}
+.vxh-market strong{color:#8eedd3;font-variant-numeric:tabular-nums}
+.vxh-body{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);min-height:0;overflow:hidden}
+.vxh-body:has(dl:empty){grid-template-columns:minmax(0,1fr)}
+.vxh-body dl:empty{display:none}
+.vxh-body dl{display:grid;grid-auto-rows:minmax(0,1fr);padding:0 .65cqw;margin:0;min-height:0}
+.vxh-body dl>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.65cqw;padding:.2cqw .65cqw;border-bottom:1px solid #44697f}
+.vxh-body dt{font-size:2.13cqw;font-weight:750;line-height:1.1;color:#c6e0e9;overflow-wrap:anywhere}
+.vxh-body dd{margin:0;color:#80ebd9;font-size:3.02cqw;font-weight:850;line-height:1;font-variant-numeric:tabular-nums}
+.vxh-body .vxh-portrait{position:static;width:100%;height:100%;min-height:0;object-fit:contain;object-position:center bottom;align-self:end}
+.vxh-avatar{display:grid;place-items:center;background:#193d51;font-size:5cqw;color:#8cded4;border-radius:2cqw}
+.vxh-fixtures{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:.55cqw;text-align:center;min-width:0}
+.vxh-fixtures>p{font-size:1.7cqw;margin:0;color:#b6c9d3}
+.vxh-fixture{padding:.5cqw .25cqw;display:grid;align-items:center;justify-items:center;gap:.13cqw;border-radius:.53cqw;background:#284157;color:#e5eff5;font-variant-numeric:tabular-nums}
+.vxh-fixture[data-fdr="1"]{background:#257d5a;color:#fff}
+.vxh-fixture[data-fdr="2"]{background:#87dfbd;color:#10221c}
+.vxh-fixture[data-fdr="3"]{background:#e4e6de;color:#111820}
+.vxh-fixture[data-fdr="4"]{background:#ad3856;color:#fff}
+.vxh-fixture[data-fdr="5"]{background:#731f41;color:#fff}
+.vxh-fixture small{font-size:1.5cqw;font-weight:850}
+.vxh-fixture>b{font-size:1.8cqw;overflow-wrap:anywhere;line-height:1.06}
+.vxh-fixture>strong{font-size:2.65cqw;line-height:1}
+.vxh-fixture>span{font-size:1.55cqw;line-height:1.1}
+.vxh-readout{--vxh-enter:0;box-sizing:border-box;display:grid;gap:.2em;min-height:2.6em;min-width:0;padding:.35em .62em;line-height:1.12;border-radius:.28em;border-left:.14em solid #eac77b;background:#132f44;color:#f6fcff;opacity:0;transform:translateY(calc((1 - var(--vxh-enter)) * .25em));font-weight:760}
+.vxh-readout[data-active="true"]{opacity:var(--vxh-enter)}
+.vxh-readout[data-topic="fdr"]{border-color:#91ddd0;background:#162f3d}
+.vxh-readout small{color:#96ddd7;font-size:.51em;text-transform:uppercase;letter-spacing:.12em;font-weight:850}
+.vxh-readout b{font-size:1em;overflow-wrap:anywhere;line-height:1.12}
+.vxh-fixture small{font-size:1.78cqw}
+.vxh-fixture>b{font-size:2.05cqw}
+.vxh-fixture>strong{font-size:3.05cqw}
+.vxh-fixture>span{font-size:1.8cqw}
+.vxh-card .vxh-header h2,.vxh-body dd{line-height:1.2}
+.vxh-fixture:only-child{width:28%;min-width:0;justify-self:center}

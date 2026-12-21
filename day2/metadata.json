@@ -1,8 +1,8 @@
 {
   "version": "FPL-VORTEX-DAY2-YOUTUBE-METADATA-V2",
-  "topic": "Expected Minutes, Differentials & Rank Decisions",
+  "topic": "Expected Minutes, Rank Pressure & Differentials",
   "summary": "I compare the latest VORTEX minutes and points models with verified FPL availability, ownership, fixture risk and differentials. Every player shortlist comes from this video's current Gameweek data.",
-  "title_template": "{month_name} {day_2digit} | GW{gameweek} Day 2 | xMins & Differentials | FPL VORTEX",
+  "title_template": "{month_name} {day_2digit} | GW{gameweek} Day 2 | {topic} | FPL VORTEX",
   "description_template": "GW{gameweek} • FPL VORTEX Day 2 — I break down expected minutes, rank pressure and the differentials I am watching this Gameweek.\n\n{summary}\n\nIndependent expert discussions are attributed below when available, and are not substituted for official player news or VORTEX projections.\n\n#FPL #FantasyPremierLeague #PremierLeague #FPLVORTEX",
   "hashtags": [
     "#FPL",

@@ -4,9 +4,11 @@ import html
 import json
 from pathlib import Path
 
+from .fixture_swing import VIEWS as SWING_VIEWS
+
 DASHBOARD_NAME = "FPL-FDR.html"
 TABS = (("01-full-season","Full FDR"),("02-rotation-fdr","Rotation FDR"),
-        ("03-all-competitions","All competitions"))
+        ("03-all-competitions","All competitions"),("04-pl-six-gw","PL next 6 GWs"),("05-market-intelligence","Market intelligence")) + tuple((v[0],v[1]) for v in SWING_VIEWS)
 
 def build(documents, output, captions):
     """Reuse the existing responsive table markup and share the generated PNGs."""
@@ -15,7 +17,7 @@ def build(documents, output, captions):
     root=Path(__file__).parent
     # The source page renderer owns this internal markup; no remote HTML is parsed.
     css=next(iter(documents.values())).split("<style>",1)[1].split("</style>",1)[0]
-    css+=(root/"dashboard.css").read_text()
+    css+=(root/"dashboard.css").read_text()+"\n"+(root/"swing.css").read_text()
     nav=[];panels=[];payload={}
     for i,(slug,label) in enumerate(TABS):
         raw=documents[slug]

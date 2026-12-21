@@ -1,0 +1,49 @@
+/* Scoped to new boards: existing five boards keep their approved styles. */
+.swing-board{box-sizing:border-box;background:#081528;color:#f3f8ff;font-family:Arial,sans-serif;padding:18px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.swing-board *{box-sizing:border-box}
+.swing-board header{display:block;height:auto;padding:0;background:none;text-align:left}
+.swing-board header>div{font-size:clamp(16px,2vw,28px);color:#60eaff;font-weight:900;letter-spacing:.05em}
+.swing-board h1{font-size:clamp(24px,4vw,46px);line-height:1.12;margin:6px 0;color:#fff}
+.swing-board header p{font-size:clamp(14px,1.5vw,20px);margin:4px 0;color:#c9d9eb}
+.swing-scroll{overflow-x:auto;min-width:0}
+.swing-board table{border-collapse:separate;border-spacing:3px;width:100%;height:auto;table-layout:fixed;background:transparent}
+.swing-board th,.swing-board td{border:0;padding:6px;white-space:normal;text-align:center;vertical-align:middle;font-size:14px;line-height:1.12;min-width:0;width:auto;height:auto;background:#182e48;color:#fff}
+.swing-targets th:nth-child(1){width:7%}.swing-targets th:nth-child(2){width:17%}.swing-targets th:nth-child(3){width:12%}.swing-targets th:nth-child(4){width:11%}.swing-targets th:nth-child(5){width:9%}
+.swing-targets th,.swing-targets td{overflow-wrap:anywhere}
+.swing-targets .swing-opps{text-align:left}
+.swing-board .swing-grid{margin-top:12px;min-width:calc(100px + 63px * 24)}
+.swing-grid thead th:first-child{width:90px}
+.swing-grid tbody th{font-weight:900;white-space:nowrap}
+.swing-grid tbody th img{width:20px;height:20px;object-fit:contain;vertical-align:middle}
+.swing-grid td{padding:2px;background:#0a1529}
+.swing-tile{border-radius:3px;padding:5px 1px;font-weight:700;line-height:1.13;min-height:38px;overflow-wrap:anywhere}
+.swing-blank{background:#20334d;color:#fff;font-size:.85em}
+.swing-grid .swing-run{outline:2px solid #f5c542;outline-offset:-2px}
+.swing-past .swing-tile{opacity:.58}
+.swing-board footer{display:block;padding:6px 0;background:none;font-size:14px;color:#d8e8f8;line-height:1.45}
+.swing-board footer span{padding:3px 6px;border-radius:3px;font-weight:bold}
+.swing-capture{margin:0;background:#081528}
+.swing-board.swing-print{width:7680px;height:4320px;padding:100px 100px 75px;gap:35px;overflow:hidden}
+.swing-print header>div{font-size:82px}
+.swing-print h1{font-size:128px;margin:12px 0}
+.swing-print header p{font-size:64px;margin:10px 0}
+.swing-print .swing-scroll{overflow:visible}
+.swing-print table{border-spacing:9px}
+.swing-print th,.swing-print td{font-size:44px;padding:9px;line-height:1.12}
+.swing-print .swing-targets th,.swing-print .swing-targets td{font-size:50px}
+.swing-print .swing-targets td{height:82px}
+.swing-print .swing-targets th:nth-child(1){width:5%}
+.swing-print .swing-targets th:nth-child(2){width:15%}
+.swing-print .swing-targets th:nth-child(3){width:10%}
+.swing-print .swing-targets th:nth-child(4){width:10%}
+.swing-print .swing-targets th:nth-child(5){width:8%}
+.swing-print .swing-grid{min-width:0;margin-top:30px}
+.swing-print .swing-grid thead th:first-child{width:300px}
+.swing-print .swing-grid tbody th img{width:68px;height:68px}
+.swing-print .swing-grid td{padding:5px}
+.swing-print .swing-tile{font-size:42px;padding:6px;min-height:86px;display:inline-block;width:100%;vertical-align:middle}
+.swing-print .swing-grid td:has(.swing-tile:nth-child(2)) .swing-tile{width:50%;font-size:30px;padding:5px}
+.swing-print .swing-grid td:has(.swing-tile:nth-child(3)) .swing-tile{width:33.33%;font-size:24px}
+.swing-print .swing-grid .swing-run{outline:7px solid #f5c542;outline-offset:-7px}
+.swing-print footer{margin-top:auto;font-size:47px;line-height:1.35;padding:0}
+.swing-print footer span{padding:8px 14px}

@@ -449,7 +449,7 @@ def add_visual_context(profile, history, fixtures, bootstrap, review_gw):
         minutes=number(player.get("minutes")), starts=number(player.get("starts")),
         attack=stats(attack),defence=stats(defence))
 
-def _visual_sections(profile):
+def _visual_sections(profile, *, show_fixtures=True):
     context = profile.get("visual_context") or {}
     history = context.get("history", [])[-6:]
     maximum = max([1]+[abs(r["points"]) for r in history])
@@ -480,9 +480,10 @@ def _visual_sections(profile):
     )
     return (
         f'<section class="flow">{flows or "<p>Transfer data unavailable</p>"}</section>'
-        f'<section class="form">{recent}</section>'
-        f'<section class="upcoming"><h3>Next fixtures · official FDR</h3>'
-        f'<div class="fixtures-strip">{fixtures or "<p>Fixtures unavailable</p>"}</div></section>'
+        f'<section class="form">{recent}</section>' +
+        (f'<section class="upcoming"><h3>Next fixtures · official FDR</h3>'
+         f'<div class="fixtures-strip">{fixtures or "<p>Fixtures unavailable</p>"}</div></section>'
+         if show_fixtures else '') +
         f'<section class="season">{season or "<p>Season statistics unavailable</p>"}</section>'
     )
 
@@ -521,8 +522,6 @@ def _card(profile, portrait, crest):
     if len(actions) > visible:
         labels.append(("Other actions (net)", sum(v for _, v in actions[visible:])))
     scoring = _rows(labels, signed=True) or '<p>No points events</p>'
-    images = "".join(f'<img class="{kind}" src="{escape(src, quote=True)}" alt="">'
-                     for kind, src in (("portrait", portrait), ("crest", crest)) if src)
     matches = " · ".join(
         f"{escape(m['opponent'])} ({m['venue'][0].upper()}) {m['goals_for']}–{m['goals_against']}"
         if m["goals_for"] is not None and m["goals_against"] is not None
@@ -532,28 +531,35 @@ def _card(profile, portrait, crest):
     price = f" · £{_fmt(profile['price'])}m" if profile["price"] is not None else ""
     difficulty = profile["selection"]["measures"]["difficulty"]
     difficulty_label = f" · Fixture difficulty {_fmt(difficulty)}/5" if difficulty is not None else ""
-    from .day1_club_palette import club_colour
-    colour = club_colour(profile["club"])
-    return f"""<main class="profile" id="hero-{profile['player_id']}" style="--club:{colour}" hidden>
-    <article class="{'has-portrait' if portrait else 'without-portrait'}">{images}
-      <div class="identity"><span class="category">{escape(profile['selection']['category'])}</span>
-      <h1>{escape(profile['name'])}</h1><span>{escape(profile['club'])} · {escape(profile['position'])}{price}</span>
-      <div class="returns"><div><strong>{_fmt(profile['points'])}</strong>FPL points</div>
-      <div><strong>{_fmt(profile['captain_points'])}</strong>With standard captaincy</div></div></div></article>
-    <aside><section class="match"><h2>How the points were earned</h2><div class="rows scoring">{scoring}</div><h2>Match evidence</h2><div class="rows metrics">{_rows(stats) or "<p>Match metrics unavailable</p>"}</div><p class="fixture">{matches}{difficulty_label}</p><p class="takeaway">{escape(profile['takeaway'])}</p></section>{_visual_sections(profile)}</aside></main>"""
+    from .day1_hero_card import READOUT, hero_mount
+    owned = number(profile.get("player", {}).get("selected_by_percent"))
+    identity_card = hero_mount(dict(
+        name=profile["name"], club=profile["club"], position=profile["position"],
+        price=price.removeprefix(" · "), ownership=f"{owned:g}%" if owned is not None else None,
+        portrait=portrait, crest=crest, kicker=profile["selection"]["category"],
+        stats=[dict(label="FPL points",value=_fmt(profile["points"])),
+               dict(label="With standard captaincy",value=_fmt(profile["captain_points"]))],
+        fixtures=profile.get("hero_fixtures") or profile.get("visual_context", {}).get("fixtures"),
+        weekly=profile.get("hero_weekly")), classes="vxh-profile")
+    return f"""<main class="profile" id="hero-{profile['player_id']}" hidden>
+    {identity_card}
+    <div class="vxh-profile-right"><aside><section class="match"><h2>How the points were earned</h2><div class="rows scoring">{scoring}</div><h2>Match evidence</h2><div class="rows metrics">{_rows(stats) or "<p>Match metrics unavailable</p>"}</div><p class="fixture">{matches}{difficulty_label}</p><p class="takeaway">{escape(profile['takeaway'])}</p></section>{_visual_sections(profile, show_fixtures=False)}</aside>{READOUT}</div></main>"""
 
 
-def render(analysis, cue_times, assets, logo):
+def render(analysis, cue_times, assets, logo, *, hero_readouts=()):
     profiles = "".join(_card(profile, *assets[profile["player_id"]]) for profile in analysis["players"])
     from .day1_spotlight import broadcast_fonts
-    style = broadcast_fonts() + Path(__file__).with_name("day1_player_hero.css").read_text()
+    from .day1_hero_card import hero_css, hero_runtime
+    style = broadcast_fonts() + Path(__file__).with_name("day1_player_hero.css").read_text() + hero_css()
+    readouts = json.dumps(hero_readouts).replace("<", r"\u003c")
     return f"""<!DOCTYPE html><html lang="en"><meta charset="utf-8"><style>{style}</style>
     <body><header>{logo}<div>FPL PLAYER HERO CARD<strong>The Numbers Behind the Points</strong></div>
     <b>GAMEWEEK {analysis['gameweek']}{' · PROVISIONAL' if analysis.get('provisional') else ''}</b></header>
     <div class="profiles">{profiles}</div>
     <footer>OFFICIAL FPL MATCH DATA <b>FPL VORTEX</b></footer>
     <script>
-    const cues={json.dumps(cue_times)};
+    {hero_runtime()}
+    const cues={json.dumps(cue_times)}, readouts={readouts};
     const cards=[...document.querySelectorAll(".profile")];
     window.__seek=t=>{{
       const active=Math.max(0,cues.findLastIndex(start=>t>=start));
@@ -562,6 +568,7 @@ def render(analysis, cue_times, assets, logo):
         if(card.hidden)return;
         const phase=Math.max(0,Math.min(1,(t-(cues[active]??0))/{CARD_SETTLE_SECONDS}));
         const progress=1-(1-phase)**3;
+        window.VXHero.syncHeroReadout(card,readouts,t,cues[active]??0,cues[active+1]);
         card.style.setProperty("--form-scale",progress);
         card.style.opacity=.75+.25*progress;
         card.style.transform=`translateY(${{(1-progress)*22}}px)`;

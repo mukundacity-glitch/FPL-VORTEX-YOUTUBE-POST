@@ -199,8 +199,15 @@ def canonical_view(raw, receipt, bootstrap, fixtures, gw, *, now=None):
     deadline = instant(events[gw]["deadline_time"])
     if (m["season"] != f"{year}-{(year+1)%100:02d}" or m["start_gameweek"] != gw
             or m["through_gameweek"] != 38 or instant(m["target_deadline"]) != deadline
-            or not cutoff <= now < deadline or now-cutoff > timedelta(hours=12)):
-        raise ValueError("Stale or mismatched canonical master forecast")
+            or not cutoff <= now < deadline):
+        raise ValueError("Canonical master forecast does not match the current FPL season, gameweek or deadline")
+    age = now - cutoff
+    if age > timedelta(hours=12):
+        raise ValueError(
+            f"Canonical GW{gw} player forecast is {age.total_seconds()/3600:.1f} hours old "
+            f"(12-hour limit; calculated {cutoff.astimezone(timezone.utc).isoformat()}). "
+            "Wait for a refreshed MY-FPL-DATA player forecast, then start a new Day 2 run."
+        )
     roster = {p["player_id"]: (p["player_code"],p["team_id"]) for p in doc["roster"]}
     official = {p["id"]: (p["code"],p["team"]) for p in bootstrap["elements"]}
     if len(roster)!=len(doc["roster"]) or roster!=official:
@@ -228,7 +235,7 @@ def verify_master_checkout(directory, receipt):
     directory = Path(directory).resolve()
     root = directory.parents[1]
     expected = root / "exports" / "topic3_current"
-    if directory != expected:
+    if directory not in (expected,root/"exports"/"metrics_current"):
         raise ValueError("Unexpected master export path")
     def git(*args):
         try:
@@ -246,7 +253,7 @@ def verify_master_checkout(directory, receipt):
     for key in ("run_id","run_attempt"):
         if not re.fullmatch(r"[1-9][0-9]*",str(receipt[key])):
             raise ValueError("Invalid master run identity")
-    paths=["exports/topic3_current/receipt.json","exports/topic3_current/current-predictions.json.gz"]
+    paths=[f"exports/{directory.name}/{name}" for name in ("receipt.json","current-predictions.json.gz")]
     git("ls-files","--error-unmatch","--",*paths)
     if git("status","--porcelain","--",*paths):
         raise ValueError("Master export working tree changed")
@@ -254,7 +261,9 @@ def verify_master_checkout(directory, receipt):
     if not publications[0] or publications[0]!=publications[1]:
         raise ValueError("Master receipt and forecast were not published together")
     publication=publications[0]
-    if git("show","-s","--format=%s",publication)!="Archive selected FPL forecast and settled evaluation [skip ci]":
+    subject = ("Publish provisional FPL metrics [skip ci]" if directory.name == "metrics_current"
+               else "Archive selected FPL forecast and settled evaluation [skip ci]")
+    if git("show","-s","--format=%s",publication)!=subject:
         raise ValueError("Master export was not published by the expected archive workflow")
     if git("show","-s","--format=%ae",publication)!="41898282+github-actions[bot]@users.noreply.github.com":
         raise ValueError("Unexpected master export commit author")
@@ -268,6 +277,9 @@ def stage_master(directory, output, target_gw):
     """Read one checked-out master export commit, verify run and official identity."""
     from .shared import frozen
     directory,output = Path(directory),Path(output)
+    metrics = directory.with_name("metrics_current")
+    if directory.name == "topic3_current" and (metrics/"receipt.json").is_file():
+        directory = metrics
     receipt = json.loads((directory/"receipt.json").read_bytes())
     with gzip.open(directory/"current-predictions.json.gz","rb") as stream:
         raw = stream.read(MAX_FORECAST_BYTES+1)

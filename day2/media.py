@@ -14,6 +14,9 @@ from pathlib import Path
 from typing import Any
 
 from .common import required_file, write_json_atomic
+from .delivery_qa import verify_delivery
+from .opening import OPENING_SECONDS, opening_filter, verify_start, first_frame_visible
+from .shared import SPECS
 
 
 DEFAULT_OUTPUT_ROOT = Path("/content/drive/MyDrive/FPL_VORTEX/Day_2")
@@ -269,11 +272,13 @@ def _integrate_media_stream_copy(
         )
 
     program_duration = _duration(program_probe)
-    opening_duration = _duration(opening_probe)
+    opening_source_duration = _duration(opening_probe)
+    opening_duration = OPENING_SECONDS
+    opening_visual = verify_start(program, opening)
     background_source_duration = _duration(background_probe)
     outro_source_duration = _duration(outro_probe)
 
-    if opening_duration <= 0.5:
+    if opening_source_duration < opening_duration:
         raise RuntimeError("opening.mp4 is too short")
     if program_duration <= OUTRO_SECONDS + 0.5:
         raise RuntimeError(
@@ -292,7 +297,16 @@ def _integrate_media_stream_copy(
     opening_video = _stream(opening_probe, "video")
     opening_width = int(opening_video.get("width") or 0)
     opening_height = int(opening_video.get("height") or 0)
-    fps = _fps(program_video)
+    # Encode the opening at the configured nominal rate, never the rounded
+    # average from an already assembled container.
+    mode = os.environ.get("DAY2_QUALITY", "").lower()
+    if not mode:
+        mode = next((key for key, spec in SPECS.items() if spec[:2] == (width, height)), "")
+    if mode not in SPECS:
+        raise RuntimeError("Day 2 delivery mode is missing or invalid")
+    expected_spec = SPECS[mode]
+    verify_delivery(program, expected_spec, max_seams=5)
+    fps = Fraction(expected_spec[2])
     if width <= 0 or height <= 0:
         raise RuntimeError("Day 2 program resolution is invalid")
     if abs((width / height) - (16 / 9)) > 0.003:
@@ -458,21 +472,21 @@ def _integrate_media_stream_copy(
 
     try:
         fps_text = f"{fps.numerator}/{fps.denominator}"
-        opening_video_filter = (
-            f"scale=w={width}:h={height}:force_original_aspect_ratio=decrease:"
-            "force_divisible_by=2,"
-            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,"
-            f"setsar=1,fps={fps_text},format=yuv420p"
-        )
+        opening_video_filter = opening_filter(width, height, fps_text)
         _run(
             [
                 "ffmpeg", "-y", "-v", "error",
+                "-i", str(opening_visual),
+                "-i", str(program),
                 "-i", str(opening),
+                "-filter_complex_threads", "2",
                 "-t", f"{opening_duration:.6f}",
-                "-vf", opening_video_filter,
+                "-filter_complex", opening_video_filter,
+                "-map", "[v]", "-map", "2:a:0",
                 "-af", (
                     "aresample=48000,"
                     "aformat=channel_layouts=stereo,"
+                    "afade=t=out:st=0.35:d=0.25,"
                     f"alimiter=limit={PREENCODE_LIMIT_LINEAR:.6f}:level=0"
                 ),
                 "-c:v", "libx264",
@@ -615,6 +629,10 @@ def _integrate_media_stream_copy(
                 f"video={staged_duration:.3f}s mp3={mp3_duration:.3f}s"
             )
 
+        # Use the same contract as the workflow, before publishing any output.
+        if not first_frame_visible(staged_mp4):
+            raise RuntimeError("Day 2 delivery starts with a black frame")
+        delivery = verify_delivery(staged_mp4, expected_spec)
         os.replace(staged_mp4, final_mp4)
         os.replace(staged_mp3, final_mp3)
     finally:
@@ -658,7 +676,10 @@ def _integrate_media_stream_copy(
             "name": opening.name,
             "sha256": _sha256(opening),
             "duration": opening_duration,
-            "original_audio_preserved": True,
+            "source_duration": opening_source_duration,
+            "transition": "visible_cross_dissolve",
+            "original_audio_excerpt": True,
+            "blank_ident_replaced": opening_visual == program,
             "timeline_start": 0.0,
             "timeline_end": opening_duration,
         },
@@ -721,7 +742,10 @@ def _integrate_media_stream_copy(
                 int(final_video.get("width") or 0),
                 int(final_video.get("height") or 0),
             ],
-            "fps": float(_fps(final_video)),
+            "fps": delivery["nominal_fps"],
+            "average_fps": delivery["average_fps"],
+            "packet_count": delivery["packet_count"],
+            "cadence_discontinuities": delivery["cadence_discontinuities"],
             "program_video_stream_copy": True,
             "loudness": {
                 "integrated_lufs": final_loudness["integrated_lufs"],

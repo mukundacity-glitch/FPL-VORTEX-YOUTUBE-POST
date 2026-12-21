@@ -46,15 +46,12 @@ class Day1PlayerCardTests(unittest.TestCase):
         self.assertIn("slice(0,6)", js, "exactly six stat rows")
         self.assertIn("slice(0,5)", js, "exactly five fixtures")
 
-    def test_hero_slot_pops_up_on_the_left_clear_of_edge_and_pitch(self):
-        css = _string_literal("CSS")
-        slot = re.search(r"#vxHeroWrap\{(.*?)\}", css, flags=re.S).group(1)
-        # .left starts at x=54 and the pitch at x=1286: 24px from the screen
-        # edge, and 18px of the 1202px column to spare before the pitch.
-        self.assertIn("left:-30px", slot)
-        self.assertIn("right:-12px", slot)
-        self.assertIn("transform-origin:left center", slot)
-        self.assertIn("translateX", _string_literal("JS"))
+    def test_featured_player_uses_the_shared_left_slot(self):
+        spotlight = Path("vortex/day1_spotlight.js").read_text()
+        css = Path("vortex/day1_spotlight.css").read_text()
+        self.assertIn("window.VXHero.mountHero(host", spotlight)
+        self.assertIn("board.replaceChildren(renderCard(p,desk?.action),right)", spotlight)
+        self.assertIn("grid-template-columns:minmax(0,1.16fr) minmax(0,1fr)", css)
 
     def test_clean_sheet_percentage_is_current_season_and_honest(self):
         h = _load_helpers("_pc_pct_per90")

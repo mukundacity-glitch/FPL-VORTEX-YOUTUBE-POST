@@ -91,6 +91,9 @@ def fixture_cell(row: dict, mode: str, config: dict, schedule: bool = False, kin
         colour = 'muted-fixture'
     label = f"{row['opponent']} [{row['venue']}]" if kind not in ('season','rolling-fdr') else f"{row['opponent']}[{row['venue']}]"
     tooltip = f"{row['team']} vs {row['opponent']} · venue {row['venue']} · VORTEX A {row['attack_fdr']:g} / D {row['defence_fdr']:g} / overall {row['overall_fdr']:g} · Official {row.get('official_fdr') or 'unknown'} · xG {row['projected_goals']:.2f} for / {row['projected_goals_against']:.2f} against · W/D/L {row['win_probability']:.0%}/{row['draw_probability']:.0%}/{row['loss_probability']:.0%} · CS {row['cs_probability']:.0%} · {row['status']} · {row.get('rest_basis','unknown')}"
+    interval = row.get('score_interval')
+    if interval and row.get('score_interval_level') == .8:
+        tooltip += f" · 80% conditional goals outcome interval {interval['lower']}–{interval['upper']} (mass {interval['mass']:.0%}; not a parameter confidence interval)"
     if row.get('kickoff'):
         tooltip += ' · Kickoff ' + row['kickoff']
     if row.get('rest_days') is not None:
@@ -127,18 +130,25 @@ def rolling_table(payload, weeks, assets, config, mode):
     for week in weeks:
         head += f'<th colspan="3" class="gw-head {"current" if week==current else ""}">GW{week}</th>'
     head += ('<th class="avg summary-start" rowspan="2">Σ<br>GOALS</th><th class="avg" rowspan="2">AVG<br>CS %</th><th class="avg" rowspan="2">AVG<br>FDR</th></tr><tr>' if payload.get('rotation_view') else '<th class="avg summary-start" rowspan="2">AVG<br>FDR</th><th class="avg" rowspan="2">Σ<br>GOALS</th><th class="avg" rowspan="2">AVG<br>CS %</th></tr><tr>')
+    if payload.get('pl_six_view'):
+        head = head.replace('Σ<br>GOALS', 'TOTAL<br>PROJ GOALS').replace('AVG<br>CS %</th>', 'AVG<br>CS %</th><th class="avg" rowspan="2">EXPECTED<br>CS</th>')
     head += ''.join('<th class="gw-start">FDR</th><th>PROJ<br>GOALS</th><th>CS<br>ODDS %</th>' for _ in weeks) + '</tr></thead><tbody>'
     body = []
     for team in ordered_teams(payload,weeks,'rolling',mode):
         rows = [r for r in payload['rows'] if r['team_id']==team['id'] and r['gameweek'] in weeks]
         values = [rating(r,mode) for r in rows if rating(r,mode) is not None]
         avg = mean(values) if values else None
-        goals = sum(r['projected_goals'] for r in rows) if rows else None
-        avg_goals = mean(r['projected_goals'] for r in rows) if rows else None
+        if payload.get('pl_six_view'):
+            from .horizon_totals import total
+            goals = total(rows, 'projected_goals')
+        else:
+            goals = sum(r['projected_goals'] for r in rows) if rows else None
+        avg_goals = goals / len(rows) if rows and goals is not None else None
         cs = mean(r['cs_probability'] for r in rows) if rows else None
+        expected_cs = total(rows, 'cs_probability') if payload.get('pl_six_view') else None
         badge = assets['badges'].get(str(team['id']))
         logo = f'<img src="{badge}" alt="">' if badge else ''
-        line = f'<tr data-team="{team["id"]}" data-name="{html.escape(team["name"],quote=True)}" data-fdr="{avg if avg is not None else 99}" data-goals="{goals if goals is not None else -1}" data-cs="{cs if cs is not None else -1}"><th class="team" scope="row"><span class="rank" aria-hidden="true"></span>{logo}<span>{html.escape(team["name"])}</span></th>'
+        line = f'<tr data-team="{team["id"]}" data-name="{html.escape(team["name"],quote=True)}" data-fdr="{avg if avg is not None else 99}" data-goals="{goals if goals is not None else -1}" data-cs="{cs if cs is not None else -1}" data-ecs="{expected_cs if expected_cs is not None else -1}"><th class="team" scope="row"><span class="rank" aria-hidden="true"></span>{logo}<span>{html.escape(team["name"])}</span></th>'
         for week in weeks:
             games = sorted((r for r in rows if r['gameweek']==week),key=lambda r:r.get('kickoff') or '')
             if not games:
@@ -148,16 +158,26 @@ def rolling_table(payload, weeks, assets, config, mode):
             n = len(games)
             line += f'<td class="rolling-metric gw-start" data-count="{n}">' + ''.join(fixture_cell(r,mode,config,kind='rolling-fdr') for r in games) + '</td>'
             for metric, key in (('goals','projected_goals'),('cs','cs_probability')):
-                line += f'<td class="rolling-metric" data-count="{n}">' + ''.join(f'<span class="number {metric_band(metric,r[key])}">{metric_text(metric,r[key])}</span>' for r in games) + '</td>'
+                def metric_cell(r):
+                    span = f'<span class="number {metric_band(metric,r[key])}">'
+                    value = metric_text(metric,r[key])
+                    interval = r.get('score_interval')
+                    if payload.get('pl_six_view') and metric == 'goals' and interval and r.get('score_interval_level') == .8:
+                        value += f'<small class="goal-interval"> [{interval["lower"]}–{interval["upper"]}]</small>'
+                    return span + value + '</span>'
+                line += f'<td class="rolling-metric" data-count="{n}">' + ''.join(metric_cell(r) for r in games) + '</td>'
         summary = [('fdr',avg,avg),('goals',goals,avg_goals),('cs',cs,cs)]
         if payload.get('rotation_view'):
             summary = summary[1:] + summary[:1]
         for index,(metric,value,band_value) in enumerate(summary):
-            line += f'<td class="avg {"summary-start" if index==0 else ""} {metric_band(metric,band_value)}">{metric_text(metric,value)}</td>'
+            coverage = f'<small>{len(rows)} FX</small>' if payload.get('pl_six_view') and metric == 'goals' else ''
+            line += f'<td class="avg {"summary-start" if index==0 else ""} {metric_band(metric,band_value)}">{metric_text(metric,value)}{coverage}</td>'
+        if payload.get('pl_six_view'):
+            line += f'<td class="avg {metric_band("cs",cs)}">{metric_text("goals",expected_cs)}</td>'
         body.append(line+'</tr>')
     cols = ('<colgroup><col class="club-track">'
             + '<col class="fixture-track"><col><col>' * len(weeks)
-            + '<col class="summary-track">' * 3 + '</colgroup>')
+            + '<col class="summary-track">' * (4 if payload.get('pl_six_view') else 3) + '</colgroup>')
     return f'<table class="rolling-grid" style="--rolling-weeks:{len(weeks)}">{cols}{head}'+''.join(body)+'</tbody></table>'
 
 
@@ -460,8 +480,19 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     css=Path(__file__).with_name('style.css').read_text()
     css+=f':root{{--body:{config["body_font_px"]}px;--canvas-w:{width or config["width"]}px;--canvas-h:{height or config["height"]}px}}'
     if kind=='season':css+=':root{--fixture-width:84px}'
-    controls='' if capture or kind in ('cs','goals','calendar','timeline') else '<nav aria-label="Table controls">'+''.join(f'<button data-mode="{m}" aria-pressed="{str(m=="overall").lower()}">{label}</button>' for m,label in [('overall','VORTEX overall'),('attack','Attack'),('defence','Defence'),('official','Official FPL')])+'<label>Team <input id="team-filter" placeholder="Filter clubs"></label><label>Sort <select id="sort"><option value="fdr">Easiest first</option><option value="goals">Most projected goals</option><option value="cs">Highest CS odds</option><option value="name">Club name</option></select></label></nav>'
-    modes=['overall'] if capture else (['overall'] if kind in ('cs','goals','calendar','timeline') else ['overall','attack','defence','official'])
+    # Calendar ranks are computed only from dated PL fixtures, never cup matches.
+    modes = (['overall'] if capture or kind in ('cs','goals','timeline') else
+             ['overall','attack','defence'] if kind == 'calendar' and payload.get('display_next_matches') else
+             ['overall'] if kind == 'calendar' else ['overall','attack','defence','official'])
+    labels = {'overall':'VORTEX overall','attack':'Attack','defence':'Defence','official':'Official FPL'}
+    controls = ''
+    if len(modes) > 1:
+        buttons = ''.join(f'<button data-mode="{m}" aria-pressed="{str(m=="overall").lower()}">{labels[m]}</button>' for m in modes)
+        options = '<option value="fdr">Easiest first</option>'
+        if kind != 'calendar':
+            options += '<option value="goals">Most projected goals</option><option value="cs">Highest CS odds</option>'
+        options += '<option value="name">Club name</option>'
+        controls = '<nav aria-label="Table controls">'+buttons+'<label>Team <input id="team-filter" placeholder="Filter clubs"></label><label>Sort <select id="sort">'+options+'</select></label></nav>'
     grid=''.join(f'<section data-panel="{mode}" {"hidden" if mode!="overall" else ""}>'+table(payload,weeks,assets,config,kind,mode)+'</section>' for mode in modes)
     odds=payload.get('odds_updated_utc');odds='Odds updated '+odds[:19].replace('T',' ')+' UTC' if odds else 'ODDS UNAVAILABLE · MODEL ONLY'
     context=('RANKED BY REMAINING FIXTURES · HISTORICAL FORECASTS RECONSTRUCTED · FT AVAILABLE IN TOOLTIP' if kind=='season' else '20 CLUBS / RANKED BY AVERAGE FDR / GOALS SUMMED · FDR & CS PER FIXTURE' if kind=='rolling' else html.escape(payload.get('schedule_status','PL-only: supplemental fixtures unavailable')) if kind in ('schedule','calendar','timeline') else '8-GW HORIZON · PER-FIXTURE MODEL ESTIMATES · ALL CLUBS')
@@ -493,12 +524,16 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
     if background:
         css += ':root{--approved-template:url("' + background + '")}'
     canvas_class = (' competition-six' if kind=='calendar' and payload.get('display_next_matches') else '') + (' full-season' if kind=='season' and (len(weeks)>15 or payload.get('display_next_matches')) else '') + (' wide' if (width or config['width'])>1920 else '')
+    if payload.get('pl_six_view'):
+        canvas_class += ' pl-six'
     if background:
         canvas_class += ' approved-template'
     state='STALE INPUTS · ' if payload.get('stale') else ''
     definitions_text = ('MODEL ESTIMATES · H/A = HOME/AWAY · TOTAL GOALS COLOUR BASED ON PER-FIXTURE AVERAGE · GOALS 1.01–1.09 GREY' if kind=='rolling' else 'FDR ONLY · H/A = HOME/AWAY · SEASON AVG EXCLUDES PLAYED FIXTURES' if kind=='season' else 'AVG FDR = DATED PL FIXTURES ONLY · h/d = HOURS/DAYS SINCE PREVIOUS LISTED CLUB KICKOFF; COVERAGE MAY BE INCOMPLETE · UTC DATES' if kind=='calendar' else 'H HOME / A AWAY / N NEUTRAL · PL: OPPONENT / FDR / GOALS / CS% · NON-PL: VERIFIED COMPETITION ONLY · UTC DATES')
     if kind == 'calendar' and payload.get('display_from'):
         definitions_text = 'GOALS | CS% · ET DATE / KICKOFF · REST h/d (* INCOMPLETE COVERAGE) · NON-PL FORECASTS UNAVAILABLE'
+    if payload.get('pl_six_view'):
+        context = f'{period} · PREMIER LEAGUE ONLY · NEXT SIX OFFICIAL DEADLINES · BLANKS / DOUBLES RETAINED · EXPECTED CS = SUM OF CS PROBABILITIES · [LOW–HIGH] 80% GOAL OUTCOME RANGE'
     if payload.get('rotation_view'):
         context = f'{period} · NEXT EIGHT DATED PL MATCHES PER CLUB · SORTED BY AVERAGE FDR'
     elif kind == 'season' and payload.get('display_next_matches'):
@@ -537,11 +572,39 @@ def page(payload: dict, weeks: list[int], assets: dict, config: dict, *, kind: s
 
 
 def caption(payload: dict, weeks: list[int], title: str, config: dict) -> str:
-    """Include hashtags within the configured X character budget."""
-    period=(f'GW{weeks[0]}' if len(weeks)==1 else f'GW{weeks[0]}–{weeks[-1]}') if weeks else 'season complete'
-    preview = f" · Next GW{payload['preview_gw']}" if payload.get('preview_gw') is not None and len(weeks)!=1 else ''
-    text=f"FPL VORTEX {payload['season']} {period}{preview}: {title.lower()}. Compare fixtures and plan transfers, Wildcard or Free Hit. Model estimates; check schedule coverage. {config['hashtags']}"
-    if len(text)>config['caption_limit']:raise ValueError('Caption exceeds X limit')
+    """A decision-focused caption for the actual displayed horizon; exactly three SEO tags."""
+    period = (f'GW{weeks[0]}' if len(weeks)==1 else f'GW{weeks[0]}–{weeks[-1]}') if weeks else 'Season complete'
+    preview = payload.get('preview_gw')
+    label = f'GW{preview}' if preview is not None and title == 'Season fixture edge' else period
+    hooks = {
+        'Season fixture edge': 'Plan ahead, not just for the next deadline. Map fixture swings before committing transfers or a Wildcard.',
+        'Rotation fixture edge': 'Build a squad that works beyond one gameweek. Target the stronger fixture runs and plan your bench around projected returns.',
+        'All-competition intelligence': 'Look beyond the league schedule. Track recovery windows and upcoming matches to assess rotation risk before locking transfers.',
+        'Six-gameweek fixture edge': 'Make each transfer work across six deadlines. Compare cumulative projected goals, expected clean sheets and fixture difficulty.',
+        'Fixture intelligence': 'Look beyond fixture colours. Compare projected goals and clean-sheet probabilities to sharpen transfer and captaincy decisions.',
+    }
+    hook = hooks.get(title, 'Compare fixture difficulty and projected returns before committing transfers.')
+    from collections import defaultdict
+    from math import isfinite
+    groups = defaultdict(list)
+    for r in payload.get('rows', []):
+        if r.get('gameweek') in weeks and not r.get('finished') and not r.get('started'):
+            groups[r['team_id']].append(r)
+    codes = {t['id']: t['short_name'] for t in payload.get('teams', [])}
+    candidates = []
+    for tid, rows in groups.items():
+        values = [r.get('overall_fdr') for r in rows]
+        if tid in codes and values and all(type(v) in (int,float) and isfinite(v) for v in values):
+            candidates.append((sum(values)/len(values), codes[tid], len(values)))
+    insight = ''
+    if candidates and title != 'All-competition intelligence':
+        rating, code, count = min(candidates)
+        insight = f' {code} leads the displayed future fixtures at {rating:.2f} average FDR ({count} matches).'
+    text = f'{label}. {hook}{insight} {config["hashtags"]}'
+    if len(text)>config['caption_limit']:
+        text = f'{label}. {hook} {config["hashtags"]}'
+    if len(text)>config['caption_limit']:
+        raise ValueError('Caption exceeds X limit')
     return text
 
 
@@ -558,19 +621,24 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
         browser=playwright.chromium.launch(**options)
         tab=browser.new_page(device_scale_factor=1)
         views = definitions(payload,config)
-        views[0]['title'] = 'SEASON FIXTURE MAP'
-        views[1]['title'] = 'FIXTURE INTELLIGENCE'
-        views[2].update(slug='03-all-competitions',kind='calendar', title='ALL COMPETITIONS INTELLIGENCE')
+        views[0]['title'] = 'Season fixture edge'
+        views[1]['title'] = 'Fixture intelligence'
+        views[2].update(slug='03-all-competitions',kind='calendar', title='All-competition intelligence')
+        if tomorrow_only:
+            views.append({'slug':'04-pl-six-gw','kind':'rolling','weeks':[], 'title':'Six-gameweek fixture edge'})
         for view in views:
             slug,kind,weeks,title=view['slug'],view['kind'],view['weeks'],view['title']
             display = payload
             if tomorrow_only:
                 from .display_windows import club_fixture_view, rotation_view, competition_view
                 if kind == 'season':
-                    title = 'FULL FDR'
+                    title = 'Season fixture edge'
                     display, weeks = payload, sorted(payload['gameweeks'])
+                elif slug == '04-pl-six-gw':
+                    from .display_windows import six_gameweek_view
+                    display, weeks = six_gameweek_view(payload)
                 elif kind == 'rolling':
-                    slug, title = '02-rotation-fdr', 'ROTATION FDR'
+                    slug, title = '02-rotation-fdr', 'Rotation fixture edge'
                     display, weeks = rotation_view(payload)
                 elif kind == 'calendar':
                     display, weeks = competition_view(payload)
@@ -594,6 +662,52 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
                   const table=scroll.querySelector('table');
                   if(!table || !table.tBodies[0].rows.length)return;
                   const n=table.tBodies[0].rows.length;
+                  if(sheet.classList.contains('pl-six')){
+                    // Use the inner scroll dimensions, not the full canvas or a
+                    // percentage table height (which also includes its padding).
+                    const w=scroll.clientWidth-16;
+                    table.style.width=w+'px';
+                    table.style.minWidth='0';
+                    table.style.maxWidth=w+'px';
+                    table.style.height='auto';
+                    table.style.tableLayout='fixed';
+                    table.style.borderSpacing='3px';
+                    table.parentElement.style.height='auto';
+                    const cols=[...table.querySelectorAll('col')];
+                    const club=Math.floor(w*.095), summary=Math.floor(w*.032);
+                    const metrics=cols.length-5;
+                    const cell=Math.floor((w-club-4*summary-(cols.length+2)*3-12)/Math.max(1,metrics));
+                    cols.forEach((col,i)=>col.style.width=(i===0?club:i>=cols.length-4?summary:cell)+'px');
+                    for(const th of table.tHead.querySelectorAll('th')){
+                      th.style.minWidth='0';th.style.width='auto';
+                      th.style.whiteSpace='normal';th.style.fontSize='29px';
+                      th.style.padding='3px 0';
+                    }
+                    const head=table.tHead.getBoundingClientRect().height;
+                    const row=Math.min(145,Math.floor((scroll.clientHeight-head-(n+4)*3-36)/n));
+                    if(row<65)throw new Error('Six-GW table insufficient readable row space');
+                    for(const tr of table.tBodies[0].rows){
+                      tr.style.height=row+'px';
+                      for(const td of tr.cells){
+                        td.style.minWidth='0';
+                        const cards=[...td.querySelectorAll(':scope > .fixture,:scope > .number')];
+                        const h=Math.floor((row-8-2*Math.max(0,cards.length-1))/Math.max(1,cards.length));
+                        for(const card of cards){
+                          card.style.height=h+'px';card.style.minHeight='0';
+                          card.style.padding='0';card.style.fontSize=Math.min(52,Math.floor(h*.52))+'px';
+                          for(const label of card.querySelectorAll('b,.fdr-value')){
+                            label.style.fontSize=Math.min(43,Math.floor(h*.34))+'px';
+                            label.style.lineHeight='1';
+                          }
+                        }
+                        if(td.classList.contains('avg'))td.style.fontSize='43px';
+                        if(td.classList.contains('team')){
+                          td.style.width='auto';td.style.fontSize='38px';
+                        }
+                      }
+                    }
+                    return;
+                  }
                   const space=parseFloat(getComputedStyle(table).borderSpacing.split(' ').at(-1))||0;
                   const row=Math.floor((scroll.clientHeight-table.tHead.getBoundingClientRect().height-(n+3)*space-14)/n);
                   if(row>40)sheet.style.setProperty('--fit-row',row+'px');
@@ -657,19 +771,77 @@ def export(payload: dict, assets: dict, output: Path, config: dict, *, tomorrow_
             overflow = tab.evaluate("""() => [...document.querySelectorAll(
                 '.sheet,.scroll,.team,.fixture,.number,.day-card,.rotation-rest,header>div,.legend,.context,.elite-note,.elite-note>div'
             )].filter(e => e.scrollHeight > e.clientHeight + 2 || e.scrollWidth > e.clientWidth + 2)
-              .map(e => e.tagName + '.' + e.className).slice(0, 5)""")
+               .map(e => e.tagName + '.' + e.className + ' [' + e.scrollWidth + 'x' + e.scrollHeight + ' vs ' + e.clientWidth + 'x' + e.clientHeight + ']').slice(0, 5)""")
             if overflow:
                 raise ValueError(f'Full-club image content overflow: {slug}: {", ".join(overflow)}')
             count=tab.locator('tbody tr[data-team]').count()
             if weeks and count != len(payload['teams']):
                 raise ValueError(f'Club coverage failure: {slug}: {count}')
             tab.screenshot(path=str(output/f'{slug}.png'), animations='disabled')
-            text=caption(payload,weeks,title,config)
+            text=caption(display,weeks,title,config)
             (output/f'{slug}-caption.txt').write_text(text)
             if not tomorrow_only:
                 (output/f'{slug}-hashtags.txt').write_text(config['hashtags'])
             captions.append({'image':slug+'.png','caption':text,'hashtags':config['hashtags']})
             manifest.append({'file':slug+'.png','view':kind,'width':width,'height':height,'weeks':weeks,'team_ids':[t['id'] for t in payload['teams']]})
+        if tomorrow_only:
+            from .market_board import MARKET_CANVAS, MARKET_HASHTAGS, SLUG, page as market_page, caption as market_caption
+            data = payload.get('market_intelligence')
+            if data is None:
+                # Presentation fixtures without market evidence stay unavailable.
+                from .market_board import build as market_build
+                from .config import load
+                data = market_build(payload['teams'],payload.get('events',[]),[],{},
+                    instant(payload.get('prediction_as_of_utc') or payload['as_of_utc']),load())
+            documents[SLUG] = market_page(data,payload['teams'],assets,config)
+            market_width, market_height = MARKET_CANVAS
+            tab.set_viewport_size({'width':market_width,'height':market_height})
+            tab.set_content(market_page(data,payload['teams'],assets,config,capture=True),wait_until='load')
+            tab.evaluate('document.fonts.ready')
+            overflow = tab.evaluate("""() => [...document.querySelectorAll('.market-board,.market-grid,.market-block,.market-block th,.market-block td,.market-note')].filter(e=>e.scrollWidth>e.clientWidth+2||e.scrollHeight>e.clientHeight+2).map(e=>e.tagName+'.'+e.className).slice(0,5)""")
+            if overflow or tab.locator('[data-market-team]').count()!=len(payload['teams']) or tab.locator('[data-market-match]').count()!=len(data['matches']):
+                raise ValueError(f'Market board coverage/layout failure: {overflow}')
+            tab.screenshot(path=str(output/f'{SLUG}.png'),animations='disabled')
+            text=market_caption(data,config)
+            (output/f'{SLUG}-caption.txt').write_text(text)
+            captions.append({'image':SLUG+'.png','caption':text,'hashtags':MARKET_HASHTAGS})
+            manifest.append({'file':SLUG+'.png','view':'market-only','width':market_width,'height':market_height,
+                             'weeks':[data['gameweek']] if data['gameweek'] else [],'team_ids':[t['id'] for t in payload['teams']]})
+            from .fixture_swing import VIEWS as SWING_VIEWS, view as swing_view, page as swing_page, caption as swing_caption
+            for spec in SWING_VIEWS:
+                data=swing_view(payload,spec)
+                slug=data['slug']
+                documents[slug]=swing_page(data,assets)
+                tab.set_viewport_size({'width':7680,'height':4320})
+                tab.set_content(swing_page(data,assets,capture=True),wait_until='load')
+                tab.evaluate('document.fonts.ready')
+                # Fit the variable number of real qualifying teams, never truncate.
+                tab.evaluate("""() => {
+                    const b=document.querySelector('.swing-print'),s=b.querySelector('.swing-scroll');
+                    const h=b.querySelector('header'),f=b.querySelector('footer');
+                    const cs=getComputedStyle(b),gap=parseFloat(cs.gap);
+                    const available=b.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom)-h.offsetHeight-f.offsetHeight-2*gap-12;
+                    if(s.scrollHeight>available){
+                        const ratio=Math.min(1,available/s.scrollHeight);
+                        if(ratio<.68)throw new Error('Fixture swing board exceeds readable size');
+                        s.style.zoom=String(ratio);s.style.width=(100/ratio)+'%';
+                    }
+                }""")
+                bounds=tab.evaluate("""() => {
+                    const b=document.querySelector('.swing-print').getBoundingClientRect();
+                    const f=document.querySelector('.swing-print footer').getBoundingClientRect();
+                    const rows=[...document.querySelectorAll('.swing-grid tbody tr')];
+                    return f.bottom<=b.bottom+1 && rows.every(r=>r.getBoundingClientRect().bottom<=f.top+1);
+                }""")
+                if not bounds or tab.locator('[data-swing-club]').count()!=len(payload['teams']) or tab.locator('[data-swing-target]').count()!=len(data['targets']):
+                    raise ValueError('Fixture swing native board layout or coverage mismatch: '+slug)
+                tab.screenshot(path=str(output/f'{slug}.png'),animations='disabled')
+                text=swing_caption(data,config)
+                (output/f'{slug}-caption.txt').write_text(text,encoding='utf-8')
+                captions.append({'image':slug+'.png','caption':text,'hashtags':config['hashtags']})
+                manifest.append({'file':slug+'.png','view':'fixture-swing','width':7680,'height':4320,
+                                 'weeks':list(range(data['first'],data['last']+1)),
+                                 'team_ids':[t['id'] for t in payload['teams']]})
         browser.close()
     if tomorrow_only:
         from .dashboard import DASHBOARD_NAME, build as build_dashboard

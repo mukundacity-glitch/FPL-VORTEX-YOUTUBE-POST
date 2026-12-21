@@ -114,7 +114,7 @@ def export(payload: dict, output: Path, config: dict, assets: dict) -> Path:
             sheet += '<drawing r:id="rId1"/>'
         sheets.append(sheet + '</worksheet>')
         drawings.append(draw)
-    source_headers = ['season','fixture_id','gameweek','team_id','team','opponent','attack_fdr','defence_fdr','overall_fdr','projected_goals','cs_probability','as_of_utc','source','model_version','status','market_weight','finished','actual_goals_for','actual_goals_against','rest_days','rest_basis','market_as_of_utc']
+    source_headers = ['season','fixture_id','gameweek','team_id','team','opponent','attack_fdr','defence_fdr','overall_fdr','projected_goals','cs_probability','as_of_utc','source','model_version','status','market_weight','finished','actual_goals_for','actual_goals_against','rest_days','rest_basis','market_as_of_utc','venue']
     raw_tables = [[source_headers] + [[r.get(k) for k in source_headers] for r in payload['rows']]]
     cal_headers = ['gameweek','team','fixtures_in_gw','gw_type','reason_code','reason_detail','first_detected_utc','last_confirmed_utc','schedule_confidence']
     raw_tables += [[cal_headers] + [[r.get(k) for k in cal_headers] for r in payload['calendar']]]
@@ -127,8 +127,15 @@ def export(payload: dict, output: Path, config: dict, assets: dict) -> Path:
         rows_xml = ''.join(f'<row r="{ri+1}">' + ''.join(cell(ri+1, ci, v, 1 if ri==0 else 0) for ci,v in enumerate(row)) + '</row>' for ri,row in enumerate(values))
         sheets.append(f'<worksheet xmlns="{ns}"><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="20" width="24" customWidth="1"/></cols><sheetData>{rows_xml}</sheetData></worksheet>')
         drawings.append([])
-    workbook = f'<workbook xmlns="{ns}" xmlns:r="{rel}"><sheets>' + ''.join(f'<sheet name="{name}" sheetId="{i+1}" r:id="rId{i+1}"/>' for i,name in enumerate(names)) + '</sheets><calcPr calcMode="autoNoTable" fullCalcOnLoad="1" iterate="1" iterateCount="100" iterateDelta="0.001"/></workbook>'
+    from .fixture_swing import VIEWS as swing_views
+    from .swing_excel import sheet as swing_sheet, add_styles
+    for spec in swing_views:
+        names.append(spec[1])
+        sheets.append(swing_sheet(payload,spec))
+        drawings.append([])
+    workbook = f'<workbook xmlns="{ns}" xmlns:r="{rel}"><sheets>' + ''.join(f'<sheet name="{name}" sheetId="{i+1}" r:id="rId{i+1}"/>' for i,name in enumerate(names)) + '</sheets><calcPr calcMode="auto" fullCalcOnLoad="1" forceFullCalc="1"/></workbook>'
     styles = f'''<styleSheet xmlns="{ns}"><numFmts count="2"><numFmt numFmtId="164" formatCode="0.00"/><numFmt numFmtId="165" formatCode="0%"/></numFmts><fonts count="2"><font><sz val="10"/><color rgb="FFF6F5FA"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF000000"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFAB173D"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5">''' + ''.join(f'<xf numFmtId="{fmt}" fontId="{font}" fillId="{fill}" borderId="0" xfId="0" applyAlignment="1" applyNumberFormat="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' for fmt,font,fill in [(0,0,2),(0,1,3),(164,0,2),(165,0,2),(0,1,3)]) + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
+    styles = add_styles(styles)
     types = '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + ''.join(f'<Override PartName="/xl/worksheets/sheet{i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' for i in range(len(sheets))) + ''.join(f'<Override PartName="/xl/drawings/drawing{i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' for i,d in enumerate(drawings) if d) + '</Types>'
     output.mkdir(parents=True, exist_ok=True)
     path = output / 'FPL-FDR.xlsx'

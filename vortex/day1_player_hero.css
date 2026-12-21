@@ -90,3 +90,18 @@ aside p { margin: 0; font-size: 54px; line-height: 1.17; }
 .fx-tile .fdr-5 { background: #731f41; color: #fff; }
 .season-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 54px; color: #c3dae3; font-weight: 700; }
 .season-head strong { font-size: 70px; color: #fff; }
+
+.profile{grid-template-columns:minmax(0,1.04fr) minmax(0,1.24fr)}
+.vxh-profile-right{display:grid;grid-template-rows:minmax(0,1fr) 142px;gap:20px;min-height:0;min-width:0}
+.vxh-profile-right aside{grid-template-rows:auto minmax(230px,1fr) auto;gap:15px 26px;padding:25px;min-height:0}
+.vxh-profile-right .vxh-readout{font-size:49px}
+.vxh-profile-right .form-col i:not(.negative){background:#83d9cf}
+.vxh-profile-right .match h2,.vxh-profile-right .form h3{font-size:49px}
+.vxh-profile-right .match p,.vxh-profile-right .season-head,.vxh-profile-right .transfer-label{font-size:49px}
+.vxh-profile-right .rows{gap:5px}
+.vxh-profile-right .match{grid-row:1/4;gap:13px;padding-right:20px}
+.vxh-profile-right .season{grid-row:3}
+.vxh-profile-right .rows div{font-size:49px;padding:7px 0}
+.vxh-profile-right .rows.metrics div{font-size:48px;padding:9px 12px}
+.vxh-profile-right .rows b,.vxh-profile-right .season-head strong{font-size:50px}
+.vxh-profile-right .form-col b,.vxh-profile-right .form-col small{font-size:56px}

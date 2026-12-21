@@ -27,11 +27,12 @@ class Scene2RendererIntegrationTests(unittest.TestCase):
         js = script_literal("JS")
         spotlight = (ROOT / "vortex" / "day1_spotlight.js").read_text()
         self.assertIn("VX.starters.map(p=>pitchCard(p))", js)
-        self.assertIn("window.VXPlayerCard.mount(hw, desk.card)", js)
+        self.assertNotIn("window.VXPlayerCard.mount(hw, desk.card)", js)
+        self.assertIn("window.VXHero.mountHero", spotlight)
         self.assertNotIn("vxHeroFlight", js)
         self.assertNotIn("mount(hw, p.card", js)
         self.assertIn("window.__seek", spotlight)
-        self.assertIn("board.replaceChildren(renderCard(p),chart.panel,note)", spotlight)
+        self.assertIn("board.replaceChildren(renderCard(p,desk?.action),right)", spotlight)
 
     def test_review_preserves_original_table_captain_and_market_desk(self):
         js=script_literal("JS")

@@ -338,7 +338,10 @@ jobs:
           repository: mukundacity-glitch/MY-FPL-DATA
           ref: main
           path: .day1-master-data
-          sparse-checkout: exports/topic3_current
+          sparse-checkout: |
+            exports/topic3_current
+            exports/metrics_current
+            independent_data/archive
           fetch-depth: 50
           persist-credentials: false
 
@@ -721,7 +724,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m vortex.day1_value_render
+          python -m vortex.day1_value_render --player-reports .day1-master-data/independent_data/archive
           python -m unittest discover -s tests -p 'test_day1_value_board.py' -v
           python -m unittest discover -s tests -p 'test_day1_broadcast.py' -v
 
@@ -995,7 +998,9 @@ jobs:
           repository: mukundacity-glitch/MY-FPL-DATA
           ref: main
           path: .day1-master-data
-          sparse-checkout: exports/topic3_current
+          sparse-checkout: |
+            exports/topic3_current
+            exports/metrics_current
           fetch-depth: 50
           persist-credentials: false
       - name: Validate real master edition and incumbent FDR without publishing

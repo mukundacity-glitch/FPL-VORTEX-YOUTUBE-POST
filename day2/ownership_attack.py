@@ -223,7 +223,7 @@ def _esc(value):
     return escape(str(value), quote=True)
 
 
-def render(board, cues, duration, visual, header, footer, base_css):
+def render(board, cues, duration, visual, header, footer, base_css, *, transfer_only=False):
     featured = board["featured"]
     ticks = [float(t) for t in cues]
     if len(ticks) != len(featured) or any(not 0 < a < b for a,b in zip(ticks, [*ticks[1:], duration])):
@@ -253,7 +253,7 @@ def render(board, cues, duration, visual, header, footer, base_css):
                       lambda p: f"{p['exposure']:.1f}%", columns=board["exposure_label"], group="PROTECT")
     attack = panel("RANK ATTACK · STRICT EO", board["strict"],
                    lambda p: f"{p['exposure']:.2f}% / {p['fixture_fdr']:g}", board["eo_status"], "EO / 1ST FDR", group="ATTACK")
-    badges = {"BUY":"IN", "SELL":"OUT", "HOLD":"FALL BAND"}
+    badges = (dict.fromkeys(CATEGORIES, "xMINS") if transfer_only else {"BUY":"IN", "SELL":"OUT", "HOLD":"FALL BAND"})
     markets = "".join(panel(key + " · " + board["action_status"][key], board["actions"][key],
                             lambda p: p["signal"], board["action_status"][key], badges[key], group=key)
                       for key in CATEGORIES)
@@ -267,13 +267,16 @@ def render(board, cues, duration, visual, header, footer, base_css):
                      f'<div class="club">{_esc(p.get("club","—"))} · {_esc(p.get("pos","—"))} · {price}</div>'
                      f'<div class="fixture-detail">{_esc(_fixtures(p))}</div>'
                      f'<div class="hero-points"><strong>{pts(p)}</strong> NEXT-GW xPTS</div></article>')
-    return ('<!doctype html><html><head><meta charset="utf-8"><title>Ownership Pressure</title><style>'
-            + base_css + CSS + '</style></head><body>' + header
-            + f'<div class="heading"><h1>OWNERSHIP <span>PRESSURE</span></h1><p>GAMEWEEK {board["gw"]} · FIXTURES &amp; PROJECTED POINTS</p></div>'
-            + '<main class="layout"><div class="stage"><div class="standby"><b>OWNERSHIP PRESSURE</b>'
+    title = "Buy / Sell / Hold" if transfer_only else "Ownership Pressure"
+    heading = 'BUY / SELL / <span>HOLD</span>' if transfer_only else 'OWNERSHIP <span>PRESSURE</span>'
+    tables = ('<div class="market">' + markets + '</div>' if transfer_only else
+              '<div class="ranking">' + protected + attack + '</div><div class="market">' + markets + '</div>')
+    return ('<!doctype html><html><head><meta charset="utf-8"><title>' + title + '</title><style>'
+            + base_css + CSS + (TRANSFER_CSS if transfer_only else '') + '</style></head><body>' + header
+            + f'<div class="heading"><h1>{heading}</h1><p>GAMEWEEK {board["gw"]} · FIXTURES &amp; PROJECTED POINTS</p></div>'
+            + '<main class="layout"><div class="stage"><div class="standby"><b>' + title.upper() + '</b>'
             + '<p>ONE GAMEWEEK AHEAD</p></div>' + "".join(cards)
-            + '</div><div class="tables"><div class="ranking">' + protected + attack
-            + '</div><div class="market">' + markets + '</div></div></main>'
+            + '</div><div class="tables">' + tables + '</div></main>'
             + f'<div class="elite {_esc("available" if board["footer"] else "")}">{_esc(board["footer"])}</div>'
             + footer + SCRIPT + '</body></html>')
 
@@ -313,6 +316,19 @@ h2{font:900 49px/.98 'Bebas Neue',Impact,sans-serif;letter-spacing:1px;color:#7b
 .market .row{height:84px}.market .colhead{font-size:19px}.market .signal,.market .xpts{font-size:23px}
 .empty{margin:16px 8px;color:#ffd886;font-size:28px;font-weight:750;line-height:1.15}
 .elite{position:absolute;left:70px;right:70px;bottom:179px;height:37px;color:#ffdc8d;font-size:27px;font-weight:750;text-align:center}
+"""
+TRANSFER_CSS = """
+.tables{grid-template-rows:minmax(0,1fr)}
+.market{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+.market .panel{min-height:500px;padding:20px;gap:14px}
+.market h2{font-size:42px;min-height:95px}
+.market .row{height:120px}
+.market .panel:nth-child(1) h2,.feature[data-group=BUY] .feature-label{color:#65f0b8}
+.market .panel:nth-child(2) h2,.feature[data-group=SELL] .feature-label{color:#ff7887}
+.market .panel:nth-child(3) h2,.feature[data-group=HOLD] .feature-label{color:#ffdc73}
+.market .panel:nth-child(1){border-color:#65f0b8}
+.market .panel:nth-child(2){border-color:#ff7887}
+.market .panel:nth-child(3){border-color:#ffdc73}
 """
 SCRIPT = """<script>
 (() => {

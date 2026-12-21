@@ -19,63 +19,32 @@
     if (cls) node.className = cls;
     return node;
   };
-  function picture(source, cls) {
-    if (!source) return null;
-    const img = el('img', null, cls);
-    img.alt = '';
-    img.src = source;
-    img.addEventListener('error', () => { img.hidden = true; }, {once: true});
-    return img;
-  }
-  function fixtureText(f) {
-    if (!f || !f.opponent) return '—';
-    const places = String(f.venue || '').split('+').filter(Boolean);
-    return String(f.opponent).split('+').map((team, i) =>
-      places[i] ? team + ' (' + places[i] + ')' : team).join(' + ');
-  }
-  const fdr = {'fdr-1':['#257d5a','#fff'],'fdr-2':['#87dfbd','#10221c'],
-    'fdr-3':['#e4e6de','#111820'],'fdr-4':['#ad3856','#fff'],'fdr-5':['#731f41','#fff']};
-
-  function renderCard(p) {
+  function renderCard(p, action) {
     const c = p.card || {};
-    const card = el('section', null, 'vxsp-card');
-    const title = el('div', null, 'vxsp-name');
-    title.append(el('span', c.full_name || c.name || p.name));
-    const logo = picture(document.querySelector('.brand .vortex-logo')?.src);
-    if (logo) title.append(logo);
-    const meta = el('div', null, 'vxsp-meta');
-    const crest = picture(c.club_badge);
-    if (crest) meta.append(crest);
-    const club = el('div', null);
-    club.append(el('div', [c.club, c.position_label].filter(Boolean).join(' / ')));
-    const prices = el('small', null);
-    prices.append('PRICE ', el('b', c.price || '—'), '     /     OWNERSHIP ', el('b', c.ownership || '—'));
-    club.append(prices); meta.append(club);
-    const rows = el('section', null, 'vxsp-stats');
-    for (const stat of (c.spotlight_stats || []).slice(0,5)) {
-      const row = el('div', null, 'vxsp-stat');
-      row.append(el('span', stat.label), el('b', stat.value ?? '—'));
-      rows.append(row);
-    }
-    const portrait = picture(c.player_image, 'vxsp-portrait');
-    const fixtures = el('div', null, 'vxsp-fixtures');
-    for (let i = 0; i < 6; i++) {
-      const f = c.fixtures?.[i];
-      const item = el('div', null, 'vxsp-fixture');
-      const style = fdr[f?.fdr_class];
-      if (style) [item.style.backgroundColor, item.style.color] = style;
-      item.append(el('span', fixtureText(f)), el('b', f?.gw ? 'GW ' + f.gw : '—'));
-      fixtures.append(item);
-    }
-    card.append(title, meta, rows, fixtures);
-    if (portrait) card.append(portrait);
-    else {
-      const fallback = el('div', null, 'vxsp-position');
-      fallback.append(el('strong', p.points ?? '—'), el('small','GW POINTS'));
-      card.append(fallback);
-    }
-    if (c.season_label) card.append(el('span', c.season_label + ' STATS', 'vxsp-season'));
-    return card;
+    const host = el('div', null, 'vxh-host vxsp-card');
+    window.VXHero.mountHero(host,{
+      name: c.full_name || c.name || p.name, kicker: action ? action + ' WATCHLIST' : 'GAMEWEEK SPOTLIGHT',
+      club: c.club, position: c.position_label || c.position, price: c.price, ownership: c.ownership,
+      portrait: c.player_image, crest: c.club_badge, stats: c.spotlight_stats || c.display_stats,
+      fixtures: c.fixtures, weekly: c.hero_weekly
+    });
+    return host;
+  }
+  function marketChart(p) {
+    const panel = el('section', null, 'vxsp-chart vxsp-market-chart');
+    panel.append(el('h2', 'TRANSFER WATCH'), el('p','OFFICIAL CURRENT-GAMEWEEK MOVEMENT'));
+    const rows = (p.card.display_stats || []).slice(0,2);
+    const values = rows.map(r=>Number(String(r.value).replaceAll(',','')));
+    const max = Math.max(1,...values.filter(Number.isFinite));
+    rows.forEach((r,i)=>{
+      const line = el('div',null,'vxsp-market-line');
+      line.append(el('span',r.label),el('b',r.value));
+      const track=el('div',null,'vxsp-market-track');
+      const fill=el('i',null);
+      fill.style.width=(Number.isFinite(values[i]) ? 100*values[i]/max : 0)+'%';
+      track.append(fill); line.append(track); panel.append(line);
+    });
+    return {panel, marks:[],note:''};
   }
 
   const svgNS = 'http://www.w3.org/2000/svg';
@@ -106,17 +75,17 @@
     const zero = y(0);
     for (let n=lo; n<=hi; n+=3) {
       shape(svg,'line',{x1:40,x2:615,y1:y(n),y2:y(n),stroke:n ? '#3c507b' : '#8cabc7','stroke-width':n ? 1 : 2});
-      shape(svg,'text',{x:34,y:y(n)+6,'text-anchor':'end','font-size':18,fill:'#c2d7ef'},n);
+      shape(svg,'text',{x:34,y:y(n)+6,'text-anchor':'end','font-size':21,fill:'#c2d7ef'},n);
     }
     matches.forEach((r,i) => {
       const x = 40 + (i+.5) * 575 / matches.length;
-      const fill = r.points<0 ? '#ff99a5' : i===matches.length-1 ? '#f4ce81' : '#81c9d2';
+      const fill = r.points<0 ? '#ff99a5' : i===matches.length-1 ? '#f4ce81' : '#83d9cf';
       const bar = shape(svg,'rect',{x:x-23,y:zero,width:46,height:0,rx:5,fill});
       const zeroMark = shape(svg,'line',{x1:x-18,x2:x+18,y1:zero,y2:zero,stroke:fill,'stroke-width':3,visibility:'hidden'});
       const value = shape(svg,'text',{x,y:r.points<0 ? zero-10 : y(r.points)-10,
         'text-anchor':'middle','font-size':33,fill,visibility:'hidden'},r.points);
       for (const [j,s] of [`GW ${r.gw}`, `${r.opponent} ${r.venue}`, r.dnp?'DNP':''].entries()) {
-        shape(svg,'text',{x,y:381+j*24,'text-anchor':'middle','font-size':j===1?19:17,fill:'#e4f2ff'},s);
+        shape(svg,'text',{x,y:381+j*24,'text-anchor':'middle','font-size':j===1?23:21,fill:'#e4f2ff'},s);
       }
       marks.push({bar,zeroMark,value,points:r.points,y,zero});
     });
@@ -147,8 +116,8 @@
     settledHoldTime = null;
     document.documentElement.dataset.vxFinalHold = String(finalHold);
     const now = originalSeek(finalHold ? terminal : requested);
-    const desk = (review.market_cards || []).some(card =>
-      review.segments.some(s => s.id===card.segment_id && now>=s.t0 && now<s.t1));
+    const desk = (review.market_cards || []).find(item => item.card &&
+      review.segments.some(s => s.id===item.segment_id && now>=s.t0 && now<s.t1));
     const pitchVisible = now > Number(review.timeline?.pitch_at ?? 0);
     for (const p of review.starters) {
       const node = document.getElementById('vxp_'+p.id);
@@ -158,14 +127,15 @@
         node.style.filter = '';
       }
     }
-    const active = !desk && segments.filter(s => now>=start(s) && now<end(s))
-      .sort((a,b) => start(b)-start(a))[0];
+    const active = desk ? review.segments.find(s=>s.id===desk.segment_id) :
+      segments.filter(s => now>=start(s) && now<end(s)).sort((a,b) => start(b)-start(a))[0];
     const upcoming = !active && !desk && segments.find(s => s.kind==='starter' &&
       now >= start(s)-.48 && now < start(s));
     if (previousFocus) previousFocus.classList.remove('vx-focus');
     previousFocus = upcoming ? document.getElementById('vxp_'+upcoming.player_id) : null;
     if (previousFocus) previousFocus.classList.add('vx-focus');
-    const p = active && players.get(Number(active.spotlight_player_id ?? active.player_id));
+    const p = desk ? {id:desk.card.id, card:desk.card} : active && players.get(Number(active.spotlight_player_id ?? active.player_id));
+    board.dataset.market = String(Boolean(desk));
     board.dataset.open = String(Boolean(p));
     board.dataset.playerId = String(p?.id ?? 0);
     board.dataset.segmentId = p ? active.id : "";
@@ -174,14 +144,17 @@
       if (finalHold) settledHoldTime = terminal;
       return now;
     }
-    if (mounted !== p.id) {
-      chart = chartFor(p); note = el('aside',chart.note,'vxsp-note');
-      board.replaceChildren(renderCard(p),chart.panel,note);
-      mounted = p.id;
-      const name = board.querySelector(".vxsp-name span");
-      const available = name.parentNode.clientWidth - 68 - (name.nextElementSibling ? 234 : 0);
-      name.style.transform = `scaleX(${Math.min(1,available/name.scrollWidth)})`;
+    if (mounted !== active.id) {
+      chart = desk ? marketChart(p) : chartFor(p);
+      note = el('aside',chart.note,'vxsp-note');
+      const right = el('div',null,'vxsp-evidence');
+      const readout = el('aside',null,'vxh-readout');
+      readout.append(el('small',''),el('b',''));
+      right.append(chart.panel,readout,note);
+      board.replaceChildren(renderCard(p,desk?.action),right);
+      mounted = active.id;
     }
+    window.VXHero.syncHeroReadout(board,review.hero_readouts?.[active.id],now,start(active),end(active));
     const elapsed = now-start(active);
     // Use the same clock as the bars so random seeks reproduce every frame.
     const lift = 24 * Math.pow(1-clamp(elapsed/.32), 3);

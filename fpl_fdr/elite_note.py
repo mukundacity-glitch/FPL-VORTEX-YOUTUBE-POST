@@ -31,4 +31,14 @@ def note_lines(payload, kind):
     actual = archived.get("metrics") or {}
     if archived.get("scored_fixtures") and actual.get("wdl_accuracy") is not None:
         result = f"Verified live W/D/L {actual['wdl_hits']}/{archived['scored_fixtures']} ({actual['wdl_accuracy']:.0%}) · " + result
+    if payload.get("pl_six_view"):
+        live = report.get("rolling_live_accuracy", {}).get("10", {})
+        values = live.get("metrics") or {}
+        n_live = live.get("scored_fixtures", 0)
+        if n_live and all(k in values for k in ("goals_rmse","cs_brier","cs_log_loss")):
+            result = (f"Verified live last 10 settled GWs: {n_live} FX · "
+                      f"RMSE {values['goals_rmse']:.2f} · CS Brier {values['cs_brier']:.3f} · "
+                      f"CS log loss {values['cs_log_loss']:.3f}")
+        else:
+            result = "Verified live last 10 settled GWs: no scoreable original forecasts"
     return first, f"{result} | Updated {stamp:%d %b} UTC | {market}"

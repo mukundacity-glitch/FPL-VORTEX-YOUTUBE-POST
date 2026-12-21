@@ -64,6 +64,7 @@ def broadcast_fonts():
 
 def spotlight_markup():
     directory = Path(__file__).parent
-    css = broadcast_fonts() + (directory / 'day1_spotlight.css').read_text(encoding='utf-8')
-    js = (directory / 'day1_spotlight.js').read_text(encoding='utf-8')
+    from .day1_hero_card import hero_css, hero_runtime
+    css = broadcast_fonts() + (directory / 'day1_spotlight.css').read_text(encoding='utf-8') + hero_css()
+    js = hero_runtime() + (directory / 'day1_spotlight.js').read_text(encoding='utf-8')
     return f'<style id="vx-approved-spotlight-css">{css}</style>', f'<script id="vx-approved-spotlight-js">{js}</script>'

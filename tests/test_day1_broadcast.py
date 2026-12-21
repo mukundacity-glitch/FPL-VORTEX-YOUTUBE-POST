@@ -45,7 +45,7 @@ class Day1BroadcastTests(unittest.TestCase):
         from vortex.day1_broadcast import CONTENT_TOP, CONTENT_HEIGHT
         self.assertEqual((CONTENT_TOP, CONTENT_HEIGHT), (104, 876))
         self.assertEqual(CONTENT_TOP + CONTENT_HEIGHT, 980)
-        self.assertIn("vb-review-card", (root / "tools/day1-broadcast/ValueBoard.jsx").read_text())
+        self.assertIn("heroMarkup", (root / "tools/day1-broadcast/ValueBoard.jsx").read_text())
         self.assertIn("876 / sourceHeight", rails)
 
     def test_current_labels_and_media_durations(self):

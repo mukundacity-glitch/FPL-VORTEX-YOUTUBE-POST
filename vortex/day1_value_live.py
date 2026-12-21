@@ -329,7 +329,7 @@ def approved_phase10(directory, target):
     return forecasts
 
 
-def make_live_value_board(*, session=None, snapshot=None, phase10_dir=None):
+def make_live_value_board(*, session=None, snapshot=None, phase10_dir=None, report_directory=None):
     bootstrap = snapshot["bootstrap"] if snapshot else fetch_json(f"{API}/bootstrap-static/", session)
     fixtures = snapshot["fixtures"] if snapshot else fetch_json(f"{API}/fixtures/", session)
     if os.environ.get("VORTEX_DAY1_REVIEW_GW") and snapshot is None:
@@ -338,6 +338,13 @@ def make_live_value_board(*, session=None, snapshot=None, phase10_dir=None):
         gw = select_next_gw(bootstrap["events"])
     target = next(event for event in bootstrap["events"] if event["id"] == gw)
     master = load_edition(bootstrap, fixtures, gw)
+    reports = None
+    if report_directory is not None:
+        from .day1_value_reports import build_player_reports
+
+        if master is None or master.get("schema") != "day1-canonical-master-v1":
+            raise ValueError("Day 1 player reports require the verified MY-FPL-DATA forecast")
+        reports = build_player_reports(bootstrap, fixtures, master, report_directory)
     master_pending = set()
     if master is not None:
         weeks = set(gameweek_horizon(gw))
@@ -559,12 +566,16 @@ def make_live_value_board(*, session=None, snapshot=None, phase10_dir=None):
         board["method"] = ("Fresh Master V3 analytical fixture estimates, summed per Gameweek; "
                            "existing Day 1 squad selection weights and constraints.")
         board["modelDiagnostics"]["forecast_source"] = "master_v3_recomputed"
+        if master.get("schema") == "day1-canonical-master-v1":
+            board["modelDiagnostics"]["forecast_source"] = "master_v3_canonical"
         board["modelDiagnostics"]["model_version"] = master["selected_player_model"]
         board["modelDiagnostics"]["forecast_cutoff"] = master["cutoff"]
         board["modelDiagnostics"]["master_source_commit"] = master["master_source_commit"]
         board["modelDiagnostics"]["limitations"][0] = (
             "Research estimates use the master V3 player/team inputs; the displayed FPL-FDR team "
             "board has a separate live market-blended model.")
+    if reports is not None:
+        board["playerReports"] = reports
     return board
 
 

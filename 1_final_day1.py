@@ -17628,6 +17628,10 @@ def _pc_avg_minutes_per_start(season_minutes, season_starts):
 
 from concurrent.futures import ThreadPoolExecutor
 from vortex.day1_spotlight import recent_settled_matches, spotlight_markup
+from vortex.day1_hero_card import forecasts_by_player, readout_cues
+_vx_hero_forecast = forecasts_by_player(globals().get("_vx_master_edition"))
+
+
 
 def _vx_review_recent_matches(player):
     player_id = int(player["id"])
@@ -17792,6 +17796,7 @@ for p in pkg["players"]:
         ]
     p["card"] = {
         "spotlight_stats": [{"label": label, "value": value} for label, value in spotlight_stats],
+        "hero_weekly": _vx_hero_forecast.get(_pid, {}),
         "recent_matches": _vx_recent_by_player[_pid],
         "id": p.get("id"),
         "name": p.get("name", ""),
@@ -18232,8 +18237,18 @@ _market_cards = [
     for row in VX_DAY1_MARKET_DESK
 ]
 
+for _item in _market_cards:
+    if _item["card"]:
+        _item["card"]["hero_weekly"] = _vx_hero_forecast.get(_item["card"]["id"], {})
+
+_vx_hero_readouts = {}
+for _segment in pkg["segments"]:
+    _offset = float(_segment["t0"])
+    _words = [dict(w, start=float(w["start"]) + _offset) for w in _segment.get("words", [])]
+    _vx_hero_readouts[_segment["id"]] = readout_cues(_words, _offset, float(_segment["t1"]))
 JS_DATA = {
     "market_cards": _market_cards,
+    "hero_readouts": _vx_hero_readouts,
     "gw":pkg["gw"],
     "starters":pkg["starters"],
     "bench":pkg["bench"],
@@ -18612,23 +18627,6 @@ window.__seek=function(t){
 
     const desk = (VX.market_cards || []).find(item => VX.segments.some(
       s => s.id === item.segment_id && t >= s.t0 && t < s.t1));
-    const deskSeg = desk && VX.segments.find(s => s.id === desk.segment_id);
-    const hw=$v("#vxHeroWrap");
-
-    if(desk && desk.card){
-        const cacheKey=`market_${desk.action}_${desk.card.id}`;
-        if(hw.dataset.pid !== cacheKey){
-            window.VXPlayerCard.mount(hw, desk.card);
-            hw.dataset.pid=cacheKey;
-        }
-        const vis=Math.min(ease((t-deskSeg.t0)/.32),
-            1-ease((t-Math.max(deskSeg.t0,deskSeg.t1-.32))/.32));
-        hw.style.opacity=vis;
-        hw.style.transform=`translateX(${-(1-vis)*10}px) scale(${.94+.06*vis})`;
-    }
-    else{
-        hw.style.opacity=0;
-    }
     if(desk) benchPanel.style.setProperty("opacity",0,"important");
     $v("#pitchGW").textContent=desk
       ? `NEXT GAMEWEEK • ${desk.action} WATCHLIST`
@@ -18735,14 +18733,15 @@ window.__auditLayout=function(t){
       plLogo:Number($v(".plBug")?.style.opacity||0),
       title:Number($v(".pitchHeader")?.style.opacity||0),
       pitch:Number($v(".pitch")?.style.opacity||0),
-      hero:Number($v("#vxHeroWrap")?.style.opacity||0),
+      hero:Number($v("#vxApprovedSpotlight")?.dataset.market==="true"),
       spotlight:$v("#vxApprovedSpotlight")?.dataset.open==="true",
       spotlightPlayerId:Number($v("#vxApprovedSpotlight")?.dataset.playerId||0),
       spotlightCue:$v("#vxApprovedSpotlight")?.dataset.segmentId||"",
       spotlightBars:$v("#vxApprovedSpotlight")?.querySelectorAll('svg text[visibility="visible"]').length||0,
       spotlightExpected:Number($v("#vxApprovedSpotlight")?.dataset.matchCount||0),
       pitchFocusId:Number($v(".playerCard.vx-focus")?.id.split("_")[1]||0),
-      cardPlayerId:Number($v("#vxHeroWrap .vx-player-card")?.dataset.playerId||0),
+      cardPlayerId:$v("#vxApprovedSpotlight")?.dataset.market==="true"
+        ?Number($v("#vxApprovedSpotlight")?.dataset.playerId||0):0,
       benchCards:[...document.querySelectorAll(".benchPanel .mini")]
         .filter(x=>Number(x.style.opacity)>.5).length,
       table:Number(getComputedStyle($v(".reviewPanel")).opacity||0),
@@ -18808,7 +18807,7 @@ html = html.replace(
     PLAYER_CARD_JS + "\n" +
     JS.replace(
         "__VX_DATA__",
-        json.dumps(JS_DATA,ensure_ascii=False)
+        json.dumps(JS_DATA,ensure_ascii=False).replace("<", r"\u003c")
     )
     + _spotlight_js + "\n</body>"
 )
@@ -23576,6 +23575,7 @@ if SLIDE_SELECTION.get("02_fdr", True):
         fdr=_vx_model_fdr_rows,
         eo_by_player=_eo_pivot.set_index("player_id").get("eo_top_10k", pd.Series(dtype=float)).to_dict(),
         price_watch=_vx_market_price_watch,
+        hero_weekly=globals().get("_vx_hero_forecast", {}),
     )
     if VX_TRANSFER_OUTLOOK["title_hook"] != VX_EARLY_THOUGHTS_HOOK:
         raise RuntimeError("Opening and title must use the same official transfer evidence")
@@ -23612,6 +23612,12 @@ if SLIDE_SELECTION.get("03_projected_goals", True):
         else:
             day1_player_hero.add_recent_context(_hero_profile, _hero_history.get("history", []), VX_PLAYER_HERO["gameweek"])
         day1_player_hero.add_visual_context(_hero_profile, _hero_history.get("history", []), _hero_fixtures, boot, int(REVIEW_GW))
+        _hero_profile["hero_weekly"] = globals().get("_vx_hero_forecast", {}).get(_hero_id, {})
+        _hero_element = _hero_profile["player"]
+        _hero_short = next((t.get("short_name", "") for t in boot["teams"] if t["id"] == _hero_element.get("team")), "")
+        if "_pc_fixture_pack" in globals():
+            _hero_profile["hero_fixtures"] = _pc_fixture_pack(
+                _hero_short, {1:"GK", 2:"DEF", 3:"MID", 4:"FWD"}.get(_hero_element.get("element_type"), ""), _hero_id)
     del _hero_fixtures, _hero_history
     (Path(DATA_DIR) / "player_hero_analysis.json").write_text(
         json.dumps(VX_PLAYER_HERO, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -24905,11 +24911,29 @@ if "00_intro" in SELECTED_SCENES:
         review=int(REVIEW_GW), name_for=vx_narration_player, photo=_vx_intro_portrait(_vx_intro_player),
         badge=team_meta_by_id.get((_vx_intro_player or {}).get("team"), {}).get("badge", ""),
     )
+    if _vx_intro_live_feature and _vx_intro_player:
+        _intro_element_id = int(_vx_intro_player["id"])
+        _intro_team = next((t["short_name"] for t in data["bootstrap"]["teams"]
+                            if t["id"] == _vx_intro_player.get("team")), "")
+        _vx_intro_live_feature["fixtures"] = _pc_fixture_pack(
+            _intro_team, {1:"GK", 2:"DEF", 3:"MID", 4:"FWD"}.get(_vx_intro_player.get("element_type"), ""),
+            _intro_element_id)
+        _vx_intro_live_feature["weekly"] = _vx_hero_forecast.get(_intro_element_id, {})
     _vx_intro_agenda_motion = {
         "reviewPlayer": _vx_intro_review_card(data["bootstrap"], int(REVIEW_GW),
             name_for=vx_narration_player, art_for=_vx_intro_portrait, teams=team_meta_by_id),
         "matchups": _vx_intro_matchups(_vx_intro_fixtures, int(NEXT_GW), team_meta_by_id),
     }
+    _agenda_feature = _vx_intro_agenda_motion.get("reviewPlayer") or {}
+    if _agenda_feature:
+        _agenda_event = next((e for e in boot["events"] if e["id"] == int(REVIEW_GW)), {})
+        _agenda_id = _agenda_event.get("top_element")
+        _agenda_player = next((p for p in boot["elements"] if p["id"] == _agenda_id), {})
+        _agenda_team = next((t["short_name"] for t in boot["teams"]
+                             if t["id"] == _agenda_player.get("team")), "")
+        _agenda_feature["weekly"] = _vx_hero_forecast.get(_agenda_id, {})
+        _agenda_feature["fixtures"] = _pc_fixture_pack(
+            _agenda_team, {1:"GK", 2:"DEF", 3:"MID", 4:"FWD"}.get(_agenda_player.get("element_type"), ""), _agenda_id)
     VX_BRIEF_SCRIPT, VX_INTRO_AGENDA = build_opening(
         VX_BRIEF, VX_INTRO_AGENDA, bootstrap=data["bootstrap"], fixtures=data["fixtures"].to_dict("records"),
         hook=VX_EARLY_THOUGHTS_HOOK, history=_vx_hook_history,
@@ -25128,6 +25152,7 @@ for key,text in scripts.items():
             agenda_motion={**VX_BRIEF.get("agendaMotion", {}),
                 "reviewCue": vx_full_word_narration(VX_BRIEF["agendaMotion"]["reviewCue"], context="Agenda review cue")
                 if VX_BRIEF.get("agendaMotion", {}).get("reviewCue") else None})
+        _intro_timeline["heroReadouts"] = readout_cues(_intro_info["words"], end=float(_intro_timeline["brand"]))
         _intro_info["brief_timeline"] = _intro_timeline
         (TIMING / "day1_brief_timing.json").write_text(json.dumps(_intro_timeline, indent=2), encoding="utf-8")
         (TIMING / "day1_brief_script.json").write_text(json.dumps({"script":text,"words":_intro_info["words"]}, indent=2), encoding="utf-8")
@@ -25939,7 +25964,7 @@ for key,(src_name,out_name) in SCENES.items():
         )
         out.write_text(render_transfers(
             VX_TRANSFER_OUTLOOK, cues, VX_TRANSFER_ASSETS, captions, vortex_logo_html,
-            player_cues=player_cues), encoding="utf-8")
+            player_cues=player_cues, hero_readouts=readout_cues(words, end=duration)), encoding="utf-8")
         manifest[key] = {"html": str(out), "audio": info["audio"], "duration": duration,
                          "canvas": [3840, 2160],
                          "events": [{"sel": f"#{cue['row']}", "at": cue["start"],
@@ -25957,7 +25982,8 @@ for key,(src_name,out_name) in SCENES.items():
                 for anchor in EXTENDED_PLAYER_CUES]
         if cues != sorted(set(cues)):
             raise RuntimeError("Player Hero cues must follow narration order")
-        out.write_text(day1_player_hero.render(VX_PLAYER_HERO, cues, VX_PLAYER_HERO_ASSETS, vortex_logo_html),
+        out.write_text(day1_player_hero.render(VX_PLAYER_HERO, cues, VX_PLAYER_HERO_ASSETS, vortex_logo_html,
+                                               hero_readouts=readout_cues(words, end=duration)),
                        encoding="utf-8")
         manifest[key] = {"html": str(out), "audio": info["audio"], "duration": duration,
                          "canvas": [3840, 2160],

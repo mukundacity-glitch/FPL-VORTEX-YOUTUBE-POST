@@ -603,5 +603,6 @@ def render_brief(brief, *, logo_html="", cards=(), timeline=None, review_uri=Non
                        "STATUS": escape(brief["status"]), "STAMP": escape(badge(brief["reviewSource"])),
                        "PLAYERS": "".join(player_rows), "PAYLOAD": payload}.items():
         template = template.replace("__"+key+"__", value)
-    shared_card_css = Path(__file__).with_name("day1_premium_card.css").read_text(encoding="utf-8")
-    return template.replace("<style>", "<style>" + broadcast_fonts() + shared_card_css, 1)
+    from .day1_hero_card import hero_css, hero_runtime
+    return (template.replace("<style>", "<style>" + broadcast_fonts() + hero_css(), 1)
+            .replace("<!--VX_HERO_RUNTIME-->", "<script>" + hero_runtime() + "</script>", 1))

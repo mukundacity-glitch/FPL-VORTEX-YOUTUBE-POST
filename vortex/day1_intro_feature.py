@@ -157,7 +157,7 @@ def feature(bootstrap, fixtures, player, history, *, review, name_for,
         # A unique phrase avoids a name collision with the player or agenda.
         cues["league"] = f"{club_name} sit in position"
         spoken.append(f"{cues['league']} {rank}" + (", based on completed match results." if side != "LEAGUE POSITION" else "."))
-    return dict(name=name, club=club_name, position=POSITIONS[player["element_type"]],
+    return dict(name=name, club=club_name, clubShort=club.get("short_name"), position=POSITIONS[player["element_type"]],
                 ownership=f"{own:g}%", price=f"£{price / 10:.1f}m" if price and price > 0 else "",
                 signal=signal, news=note, bars=points, rank=rank, rankLabel=side,
                 photo=photo, badge=badge, cues=cues, speech=spoken)
@@ -174,7 +174,9 @@ def markup(data, logo):
     mark = ('<div class="intro-logo">' + (logo or '<b>FPL<br>VORTEX</b>') + '</div>')
     if not data.get("name"):
         return mark, "", "", ""
-    card = player_card(data, image=image, esc=esc)
+    from .day1_club_palette import club_colour
+    jersey = club_colour(data.get("clubShort") or data["club"])
+    card = f"<style>#intro-player{{--intro-jersey:{jersey}}}</style>" + player_card(data, image=image, esc=esc)
     note = f'<p>{esc(data["news"])}</p>' if data["news"] else ""
     signal = f'<div id="intro-signal"><span>{"OFFICIAL TEAM NEWS" if note else "THE WATCH POINT"}</span><strong>{esc(data["signal"])}</strong>{note}</div>'
     rank = (f'<div id="intro-league">{image(data["badge"], data["club"], "intro-rank-crest")}'
@@ -200,20 +202,15 @@ def markup(data, logo):
 
 
 def player_card(data, *, element_id="intro-player", kicker="PLAYER IN FOCUS", image=None, esc=None):
-    """The same rendered card component for the Intro and spoken show cues."""
-    esc = esc or (lambda value: escape(str(value or ""), quote=True))
-    image = image or image_tag
-    portrait = image(data.get("photo"), data["name"], "intro-photo")
-    crest = image(data.get("badge"), data["club"], "intro-small-crest")
-    price = f'<div><small>PRICE</small><strong>{esc(data["price"])}</strong></div>' if data.get("price") else ""
-    owned = (f'<div><small>OWNERSHIP</small><strong>{esc(data["ownership"])}</strong></div>'
-             if data.get("ownership") else "")
-    card = (f'<aside class="intro-premium-card" id="{esc(element_id)}"><div class="intro-card-kicker">{esc(kicker)}</div>'
-            f'<div class="intro-portrait">{portrait}{crest}</div><h3>{esc(data["name"])}</h3>'
-            f'<div class="intro-player-meta">{esc(data["position"])} / {esc(data["club"])}</div>'
-            f'<div class="intro-card-stats">{owned}'
-            f'{price}</div></aside>')
-    return card
+    """Bind the existing intro cue to the one Day 1 identity template."""
+    from .day1_hero_card import hero_mount
+    stats = data.get("stats") or ([{"label": "Gameweek points", "value": data["points"]}]
+                                   if data.get("points") is not None else [])
+    return hero_mount(dict(name=data["name"], club=data.get("club"), position=data.get("position"),
+                           ownership=data.get("ownership"), price=data.get("price"), stats=stats,
+                           portrait=data.get("photo"), crest=data.get("badge"), fixtures=data.get("fixtures"),
+                           weekly=data.get("weekly"), kicker=kicker),
+                      element_id=element_id, classes="intro-premium-card")
 
 
 def image_tag(src, label, css_class):
