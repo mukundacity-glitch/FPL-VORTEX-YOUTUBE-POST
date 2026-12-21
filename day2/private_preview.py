@@ -54,6 +54,56 @@ def series(history, player_id, field):
     return values
 
 
+def recent_appearances(history, fixtures, player_id, field):
+    """Select the last five settled appearances without trimming hub history."""
+    fixture_by_id = {fixture["id"]: fixture for fixture in fixtures}
+    matches = {}
+    for key, players in history.items():
+        gw = int(key)
+        player = next((p for p in players if p["id"] == player_id), None)
+        if player is None:
+            continue
+        appearances = []
+        for entry in player.get("explain", []):
+            stats = {stat["identifier"]: stat["value"] for stat in entry["stats"]}
+            minutes = stats.get("minutes", 0)
+            if not minutes:
+                continue
+            fid = entry["fixture"]
+            fixture = fixture_by_id.get(fid)
+            if (fixture is None or fixture["event"] != gw or fid in matches
+                    or any(prior[0] == fid for prior in appearances)
+                    or not (fixture["finished"] or fixture["finished_provisional"])
+                    or minutes < 0):
+                raise ValueError(f"Invalid historical appearance: player {player_id}, fixture {fid}")
+            kickoff = datetime.fromisoformat(fixture["kickoff_time"].replace("Z", "+00:00"))
+            if kickoff.utcoffset() is None:
+                raise ValueError(f"Missing kickoff timezone for fixture {fid}")
+            appearances.append((fid, kickoff, minutes, stats))
+        weekly = player["stats"]
+        if sum(item[2] for item in appearances) != weekly["minutes"]:
+            raise ValueError(f"Historical fixture minutes do not reconcile for player {player_id}, GW{gw}")
+        for fid, kickoff, _, stats in appearances:
+            value = stats.get(field)
+            # The observed GW total belongs to this match only if the player
+            # appeared in exactly one fixture. Never split a double by guessing.
+            if value is None and len(appearances) == 1:
+                value = weekly.get(field)
+            if value is not None:
+                value = float(value)
+                if not math.isfinite(value) or value < 0:
+                    raise ValueError(f"Invalid {field} for player {player_id}, fixture {fid}")
+            matches[fid] = (kickoff, gw, fid, value)
+    return [(gw, fid, value) for _, gw, fid, value in sorted(matches.values())[-5:]]
+
+
+def appearance_subtitle(name, matches):
+    count = len(matches)
+    return f"{name}  /  LAST FIVE APPEARANCES" if count == 5 else (
+        f"{name}  /  {count} COMPLETED {'APPEARANCE' if count == 1 else 'APPEARANCES'}"
+    )
+
+
 def fixture_rows(fixtures, teams, team_id, target):
     entries = []
     for gw in range(target, min(target + 5, 39)):
@@ -164,18 +214,20 @@ class Art:
             y=base-(base-y0)*i/3
             d.line((x0-25,y,x1,y), fill="#324A66",width=4)
             self.text(d,(x0-38,y),f"{maximum*i/3:g}",48,muted,anchor="rm")
-        step=(x1-x0)/len(values)
+        step=(x1-x0)/max(5, len(values))
+        repeated = {gw for gw, _, _ in values if sum(row[0] == gw for row in values) > 1}
         if "threshold" in scene:
             threshold=base-(base-y0)*scene["threshold"]/maximum
             for dash in range(x0,x1,54):
                 d.line((dash,threshold,min(dash+24,x1),threshold),fill="#8B744B",width=4)
-        for index,(gw, value) in enumerate(values):
+        for index,(gw, fid, value) in enumerate(values):
             x=x0+step*(index+.5)
             p=ease((t-.21-index*1.45/len(values))/.45)
-            bar=min(step*.72,108)
-            highlight = gw==scene["focus"] and t>=1.75
+            bar=min(step*.70,180)
+            highlight = fid==scene["focus"] and t>=1.75
             col=g if highlight else c
-            self.text(d,(x,1594),str(gw),48,col if highlight else muted,anchor="ma")
+            label = f"GW{gw}" if gw not in repeated else f"GW{gw} · #{fid}"
+            self.text(d,(x,1594),label,48,col if highlight else muted,anchor="ma")
             if p<=0:
                 continue
             if value is None:
@@ -188,7 +240,9 @@ class Art:
                 d.line((x-bar/2,base-4,x+bar/2,base-4),fill=col,width=6)
             if highlight:
                 self.text(d,(x,base-height-23),f"{value:g}",58,g,anchor="mb")
-        self.text(d,(1574,1700),"GAMEWEEK  /  SETTLED OBSERVATIONS",53,muted)
+        if not values:
+            self.text(d,(1574,1245),"No completed appearances in the verified archive.",60,muted)
+        self.text(d,(1574,1700),"COMPLETED MATCHES  /  — METRIC NOT AVAILABLE",53,muted)
         return im
 
 
@@ -200,25 +254,28 @@ def make_scenes(manifest, data):
     settled = manifest["finished_gameweeks"]
     target = manifest["next_gameweek"]
     if not settled or sorted(map(int, history)) != settled:
-        raise ValueError("The on-screen chart requires the full settled range")
+        raise ValueError("The input archive must retain the full settled range")
     def scene(pid):
         p=players[pid]
         club=teams[p["team"]]
         return {"player":p,"club":club,"position":positions[p["element_type"]],
                 "portrait":f"player-{p['code']}.png","crest":f"crest-{club['code']}.png"}
     one=scene(13)
-    first=series(history,13,"defensive_contribution")
-    hit=sum(value is not None and value>=10 for _,value in first)
-    one.update(title="WHERE THE POINTS COME FROM",subtitle=f"DEFCON evidence  /  GW1–GW{settled[-1]}",
-               measure="DEFENSIVE CONTRIBUTIONS",values=first,axis=max(12,math.ceil(max(v for _,v in first if v is not None)/3)*3),
-               threshold=10,focus=next((g for g,v in reversed(first) if v is not None and v>=10),None),
-               stat=f"{hit} settled Gameweeks at ten defensive contributions or more")
+    defcon_history=series(history,13,"defensive_contribution")
+    first=recent_appearances(history,data["fixtures"],13,"defensive_contribution")
+    hit=sum(value is not None and value>=10 for _,value in defcon_history)
+    defcon_max=max((v for _,_,v in first if v is not None),default=0)
+    one.update(title="WHERE THE POINTS COME FROM",subtitle=appearance_subtitle("DEFCON evidence",first),
+               measure="DEFENSIVE CONTRIBUTIONS",values=first,axis=max(12,math.ceil(defcon_max/3)*3),
+               threshold=10,focus=next((fid for _,fid,v in reversed(first) if v is not None and v>=10),None),
+               stat=f"Season to date: {hit} settled rounds with ten or more defensive contributions")
     two=scene(453)
-    second=series(history,453,"expected_goals")
-    peak=max((v,g) for g,v in second if v is not None)
-    two.update(title="WHERE THE CHANCES COME FROM",subtitle=f"Chance quality  /  GW1–GW{settled[-1]}",
+    xg_history=series(history,453,"expected_goals")
+    second=recent_appearances(history,data["fixtures"],453,"expected_goals")
+    peak=max(((v,fid) for _,fid,v in second if v is not None),default=(0,None))
+    two.update(title="WHERE THE CHANCES COME FROM",subtitle=appearance_subtitle("Chance quality",second),
                measure="EXPECTED GOALS • OBSERVED",values=second,axis=max(1.5,math.ceil(peak[0]/1.5)*1.5),
-               focus=peak[1],stat=f"Season to date: {sum(v for _,v in second if v is not None):.2f} xG across settled rounds")
+               focus=peak[1],stat=f"Season to date: {sum(v for _,v in xg_history if v is not None):.2f} xG across settled rounds")
     three=scene(453)
     three.update(title=f"LOOK AHEAD TO GW{target}",subtitle="Fixture view  /  separate from historical performance",
                  fixtures=fixture_rows(data["fixtures"],teams,three["player"]["team"],target))
@@ -256,7 +313,7 @@ def cmd(*args):
 def render(art, scenes, manifest, voices, output):
     cwd=output.parent
     cwd.mkdir(parents=True,exist_ok=True)
-    coverage=f"SETTLED GW1–GW{manifest['finished_gameweeks'][-1]}"
+    coverage=f"DATA THROUGH SETTLED GW{manifest['finished_gameweeks'][-1]}"
     with tempfile.TemporaryDirectory(prefix="day2-",dir=cwd) as tmp:
         folder=Path(tmp)
         entries=[]
