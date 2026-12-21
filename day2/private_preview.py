@@ -214,47 +214,73 @@ def card_models(manifest, data, profiles, players_and_categories):
     return cards
 
 
+AUDIO_RATE = 48000
+
+def _write_scene_pcm(voice, frame_count, sink):
+    """Write exactly one video scene of PCM, without per-scene AAC priming."""
+    samples = frame_count * AUDIO_RATE // FPS
+    result = subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i", str(voice),
+         "-map", "0:a:0", "-ar", str(AUDIO_RATE), "-ac", "2",
+         "-af", f"aresample={AUDIO_RATE},apad,atrim=end_sample={samples},asetpts=N/SR/TB",
+         "-c:a", "pcm_s16le", "-f", "s16le", "-"],
+        capture_output=True, check=True,
+    )
+    if len(result.stdout) != samples * 4:
+        raise RuntimeError("Decoded narration does not match the exact video scene duration")
+    sink.write(result.stdout)
+
+
 def render(art, scenes, voices, output, seconds=7):
     output.parent.mkdir(parents=True,exist_ok=True)
-    if voices and len(voices) != len(scenes):
-        raise ValueError("Supply one existing narration file per card in card order, or omit audio")
+    if not scenes or (voices and len(voices) != len(scenes)):
+        raise ValueError("Supply at least one card and one existing narration file per card, or omit audio")
+    if AUDIO_RATE % FPS:
+        raise ValueError("Video frame rate must align to the audio sample clock")
     animate_frames = round(2.4*FPS)
     with tempfile.TemporaryDirectory(prefix="day2-",dir=output.parent) as tmp:
         folder=Path(tmp)
         entries=[]
-        for i,scene in enumerate(scenes):
-            voice=voices[i] if voices else None
-            if voice:
-                duration=float(cmd("ffprobe","-v","error","-show_entries","format=duration",
-                                   "-of","default=nw=1:nk=1",voice))
-                if not 2<=duration<=90:
-                    raise ValueError(f"Unexpected narration duration for card {i+1}: {duration}")
-                length=math.ceil((duration+.5)*FPS)/FPS
-            else:
-                length=seconds
-            target=folder/f"{i}.mp4"
-            args=["ffmpeg","-hide_banner","-loglevel","error","-y","-f","rawvideo","-pix_fmt","rgb24",
-                  "-s",f"{WIDTH}x{HEIGHT}","-r",str(FPS),"-i","pipe:0"]
-            if voice:
-                args += ["-i",str(voice),"-map","0:v:0","-map","1:a:0","-af","apad",
-                         "-c:a","aac","-ar","48000","-ac","2","-b:a","192k"]
-            else:
-                args += ["-map","0:v:0","-an"]
-            args += ["-vf",f"tpad=stop_mode=clone:stop_duration={length-animate_frames/FPS:.6f},format=yuv420p",
-                     "-t",str(length),"-c:v","libx264","-threads","4","-preset","ultrafast",
-                     "-crf","18",str(target)]
-            with subprocess.Popen(args,stdin=subprocess.PIPE) as process:
-                assert process.stdin is not None
-                for frame in range(animate_frames):
-                    process.stdin.write(art.draw(scene,frame/FPS).tobytes())
-                process.stdin.close()
-                if process.wait():
-                    raise RuntimeError(f"FFmpeg failed for card {i+1}")
-            entries.append(f"file '{target.name}'")
+        audio = folder / "continuous.s16le"
+        with audio.open("wb") as pcm:
+            for i,scene in enumerate(scenes):
+                voice=voices[i] if voices else None
+                if voice:
+                    duration=float(cmd("ffprobe","-v","error","-show_entries","format=duration",
+                                       "-of","default=nw=1:nk=1",voice))
+                    if not 2<=duration<=90:
+                        raise ValueError(f"Unexpected narration duration for card {i+1}: {duration}")
+                    frames=math.ceil((duration+.5)*FPS)
+                    _write_scene_pcm(voice, frames, pcm)
+                else:
+                    frames=round(seconds*FPS)
+                if frames < animate_frames:
+                    raise ValueError("Scene is shorter than the required card animation")
+                target=folder/f"{i}.mp4"
+                args=["ffmpeg","-hide_banner","-loglevel","error","-y","-f","rawvideo","-pix_fmt","rgb24",
+                      "-s",f"{WIDTH}x{HEIGHT}","-r",str(FPS),"-i","pipe:0","-map","0:v:0","-an",
+                      "-vf",f"tpad=stop_mode=clone:stop={frames-animate_frames},format=yuv420p",
+                      "-frames:v",str(frames),"-c:v","libx264","-threads","4","-preset","ultrafast",
+                      "-crf","18",str(target)]
+                with subprocess.Popen(args,stdin=subprocess.PIPE) as process:
+                    assert process.stdin is not None
+                    for frame in range(animate_frames):
+                        process.stdin.write(art.draw(scene,frame/FPS).tobytes())
+                    process.stdin.close()
+                    if process.wait():
+                        raise RuntimeError(f"FFmpeg failed for card {i+1}")
+                entries.append(f"file '{target.name}'")
         concat=folder/"clips.txt"
         concat.write_text("\n".join(entries)+"\n",encoding="utf-8")
-        subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","1",
-                        "-i",str(concat),"-c","copy","-movflags","+faststart",str(output)],check=True)
+        pending=folder/"verified.mp4"
+        args=["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","1","-i",str(concat)]
+        if voices:
+            args+=["-f","s16le","-ar",str(AUDIO_RATE),"-ac","2","-i",str(audio),
+                   "-map","0:v:0","-map","1:a:0","-c:v","copy","-c:a","aac","-b:a","192k"]
+        else:
+            args+=["-map","0:v:0","-c:v","copy"]
+        subprocess.run([*args,"-movflags","+faststart",str(pending)],check=True)
+        pending.replace(output)
 
 
 if __name__=="__main__":
