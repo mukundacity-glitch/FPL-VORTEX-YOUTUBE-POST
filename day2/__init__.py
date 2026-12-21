@@ -1,1 +1,1 @@
-"""Isolated Day 2 automation package."""
+"""Day 2 pipeline (clean rebuild)."""

@@ -1,0 +1,8 @@
+requests
+jsonschema
+pandas
+pyarrow
+playwright
+edge-tts
+pytest
+pytest-cov

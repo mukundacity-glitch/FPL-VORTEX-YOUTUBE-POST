@@ -1,0 +1,6 @@
+{
+ "bootstrap.events": ["id", "finished", "is_current", "is_next", "deadline_time"],
+ "bootstrap.teams": ["id", "name", "short_name"],
+ "bootstrap.elements": ["id", "code", "team", "element_type", "web_name", "now_cost", "minutes", "selected_by_percent", "transfers_in_event", "transfers_out_event", "cost_change_event"],
+ "fixtures": ["id", "event", "team_h", "team_a", "finished", "kickoff_time"]
+}
