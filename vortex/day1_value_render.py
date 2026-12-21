@@ -247,9 +247,9 @@ def compact_value_narration(board):
     horizon = int(board["forecastHorizonWeeks"])
     total = float(board["fiveGwXpts"])
     parts = [(None,
-        f"Gameweek {board['nextGameweek']} Value Board. "
-        f"Cost: {float(board['totalCost']):.1f} million. Bank: {float(board['bank']):.1f}. "
-        f"Over {horizon} weeks: {total:.1f} projected points with captaincy, "
+        f"Here’s how I’d line up the model squad for Gameweek {board['nextGameweek']}. "
+        f"It costs {float(board['totalCost']):.1f} million and leaves {float(board['bank']):.1f} in the bank. "
+        f"Across {horizon} weeks, it projects {total:.1f} points with captaincy, "
         f"{total/horizon:.1f} per week.")]
     for squad, status in ((starters, ""), (bench, "Bench: ")):
         for i, p in enumerate(squad):
@@ -266,32 +266,55 @@ def compact_value_narration(board):
 
 def player_report_parts(reports):
     gw = reports["gameweek"]
-    history = (f"from Gameweek one through {reports['throughGameweek']}, "
-               f"covering {reports['fixtureCount']} completed matches")
+    history = f"through Gameweek {reports['throughGameweek']}"
     if reports["provisional"]:
-        history += ". The latest numbers are provisional"
+        history += ", using completed matches only. The latest numbers are provisional"
     intros = {
-        "defcon": f"Here are the defensive contribution leaders {history}. "
-                  "Defenders need ten qualifying actions for two FPL points. "
-                  "Midfielders and forwards need twelve.",
-        "xg": "Now the expected goals leaders. This ranks expected goals per ninety, "
-              "with at least five appearances and seventy-five minutes per appearance on average.",
-        "xpts": f"Finally, the top projected scorers for Gameweek {gw}, from our FPL Data forecast.",
+        "defcon": f"Looking for a defender who can earn points even when their club concedes? "
+                  f"Here’s who hit the defensive contribution threshold most often {history}. "
+                  "The target is ten qualifying actions for defenders and twelve for midfielders and forwards.",
+        "xg": "For transfers, look at who’s getting the chances. These expected goals rates "
+              "use players with five or more appearances and at least seventy-five minutes per match on average.",
+        "xpts": f"For the Gameweek {gw} armband, start with this projected points shortlist. "
+                "If you’re buying someone, look at the games after this one as well.",
     }
     for slide in reports["slides"]:
         key = slide["key"]
+        players = slide["players"]
         parts = [(None, intros[key])]
-        for player in slide["players"]:
+        for index, player in enumerate(players):
             name, value, stats = _speaking_name(player), player["value"], player["details"]
             if key == "defcon":
-                line = (f"{name} hit the threshold in {stats['defcon_threshold_hits']} "
-                        f"of {stats['matches_played']} appearances. That is {value:.1f} percent.")
+                hits, apps = stats["defcon_threshold_hits"], stats["matches_played"]
+                if index == 0:
+                    line = f"{name} leads this sample. That’s {hits} threshold hits in {apps} appearances."
+                else:
+                    line = f"For {name}, it’s {hits} in {apps}. That gives you the sample behind the hit rate."
+                    if index == 2:
+                        line = f"{name} made it {hits} times in {apps} appearances. Check the minutes before you buy."
             elif key == "xg":
-                line = (f"{name} recorded {value:.2f} expected goals per ninety, "
-                        f"with {stats['average_minutes']:.0f} minutes per appearance.")
+                if index == 0:
+                    line = f"{name} leads at {value:.2f} expected goals per ninety."
+                elif index == 1:
+                    line = (f"{name} has a rate of {value:.2f} and has averaged "
+                            f"{stats['average_minutes']:.0f} minutes per appearance.")
+                else:
+                    line = f"{name} is at {value:.2f}. For your squad, check the upcoming fixtures and likely minutes."
+            elif index == 0:
+                line = f"{name} leads the model at {value:.2f} points."
+                if len(players) > 1:
+                    runner_up = players[1]
+                    margin = float(f"{value:.2f}") - float(f"{runner_up['value']:.2f}")
+                    if margin > .001:
+                        line += f" That’s {margin:.2f} ahead of {_speaking_name(runner_up)}."
+                    else:
+                        line += f" The rounded forecast is level with {_speaking_name(runner_up)}."
+            elif index == 1:
+                line = (f"{name} is next, with around {stats['expected_minutes']:.0f} minutes in the model. "
+                        "If the picks are close, late team news can tip it.")
             else:
-                line = (f"{name} projects at {value:.2f} points, "
-                        f"with {stats['expected_minutes']:.0f} expected minutes.")
+                line = (f"{name} is still in the conversation at {value:.2f} points. "
+                        "If you already own a close option, a sideways move may be worth rolling.")
             parts.append((player["id"], line))
         yield key, parts
 
@@ -306,8 +329,12 @@ def value_narration_plan(board, make_parts):
     for key, beats in player_report_parts(reports):
         boundaries[key] = len(parts)
         parts.extend(beats)
-    parts.append((None, "Those are model estimates. Check late team news before the deadline, "
-                        "and I’ll see you next gameweek."))
+    from .day1_brief import deadline_copy
+
+    _, deadline = deadline_copy(board.get("deadlineUTC"))
+    check = f" The deadline is {deadline}." if deadline else ""
+    parts.append((None, "Before you lock in, check the armband, your first sub and the team news."
+                       f"{check} Good luck this week."))
     return parts, boundaries
 
 
@@ -319,8 +346,11 @@ async def fit_value_narration(board, work, scene_limit):
     if not math.isfinite(scene_limit) or scene_limit <= VALUE_BOARD_EXPORT_MARGIN:
         raise RuntimeError(f"No usable Scene 05 export allowance: {scene_limit:.1f}s")
     attempts = []
-    for mode, make_parts in (("full", rewritten_value_narration),
-                             ("compact", compact_value_narration)):
+    modes = (("full", rewritten_value_narration), ("compact", compact_value_narration))
+    if board.get("playerReports"):
+        # Preserve all the report beats while keeping the squad read concise.
+        modes = (("compact", compact_value_narration),)
+    for mode, make_parts in modes:
         parts, boundaries = value_narration_plan(board, make_parts)
         if any(not line.strip() or re.search(r"\(xxx\)|\[MISSING DATA:", line, re.I)
                for _, line in parts):

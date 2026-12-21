@@ -50,6 +50,14 @@
   box-shadow:0 6px 9px #06420f82;
 }
 .vb-player--active .vb-card-outline { border-color:var(--vb-yellow); box-shadow:0 0 12px #dfbe7760; }
+.vb-squad-role {
+  position:absolute; z-index:1; top:50px; left:9px;
+  padding:4px 8px; border:1px solid #f4ce81; border-radius:6px;
+  background:#eed396; color:#122538; font-size:20px; font-weight:800;
+  line-height:1; white-space:nowrap; text-transform:uppercase;
+}
+.vb-squad-role[data-bench="true"] { background:#142a3f; color:#edfaff; border-color:#aacbd6; }
+
 .vb-photo { position:absolute; inset:0 15px 72px 10px; overflow:hidden; }
 .vb-photo img { position:absolute; bottom:-22px; left:50%; transform:translateX(-50%); width:205px; height:172px; object-fit:contain; object-position:center bottom; }
 .vb-crest { position:absolute; top:38px; right:13px; width:69px; height:69px; object-fit:contain; filter:drop-shadow(0 2px 2px #10250d80); }

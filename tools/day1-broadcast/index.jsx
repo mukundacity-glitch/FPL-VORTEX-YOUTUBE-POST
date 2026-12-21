@@ -17,7 +17,7 @@ function Broadcast({scene, media = false}) {
   const scale = Math.min(1, 876 / sourceHeight);
   const light = interpolate(frame, [0, fps * 1.15], [-35, 112], {extrapolateRight: 'clamp'});
   return <AbsoluteFill className={`canvas ${value ? "canvas--value-board" : ""} ${report ? "canvas--player-report" : ""}`}>
-    {media && scene.number === 5 && scene.valueBoard && <>{report ? <PlayerReports report={report} edition={value.playerReports}/> : <ValueBoard board={value}/>}<Audio src={staticFile(scene.narrationAudio || `scene-${scene.number}.mp4`)}/></>}
+    {media && scene.number === 5 && scene.valueBoard && <>{report ? <PlayerReports report={report}/> : <ValueBoard board={value}/>}<Audio src={staticFile(scene.narrationAudio || `scene-${scene.number}.mp4`)}/></>}
     {media && !(scene.number === 5 && scene.valueBoard) && <div className="scene-window" style={{width:1920*scale,height:sourceHeight*scale,left:(1920-1920*scale)/2,top:104+(876-sourceHeight*scale)/2}}>
       <OffthreadVideo src={staticFile(`scene-${scene.number}.mp4`)} style={{position:'absolute',top:-scene.top*scale,width:1920*scale,height:1080*scale}}/>
     </div>}

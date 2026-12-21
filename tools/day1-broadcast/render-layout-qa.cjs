@@ -33,12 +33,33 @@ async function main() {
       totalCost:75,bank:25,forecastHorizonWeeks:5,fiveGwXpts:270,
       modelDiagnostics:{forecast_source:'phase10'},
       narrationCues:[{playerId:3,start:.5,end:1.8}]};
+    const reportPlayers = [
+      {id:8,name:'Long-name Midfielder',club:'Example Football Club',position:'MID',price:7.5,
+        value:6.1,matchups:'EXM (H)',portrait:'/value-assets/portrait.svg',
+        details:{expected_minutes:77},
+        forecastRun:[
+          {gameweek:16,coverage:'complete',value:6.1},
+          {gameweek:17,coverage:'pending',value:null},
+          {gameweek:18,coverage:'complete',value:-.3},
+          {gameweek:19,coverage:'blank',value:0},
+          {gameweek:20,coverage:'complete',value:3.8},
+        ]},
+      {id:9,name:'Example Forward',club:'Example Football Club',position:'FWD',price:7,
+        value:-.3,matchups:'EXM (A)',portrait:'/value-assets/portrait.svg',
+        details:{expected_minutes:50},forecastRun:[{gameweek:16,coverage:'complete',value:-.3}]},
+    ];
+    board.playerReports = {gameweek:16,history:'GW1–GW15',provisional:false,slides:[
+      {key:'xpts',start:1.4,players:reportPlayers,cues:[
+        {playerId:8,start:1.6,end:2.6},
+        {playerId:9,start:2.6,end:3.3},
+      ]},
+    ]};
     serveUrl=await bundle({entryPoint:path.join(__dirname,'index.jsx'),publicDir,onProgress:()=>{}});
     browser=await openBrowser('chrome',{browserExecutable:process.env.VORTEX_CHROMIUM||null});
     for(const [profile,scale,fps] of [['draft',.5,10],['final',2,30]]) {
-      const inputProps={board,durationInFrames:2*fps,fps};
+      const inputProps={board,durationInFrames:3.4*fps,fps};
       const composition=await selectComposition({serveUrl,id:'ValueBoardStandalone',inputProps,puppeteerInstance:browser});
-      for(const [label,seconds] of [['squad',.3],['hero',1.3]]) {
+      for(const [label,seconds] of [['squad',.3],['hero',1.3],['report',2.5],['report-second-card',3.2]]) {
         await renderStill({serveUrl,composition,inputProps,frame:Math.round(seconds*fps),scale,
           puppeteerInstance:browser,output:path.join(output,`value-${label}-${profile}.png`)});
       }
