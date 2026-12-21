@@ -370,7 +370,6 @@ jobs:
           fdr_dir="$RUNNER_TEMP/day1-fpl-fdr"
           python -m day1_math.fdr.live --output "$fdr_dir" --cache "$RUNNER_TEMP/day1-fdr-cache" \
             --target-gw "$VORTEX_DAY1_PREVIEW_GW"
-          echo "VORTEX_DAY1_FDR_DIR=$fdr_dir" >> "$GITHUB_ENV"
 
       - name: Verify YouTube OAuth grant and private channel before rendering
         run: python -m vortex.youtube_private_upload --check-credentials
@@ -574,6 +573,7 @@ jobs:
       - name: Execute Day 1 cells once in order
         shell: bash
         env:
+          VORTEX_DAY1_FDR_DIR: ${{ runner.temp }}/day1-fpl-fdr
           VORTEX_DAY1_COMPACT: "1"
           VORTEX_DAY1_PREMIUM_BROADCAST: "1"
         run: |
@@ -724,7 +724,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m vortex.day1_value_render --player-reports .day1-master-data/independent_data/archive
+          VORTEX_DAY1_FDR_DIR="$RUNNER_TEMP/day1-fpl-fdr" python -m vortex.day1_value_render --player-reports .day1-master-data/independent_data/archive
           python -m unittest discover -s tests -p 'test_day1_value_board.py' -v
           python -m unittest discover -s tests -p 'test_day1_broadcast.py' -v
 
