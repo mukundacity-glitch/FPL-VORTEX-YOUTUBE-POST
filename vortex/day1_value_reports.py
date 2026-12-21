@@ -13,7 +13,7 @@ from video_studio.report_observations import reporting_period
 from video_studio.xg_player_stats import build_xg_player_stats
 
 from .day1_preflight import fetch_json
-from .day1_value_board import POSITION
+from .day1_value_board import POSITION, gameweek_horizon
 from .football_identity import full_club_name
 
 FEATURED_PLAYERS = 3
@@ -178,8 +178,20 @@ def build_player_reports(bootstrap, fixtures, master, directory):
         return result
 
     forecasts = featured(xpts, "analytical_xpts")
+    horizon = gameweek_horizon(gw)
+    selected_ids = {player["id"] for player in forecasts}
+    weeks = {
+        (row["player_id"], row["gameweek"]): row
+        for row in master["tables"]["player_gameweek"]
+        if row["player_id"] in selected_ids and row["gameweek"] in horizon
+    }
     for player in forecasts:
         player["matchups"] = " + ".join(opponents[player["teamId"]])
+        player["forecastRun"] = [
+            {"gameweek": week, "coverage": row["coverage"], "value": row["analytical_xpts"]}
+            for week in horizon
+            for row in (weeks[player["id"], week],)
+        ]
     return {
         "gameweek": gw, "history": period["range"], "throughGameweek": period["gameweek"],
         "provisional": period["provisional"], "fixtureCount": period["fixture_count"],

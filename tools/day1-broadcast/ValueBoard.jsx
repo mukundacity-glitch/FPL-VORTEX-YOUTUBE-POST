@@ -102,9 +102,12 @@ function PitchMarkings() {
   </svg>;
 }
 
-function PlayerCard({player, active}) {
-  return <article className={`vb-player${active ? ' vb-player--active' : ''}`} aria-label={player.name}>
+function PlayerCard({player, active, benchRole}) {
+  const badge = player.captain ? "C" : player.viceCaptain ? "VC" : benchRole;
+  const role = player.captain ? "Captain" : player.viceCaptain ? "Vice captain" : benchRole;
+  return <article className={`vb-player${active ? ' vb-player--active' : ''}`} aria-label={role ? `${player.name}, ${role}` : player.name}>
     <div className="vb-card-outline"/>
+    {badge && <span className="vb-squad-role" data-bench={String(Boolean(benchRole))}>{badge}</span>}
     <div className="vb-photo">
       {player.portrait && <Img src={staticFile(player.portrait.slice(1))} alt=""/>}
     </div>
@@ -122,6 +125,9 @@ export default function ValueBoard({board}) {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const squad = [...board.starters, ...board.bench];
+  const subOrder = new Map(board.bench.filter(player => player.position !== 'GK')
+    .map((player, index) => [player.id, `Sub ${index + 1}`]));
+  const reserveKeeperId = board.bench.find(player => player.position === 'GK')?.id;
   const rows = positions.map(([position]) => squad.filter(player => player.position === position));
   if (new Set(squad.map(player => player.id)).size !== 15 ||
       rows.some((row, index) => row.length !== [2, 5, 5, 3][index])) {
@@ -143,7 +149,9 @@ export default function ValueBoard({board}) {
         <h2 className="vb-position"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d={icon}/></svg></span>
           {label} <b>({rows[index].length})</b></h2>
         <div className="vb-players">
-          {rows[index].map(player => <PlayerCard key={player.id} player={player} active={player.id === cue?.playerId}/>)}
+          {rows[index].map(player => <PlayerCard key={player.id} player={player}
+            active={player.id === cue?.playerId}
+            benchRole={player.id === reserveKeeperId ? 'GK cover' : subOrder.get(player.id)}/>)}
         </div>
       </section>;
     })}
