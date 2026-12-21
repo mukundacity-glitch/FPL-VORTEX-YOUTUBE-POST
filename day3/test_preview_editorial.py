@@ -43,6 +43,11 @@ class PreviewEditorialTests(unittest.TestCase):
         self.assertIn("Alex Same from Club Alpha", spoken)
         self.assertIn("1,200 transfers in", spoken)
         self.assertIn("20.0 points across the next five", spoken)
+        self.assertIn("bank the transfer", spoken)
+        uncertain = transfer_player_line(dict(record, has_minutes=False), "Alex Same", "Club Alpha",
+                                         "away to Club Beta", available)
+        self.assertIn("I'd wait", uncertain)
+        self.assertNotIn("20.0", uncertain)
         doubtful = {"availability_reason": "DOUBTFUL", "availability": .25}
         self.assertIn("25% chance", transfer_player_line(record, "Alex Same", "Club Alpha", "away to Club Beta", doubtful))
         blank = transfer_player_line(record, "Alex Same", "Club Alpha", "with no fixture currently assigned", available)

@@ -76,7 +76,7 @@ def validate_edition(doc, bootstrap, fixtures, gw, *, now=None):
             or doc["season"] != f"{year}-{(year+1)%100:02d}" or doc["start_gameweek"] != gw
             or doc["through_gameweek"] != 38 or instant(doc["deadline"]) != deadline
             or not cutoff <= calculated <= now < deadline
-            or now-cutoff > timedelta(hours=12)):
+            or now-cutoff > timedelta(hours=8)):
         raise ValueError("Stale or mismatched master V3 research edition")
     players = {int(p["id"]): p for p in bootstrap["elements"]}
     if len(players) != len(bootstrap["elements"]):

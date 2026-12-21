@@ -367,8 +367,9 @@ def _patch_outro_narration(source: str) -> str:
          "updated projections, transfer moves, captaincy calls, and changes after the latest team news. "
          "Subscribe to Fantasy Premier League Vortex so you do not miss it. Drop your transfer and "
          "captaincy call in the comments, and follow Fantasy Premier League Vortex M on X for updates.",
-         "Before you go, subscribe for the team-news update. Share your transfer and captain in the "
-         "comments, and follow Fantasy Premier League Vortex M on X for updates."),
+         "Before you go, subscribe for the team-news update. Comment who you'd sell, who you'd buy and "
+         "whether it costs you points. Share your captain too, "
+         "and follow Fantasy Premier League Vortex M on X for updates."),
         ("Thank you for watching. Good luck in Gameweek {NEXT_GW}. I will see you before the next deadline.",
          "Thank you for watching. Recheck your captain's minutes after the team news."),
     )
@@ -425,11 +426,64 @@ def _patch_intro_motion(source: str) -> str:
         ('"at":round(float(left_header_at) + 0.12 * _i, 3),\n                    "dur":0.48,',
          '"at":round(float(left_header_at) + 0.10 * _i, 3),\n                    "dur":0.40,'),
         ('"sel":".mainHeading,.headingRule","at":0.0,"dur":0.42,"stagger":0.04,"fx":"zoom"',
-         '"sel":".mainHeading,.headingRule","at":0.0,"dur":0.34,"stagger":0.03,"fx":"fade"'),
+         '"sel":".historySample","at":0.18,"dur":0.40,"stagger":0,"fx":"fade"'),
     )
     for before, after in replacements:
         source = _replace_once(source, re.escape(before), after, "Day 3 intro motion")
     return source
+
+
+def _patch_decision_intro_design(source: str) -> str:
+    source = _replace_once(
+        source, re.escape('<div class="mainHeading">GAMEWEEK $gw <span>• VIDEO 3/3 AGENDA</span></div>'),
+        '<div class="mainHeading" data-decision-heading>Use a transfer or roll?</div>'
+        '<div class="historySample">$history_sample <span>·</span> GW$gw forecasts</div>',
+        "Day 3 decision headline",
+    )
+    source = _replace_once(
+        source, re.escape('results_strip=LATEST_GW_REVIEW_STRIP,today_agenda_cards=TODAY_AGENDA_CARDS_HTML'),
+        'results_strip=LATEST_GW_REVIEW_STRIP,today_agenda_cards=TODAY_AGENDA_CARDS_HTML,'
+        'history_sample=escape(_day3_history_label(DAY3_EVIDENCE))',
+        "Day 3 observed sample label",
+    )
+    source = _replace_once(
+        source, r'^INTRO = Template',
+        'from day3.preview_editorial import history_label as _day3_history_label\nINTRO = Template',
+        "Day 3 history label import",
+    )
+    return _replace_once(
+        source, r'^\.mainHeading span',
+        '.historySample{position:absolute;z-index:12;top:140px;left:610px;width:1960px;text-align:center;'
+        'color:#e2e8f0;font-size:28px;font-weight:750;letter-spacing:1.25px;line-height:1.05}'
+        '.historySample span{color:#35e6ff;margin:0 14px}\n.mainHeading span',
+        "Day 3 observed sample styling",
+    )
+
+
+def _patch_decision_intro_header(source: str) -> str:
+    return _replace_once(
+        source, re.escape(" const content=normalize(old?.textContent||document.title);"),
+        " const content=normalize(old?.textContent||document.title);\n"
+        " if(cfg.key==='00_intro'&&old?.hasAttribute('data-decision-heading'))return content;",
+        "Day 3 premium decision header",
+    )
+
+
+def _patch_decision_intro_script(source: str) -> str:
+    source = _replace_once(
+        source, r'^    scripts = \{$',
+        '    from day3.preview_editorial import preview_intro as _day3_preview_intro\n    scripts = {',
+        "Day 3 decision narration import",
+    )
+    return _replace_once(
+        source, r'(?ms)^        "00_intro":\n\s+\(f""".*?\.strip\(\)\) if bool\(globals\(\)\.get\("SLIDE_SELECTION", \{\}\)\.get\(\x2700_intro\x27, False\)\) else "",',
+        '        "00_intro": (\n'
+        '            _day3_preview_intro(DAY3_EVIDENCE, _d3_intro_agenda_sentence(),\n'
+        '                                vx_narration_team, vx_narration_player)\n'
+        '            if SLIDE_SELECTION.get("00_intro", False) else ""\n'
+        '        ),',
+        "Day 3 decision opening",
+    )
 
 
 def _patch_outro_social_icon(source: str) -> str:
@@ -1410,6 +1464,7 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = _patch_local_fonts(source)
             source = _patch_wc_fh_sync_numbers(source)
             source = _patch_player_club_cues(source, word_boundaries=True)
+            source = _patch_decision_intro_header(source)
         if cell_index == PLAYER_CARD_DESIGN_CELL_INDEX:
             source = _patch_player_card_sample(source)
         if cell_index == FULL_WORD_NARRATION_CELL_INDEX:
@@ -1421,6 +1476,7 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
             source = _patch_pitch_player_names(source)
         if cell_index == INTRO_OUTRO_SOURCE_CELL_INDEX:
             source = _patch_outro_social_icon(source)
+            source = _patch_decision_intro_design(source)
         if cell_index == PITCH_ANIMATION_CELL_INDEX:
             source = _patch_pitch_card_entrance(source)
         if cell_index == PITCH_RENDER_CELL_INDEX:
@@ -1428,6 +1484,7 @@ def _prepare_code_cells(notebook_path: Path) -> list[tuple[int, str]]:
         if cell_index in (29, PITCH_ANIMATION_CELL_INDEX, SHARED_NARRATION_CELL_INDEX):
             source = _patch_player_club_delivery(source)
         if cell_index == SHARED_NARRATION_CELL_INDEX:
+            source = _patch_decision_intro_script(source)
             source = _patch_player_club_cues(source, word_boundaries=False)
             source = _patch_outro_narration(source)
             source = _patch_benching_narration(source)
