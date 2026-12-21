@@ -219,10 +219,11 @@ def build_shortlist(roster_path, calls_path, data_path, *, now=None):
     }
 
 
-def decision_brief(shortlist):
+def decision_brief(shortlist, buy_cards=None):
     """Private Day 2 script input, not narration or a publishing payload."""
     if shortlist.get("kind") != "day2_expert_shortlist" or shortlist.get("draft_only") is not True:
         raise ValueError("Expected a private Day 2 expert shortlist")
+    buy_cards = buy_cards or {}
     plans = {}
     for section in SECTIONS:
         plans[section] = [
@@ -230,7 +231,8 @@ def decision_brief(shortlist):
              "price_m": p["price_m"], "position_id": p["position_id"], "contested": p["contested"],
              "sparse_evidence": p["sparse_evidence"],
              "evidence_to_check": list(ANALYSIS[section]), "vortex_verdict": None,
-             "analysis_status": "needs_approved_vortex_forecast"}
+             "analysis_status": "needs_approved_vortex_forecast",
+             **(buy_cards.get(p["player_id"], {}) if section == "buy" else {})}
             for rank, p in enumerate(shortlist["sections"][section], 1)
         ]
     return {"schema_version": 1, "kind": "day2_editorial_brief", "draft_only": True,
@@ -268,8 +270,17 @@ def main():
     args = parser.parse_args()
     try:
         result = build_shortlist(args.roster, args.calls, args.input)
-        write_json(args.out / "editorial-brief.json", decision_brief(result))
+        from day2.buy_evidence import build_buy_cards, buy_script
+        manifest, _, _ = read_edition(args.input, now=timestamp(result["sampled_at"]))
+        if (manifest["hub_revision"] != result["hub_revision"]
+                or manifest["source_snapshot_at"] != result["hub_source_snapshot_at"]
+                or manifest["next_gameweek"] != result["gameweek"]):
+            raise ValueError("MY-FPL-DATA edition changed during editorial generation")
+        cards = build_buy_cards(args.input, manifest, [p["player_id"] for p in result["sections"]["buy"]])
+        brief = decision_brief(result, buy_cards=cards)
+        write_json(args.out / "editorial-brief.json", brief)
         write_json(args.out / "expert-audit.private.json", result)
+        (args.out / "buy-narration.private.md").write_text(buy_script(brief), encoding="utf-8")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.exit(1, f"Day 2 shortlist refused: {exc}\n")
     print(f"GW{result['gameweek']}: {result['verified_experts']} verified in roster; "
