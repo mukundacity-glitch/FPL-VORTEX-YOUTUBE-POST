@@ -10,3 +10,11 @@ Approved design requirements (implementation pending).
 - Work only on day2-rebuild; do not merge or modify production workflows, schedules, secrets, publishing, Day 1 or Day 3. Verify actual 4K frames and data bindings before release.
 
 This document locks the design requirements, not a claim that rendering or integration is implemented. Stage 2 live validation and hub-only input migration remain to be verified.
+
+## Historical charts and asset requirements
+
+- Show all completed gameweeks from GW1 through the latest completed GW for xG, xA, actual points, DEFCON, historical xPts and other applicable metrics. Distinguish observed values from historical model estimates; never present retrospective estimates as pre-deadline forecasts.
+- Separate future next-GW and next-five-GW projections and FDR tables from historical charts. Derive horizons dynamically; handle blanks and doubles.
+- Reuse the user's XG FPL chart designs and animation components once the exact repository is identified; all numerical inputs remain exclusively from MY-FPL-DATA. No external forecast provider.
+- Use original player portraits and team crests matched by canonical player/team IDs on player cards and relevant charts; preserve aspect ratios and use approved assets. Missing assets must not be replaced with an incorrect identity.
+- Animate historical bars chronologically and highlight relevant values in sync with narration; animate future projections separately. Validate readability and actual rendered frames.
