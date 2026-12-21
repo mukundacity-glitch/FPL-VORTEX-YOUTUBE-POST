@@ -3233,7 +3233,11 @@ jobs:
             code=$?
             checkpoint="$(head -c 72 "$WC_FH_CHECKPOINT")"
             [[ "$checkpoint" =~ ^Cell\ [0-9]{1,2}[A-Z]?(\ [A-Za-z]+)?$ ]] || checkpoint="Setup or verification"
-            echo "::error::WC/FH notebook failed (exit $code). $checkpoint"
+            safe_detail=""
+  if [[ -f "$WC_FH_OUTPUT_ROOT/safe_error.txt" ]]; then
+    safe_detail=" [$(head -c 220 "$WC_FH_OUTPUT_ROOT/safe_error.txt" | tr '\n' ' ')]"
+  fi
+  echo "::error::WC/FH notebook failed (exit $code). $checkpoint$safe_detail"
             exit "$code"
           }
 
