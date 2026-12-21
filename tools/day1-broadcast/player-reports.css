@@ -1,3 +1,5 @@
+.canvas.canvas--value-board.canvas--player-report .heading h1 { font-size: 42px; }
+.canvas.canvas--value-board.canvas--player-report .heading .value-board-kicker { font-size: 27px; }
 .day1-player-report {
   position: absolute;
   inset: 145px 65px 115px;
