@@ -154,7 +154,7 @@ def profile(data, manifest, player, totals, fixture_index, teams):
                         else f"{player['first_name']} {player['web_name']}"
                         if player["web_name"] != player["first_name"] and player["web_name"] in player["second_name"]
                         else player["web_name"]),
-        "club": teams[player["team"]]["name"], "price_m": price,
+        "club": teams[player["team"]]["name"], "price_m": price, "position_id": player["element_type"],
         "position": next((row["singular_name_short"] for row in data["bootstrap"].get("element_types", [])
                           if row["id"] == player["element_type"]), None),
         "ownership_pct": metric(player.get("selected_by_percent")),

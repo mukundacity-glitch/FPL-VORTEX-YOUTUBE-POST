@@ -157,3 +157,12 @@ def test_hold_section_does_not_turn_hold_into_buy_or_override_sell(tmp_path, sta
     assert brief["sections"]["hold"][0]["draft_narration"][0]["spoken"] == "Private hold only"
     assert "draft_narration" not in brief["sections"]["sell"][0]
     assert not brief["can_publish"]
+
+
+def test_sell_draft_stays_private_and_does_not_touch_other_sections(tmp_path, stage):
+    result = build(tmp_path, stage, [call(1, action="sell"), call(2, action="buy")])
+    brief = decision_brief(result, sell_cards={1: {"draft_narration": [{"spoken": "Private sell draft"}]}})
+    assert brief["sections"]["sell"][0]["draft_narration"][0]["spoken"] == "Private sell draft"
+    assert brief["sections"]["sell"][0]["vortex_verdict"] is None
+    assert "draft_narration" not in brief["sections"]["buy"][0]
+    assert not brief["can_publish"]
