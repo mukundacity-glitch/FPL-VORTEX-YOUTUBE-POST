@@ -1,0 +1,60 @@
+.day1-player-report {
+  position: absolute;
+  inset: 145px 65px 115px;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 26px;
+  padding: 36px 40px 22px;
+  border: 1px solid #68739d;
+  border-radius: 26px;
+  background: radial-gradient(ellipse at 92% 30%, #203b55, #121930 65%);
+  color: #f6f9ff;
+}
+.day1-player-report-layout {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: stretch;
+  gap: 40px;
+}
+.day1-player-report-column {
+  display: flex;
+  justify-content: space-between;
+  font-size: 30px;
+  padding: 0 22px 18px;
+  color: #b8dbeb;
+}
+.day1-player-report ol {
+  display: grid;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  height: calc(100% - 55px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.day1-player-report li {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  padding: 14px 19px;
+  border: 2px solid #3b5873;
+  border-radius: 16px;
+  background: #14273f;
+}
+.day1-player-report li.day1-report-active { border-color: #88ecdb; background: #214252; }
+.day1-player-report li img { width: 58px; height: 58px; object-fit: contain; }
+.day1-player-report-rank { min-width: 22px; color: #b8dbeb; font-size: 26px; }
+.day1-player-report li div { min-width: 0; flex: 1; display: grid; gap: 4px; }
+.day1-player-report li strong { font-size: 35px; overflow-wrap: anywhere; }
+.day1-player-report li small { color: #b8dbeb; font-size: 24px; }
+.day1-player-report li b { font-size: 46px; color: #88ecdb; font-variant-numeric: tabular-nums; }
+.day1-player-report .vxh-fixtures { display: none; }
+.day1-player-report .vxh-body dt { font-size: 2.6cqw; }
+.day1-player-report .vxh-body dd { font-size: 3.3cqw; }
+.day1-player-report > p {
+  margin: 0;
+  color: #c9e0ef;
+  font-size: 28px;
+  text-align: center;
+}

@@ -264,6 +264,53 @@ def compact_value_narration(board):
     return parts
 
 
+def player_report_parts(reports):
+    gw = reports["gameweek"]
+    history = (f"from Gameweek one through {reports['throughGameweek']}, "
+               f"covering {reports['fixtureCount']} completed matches")
+    if reports["provisional"]:
+        history += ". The latest numbers are provisional"
+    intros = {
+        "defcon": f"Here are the defensive contribution leaders {history}. "
+                  "Defenders need ten qualifying actions for two FPL points. "
+                  "Midfielders and forwards need twelve.",
+        "xg": "Now the expected goals leaders. This ranks expected goals per ninety, "
+              "with at least five appearances and seventy-five minutes per appearance on average.",
+        "xpts": f"Finally, the top projected scorers for Gameweek {gw}, from our FPL Data forecast.",
+    }
+    for slide in reports["slides"]:
+        key = slide["key"]
+        parts = [(None, intros[key])]
+        for player in slide["players"]:
+            name, value, stats = _speaking_name(player), player["value"], player["details"]
+            if key == "defcon":
+                line = (f"{name} hit the threshold in {stats['defcon_threshold_hits']} "
+                        f"of {stats['matches_played']} appearances. That is {value:.1f} percent.")
+            elif key == "xg":
+                line = (f"{name} recorded {value:.2f} expected goals per ninety, "
+                        f"with {stats['average_minutes']:.0f} minutes per appearance.")
+            else:
+                line = (f"{name} projects at {value:.2f} points, "
+                        f"with {stats['expected_minutes']:.0f} expected minutes.")
+            parts.append((player["id"], line))
+        yield key, parts
+
+
+def value_narration_plan(board, make_parts):
+    parts = make_parts(board)
+    reports = board.get("playerReports")
+    if not reports:
+        return parts, {}
+    parts.pop()
+    boundaries = {}
+    for key, beats in player_report_parts(reports):
+        boundaries[key] = len(parts)
+        parts.extend(beats)
+    parts.append((None, "Those are model estimates. Check late team news before the deadline, "
+                        "and I’ll see you next gameweek."))
+    return parts, boundaries
+
+
 # Allow room for half a second of picture tail, frame rounding and muxing.
 VALUE_BOARD_EXPORT_MARGIN = 1.0
 
@@ -274,7 +321,7 @@ async def fit_value_narration(board, work, scene_limit):
     attempts = []
     for mode, make_parts in (("full", rewritten_value_narration),
                              ("compact", compact_value_narration)):
-        parts = make_parts(board)
+        parts, boundaries = value_narration_plan(board, make_parts)
         if any(not line.strip() or re.search(r"\(xxx\)|\[MISSING DATA:", line, re.I)
                for _, line in parts):
             raise RuntimeError("Unresolved or empty Scene 05 narration")
@@ -284,6 +331,11 @@ async def fit_value_narration(board, work, scene_limit):
         attempts.append(f"{mode}={seconds:.1f}s")
         print(f"[SCENE 05] {mode} narration: {seconds:.1f}s; export allowance: {scene_limit:.1f}s")
         if math.isfinite(seconds) and seconds > 0 and seconds + VALUE_BOARD_EXPORT_MARGIN < scene_limit:
+            if boundaries:
+                for slide in board["playerReports"]["slides"]:
+                    start = boundaries[slide["key"]]
+                    slide["start"] = cues[start]["start"]
+                    slide["cues"] = cues[start + 1:start + 1 + len(slide["players"])]
             return audio, cues, seconds, mode
     raise RuntimeError(
         f"Scene 05 exceeds its {scene_limit:.1f}s export allowance ({', '.join(attempts)})"
@@ -367,7 +419,9 @@ def local_assets(board, root):
         board["leagueLogo"] = "value-assets/league-logo.png"
 
     with requests.Session() as session:
-        for player in [*board["starters"], *board["bench"]]:
+        report_players = [player for slide in board.get("playerReports", {}).get("slides", [])
+                          for player in slide["players"]]
+        for player in [*board["starters"], *board["bench"], *report_players]:
             portrait = root / f"player-{player['id']}.png"
             code = player.get("photoCode")
             base = "https://resources.premierleague.com"
@@ -380,7 +434,7 @@ def local_assets(board, root):
             if player.get("portrait"):
                 sources.append(player["portrait"])
             player["portrait"] = ("/value-assets/" + portrait.name if
-                any(_asset(session, source, portrait) for source in sources) else "")
+                portrait.is_file() or any(_asset(session, source, portrait) for source in sources) else "")
             crest = root / f"club-{player['teamId']}.png"
             player["clubLogo"] = ("/value-assets/" + crest.name if
                 crest.is_file() or _asset(session, player.get("clubLogo"), crest) else "")
@@ -400,7 +454,7 @@ def _check_previous_program(qa, review, board):
         raise RuntimeError("Scene 05 must be inserted before external background music integration")
 
 
-def integrate(output_root, *, remotion_root):
+def integrate(output_root, *, remotion_root, report_directory=None):
     root = Path(output_root)
     data = root / "DATA"
     mp4_dir = root / "MP4"
@@ -408,7 +462,8 @@ def integrate(output_root, *, remotion_root):
     qa_file = data / "final_video_qa.json"
     qa = json.loads(qa_file.read_text())
     review = json.loads((data / "gw_review_package.json").read_text())
-    board = make_live_value_board(phase10_dir=data / "PHASE10_PLAYER_EXPECTED_POINTS")
+    board = make_live_value_board(phase10_dir=data / "PHASE10_PLAYER_EXPECTED_POINTS",
+                                  report_directory=report_directory)
     _check_previous_program(qa, review, board)
     originals = sorted(mp4_dir.glob("*COMBINED*.mp4"))
     audios = sorted(mp3_dir.glob("*COMBINED*.mp3"))
@@ -430,9 +485,11 @@ def integrate(output_root, *, remotion_root):
         )
         local_assets(board, assets)
         shutil.copy2(voice, assets / "scene-5-narration.mp3")
+        reports = board.get("playerReports", {}).get("slides", [])
+        value_end = reports[0]["start"] if reports else voice_duration
         board["narrationCues"] = [dict(playerId=c["playerId"], start=c["start"], end=c["end"],
                                       readouts=c.get("readouts", []))
-                                 for c in cues if c["playerId"] is not None]
+                                 for c in cues if c["playerId"] is not None and c["start"] < value_end]
         props = {"board": board,
                  "durationInFrames": int(math.ceil((voice_duration + .5) * fps)), "fps": fps}
         props_path = work / "value-board-props.json"
@@ -451,6 +508,12 @@ def integrate(output_root, *, remotion_root):
         scene_duration = duration(clip)
         run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", "1",
             "-i", clip, "-frames:v", "1", root / "SLIDE" / "scene05_value_board.png")
+        for slide in reports:
+            cue = slide["cues"][0]
+            sample = (cue["start"] + cue["end"]) / 2
+            still = root / "SLIDE" / f"scene05_{slide['key']}.png"
+            run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-ss", str(sample), "-i", clip, "-frames:v", "1", still)
         temporary = mp4_dir / (".five-scene-" + master.name)
         try:
             run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
@@ -499,6 +562,16 @@ def integrate(output_root, *, remotion_root):
             "frame_size": [width, height], "fps": fps, "render_profile": selected.name,
             "sha256": hashlib.sha256(master.read_bytes()).hexdigest(),
         }
+        if reports:
+            edition = board["playerReports"]
+            qa["scene05_verified"]["player_reports"] = {
+                "history": edition["history"], "provisional": edition["provisional"],
+                "completed_fixtures": edition["fixtureCount"],
+                "observation_sha256": edition["archiveSha256"],
+                "forecast_sha256": edition["forecastSha256"],
+                "slides": [{"key": slide["key"], "start_seconds": slide["start"],
+                            "still": f"scene05_{slide['key']}.png"} for slide in reports],
+            }
         write_json(qa_file, qa)
         print(f"[SCENE 05] PASS: GW{board['nextGameweek']}, £{board['totalCost']:.1f}m, 15 players, {measured:.2f}s combined")
         return qa["scene05_verified"]
@@ -508,8 +581,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-root", default="/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO")
     parser.add_argument("--remotion-root", default="tools/day1-broadcast")
+    parser.add_argument("--player-reports", type=Path)
     args = parser.parse_args()
-    integrate(args.output_root, remotion_root=Path(args.remotion_root).resolve())
+    integrate(args.output_root, remotion_root=Path(args.remotion_root).resolve(),
+              report_directory=args.player_reports)
 
 
 if __name__ == "__main__":
