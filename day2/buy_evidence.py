@@ -120,6 +120,23 @@ def value_rank(players, totals, target):
             "min_minutes": COMPARISON_MINUTES, "cohort": "same position, at or below current price"}
 
 
+def position_xgi_rank(players, totals, target):
+    eligible = {}
+    for p in players:
+        if p["element_type"] != target["element_type"] or p.get("status") == "u":
+            continue
+        row = totals.get(p["id"], {})
+        minutes, xgi = row.get("minutes"), row.get("expected_goal_involvements")
+        if minutes is not None and minutes >= COMPARISON_MINUTES and xgi is not None:
+            eligible[p["id"]] = xgi
+    if target["id"] not in eligible:
+        return None
+    xgi = eligible[target["id"]]
+    return {"rank": 1 + sum(v > xgi for v in eligible.values()),
+            "cohort_size": len(eligible), "min_minutes": COMPARISON_MINUTES,
+            "cohort": "same position", "measure": "settled cumulative xGI"}
+
+
 def profile(data, manifest, player, totals, fixture_index, teams):
     pid = player["id"]
     completed = totals.get(pid, {})
@@ -133,8 +150,10 @@ def profile(data, manifest, player, totals, fixture_index, teams):
         "hub_revision": manifest["hub_revision"], "as_of": manifest["source_snapshot_at"],
         "observed_through_gameweek": manifest["finished_gameweeks"][-1],
         "player_id": pid, "name": f"{player['first_name']} {player['second_name']}",
-        "spoken_name": f"{player['first_name']} {player['web_name']}" if player["web_name"] != player["first_name"]
-                       and player["web_name"] in player["second_name"] else player["web_name"],
+        "spoken_name": (f"{player['first_name']} {player['second_name']}" if "." in player["web_name"]
+                        else f"{player['first_name']} {player['web_name']}"
+                        if player["web_name"] != player["first_name"] and player["web_name"] in player["second_name"]
+                        else player["web_name"]),
         "club": teams[player["team"]]["name"], "price_m": price,
         "position": next((row["singular_name_short"] for row in data["bootstrap"].get("element_types", [])
                           if row["id"] == player["element_type"]), None),
@@ -147,6 +166,7 @@ def profile(data, manifest, player, totals, fixture_index, teams):
         "historical_xgi_per_90": (90 * completed["expected_goal_involvements"] / count
                                    if count and completed.get("expected_goal_involvements") is not None else None),
         "observed_value_rank": value_rank(data["bootstrap"]["elements"], totals, player),
+        "observed_xgi_rank": position_xgi_rank(data["bootstrap"]["elements"], totals, player),
         "last_appearances": latest, "last_appearance_totals": observed,
         "upcoming_by_gameweek": projected,
     }
@@ -234,7 +254,7 @@ def narration(evidence):
     return beats
 
 
-def build_buy_cards(directory, manifest, player_ids):
+def build_player_evidence(directory, manifest, player_ids):
     if not player_ids:
         return {}
     data = hub_artifacts(directory, manifest)
@@ -242,18 +262,31 @@ def build_buy_cards(directory, manifest, player_ids):
     totals = weekly_totals(data["history"])
     fixtures = {f["id"]: f for f in data["fixtures"]}
     teams = {t["id"]: t for t in data["bootstrap"]["teams"]}
-    result = {}
-    for pid in player_ids:
-        e = profile(data, manifest, players[pid], totals, fixtures, teams)
-        result[pid] = {"observed_buy_evidence": e, "draft_narration": narration(e)}
-    return result
+    return {pid: profile(data, manifest, players[pid], totals, fixtures, teams)
+            for pid in dict.fromkeys(player_ids)}
 
 
-def buy_script(brief):
-    lines = [f"# Day 2 · GW{brief['gameweek']} Buy research · private narration draft", "",
+def buy_cards_from_profiles(profiles):
+    return {pid: {"observed_buy_evidence": e, "draft_narration": narration(e)}
+            for pid, e in profiles.items()}
+
+
+def build_buy_cards(directory, manifest, player_ids):
+    return buy_cards_from_profiles(build_player_evidence(directory, manifest, player_ids))
+
+
+def section_script(brief, section):
+    lines = [f"# Day 2 · GW{brief['gameweek']} {section.title()} research · private narration draft", "",
              "Observed evidence only. Forecast verdicts and publication are not enabled.", ""]
-    for candidate in brief["sections"]["buy"]:
+    candidates = brief["sections"].get(section, [])
+    if not candidates:
+        lines += ["No reviewed candidates for this section. No narration generated.", ""]
+    for candidate in candidates:
         lines += [f"## {candidate['name']} · {candidate['club']}", ""]
         for beat in candidate.get("draft_narration", []):
             lines += [f"### {beat['subheading']}", "", beat["spoken"], ""]
     return "\n".join(lines) + "\n"
+
+
+def buy_script(brief):
+    return section_script(brief, "buy")

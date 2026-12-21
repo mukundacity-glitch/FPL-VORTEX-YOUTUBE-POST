@@ -14,8 +14,8 @@ from urllib.parse import urlparse
 
 from day2.data import MAX_AGE
 
-SECTIONS = ("buy", "sell", "avoid")
-ACTIONS = {*SECTIONS, "hold", "withdraw"}
+SECTIONS = ("buy", "hold", "sell", "avoid")
+ACTIONS = {*SECTIONS, "withdraw"}
 MIN_ROSTER = 100
 TOP_PER_SECTION = 10
 FLAGS = {"yes", "no"}
@@ -25,6 +25,9 @@ CALL_COLS = ("season", "gameweek", "expert_id", "player_id", "action", "convicti
 ANALYSIS = {
     "buy": ("Check minutes and role", "Compare affordable options for GW+1 and the next five",
             "Name the reason to buy now and what would change it"),
+    "hold": ("Check the last five actual appearances and availability",
+             "Separate one awkward fixture from the rest of the run",
+             "Name when to start, bench, or revisit the transfer"),
     "sell": ("Explain what changed", "Name an affordable replacement and compare projected gain",
              "Account for the transfer cost and the option to hold"),
     "avoid": ("Explain the price, role or minutes risk", "Name the condition that would change the call",
@@ -191,7 +194,8 @@ def build_shortlist(roster_path, calls_path, data_path, *, now=None):
     for pid, calls in sorted(by_player.items()):
         counts = Counter(r["action"] for r in calls)
         evidence[str(pid)] = sorted(calls, key=lambda r: r["expert_id"])
-        contested = counts["buy"] > 0 and (counts["sell"] > 0 or counts["avoid"] > 0)
+        contested = ((counts["buy"] > 0 and (counts["sell"] > 0 or counts["avoid"] > 0))
+                     or (counts["hold"] > 0 and counts["sell"] > 0))
         for action in SECTIONS:
             matching = [r for r in calls if r["action"] == action]
             if not matching:
@@ -219,11 +223,11 @@ def build_shortlist(roster_path, calls_path, data_path, *, now=None):
     }
 
 
-def decision_brief(shortlist, buy_cards=None):
+def decision_brief(shortlist, buy_cards=None, hold_cards=None):
     """Private Day 2 script input, not narration or a publishing payload."""
     if shortlist.get("kind") != "day2_expert_shortlist" or shortlist.get("draft_only") is not True:
         raise ValueError("Expected a private Day 2 expert shortlist")
-    buy_cards = buy_cards or {}
+    section_cards = {"buy": buy_cards or {}, "hold": hold_cards or {}}
     plans = {}
     for section in SECTIONS:
         plans[section] = [
@@ -232,8 +236,8 @@ def decision_brief(shortlist, buy_cards=None):
              "sparse_evidence": p["sparse_evidence"],
              "evidence_to_check": list(ANALYSIS[section]), "vortex_verdict": None,
              "analysis_status": "needs_approved_vortex_forecast",
-             **(buy_cards.get(p["player_id"], {}) if section == "buy" else {})}
-            for rank, p in enumerate(shortlist["sections"][section], 1)
+             **section_cards.get(section, {}).get(p["player_id"], {})}
+            for rank, p in enumerate(shortlist["sections"].get(section, []), 1)
         ]
     return {"schema_version": 1, "kind": "day2_editorial_brief", "draft_only": True,
             "forecast_ready": False, "can_publish": False,
@@ -270,17 +274,23 @@ def main():
     args = parser.parse_args()
     try:
         result = build_shortlist(args.roster, args.calls, args.input)
-        from day2.buy_evidence import build_buy_cards, buy_script
+        from day2.buy_evidence import build_player_evidence, buy_cards_from_profiles, buy_script
+        from day2.hold_evidence import hold_cards_from_profiles, hold_script
         manifest, _, _ = read_edition(args.input, now=timestamp(result["sampled_at"]))
         if (manifest["hub_revision"] != result["hub_revision"]
                 or manifest["source_snapshot_at"] != result["hub_source_snapshot_at"]
                 or manifest["next_gameweek"] != result["gameweek"]):
             raise ValueError("MY-FPL-DATA edition changed during editorial generation")
-        cards = build_buy_cards(args.input, manifest, [p["player_id"] for p in result["sections"]["buy"]])
-        brief = decision_brief(result, buy_cards=cards)
+        buy_ids = [p["player_id"] for p in result["sections"]["buy"]]
+        hold_ids = [p["player_id"] for p in result["sections"]["hold"]]
+        profiles = build_player_evidence(args.input, manifest, buy_ids + hold_ids)
+        brief = decision_brief(result,
+                               buy_cards=buy_cards_from_profiles({i: profiles[i] for i in buy_ids}),
+                               hold_cards=hold_cards_from_profiles({i: profiles[i] for i in hold_ids}))
         write_json(args.out / "editorial-brief.json", brief)
         write_json(args.out / "expert-audit.private.json", result)
         (args.out / "buy-narration.private.md").write_text(buy_script(brief), encoding="utf-8")
+        (args.out / "hold-narration.private.md").write_text(hold_script(brief), encoding="utf-8")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.exit(1, f"Day 2 shortlist refused: {exc}\n")
     print(f"GW{result['gameweek']}: {result['verified_experts']} verified in roster; "

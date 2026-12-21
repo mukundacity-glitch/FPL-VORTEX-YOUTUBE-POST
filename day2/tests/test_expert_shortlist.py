@@ -146,3 +146,14 @@ def test_colab_notebook_has_only_valid_unexecuted_python_cells():
         if cell["cell_type"] == "code":
             assert cell["outputs"] == [] and cell["execution_count"] is None
             compile("".join(cell["source"]), "<colab cell>", "exec")
+
+
+def test_hold_section_does_not_turn_hold_into_buy_or_override_sell(tmp_path, stage):
+    result = build(tmp_path, stage, [call(1, action="hold"), call(2, action="sell")])
+    assert not result["sections"]["buy"]
+    assert result["sections"]["hold"][0]["contested"]
+    assert result["sections"]["sell"][0]["contested"]
+    brief = decision_brief(result, hold_cards={1: {"draft_narration": [{"spoken": "Private hold only"}]}})
+    assert brief["sections"]["hold"][0]["draft_narration"][0]["spoken"] == "Private hold only"
+    assert "draft_narration" not in brief["sections"]["sell"][0]
+    assert not brief["can_publish"]
