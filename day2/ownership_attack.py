@@ -262,11 +262,22 @@ def render(board, cues, duration, visual, header, footer, base_css, *, transfer_
         img = visual(p).get("src")
         img = f'<img src="{_esc(img)}" alt="">' if img else ""
         price = f"£{p['price']:.1f}m" if p.get("price") is not None else "—"
+        detail = f'<div class="hero-points"><strong>{pts(p)}</strong> NEXT-GW xPTS</div>'
+        if transfer_only:
+            metrics = (
+                ("NEXT GW xPTS", pts(p)),
+                ("EXPECTED MIN", f"{p['minutes']:.0f}"),
+                ("NEXT 3 GW xPTS", f"{p['x3']:.1f}"),
+                ("OWNERSHIP", f"{p['ownership']:.1f}%"),
+            )
+            detail = '<dl class="transfer-metrics">' + "".join(
+                f'<div><dt>{label}</dt><dd>{_esc(value)}</dd></div>' for label, value in metrics
+            ) + "</dl>"
         cards.append(f'<article class="feature" data-group="{_esc(p["feature_group"])}" data-player="{int(p["id"])}" data-start="{start:.3f}" data-end="{end:.3f}">'
                      f'<div class="feature-label">{_esc(p["feature_group"])} · GW{board["gw"]}</div><div class="picture">{img}</div><div class="player-name">{_esc(p["full_name"])}</div>'
                      f'<div class="club">{_esc(p.get("club","—"))} · {_esc(p.get("pos","—"))} · {price}</div>'
                      f'<div class="fixture-detail">{_esc(_fixtures(p))}</div>'
-                     f'<div class="hero-points"><strong>{pts(p)}</strong> NEXT-GW xPTS</div></article>')
+                     + detail + '</article>')
     title = "Buy / Sell / Hold" if transfer_only else "Ownership Pressure"
     heading = 'BUY / SELL / <span>HOLD</span>' if transfer_only else 'OWNERSHIP <span>PRESSURE</span>'
     tables = ('<div class="market">' + markets + '</div>' if transfer_only else
@@ -318,18 +329,38 @@ h2{font:900 49px/.98 'Bebas Neue',Impact,sans-serif;letter-spacing:1px;color:#7b
 .elite{position:absolute;left:70px;right:70px;bottom:179px;height:37px;color:#ffdc8d;font-size:27px;font-weight:750;text-align:center}
 """
 TRANSFER_CSS = """
+.layout{grid-template-columns:1220px minmax(0,1fr)}
 .tables{grid-template-rows:minmax(0,1fr)}
-.market{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
-.market .panel{min-height:500px;padding:20px;gap:14px}
-.market h2{font-size:42px;min-height:95px}
-.market .row{height:120px}
-.market .panel:nth-child(1) h2,.feature[data-group=BUY] .feature-label{color:#65f0b8}
-.market .panel:nth-child(2) h2,.feature[data-group=SELL] .feature-label{color:#ff7887}
-.market .panel:nth-child(3) h2,.feature[data-group=HOLD] .feature-label{color:#ffdc73}
-.market .panel:nth-child(1){border-color:#65f0b8}
-.market .panel:nth-child(2){border-color:#ff7887}
-.market .panel:nth-child(3){border-color:#ffdc73}
+.market{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(3,minmax(0,1fr));align-items:stretch}
+.market .panel{padding:18px 22px;gap:9px;background:#102233;border-color:#365266}
+.market h2{font-size:58px;min-height:66px;line-height:1.03;padding:2px 8px}
+.market .row,.market .colhead{grid-template-columns:70px minmax(300px,1.3fr) minmax(240px,1fr) 280px 250px;gap:18px;padding-inline:12px}
+.market .row{height:99px;position:relative;background:#12283c}
+.market .colhead{font-size:34px;min-height:45px}
+.market .name{font-size:44px;line-height:1.12}.market .bio small{font-size:29px}
+.market .rank,.market .fixture,.market .signal,.market .xpts{font-size:37px}
+.market .row.active{background:#194053;border-color:var(--decision);box-shadow:inset 9px 0 var(--decision)}
+.market .row.active::after{content:"";position:absolute;bottom:0;left:0;right:0;height:6px;
+  background:var(--decision);transform-origin:left;transform:scaleX(var(--narration-progress,0))}
+.stage,.feature{background:linear-gradient(155deg,#173c52,#102233 65%);border-color:#365266}
+.feature{padding:34px;gap:15px}
+.feature-label{color:var(--decision);font-size:39px;background:#102233;border:2px solid #365266;
+  border-radius:10px;padding:10px 18px}
+.feature .player-name{font-size:95px;color:#f9f8f2}
+.feature .club,.feature .fixture-detail{font-size:40px}
+.feature .fixture-detail{color:#c1d5d8}
+.transfer-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0}
+.transfer-metrics div{background:#132c40;border:2px solid #365266;border-radius:16px;padding:17px}
+.transfer-metrics dt{font-size:32px;font-weight:750;color:#c1d5d8}
+.transfer-metrics dd{font-size:70px;line-height:1.02;font-weight:900;margin:5px 0 0;color:#f9f8f2}
+.transfer-metrics div:first-child dd{color:#9adcd9}
+.market .panel:nth-child(1),.feature[data-group=BUY]{--decision:#65f0b8}
+.market .panel:nth-child(2),.feature[data-group=SELL]{--decision:#ff8994}
+.market .panel:nth-child(3),.feature[data-group=HOLD]{--decision:#ffdc73}
+.market .panel h2{color:var(--decision)}
+@media(prefers-reduced-motion:reduce){.market .row.active::after{display:none}}
 """
+
 SCRIPT = """<script>
 (() => {
  const query=new URLSearchParams(location.search), root=document.documentElement;
@@ -348,6 +379,9 @@ SCRIPT = """<script>
    if(lastRow!==row){lastRow?.classList.remove('active');row?.classList.add('active');lastRow=row;}
    if(current){
      const {el,start,end}=current, span=end-start;
+     if(row && el.querySelector('.transfer-metrics')){
+       row.style.setProperty('--narration-progress', String(Math.max(0,Math.min(1,(t-start)/span))));
+     }
      const entrance=Math.min(.48,span*.25), departure=Math.min(.44,span*.25);
      const enter=still||reduce?1:ease((t-start)/entrance);
      const exit=still||reduce?0:ease((t-(end-departure))/departure);
@@ -374,7 +408,7 @@ SCRIPT = """<script>
  }
  function fitRows(){
    for(const name of document.querySelectorAll('.row .name')){
-     let size=37;
+     let size=document.querySelector('.transfer-metrics') ? (parseFloat(getComputedStyle(name).fontSize)||37) : 37;
      while(name.scrollWidth>name.clientWidth && size>22){
        name.style.fontSize=(--size)+'px';
      }
