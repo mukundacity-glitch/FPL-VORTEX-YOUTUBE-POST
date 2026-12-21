@@ -57,17 +57,32 @@ def build(bootstrap, market, edition, target):
 
 
 def narrate(board):
-    parts = [f"Gameweek {board['gw']} transfer decisions. Buy, sell, or hold, based on the model, not just transfer activity."]
+    parts = [f"Let's make the Gameweek {board['gw']} transfer decision simpler. "
+             "Who improves your eleven, who's worth keeping, and where might you need a replacement?"]
     anchors = []
     for action in CATEGORIES:
         if not board["actions"][action]:
-            parts.append(f"No qualifying {action.lower()} candidates in the verified data.")
+            parts.append(f"The verified data didn't flag anyone for {action.lower()} in this section.")
         for row in board["actions"][action]:
             anchor = f"{action.capitalize()} watch: {row['full_name']}"
             anchors.append(anchor)
-            parts.append(f"{anchor}. {_fixtures(row, voice=True).capitalize()}. "
-                         f"{row['minutes']:.0f} expected minutes and {row['xpts']:.2f} projected points this Gameweek.")
-    parts.append("Check squad fit, free transfers and team news before acting.")
+            if action == "BUY":
+                reason = (f"The model has him at {row['x3']:.1f} points over the next three Gameweeks. "
+                          f"That's worth a look if he improves your starting eleven.")
+            elif action == "HOLD":
+                reason = (f"At {row['minutes']:.0f} expected minutes and {row['xpts']:.1f} projected points "
+                          "this week, I'd keep the transfer for a bigger problem.")
+            elif not row["games"]:
+                reason = "There's no scheduled fixture this week. Check your bench before spending a transfer."
+            elif not row["available"]:
+                reason = "Availability is the concern. Wait for team news rather than selling on the projection alone."
+            else:
+                reason = (f"The model has him at {row['minutes']:.0f} minutes this week and "
+                          f"{row['x3']:.1f} points over the next three Gameweeks. "
+                          "I'd move only if the replacement improves your eleven.")
+            fixture = _fixtures(row, voice=True).capitalize() + ". " if row["games"] else ""
+            parts.append(f"{anchor}. {fixture}{reason}")
+    parts.append("One rule before you confirm: check team news, then ask whether the move is worth the transfer.")
     return " ".join(parts), anchors
 
 
