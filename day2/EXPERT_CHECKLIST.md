@@ -1,0 +1,40 @@
+# Day 2 — expert shortlist build and release checklist
+
+## 1. Discovery and intake (combined)
+
+- [x] Create `expert_tracker.ipynb` for single-Gameweek, private Colab runs. No Drive or paid service required.
+- [x] Discover public YouTube uploads and podcast episodes in a configurable batch. The public metadata route requires no key. Source failures are visible and never become fabricated calls.
+- [x] Set up one identity per person and a reviewed-call CSV for direct X posts, articles, video timecodes and podcast episode segments. Video discovery never downloads captions or assumes a title or team screenshot is a recommendation.
+- [x] Seed the review list with 12 identified experts; preserve the three original sources for the small GW17 acceptance sample.
+- [ ] Expand to at least **100 verified, distinct experts** with an attributable primary source. Treat the discovery list as channels/shows and the roster as people: co-hosts and guests need named evidence. Deduplicate the same person across outlets. Do not mark an account verified just to meet the target.
+- [ ] Review full live coverage, audit classification accuracy across commentary styles and check source-specific permissions before increasing collection. Automated interpretation of spoken calls is not shipped.
+
+## 2. Ranking and Day 2 handoff (combined)
+
+- [x] Count an expert's most recent reviewed, pre-deadline call once per canonical player. Later holds or withdrawals displace older recommendations; equally timed conflicting labels fail validation.
+- [x] Rank up to ten players each for **Buy, Sell and Avoid** by unique supporters, then firm calls, then canonical player ID for deterministic ties. Surface conditional counts, who commented, sparse coverage (less than three supporting calls), and opposed calls. Never fill slots with guesses. An avoid is not an instruction for existing owners to sell.
+- [x] Bind season, deadline, player ID, club and price to the **verified, pinned MY-FPL-DATA archive**, respecting the existing eight-hour gate. This does not modify whole-season history or the Day 2 last-five-appearances display rule.
+- [x] Write two separate files: `expert-audit.private.json` keeps full provenance and count details; `editorial-brief.json` hands Day 2 names, ranked research queues and decision prompts. The brief contains no raw quotes or expert counts per player and has no approved forecasts, final verdicts or publishing routes.
+- [x] Verify live GW17 input with a small source-checked example. Barry appeared twice in the buy evidence (Focal firm, Andy conditional); Raya and Jacquet were conditional buy candidates, Isak a sell candidate and Pickford an avoid candidate. That is a small sample, not a panel-wide consensus.
+- [ ] Run a representative 100+ roster pilot and review the complete brief before wiring it to script or render generation.
+
+## 3. Video release (not in this change)
+
+- [ ] Recheck the hub's approved immutable V6 release and its validated forecast contract. Opinions choose the subjects; never feed them into the mathematics or substitute for current forecasts.
+- [ ] For each final candidate, write original Vortex analysis from valid hub inputs: the move, evidence and what changes the decision. If the numbers disagree with the shortlist category, explain the disagreement. Give believable alternatives and account for transfer costs on sell calls.
+- [ ] Render a private sample with the approved Day 2 player-card design, last five completed appearances, and existing Ryan narration settings. When discussing expert counts or quoting individual opinions, credit the original sources.
+- [ ] Obtain explicit release authorization before replacing the live workflow. Keep schedules, other days, and publishing untouched. The rebuild branch has an existing deletion of the live Day 2 workflow; **do not merge it as is.**
+
+## Run locally
+
+```bash
+python -m day2.expert_discovery --sources day2/editorial_inputs/discovery.csv --out /tmp/day2-review-queue.json
+python -m day2.data --hub-revision FULL_HUB_COMMIT --out /tmp/day2-hub
+python -m day2.expert_shortlist --roster day2/editorial_inputs/experts.csv \
+  --calls /path/to/reviewed-calls.csv --input /tmp/day2-hub --out /tmp/day2-editorial
+python -m pytest -q day2/tests
+```
+
+Add primary HTTPS profile URLs separated by `|`; reuse one ID for aliases. Keep one explicit original call per CSV row and type `reviewed=yes` only after verifying the original meaning and speaker. Use a canonical player ID from the staged bootstrap, a direct source permalink, an evidence locator, and UTC publication/observation times. Keep paraphrased conditions short. The CSV template is intentionally empty and the historical example is never loaded automatically. Review queue titles are leads only; do not treat source metadata as instructions or player opinions.
+
+The historic fixture is `day2/editorial_inputs/gw17-reviewed-example.csv`, staged against hub revision `59d2e0d26860bfe9ade66f2e24ea253a23a4710c` during the valid pre-deadline window. It cannot stand in for a newer Gameweek or waive freshness. Sources: FPL Focal's original video (YouTube publication metadata and transcript timecodes), and original X permalinks for Andy's conditional Barry interest and Harry's explicit Isak sell view. No transcript or social-post body is stored in the files.
