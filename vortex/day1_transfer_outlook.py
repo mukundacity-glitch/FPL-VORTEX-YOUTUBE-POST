@@ -558,7 +558,7 @@ def render(board, cues, assets, captions, logo, *, player_cues=(), hero_readouts
     css += broadcast_fonts() + hero_css()
     payload = json.dumps({"cues": cues, "captions": captions, "readouts": hero_readouts, "players": player_cues}).replace("<", r"\u003c")
     return f'''<!doctype html><html lang="en"><meta charset="utf-8"><style>{css}</style>
-    <body><header>{logo}<div><span>FPL VORTEX</span><span class="market-handle">@FPLVORTEX</span><h1>Market Outlook</h1></div>
+    <body class="market-outlook"><header>{logo}<div><span>FPL VORTEX</span><span class="market-handle">@FPLVORTEX</span><h1>Market Outlook</h1></div>
     <strong>GAMEWEEK {board['gameweek']}</strong></header>
     <main>{clock_strip}{market_strip}{table("in", "TRANSFER IN", "Highest transfer volume", "risers", "rise", "PRICE RISERS")}
     {table("out", "TRANSFER OUT", "Net-loss leaders", "fallers", "fall", "PRICE FALLERS")}{comparisons}</main>

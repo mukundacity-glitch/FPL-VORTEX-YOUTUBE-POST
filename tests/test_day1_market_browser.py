@@ -66,6 +66,9 @@ class MarketBrowser(unittest.TestCase):
                             errors = []
                             page.on("pageerror", lambda exc: errors.append(str(exc)))
                             page.set_content(html)
+                            page.add_style_tag(content="body{padding:0!important}")
+                            padding = page.locator("body").evaluate("e=>getComputedStyle(e).padding")
+                            self.assertEqual(padding, "162px 116px 116px")
                             page.evaluate("document.fonts.ready")
                             page.evaluate("window.__seek(0)")
                             self.assert_visible_market_rows_fit(page, 2)

@@ -102,7 +102,9 @@ main.with-spoken-player .focus-alt{grid-template-columns:minmax(0,1fr);gap:5px}
 main.with-spoken-player .focus-alt .decision-fixtures{grid-column:auto;grid-row:auto}
 
 /* Scene 4 dense layout: six transfer rows + five price rows per panel. */
-body{grid-template-rows:152px minmax(0,1fr) 90px;row-gap:28px;padding-top:162px;padding-bottom:116px}
+body{grid-template-rows:152px minmax(0,1fr) 90px;row-gap:28px}
+/* Keep the Market safe area when the shared capture styles reset body padding. */
+body.market-outlook{padding:162px 116px 116px!important}
 header{gap:25px;padding-bottom:16px}
 header img{width:92px;height:92px}
 header span{font-size:25px}.market-handle{font-size:23px;margin-left:14px;color:#b8aacb}
