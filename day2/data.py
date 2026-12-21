@@ -12,7 +12,7 @@ import requests
 API = "https://fantasy.premierleague.com/api/"
 REPO = "https://raw.githubusercontent.com/mukundacity-glitch/MY-FPL-DATA/main/independent_data/archive/"
 CONTRACT = Path(__file__).resolve().parents[1] / "contracts" / "fpl_schema.json"
-MAX_AGE = 3600
+MAX_AGE = 28800
 log = logging.getLogger("day2.data")
 
 
