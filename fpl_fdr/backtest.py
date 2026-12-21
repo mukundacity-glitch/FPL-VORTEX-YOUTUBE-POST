@@ -48,7 +48,15 @@ def metrics(rows: list[dict], prefix: str, config: dict) -> dict:
         mask = (p >= lower) & ((p < upper) if upper < 1 else (p <= upper))
         if mask.any():
             curve.append({"lower": float(lower), "upper": float(upper), "count": int(mask.sum()), "predicted": float(p[mask].mean()), "observed": float(y[mask].mean())})
-    return {"fixtures": len(rows), "team_observations": len(actual), "goals_mae": float(np.abs(residual).mean()),
+    hits = 0
+    for r in rows:
+        truth = 0 if r["home_goals"] > r["away_goals"] else 1 if r["home_goals"] == r["away_goals"] else 2
+        chances = [r[prefix+"home_win"], r[prefix+"draw"], r[prefix+"away_win"]]
+        best = max(chances)
+        # Tied highest probabilities do not count as a unique correct forecast.
+        hits += int(chances.count(best) == 1 and chances[truth] == best)
+    return {"fixtures": len(rows), "team_observations": len(actual),
+            "wdl_hits": hits, "wdl_accuracy": hits / len(rows), "goals_mae": float(np.abs(residual).mean()),
             "goals_rmse": float(np.sqrt(np.mean(residual ** 2))), "cs_brier": float(np.mean((p - y) ** 2)),
             "cs_log_loss": float(-np.mean(y * np.log(p) + (1 - y) * np.log1p(-p))),
             "home_goal_bias": float(np.mean(bias["home"])), "away_goal_bias": float(np.mean(bias["away"])),
@@ -166,3 +174,35 @@ def plot_calibration(report: dict, output: Path) -> None:
         fig.savefig(output/'calibration.png',facecolor=fig.get_facecolor())
         fig.savefig(output/'calibration.svg',facecolor=fig.get_facecolor())
         plt.close(fig)
+
+
+def run_incumbent(baseline, config, output):
+    """Daily replay of the selected production equations; no second model is fitted."""
+    evaluated = []
+    for old in baseline:
+        r = dict(old)
+        values = summary(score_matrix(r["baseline_home_xg"], r["baseline_away_xg"], 0., config["probability"]))
+        r.update({"base_" + k: v for k,v in values.items()})
+        evaluated.append(r)
+    scores = metrics(evaluated, "base_", config) if evaluated else None
+    report = {"status":"reconstructed rolling-origin incumbent evaluation",
+              "selected":"baseline", "fixtures":len(evaluated),
+              "gameweeks":sorted({r["gameweek"] for r in evaluated}),
+              "metrics":{"baseline":scores} if scores else {},
+              "selection_passed":False,
+              "limitations":["Historical replay, not original live odds or injury forecasts.",
+                             "Only one production model; archived research retained separately."]}
+    output.mkdir(parents=True, exist_ok=True)
+    (output/"backtest_predictions.json").write_text(json.dumps(evaluated, indent=2))
+    (output/"backtest_report.json").write_text(json.dumps(report, indent=2))
+    final = {"status":"not used by the selected incumbent"}
+    (output/"calibrator.json").write_text(json.dumps(final, indent=2))
+    lines = ["# FPL-FDR incumbent daily backtest", "", report["status"], "",
+             f"Completed fixtures: {len(evaluated)}."]
+    if scores:
+        lines += [f"Goals RMSE: {scores['goals_rmse']:.4f}",
+                  f"CS Brier: {scores['cs_brier']:.4f}",
+                  f"W/D/L match rate: {scores['wdl_hits']}/{len(evaluated)} ({scores['wdl_accuracy']:.1%})"]
+    lines += ["", *report["limitations"]]
+    (output/"BACKTEST.md").write_text("\n".join(lines))
+    return report, final

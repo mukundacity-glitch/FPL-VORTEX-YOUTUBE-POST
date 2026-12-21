@@ -69,8 +69,8 @@ CLUB_ALIASES = {
     'hull city': ('Hull', 'Hull City AFC'),
     'ipswich': ('Ipswich Town', 'Ipswich Town FC'),
     'ipswich town': ('Ipswich', 'Ipswich Town FC'),
-    'leeds': ('Leeds United', 'Leeds United FC'),
-    'leeds united': ('Leeds', 'Leeds United FC'),
+    'leeds': ('Leeds United', 'Leeds United FC', 'Leeds United AFC'),
+    'leeds united': ('Leeds', 'Leeds United FC', 'Leeds United AFC'),
     'liverpool': ('Liverpool FC',),
     'man city': ('Manchester City', 'Manchester City FC'),
     'man utd': ('Manchester United', 'Manchester United FC', 'Man United'),
@@ -81,7 +81,7 @@ CLUB_ALIASES = {
     'sunderland': ('Sunderland AFC', 'Sunderland FC'),
     'burnley': ('Burnley FC',),
     'west ham': ('West Ham United', 'West Ham United FC'),
-    'wolves': ('Wolverhampton Wanderers', 'Wolverhampton Wanderers FC'),
+    'wolves': ('Wolverhampton Wanderers', 'Wolverhampton Wanderers FC', 'Wolves FC'),
     'leicester': ('Leicester City', 'Leicester City FC'),
 }
 
@@ -195,6 +195,15 @@ def collect(client, teams: list[dict], now: datetime, config: dict) -> tuple[dic
         except (RuntimeError, ValueError, KeyError, TypeError):
             pass
     supplemental = _odds_events(client, teams, now)
+    if client is not None and teams:
+        from .cup_schedule import espn_events, fa_events, uefa_events, merge_listings
+        independent, independent_status = espn_events(client, teams, now)
+        official, official_status = fa_events(client, teams, now)
+        european, european_status = uefa_events(client, teams, now)
+        supplemental['events'] = merge_listings(official, european, independent, supplemental['events'])
+        supplemental['source_status'].update({f'UEFA_{k}':v for k,v in european_status.items()})
+        supplemental['source_status'].update({f'ESPN_{k}':v for k,v in independent_status.items()})
+        supplemental['source_status']['FA_official'] = official_status
     supplemental['as_of_utc'] = now.isoformat()
     validate(supplemental, teams, config)
     count = len(supplemental['events'])

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 import tempfile
 import unittest
@@ -70,11 +71,20 @@ class SafeRuntimeStatusTests(unittest.TestCase):
                     self.assertIn(public, public_summary(path))
                     self.assertNotIn("PRIVATE", path.read_text())
 
-    def test_workflow_keeps_tracebacks_private_and_does_not_change_upload_gate(self):
-        workflow = Path(".github/workflows/day-3.yml").read_text(encoding="utf-8")
-        body = workflow.split("- name: Run final Day 3 notebook", 1)[1].split(
-            "- name: Verify Day 3 render evidence", 1)[0]
-        self.assertIn("--status-file", body)
-        self.assertIn(">/dev/null 2>&1", body)
-        self.assertIn("exit \"$code\"", body)
-        self.assertNotIn("upload-artifact", body)
+    def test_only_manual_full_episode_can_publish(self):
+        workflow = Path(".github/workflows/day-3.yml").read_text()
+        inputs = workflow.split("    inputs:", 1)[1].split("permissions:", 1)[0]
+        self.assertEqual(re.findall(r"^      (\w+):", inputs, re.M), ["manager_id"])
+        self.assertIn("required: false", inputs)
+        self.assertIn("permissions:\n  contents: read", workflow)
+        self.assertNotIn("actions/upload-artifact", workflow)
+        job = workflow.split("  run-day-3:", 1)[1]
+        self.assertIn("if: github.event_name == 'workflow_dispatch'", job)
+        gates = ["--status-file", "--rerender-notebook", "python -m day3.stage_final",
+                 "python -m day3.publish_private", "verified private on YouTube"]
+        self.assertEqual(sorted(gates, key=job.index), gates)
+        self.assertNotIn("continue-on-error", job)
+        for step in re.split(r"(?m)^      - ", job):
+            if "--status-file" in step or "python -m day3.publish_private" in step:
+                self.assertIn(">/dev/null 2>&1", step)
+                self.assertIn('exit "$code"', step)

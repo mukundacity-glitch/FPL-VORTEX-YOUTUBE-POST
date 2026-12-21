@@ -1,0 +1,12 @@
+/* Shared Day 1 premium player card; intro and Market use this exact geometry. */
+.intro-premium-card{position:absolute;right:4.3vw;top:28vh;width:33.8vw;min-height:59vh;padding:2.2vh 2.1vw 2.3vh;border:1px solid #507486;border-top:4px solid #79f0e5;border-radius:2.5vh;background:linear-gradient(150deg,#142c41,#0a1528 65%);box-shadow:0 2vh 4vh #0306118a;opacity:0}
+.intro-card-kicker{font:750 clamp(11px,1vw,39px)/1.2 ReviewInter,sans-serif;letter-spacing:.13em;color:#78efec}
+.intro-portrait{height:25vh;margin-top:1.1vh;display:flex;justify-content:center;position:relative;border-radius:1.4vh;background:radial-gradient(ellipse at 50% 75%,#46828e62,#0d1c31 72%);overflow:hidden}
+.intro-photo{height:100%;width:100%;object-fit:contain;object-position:50% 100%}
+.intro-small-crest{position:absolute;width:6.6vw;height:10.3vh;object-fit:contain;right:1vw;top:1.4vh;filter:drop-shadow(0 1vh 1vh #040911)}
+.intro-premium-card h3{font:800 clamp(25px,3.15vw,121px)/.98 ReviewDisplay,sans-serif;margin:1.7vh 0 .6vh;overflow-wrap:anywhere}
+.intro-player-meta{font-weight:650;font-size:clamp(12px,1.14vw,44px);color:#c4d7e6}
+.intro-card-stats{display:flex;gap:1vw;margin-top:2vh}
+.intro-card-stats>div{flex:1;border-radius:1vh;border:1px solid #406678;background:#071928;padding:1.15vh 1.2vw;color:#f5fcff}
+.intro-card-stats small{display:block;color:#94e8e5;font:750 clamp(10px,.82vw,32px)/1.2 ReviewInter,sans-serif;letter-spacing:.075em}
+.intro-card-stats strong{display:block;font:800 clamp(17px,2.14vw,82px)/1.05 ReviewDisplay,sans-serif;margin-top:.6vh}

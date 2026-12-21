@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from math import isfinite
 from pathlib import Path
 import json
+from hashlib import sha256
 import os
 import unicodedata
 from typing import Any
@@ -20,6 +21,7 @@ import numpy as np
 import requests
 
 from .day1_fdr import load_fixture_ratings
+from .day1_master_xpts import load_edition, fixture_index
 from .day1_value_board import SQUAD_BUDGET, build_value_board, gameweek_horizon
 from .day1_preflight import (
     FPL_REQUEST_HEADERS, fetch_json as fetch_official_json, verify_run_gameweeks,
@@ -287,13 +289,71 @@ def _optimise(players, cost, points, next_scores, minutes, *, budget, preferred,
     return selected
 
 
-def make_live_value_board(*, session=None, snapshot=None):
+def approved_phase10(directory, target):
+    """Use only released, fresh, pre-deadline fixture projections from this run."""
+    if directory is None:
+        return None
+    summary = json.loads((directory / "phase10_summary.json").read_text())
+    if summary["production_eligible"] is False:
+        return None
+    mode = "PRODUCTION_ELIGIBLE_MODEL_ONLY"
+    if (summary["output_mode"] != mode or any(summary[k] is not True for k in
+            ("production_eligible", "manual_team_model_approval", "team_validation_evidence_ready"))):
+        raise ValueError("Inconsistent Phase 10 release evidence")
+    now = datetime.now(timezone.utc)
+    stamp = datetime.fromisoformat(summary["calculated_at"].replace("Z", "+00:00"))
+    deadline = datetime.fromisoformat(target["deadline_time"].replace("Z", "+00:00"))
+    if not (0 <= (now - stamp).total_seconds() <= 12 * 3600 and now < deadline):
+        raise ValueError("Stale or post-deadline Phase 10 forecast")
+    raw = (directory / "phase10_player_fixture_expected_points.json").read_bytes()
+    if (summary["fixture_sha256"] != sha256(raw).hexdigest()
+            or summary["next_5_gameweeks"][:1] != [target["id"]]):
+        raise ValueError("Phase 10 fixture export does not match the current edition")
+    rows = json.loads(raw)
+    if not rows or len(rows) != summary["fixture_rows"]:
+        raise ValueError("Incomplete Phase 10 export")
+    forecasts = {}
+    for row in rows:
+        if row["calculation_status"] != "READY":
+            continue
+        key = (row["player_id"], row["player_code"], row["team_id"], row["gameweek"], row["fixture_id"])
+        xp, minutes = row["fixture_expected_points"], row["expected_minutes"]
+        row_time = datetime.fromisoformat(row["forecast_timestamp"].replace("Z", "+00:00"))
+        if (not 0 <= (now - row_time).total_seconds() <= 12 * 3600
+                or key in forecasts or row["output_mode"] != mode or row["is_pre_deadline_data"] is not True
+                or row["model_version"] != summary["phase10_version"]
+                or not all(type(v) in (int, float) and isfinite(v) for v in (xp, minutes))
+                or not 0 <= minutes <= 90):
+            raise ValueError(f"Invalid or duplicate Phase 10 forecast {key}")
+        forecasts[key] = (xp, minutes)
+    return forecasts
+
+
+def make_live_value_board(*, session=None, snapshot=None, phase10_dir=None, report_directory=None):
     bootstrap = snapshot["bootstrap"] if snapshot else fetch_json(f"{API}/bootstrap-static/", session)
     fixtures = snapshot["fixtures"] if snapshot else fetch_json(f"{API}/fixtures/", session)
     if os.environ.get("VORTEX_DAY1_REVIEW_GW") and snapshot is None:
         _, gw, _, _ = verify_run_gameweeks(bootstrap, fixtures)
     else:
         gw = select_next_gw(bootstrap["events"])
+    target = next(event for event in bootstrap["events"] if event["id"] == gw)
+    master = load_edition(bootstrap, fixtures, gw)
+    reports = None
+    if report_directory is not None:
+        from .day1_value_reports import build_player_reports
+
+        if master is None or master.get("schema") != "day1-canonical-master-v1":
+            raise ValueError("Day 1 player reports require the verified MY-FPL-DATA forecast")
+        reports = build_player_reports(bootstrap, fixtures, master, report_directory)
+    master_pending = set()
+    if master is not None:
+        weeks = set(gameweek_horizon(gw))
+        master_pending = {r["player_id"] for r in master["tables"]["player_gameweek"]
+                          if r["gameweek"] in weeks and r["coverage"] == "pending"}
+        phase10 = fixture_index(master, weeks)
+    else:
+        phase10 = approved_phase10(phase10_dir, target)
+    next_minutes = {}
     all_players = bootstrap["elements"]
     raw_teams = bootstrap["teams"]
     team_map = {t["id"]: {
@@ -325,6 +385,8 @@ def make_live_value_board(*, session=None, snapshot=None):
         fpl_fdr = load_fixture_ratings(f"{year}-{(year + 1) % 100:02d}", fixtures, forecast_weeks)
     rating_source = "FPL-FDR" if fpl_fdr is not None else "official FPL fixture difficulty"
     for player in all_players:
+        if player["id"] in master_pending:
+            continue
         if player.get("element_type") not in (1, 2, 3, 4):
             continue
         if player.get("team") not in team_map or _status_factor(player) <= 0:
@@ -353,6 +415,15 @@ def make_live_value_board(*, session=None, snapshot=None):
         for index, week in enumerate(forecast_weeks):
             actual_fixtures = [(fid, rating) for fid, rating in
                                _week_ratings(fixtures, player["team"], week, fpl_fdr) if fid is not None]
+            if phase10 is not None:
+                keys = [(player["id"], player["code"], player["team"], week, fid)
+                        for fid, _ in actual_fixtures]
+                if any(key not in phase10 for key in keys):
+                    break  # Exclude incomplete candidates instead of mixing estimators.
+                if index == 0:
+                    next_minutes[player["id"]] = sum(phase10[key][1] for key in keys)
+                series.append(sum(phase10[key][0] for key in keys))
+                continue
             match_scores = [_model_points(player, rating if rating is not None else 3.0,
                                           avg, next_gw=index==0 and len(actual_fixtures)==1)
                             for _, rating in actual_fixtures]
@@ -364,13 +435,18 @@ def make_live_value_board(*, session=None, snapshot=None):
                 if ep >= 0:
                     score = .75 * score + .25 * ep * _status_factor(player)
             series.append(round(score, 3))
-            forecast.append({"player_id": player["id"], "team_id": player["team"],
-                             "gameweek": week, "gameweek_expected_points": score})
+        if len(series) != len(forecast_weeks):
+            continue
+        forecast.extend({"player_id": player["id"], "team_id": player["team"],
+                         "gameweek": week, "gameweek_expected_points": score}
+                        for week, score in zip(forecast_weeks, series))
         valid.append(player)
         price.append(cost)
         totals.append(sum(series))
         next_points.append(series[0])
         recent_minutes.append(avg)
+    if phase10 is not None and len(valid) < 15:
+        raise ValueError("Insufficient complete Phase 10 forecasts for a squad")
     selected = _optimise(
         valid, price, totals, next_points, np.asarray(recent_minutes),
         budget=budget, preferred=preferred, options=options,
@@ -394,6 +470,7 @@ def make_live_value_board(*, session=None, snapshot=None):
         model_label=f"VORTEX research xPts · official FPL form / price / minutes · {rating_source}",
         budget=budget,
     )
+    board["deadlineUTC"] = target.get("deadline_time")
     board["marketSnapshotUTC"] = datetime.now(timezone.utc).isoformat()
     board["dataOrigin"] = "official FPL bootstrap-static, fixtures, element-summary"
     board["method"] = ("Weighted historic PPG/form, next-week FPL ep_next when provided, "
@@ -425,7 +502,10 @@ def make_live_value_board(*, session=None, snapshot=None):
         row["heroStats"] = _hero_stats(raw, player_history, gw)
         row["netTransfers"] = int(fnum(raw.get("transfers_in_event")) - fnum(raw.get("transfers_out_event")))
         row["minutesPerAppearance"] = round(minutes_average, 1)
-        row["expectedMinutesNextGW"] = round(minutes_average * _status_factor(raw), 1)
+        fixtures_next = sum(t["gw"] == gw for t in row["fixtures"])
+        row["expectedMinutesNextGW"] = round(minutes_average * _status_factor(raw) * fixtures_next, 1)
+        if phase10 is not None:
+            row["expectedMinutesNextGW"] = round(next_minutes[row["id"]], 1)
         row["recentForm"] = [
             {
                 "gameweek": int(fnum(match.get("round"))),
@@ -475,6 +555,27 @@ def make_live_value_board(*, session=None, snapshot=None):
         "Squad selection balances 60% next-GW xPts with 40% average xPts across "
         f"the {len(forecast_weeks)}-GW available horizon; £{budget:g}m, 3 per club."
     )
+    board["modelDiagnostics"]["forecast_source"] = "local_baseline" if phase10 is None else "phase10"
+    if phase10 is not None:
+        board["modelLabel"] = "VORTEX Phase 10 · fixture xPts"
+        board["method"] = ("Phase 10 fixture estimates summed per Gameweek, including doubles. "
+                           "Selection weights the next Gameweek at 60% and the horizon average at 40%.")
+        board["modelDiagnostics"]["limitations"][0] = "Estimates depend on future minutes and player roles."
+    if master is not None:
+        board["modelLabel"] = "VORTEX Master V3 · research xPts"
+        board["method"] = ("Fresh Master V3 analytical fixture estimates, summed per Gameweek; "
+                           "existing Day 1 squad selection weights and constraints.")
+        board["modelDiagnostics"]["forecast_source"] = "master_v3_recomputed"
+        if master.get("schema") == "day1-canonical-master-v1":
+            board["modelDiagnostics"]["forecast_source"] = "master_v3_canonical"
+        board["modelDiagnostics"]["model_version"] = master["selected_player_model"]
+        board["modelDiagnostics"]["forecast_cutoff"] = master["cutoff"]
+        board["modelDiagnostics"]["master_source_commit"] = master["master_source_commit"]
+        board["modelDiagnostics"]["limitations"][0] = (
+            "Research estimates use the master V3 player/team inputs; the displayed FPL-FDR team "
+            "board has a separate live market-blended model.")
+    if reports is not None:
+        board["playerReports"] = reports
     return board
 
 

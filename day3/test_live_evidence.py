@@ -15,7 +15,7 @@ import pandas as pd
 
 from day3.evidence_narration import defcon_narration, next_fixture_packs, player_analysis, team_analysis, validated_fixture_forecasts
 from day3.live_evidence import (
-    VERSION, SourceChanged, assert_snapshot_current, audit_fixture_rows, availability, build_evidence, dc_forecast, digest,
+    VERSION, SourceChanged, assert_snapshot_current, audit_fixture_rows, availability, build_evidence, capture_evidence, dc_forecast, digest,
     freeze_official_module, live_role, material_state, player_projection, save_snapshot, scoped_source_state,
 )
 from day3.verify_evidence import file_hash, verify_bundle
@@ -59,6 +59,37 @@ class EvidenceTests(unittest.TestCase):
 
     def snapshot(self) -> dict:
         return build_evidence(self.bootstrap, self.fixtures, self.events, self.cutoff)
+
+    def test_partial_review_is_frozen_without_training_on_unfinished_gameweek(self):
+        end = datetime.fromisoformat(self.cutoff)
+        self.bootstrap["events"][1]["deadline_time"] = (end - timedelta(hours=1)).isoformat()
+        self.bootstrap["events"].append({"id": 3, "deadline_time": (end + timedelta(days=2)).isoformat()})
+        self.fixtures[1].update(started=True, team_h_score=1, team_a_score=0)
+        self.fixtures.append(dict(self.fixtures[1], id=3, event=3, started=False,
+                                  team_h_score=None, team_a_score=None))
+        self.bootstrap["elements"][0]["minutes"] = 115  # live season total, not settled
+        review_payload = {"elements": [{"id": 11, "stats": {"minutes": 25}}]}
+        payloads = {"/bootstrap-static/": self.bootstrap, "/fixtures/": self.fixtures,
+                    "/event/1/live/": self.events[1], "/event/2/live/": review_payload}
+        snap = capture_evidence(loader=payloads.__getitem__, allow_partial=True, max_wait_seconds=0)
+        self.assertEqual(snap["review_status"], "LIVE/PARTIAL")
+        self.assertEqual(snap["provisional_fixture_ids"], [2])
+        self.assertEqual(snap["history_gameweeks"], [1])
+        self.assertEqual(snap["players"][11]["minutes"], 90)
+        self.assertEqual(snap["_event_payloads"][2], review_payload)
+        self.assertEqual(snap["fixtures"][1]["team_h_score"], 1)
+        snap["video_scope"] = {"player_ids": [11], "decision_player_ids": [11],
+                               "defcon_player_ids": [11], "review_gw": 2,
+                               "review_team_ids": [1], "fixture_horizons": {},
+                               "next_gameweek_all_fixtures": True}
+        snap["video_source_state"] = scoped_source_state(
+            self.bootstrap, self.fixtures, snap["video_scope"], 3)
+        self.fixtures[1]["team_h_score"] = 2
+        self.bootstrap["elements"][0]["minutes"] = 125
+        assert_snapshot_current(snap, loader=payloads.__getitem__)
+        self.bootstrap["elements"][0]["now_cost"] = 46
+        with self.assertRaisesRegex(SourceChanged, "now_cost"):
+            assert_snapshot_current(snap, loader=payloads.__getitem__)
 
     def test_identity_per90_and_recent_minutes_use_official_records(self) -> None:
         snapshot = self.snapshot()
@@ -288,6 +319,17 @@ class EvidenceTests(unittest.TestCase):
     def test_integral_float_normalization_does_not_fake_source_changes(self) -> None:
         self.assertEqual(digest({"value": 1}), digest({"value": 1.0}))
         self.assertNotEqual(digest({"value": None}), digest({"value": 0}))
+
+    def test_upstream_count_tail_and_appearance_cap(self):
+        actions, probability = dc_forecast(0.1, "DEF", [(0, .25), (90, .75)])
+        self.assertAlmostEqual(actions, .075)
+        tail = math.exp(-.1) * sum(.1**k / math.factorial(k) for k in range(10, 30))
+        self.assertTrue(math.isclose(probability, .75 * tail, rel_tol=1e-12))
+        self.assertEqual(dc_forecast(10, "DEF", [(0, .5), (90, .5)], .4), (5, .4))
+        with self.assertRaises(ValueError):
+            dc_forecast(10, "DEF", [(0, 1)], .01)
+        with self.assertRaises(ValueError):
+            dc_forecast(10, "DEF", [(0, 1), (91, 0)])
 
     def test_invalid_pmf_is_not_silently_normalized(self) -> None:
         for pmf in ([(90, 0.7)], [(91, 1)], [(90, -1)], [(math.nan, 1)]):

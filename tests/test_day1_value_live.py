@@ -1,11 +1,16 @@
+import asyncio
+import hashlib
 import json
+import os
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from vortex.day1_value_live import (_hero_stats, _optimise, _resolve_picks, _selection_scores,
                                     fetch_json, make_live_value_board, select_next_gw)
 from vortex.day1_preflight import FPL_REQUEST_HEADERS
-from vortex.day1_value_render import narration_parts
+from vortex.day1_value_render import narration_parts, rewritten_value_narration
 
 import numpy as np
 
@@ -47,6 +52,48 @@ def snapshot():
 
 
 class LiveValueTests(unittest.TestCase):
+    def setUp(self):
+        # Production exports are deliberately not compatible with these synthetic
+        # fixtures. Restore the caller's environment even if a test fails.
+        environment = patch.dict(os.environ)
+        environment.start()
+        self.addCleanup(environment.stop)
+        os.environ.pop("VORTEX_DAY1_FDR_DIR", None)
+
+    def test_value_board_loads_verified_fdr_for_matching_edition(self):
+        snap = snapshot()
+        snap["bootstrap"]["events"][0]["deadline_time"] = "2026-11-07T13:30:00Z"
+        rows = []
+        for fixture in snap["fixtures"]:
+            for team, opponent, venue in (
+                (fixture["team_h"], fixture["team_a"], "H"),
+                (fixture["team_a"], fixture["team_h"], "A"),
+            ):
+                rows.append(dict(
+                    fixture_id=fixture["id"], gameweek=fixture["event"],
+                    kickoff=fixture["kickoff_time"], team_id=team,
+                    opponent_id=opponent, venue=venue, attack_fdr=1,
+                    defence_fdr=2, overall_fdr=1.5,
+                ))
+        raw = json.dumps(dict(season="2026-27", model_version="test",
+                              execution_mode="live", rows=rows)).encode()
+        manifest = dict(season="2026-27", model_version="test",
+                        sha256={"forecasts.json": hashlib.sha256(raw).hexdigest()})
+        baseline = make_live_value_board(snapshot=snap)
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, {"VORTEX_DAY1_FDR_DIR": directory}
+        ):
+            root = Path(directory)
+            (root / "forecasts.json").write_bytes(raw)
+            (root / "manifest.json").write_text(json.dumps(manifest))
+            board = make_live_value_board(snapshot=snap)
+            self.assertIn("FPL-FDR", board["method"])
+            self.assertGreater(board["projections"][0]["xpts"],
+                               baseline["projections"][0]["xpts"])
+            (root / "forecasts.json").write_bytes(raw + b" ")
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                make_live_value_board(snapshot=snap)
+
     def test_selection_objective_normalises_horizon_and_prioritises_next_week(self):
         scores = _selection_scores([25.0, 20.0], [4.0, 7.0], horizon_weeks=5)
         np.testing.assert_allclose(scores, [4.4, 5.8])
@@ -137,13 +184,31 @@ class LiveValueTests(unittest.TestCase):
         self.assertEqual(board["projections"][-1]["xpts"], 0.0)
 
     def test_scene_five_uses_the_same_conversational_ryan_delivery(self):
-        path = Path(__file__).resolve().parents[1] / "vortex" / "day1_value_render.py"
-        source = path.read_text(encoding="utf-8")
-        self.assertIn(
-            'edge_tts.Communicate(text, voice=VOICE, **PROFILE)',
-            source,
-        )
-        self.assertIn("from day3.wcfh_delivery import PROFILE, VOICE", source)
+        from day3.wcfh_delivery import PROFILE, VOICE
+        from vortex import day1_value_render as renderer
+
+        async def stream():
+            yield {"type": "audio", "data": b"sample audio"}
+            yield {"type": "WordBoundary", "offset": 2_500_000, "text": "Projected"}
+            yield {"type": "WordBoundary", "offset": 5_000_000, "text": "points."}
+
+        communicate = renderer.edge_tts.Communicate
+
+        def offline_communicate(*args, **kwargs):
+            voice = communicate(*args, **kwargs)
+            voice.stream = stream
+            return voice
+
+        line = "Projected points."
+        with tempfile.TemporaryDirectory() as tmp:
+            with (patch.object(renderer.edge_tts, "Communicate", side_effect=offline_communicate) as voice,
+                  patch.object(renderer, "duration", return_value=2.0),
+                  patch.object(renderer, "run")):
+                _, cues, _ = asyncio.run(renderer.render_voice([(42, line)], Path(tmp)))
+        voice.assert_called_once_with(line, voice=VOICE, boundary="WordBoundary", **PROFILE)
+        self.assertEqual(cues[0]["playerId"], 42)
+        self.assertEqual([(cue["topic"], cue["start"]) for cue in cues[0]["readouts"]],
+                         [("forecast", 0.25)])
 
     def test_playing_keeper_filter_and_hero_narration(self):
         snap = snapshot()
@@ -221,3 +286,18 @@ class LiveValueTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RewrittenValueNarrationTests(unittest.TestCase):
+    def test_board_bank_deadline_and_all_reveals_move_with_the_model(self):
+        from test_day1_value_board import ValueBoardTests
+        board = ValueBoardTests().build()
+        board["deadlineUTC"] = "2026-11-07T14:30:00Z"
+        parts = rewritten_value_narration(board)
+        spoken = " ".join(line for _,line in parts)
+        self.assertIn("Budget remaining: 25.0 million pounds", spoken)
+        self.assertIn("Saturday at 9:30 a.m. Eastern time", spoken)
+        self.assertIn("best-value defender", spoken)
+        ids = [i for i,_ in parts if i is not None]
+        self.assertEqual(set(ids),{p["id"] for p in board["starters"] + board["bench"]})
+        self.assertEqual(ids[0],next(p["id"] for p in board["starters"] if p["captain"]))

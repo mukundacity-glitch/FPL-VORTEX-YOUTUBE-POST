@@ -324,6 +324,36 @@ def fetch_uncached(route):
     return raw,now,min(date,now-timedelta(seconds=age))
 
 
+def forecast_fixtures(boot, fixtures, target):
+    """Keep a whole unlocked review week out of the settled model sample."""
+    review = target - 1
+    locked = any(e["id"] == review and e.get("finished") is True
+                 and e.get("data_checked") is True for e in boot["events"])
+    if locked:
+        return fixtures
+    return [f for f in fixtures if f.get("event") != review]
+
+
+def settled_roster(boot, events):
+    """Align cumulative features with the same complete weeks as BPS and roles."""
+    if not events:
+        raise ValueError("No settled player history before the live review")
+    fields = ("minutes", "starts", "defensive_contribution")
+    totals = {p["id"]: dict.fromkeys(fields, 0) for p in boot["elements"]}
+    for event in events.values():
+        for row in event["elements"]:
+            if row["id"] in totals:
+                for key in fields:
+                    totals[row["id"]][key] += number(row["stats"][key], key)
+    players = []
+    for player in boot["elements"]:
+        stats = totals[player["id"]]
+        if any(stats[k] > number(player[k], k) for k in fields):
+            raise ValueError(f"Settled totals exceed official season for player {player['id']}")
+        players.append({**player, **stats})
+    return {**boot, "elements": players}
+
+
 def capture_role_inputs(*, load=fetch_uncached, clock=lambda:datetime.now(timezone.utc), include_recent_minutes=False, include_bps_history=False, include_phase10_availability=False, include_raw_observations=False):
     """Brackets complete settled official history with two rounds of fresh reads.
     Return only role/availability/DEFCON evidence. These are not final forecast
@@ -342,6 +372,8 @@ def capture_role_inputs(*, load=fetch_uncached, clock=lambda:datetime.now(timezo
     start=clock()
     rounds,target=coherent_schedule(boot,fix,observed=start)
     if target is None:raise ValueError('no future GW')
+    full_fix = fix
+    fix = forecast_fixtures(boot, fix, target)
     history=sorted({x['event'] for x in _completed_prior_fixtures(fix,target,_score_locked_gameweeks(boot))})
     routes=[f'event/{gw}/live/' for gw in history]
     before.update(gather(routes))
@@ -350,7 +382,7 @@ def capture_role_inputs(*, load=fetch_uncached, clock=lambda:datetime.now(timezo
     def material(pair):
         b=pair['bootstrap-static/'][0]
         f=pair['fixtures/'][0]
-        return (material_state(b,f), b['teams'], b['element_types'],
+        return (material_state(b,forecast_fixtures(b, f, target)), b['teams'], b['element_types'],
                 [(e['id'],e.get('now_cost'),e.get('web_name'),e.get('news_added')) for e in b['elements']],
                 [(e['id'],e.get('is_next')) for e in b['events']])
     if material(before)!=material(after) or any(before[k][3]!=after[k][3] for k in routes):
@@ -361,7 +393,11 @@ def capture_role_inputs(*, load=fetch_uncached, clock=lambda:datetime.now(timezo
     all_times=[x[2] for batch in (before,after) for x in batch.values()]
     if max(all_times)-min(all_times)>MAX_PAIR_SKEW or now-min(all_times)>MAX_SOURCE_AGE:
         raise ValueError('incoherent source windows')
-    snapshot=build_evidence(boot,fix,{g:before[k][0] for g,k in zip(history,routes)},now.isoformat())
+    events = {g:before[k][0] for g,k in zip(history,routes)}
+    if len(full_fix) != len(fix):
+        print(f"GW{target-1} still live. Using settled player history through GW{max(history, default=0)}.", flush=True)
+        boot = settled_roster(boot, events)
+    snapshot=build_evidence(boot,fix,events,now.isoformat())
     model_availability = {}
     if include_phase10_availability:
         from ..adapters.day3_phase10_availability import inputs as availability_inputs

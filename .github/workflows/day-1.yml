@@ -2,6 +2,15 @@ name: Day 1
 
 on:
   workflow_dispatch:
+    inputs:
+      render_profile:
+        description: "Draft (480p / 10 FPS) or final (4K / 30 FPS)"
+        required: true
+        type: choice
+        default: final
+        options:
+          - draft
+          - final
   pull_request:
     paths:
       - "1_final_day1.py"
@@ -17,6 +26,8 @@ on:
       - "vortex/day1_transfer_outlook.*"
       - "tests/test_day1_transfer_outlook.py"
       - "vortex/day1_review_panels.css"
+      - "vortex/day1_spotlight.js"
+      - "vortex/day1_spotlight.css"
       - "tests/test_day1_player_hero.py"
       - "tests/test_day1_final_scenes.py"
       - "tools/day1-broadcast/**"
@@ -25,6 +36,10 @@ on:
       - "vortex/day1_media.py"
       - "vortex/day1_render_profile.py"
       - "vortex/day1_fdr.py"
+      - "vortex/day1_voice.py"
+      - "vortex/day1_master_xpts.py"
+      - "tests/test_day1_master_xpts.py"
+      - "day1_math/**"
       - "day3/wcfh_delivery.py"
       - "tests/test_day1_render_profile.py"
       - "tests/test_day1_brief*.py"
@@ -35,6 +50,7 @@ on:
       - "tests/test_day1_intro_voice_gate.py"
       - "tests/test_day1_runner_diagnostics.py"
       - "tests/test_day1_fdr.py"
+      - "tests/test_day1_fdr_transport.py"
       - "tests/test_day1_publish_contract.py"
       - "tests/test_day1_player_card.py"
       - "vortex/day1_publish_contract.py"
@@ -160,7 +176,7 @@ jobs:
 
     env:
       PYTHONUNBUFFERED: "1"
-      VORTEX_DAY1_RENDER_PROFILE: final
+      VORTEX_DAY1_RENDER_PROFILE: ${{ inputs.render_profile || 'final' }}
       VORTEX_DAY1_VIDEO_TARGET_SECONDS: "330"
       SOURCE_FILE: 1_final_day1.py
       VORTEX_DAY1_REVIEW_GW: ${{ needs.fpl-preflight.outputs.review }}
@@ -182,26 +198,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Download the latest successful FPL-FDR forecast
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow fpl-fdr.yml --branch main \
-            --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
-          if [[ ! "$run_id" =~ ^[0-9]+$ ]]; then
-            echo "::error::No successful FPL-FDR run on main"
-            exit 1
-          fi
-          attempt="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq '.run_attempt')"
-          fdr_dir="$RUNNER_TEMP/day1-fpl-fdr"
-          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
-            --name "FPL-FDR-${run_id}-${attempt}" --dir "$fdr_dir"
-          test -s "$fdr_dir/forecasts.json"
-          test -s "$fdr_dir/manifest.json"
-          echo "Day 1 fixture ratings use FPL-FDR run ${run_id}, attempt ${attempt}."
 
       - name: Clone Day 1 FPL Core data
         uses: actions/checkout@v7
@@ -252,7 +248,6 @@ jobs:
           PY
 
           python -m unittest discover -s tests -p 'test_day1_narration_sync.py' -v
-          python -m unittest discover -s tests -p 'test_day1_review_contract.py' -v
           python -m unittest discover -s tests -p 'test_day1_editorial.py' -v
           python -m unittest discover -s tests -p 'test_day1_agenda.py' -v
           python -m unittest discover -s tests -p 'test_day1_brief.py' -v
@@ -333,8 +328,48 @@ jobs:
           python -m unittest discover -s tests -p 'test_day1_market_desk.py' -v
           python -m unittest discover -s tests -p 'test_day1_fdr.py' -v
           python -m unittest discover -s tests -p 'test_day1_value_live.py' -v
-          # Broadcast imports Pillow; validate it only after Python dependencies exist.
+          # The Review chip-art test and broadcast checks use Pillow.
+          python -m unittest discover -s tests -p 'test_day1_review_contract.py' -v
           python -m unittest discover -s tests -p 'test_day1_broadcast.py' -v
+
+      - name: Read the current MY-FPL-DATA export (no upstream writes)
+        uses: actions/checkout@v7
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: main
+          path: .day1-master-data
+          sparse-checkout: |
+            exports/topic3_current
+            exports/metrics_current
+            independent_data/archive
+          fetch-depth: 50
+          persist-credentials: false
+
+      - name: Verify and stage the master player forecast without recalculation
+        shell: bash
+        env:
+          VORTEX_DAY1_CANONICAL_REQUIRED: "1"
+        run: |
+          set -euo pipefail
+          edition="${RUNNER_TEMP}/day1-master-player.json"
+          echo "Master export commit: $(git -C .day1-master-data rev-parse HEAD)"
+          python -m vortex.day1_master_xpts --master-directory .day1-master-data/exports/topic3_current \
+            --target-gw "${VORTEX_DAY1_PREVIEW_GW}" --output "$edition"
+          echo "VORTEX_DAY1_PLAYER_EDITION=$edition" >> "$GITHUB_ENV"
+          echo "VORTEX_DAY1_MASTER_REQUIRED=1" >> "$GITHUB_ENV"
+          echo "VORTEX_DAY1_CANONICAL_REQUIRED=1" >> "$GITHUB_ENV"
+
+      - name: Calculate fresh FDR locally (no external workflow)
+        shell: bash
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: |
+          set -euo pipefail
+          fdr_dir="$RUNNER_TEMP/day1-fpl-fdr"
+          python -m day1_math.fdr.live --output "$fdr_dir" --cache "$RUNNER_TEMP/day1-fdr-cache" \
+            --target-gw "$VORTEX_DAY1_PREVIEW_GW"
 
       - name: Verify YouTube OAuth grant and private channel before rendering
         run: python -m vortex.youtube_private_upload --check-credentials
@@ -440,7 +475,7 @@ jobs:
           # Google Drive's previous hard-coded logo file ID was deleted (404).
           # Preserve an existing logo, otherwise crop the original crest from
           # the approved FPL-SHORTS-1 master artwork. Never invent a brand image.
-          bash scripts/restore_day1_logo.sh
+          bash scripts/restore_day1_approved_logo.sh
 
       - name: Reset previous Day 1 outputs locally
         shell: bash
@@ -568,8 +603,9 @@ jobs:
           source = source_bytes.decode("utf-8")
           # Keep the protected 33-cell notebook intact; patch its public FPL
           # session in memory to use the same browser-style headers as preflight.
-          from vortex.day1_notebook_runtime import patch_day1_fpl_session
+          from vortex.day1_notebook_runtime import patch_day1_fpl_session, patch_day1_review_capture
           source = patch_day1_fpl_session(source)
+          source = patch_day1_review_capture(source)
 
           marker = re.compile(
               r"(?m)(?=^# ={20,}\n# [^\n]*\bCELL\s+\d+[A-Za-z]?\b[^\n]*\n)"
@@ -686,11 +722,9 @@ jobs:
 
       - name: Build and verify the live Value Board
         shell: bash
-        env:
-          VORTEX_DAY1_FDR_DIR: ${{ runner.temp }}/day1-fpl-fdr
         run: |
           set -euo pipefail
-          python -m vortex.day1_value_render
+          VORTEX_DAY1_FDR_DIR="$RUNNER_TEMP/day1-fpl-fdr" python -m vortex.day1_value_render --player-reports .day1-master-data/independent_data/archive
           python -m unittest discover -s tests -p 'test_day1_value_board.py' -v
           python -m unittest discover -s tests -p 'test_day1_broadcast.py' -v
 
@@ -951,6 +985,47 @@ jobs:
           "${RUNNER_TEMP}/day1-venv/bin/python" -m pip install -c requirements-day1.constraints.txt -r requirements-day1.txt
           "${RUNNER_TEMP}/day1-venv/bin/python" -m pip check
           echo "${RUNNER_TEMP}/day1-venv/bin" >> "${GITHUB_PATH}"
+      - name: Verify pinned advanced mathematics and source integrity
+        run: |
+          python -m unittest discover -s day1_math/tests -v
+          python -m unittest discover -s tests -p 'test_day1_master_xpts.py' -v
+          python -m unittest discover -s tests -p 'test_day1_fdr_transport.py' -v
+          python -m compileall -q day1_math vortex/day1_master_xpts.py
+      - name: Checkout live master data for non-publishing contract smoke test
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'repair/day1-verified-master-input'
+        uses: actions/checkout@v7
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: main
+          path: .day1-master-data
+          sparse-checkout: |
+            exports/topic3_current
+            exports/metrics_current
+          fetch-depth: 50
+          persist-credentials: false
+      - name: Validate real master edition and incumbent FDR without publishing
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'repair/day1-verified-master-input'
+        shell: bash
+        env:
+          VORTEX_DAY1_CANONICAL_REQUIRED: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: |
+          set -euo pipefail
+          gw="$(python - <<'PY'
+          from datetime import datetime, timezone
+          from vortex.day1_preflight import fetch_json
+          from vortex.day1_master_xpts import instant
+          now = datetime.now(timezone.utc)
+          events = fetch_json("/bootstrap-static/")["events"]
+          print(min(e["id"] for e in events if instant(e["deadline_time"]) > now))
+          PY
+          )"
+          python -m vortex.day1_master_xpts --master-directory .day1-master-data/exports/topic3_current \
+            --target-gw "$gw" --output "$RUNNER_TEMP/day1-master-player.json"
+          python -m day1_math.fdr.live --output "$RUNNER_TEMP/day1-fdr-smoke" \
+            --cache "$RUNNER_TEMP/day1-fdr-smoke-cache" --target-gw "$gw"
       - uses: actions/setup-node@v7
         with:
           node-version: "22.23.5"
@@ -977,13 +1052,22 @@ jobs:
               assert page.locator("h1").text_content() == "Day 1 renderer validation"
               browser.close()
           PY
+      - name: Render actual Value Board draft and 4K stills without publishing
+        run: node tools/day1-broadcast/render-layout-qa.cjs day1-value-layout-qa
+      - name: Save Value Board visual evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: day1-value-board-layout
+          path: day1-value-layout-qa
+          retention-days: 7
       - name: Generate and validate original public media without publishing
         shell: bash
         run: |
           export DAY1_ASSET_DIR="${RUNNER_TEMP}/day1-approved-assets"
           export DAY1_LOGO_FILE="${RUNNER_TEMP}/day1-approved-logo.png"
           bash scripts/restore_day1_assets.sh
-          bash scripts/restore_day1_logo.sh
+          bash scripts/restore_day1_approved_logo.sh
           python -m unittest discover -s tests -p 'test_day1_asset_restore.py' -v
           python -m unittest discover -s tests -p 'test_day1_logo_restore.py' -v
           python -m unittest discover -s tests -p 'test_day1_foundation.py' -v
@@ -1110,13 +1194,14 @@ jobs:
           python-version: "3.11.18"
       - name: Install layout runtime
         run: |
-          python -m pip install "playwright>=1.46,<2"
+          python -m pip install "playwright>=1.46,<2" Pillow
           python -m playwright install --with-deps chromium
       - name: Audit review and post-review card frames
         run: |
           python tools/hero_card_audit/build_harness.py hero-card-qa
           python tools/hero_card_audit/audit.py hero-card-qa
           DAY1_BRIEF_SCREENSHOT_DIR=hero-card-qa python -m unittest discover -s tests -p 'test_day1_brief_browser.py' -v
+          DAY1_BRIEF_SCREENSHOT_DIR=hero-card-qa python -m unittest discover -s tests -p 'test_day1_market_browser.py' -v
       - name: Save layout evidence
         if: always()
         uses: actions/upload-artifact@v7

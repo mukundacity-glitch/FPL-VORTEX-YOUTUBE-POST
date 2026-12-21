@@ -24,7 +24,8 @@ DEFAULT_OUTPUT_ROOT = Path("/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO")
 YT_VIDEO_PART = 1
 YT_VIDEO_TOTAL = 3
 YT_VIDEO_SIZE = (3840, 2160)
-DAY1_MAX_EXPORT_SECONDS = 535.0
+# Safety ceiling for the complete episode; editorial pace follows recorded speech.
+DAY1_MAX_EXPORT_SECONDS = 900.0
 
 
 def _vx23_required_file(path, label):
@@ -139,6 +140,7 @@ def _vx23_metadata(preview_gw, review_gw, review_status, timeline, board=None, t
         "The Value Board highlights the captain with the strongest projected return in its starting eleven."
     )
     description = "\n".join([
+        f"FPL Early Thoughts — Gameweek {preview_gw}",
         f"FPL VORTEX reviews the latest results and looks ahead to Gameweek {preview_gw}.",
         "",
         f"The {status} Gameweek {review_gw} review looks at the points, rank movement and the decision "

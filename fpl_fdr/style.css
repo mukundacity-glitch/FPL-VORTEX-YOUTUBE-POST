@@ -400,3 +400,275 @@ dialog{max-width:620px;background:white;color:var(--ink);border:2px solid var(--
 .capture .approved-template.calendar .date-grid :is(th,td).calendar-average{font-size:36px}
 .capture .approved-template.calendar .date-grid tbody td.calendar-average:not(.empty-fixture){font-size:51px}
 .capture .approved-template.calendar :is([data-games="2"],[data-games="3"]) .calendar-fdr-line{gap:0;flex-wrap:wrap}
+
+
+/* Keep approved artwork; expand type using available cells, not a new template. */
+.elite-note{flex-shrink:0;background:#0b5265;color:#f4fdff;border:1px solid #5ce6ed;border-radius:5px;padding:.45em .65em;text-align:center;font-weight:800;line-height:1.18;font-size:clamp(12px,1.05vw,22px)}
+.elite-note>div+div{color:#fff1b1}
+.capture .approved-template .elite-note{font-size:31px;padding:5px 12px;line-height:1.12}
+.capture .elite-note>div{white-space:nowrap}
+.rotation-grid{counter-reset:club-rank;table-layout:fixed;width:100%}
+.rotation-grid tbody tr{counter-increment:club-rank}
+.rotation-grid .rank::before{content:counter(club-rank,decimal-leading-zero)}
+.rotation-grid .rank{display:inline-block;margin-right:.35em;color:#b9dbe9;font-weight:900}
+.rotation-grid td{text-align:center}
+.rotation-grid td>span.number,.rotation-grid .rotation-rest{display:flex;align-items:center;justify-content:center;text-align:center;min-height:42px;font-weight:900;line-height:1.1}
+.rotation-grid .rotation-rest{background:#23455b;color:#f3fbff}
+.rotation-grid .rotation-rest.risk{background:#9d2850;color:white}
+.rotation-grid .fixture{flex-direction:row;justify-content:space-evenly;gap:.2em;min-height:42px}
+.rotation-grid .avg{font-size:1.25em;font-weight:900}
+.capture .approved-template.rotation{--team:0;--label:56px;--num:65px;--small:45px}
+.capture .approved-template.rotation .rotation-grid{height:100%;width:100%;table-layout:fixed}
+.capture .approved-template.rotation .rotation-grid :is(th.team,td){min-width:0;width:auto}
+.capture .approved-template.rotation .rotation-grid thead th{font-size:52px;white-space:normal;padding:8px}
+.capture .approved-template.rotation .rotation-grid tbody th.team{font-size:55px;white-space:normal}
+.capture .approved-template.rotation .rotation-grid tbody th.team img{width:72px;height:72px;margin-right:12px}
+.capture .approved-template.rotation .rotation-grid tbody th.team>span:last-child{max-width:calc(100% - 175px)}
+.capture .approved-template.rotation .rotation-grid .fixture{min-height:0;height:100%;font-size:66px;padding:4px}
+.capture .approved-template.rotation .rotation-grid :is(.fixture b,.fdr-value,.number,.avg){font-size:66px}
+.capture .approved-template.rotation .rotation-grid .rotation-rest{font-size:48px;min-height:0;height:100%}
+.capture .approved-template.rotation .rotation-grid td:has(> :nth-child(2))>:is(.fixture,.number,.rotation-rest){height:50%;font-size:44px;min-height:0}
+.capture .approved-template.rotation .rotation-grid td:has(> :nth-child(2)) .fixture :is(b,.fdr-value){font-size:44px}
+.capture .approved-template.rotation .rotation-grid td:has(> :nth-child(3))>:is(.fixture,.number,.rotation-rest){height:33.33%;font-size:32px}
+.capture .approved-template.rotation .rotation-grid td:has(> :nth-child(3)) .fixture :is(b,.fdr-value){font-size:32px}
+.capture .approved-template.rotation :is(.context,.legend){font-size:32px}
+@media(max-width:750px){.elite-note{text-align:left}.rotation-grid{min-width:850px}}
+
+/* Apply measured row capacity only to the new production captures. */
+.capture .approved-template.full-season .metric>.fixture:only-child{height:var(--fit-row,156px)}
+.capture .approved-template.full-season .metric:has(>.fixture:nth-child(2))>.fixture{height:calc((var(--fit-row,156px) - 4px)/2)}
+.capture .approved-template.full-season .metric:has(>.fixture:nth-child(3))>.fixture{height:calc((var(--fit-row,156px) - 6px)/3)}
+.capture .approved-template.calendar .day-card{height:var(--fit-row,152px)}
+.capture .approved-template.calendar [data-games="2"] .day-card{height:calc((var(--fit-row,152px) - 4px)/2)}
+.capture .approved-template.calendar [data-games="3"] .day-card{height:calc((var(--fit-row,152px) - 6px)/3)}
+.capture .approved-template.rotation .rotation-grid :is(.fixture,.number,.rotation-rest){height:var(--fit-row,150px);min-height:0}
+.capture .approved-template.rotation .rotation-grid td:has(> :nth-child(2))>:is(.fixture,.number,.rotation-rest){height:calc((var(--fit-row,150px) - 4px)/2)}
+.capture .approved-template.rotation .rotation-grid td:has(> :nth-child(3))>:is(.fixture,.number,.rotation-rest){height:calc((var(--fit-row,150px) - 6px)/3)}
+
+/* High contrast schedule date and trophy marks, independent of FDR bands. */
+.calendar .fixture-date{color:#ffe28a;font-weight:900}
+.calendar .cup-icon{color:#8a4a00;fill:#8a4a00;flex-shrink:0}
+.calendar .cup-badge{background:#ffe38a!important;color:#3b2800!important}
+
+.edition-date{color:#ffdf89;font-weight:900}.edition-time{color:#70eaff;font-weight:900}
+.sheet:not(.approved-template) .edition-date{color:#794900}.sheet:not(.approved-template) .edition-time{color:#075d78}
+.calendar .kickoff-time{display:flex;align-items:center;justify-content:center;background:#13334b;color:#84eeff;font-size:.67em;font-weight:900;line-height:1;min-width:0;min-height:0;white-space:nowrap;border-radius:2px}
+.calendar .day-card:has(.kickoff-time){display:grid;grid-template-rows:auto auto auto;gap:1px}
+.calendar .pl-card:has(.kickoff-time){grid-template-rows:auto auto auto auto}
+.capture .approved-template.calendar .day-card.event:has(.kickoff-time){grid-template-rows:repeat(3,minmax(0,1fr));gap:0}
+.capture .approved-template.calendar .pl-card:has(.kickoff-time){grid-template-rows:repeat(4,minmax(0,1fr));gap:0}
+.capture .approved-template.calendar :is([data-games="2"],[data-games="3"]) .pl-card:has(.kickoff-time){grid-template:repeat(3,minmax(0,1fr))/1.25fr 1fr}
+.capture .approved-template.calendar :is([data-games="2"],[data-games="3"]) .kickoff-time{grid-column:1/-1;font-size:.58em}
+
+/* Restored rolling board uses the same measured row geometry as other boards. */
+.capture .approved-template.rolling .rolling-grid :is(.fixture,.number){height:var(--fit-row,154px)}
+.capture .approved-template.rolling .rolling-grid [data-count="2"]>:is(.fixture,.number){height:calc((var(--fit-row,154px) - 4px)/2)}
+.capture .approved-template.rolling .rolling-grid [data-count="3"]>:is(.fixture,.number){height:calc((var(--fit-row,154px) - 6px)/3)}
+.calendar .fixture-date{display:inline-block;white-space:nowrap;color:#ffe28a;font-weight:900}
+
+/* Full season: all 38 GWs; two lines, no projected metrics. */
+.season .season-fdr-grid .fixture{display:flex;flex-direction:column;justify-content:center;gap:3px;padding:4px 2px;overflow:visible;min-width:0}
+.season .season-fdr-grid .fixture b,.season .season-fdr-grid .fdr-value{line-height:1.08;white-space:nowrap;letter-spacing:0}
+body:not(.capture) .season-fdr-grid{min-width:2846px;table-layout:fixed}
+body:not(.capture) .season-fdr-grid th.team{width:220px}
+body:not(.capture) .season-fdr-grid .fixture{min-height:50px}
+.capture .approved-template.full-season .season-fdr-grid{border-spacing:3px}
+.capture .approved-template.full-season .season-fdr-grid th.team{width:535px;min-width:535px}
+.capture .approved-template.full-season .season-fdr-grid th.avg{width:142px;min-width:142px}
+.capture .approved-template.full-season .season-fdr-grid .fixture{display:flex;flex-direction:column;gap:4px;padding:2px;min-height:0}
+.capture .approved-template.full-season .season-fdr-grid .fixture b{font-size:38px}
+.capture .approved-template.full-season .season-fdr-grid .fdr-value{font-size:46px}
+.capture .approved-template.full-season .season-fdr-grid .metric:has(>.fixture:nth-child(2))>.fixture :is(b,.fdr-value){font-size:27px}
+.capture .approved-template.full-season .season-fdr-grid .metric:has(>.fixture:nth-child(3))>.fixture :is(b,.fdr-value){font-size:20px}
+/* Explicit contrast and minimum widths, HTML only. Rotation PNG unchanged. */
+body:not(.capture) .sheet nav{background:#0c2037;padding:8px;border-radius:6px;gap:10px;color:#f3f8ff}
+body:not(.capture) .sheet nav :is(button,input,select){background:#19354f;color:#f4faff;border:1px solid #52748d;font-weight:700}
+body:not(.capture) .sheet nav button[aria-pressed=true]{background:#64e5f5;color:#092436;border-color:#64e5f5}
+body:not(.capture) .sheet nav input::placeholder{color:#bfd1e2;opacity:1}
+body:not(.capture) .sheet nav select option{background:#19354f;color:#f4faff}
+body:not(.capture) .sheet nav :is(button,input,select):focus-visible{outline:3px solid #60eaff;outline-offset:2px}
+body:not(.capture) .sheet nav label{display:flex;align-items:center;gap:6px}
+body:not(.capture) .sheet .context{flex-wrap:wrap}
+body:not(.capture) .sheet .context span{white-space:normal}
+body:not(.capture) .rolling .rolling-grid{min-width:calc(240px + var(--rolling-weeks)*190px + 246px);table-layout:fixed}
+body:not(.capture) .rolling .rolling-grid .club-track{width:240px}
+body:not(.capture) .rolling .rolling-grid .fixture-track{width:80px}
+body:not(.capture) .rolling .rolling-grid .summary-track{width:82px}
+body:not(.capture) .rolling .rolling-grid .fixture b{font-size:13px;line-height:1.13}
+body:not(.capture) .rolling .rolling-grid :is(.fixture,.number){min-height:48px;padding:3px;line-height:1.1}
+body:not(.capture) .rolling .rolling-grid .fdr-value{font-size:18px}
+body:not(.capture) .rolling .rolling-grid .number{font-size:17px}
+/* Six matches, paired goals | CS and the established Rotation palette. */
+.competition-six .competition-slots{min-width:1800px;table-layout:fixed;border-spacing:4px}
+.competition-six .club-track{width:240px}
+.competition-six .summary-track{width:90px}
+.competition-six .comp-fixture-col{width:calc((100% - 330px)/var(--slot-count)*.55)}
+.competition-six .comp-metric-col{width:calc((100% - 330px)/var(--slot-count)*.45)}
+.competition-six .comp-fixture{display:flex;flex-direction:column;justify-content:center;gap:3px;min-height:68px;padding:4px;line-height:1.1}
+.competition-six .comp-fixture b{font-size:var(--label);white-space:nowrap}
+.competition-six .comp-date{font-size:var(--small);font-weight:800;white-space:nowrap}
+.competition-six .comp-fdr-line{display:flex;align-items:center;justify-content:center;gap:6px}
+.competition-six .comp-rest{font-size:var(--small);padding:2px 4px;border-radius:3px;background:#162b4230;color:inherit;white-space:nowrap}
+.competition-six .comp-rest.short{background:#7b2740;color:#fff}
+.competition-six .comp-cup{background:#fff4b5;color:#261b08}
+.competition-six .comp-pair{display:grid;grid-template-columns:1fr auto 1fr;align-items:stretch;background:#233b52;border-radius:4px;overflow:hidden;min-height:68px;line-height:1.1}
+.competition-six .comp-pair>span{display:flex;align-items:center;justify-content:center;white-space:nowrap;font-size:var(--num);font-weight:900}
+.competition-six .comp-divider{color:#fff;padding:0 3px}
+.competition-six .comp-unavailable{display:flex;align-items:center;justify-content:center;color:#dbe8f1;font-size:var(--num);font-weight:800}
+.capture .approved-template.competition-six{--team:625px;--summary:164px;--label:45px;--num:53px;--small:30px}
+.capture .approved-template.competition-six .competition-slots{min-width:0;width:100%;height:100%;border-spacing:4px}
+.capture .approved-template.competition-six .club-track{width:var(--team)}
+.capture .approved-template.competition-six .summary-track{width:var(--summary)}
+.capture .approved-template.competition-six .comp-fixture-col{width:calc((var(--canvas-w) - var(--team) - var(--summary) - 130px)/var(--slot-count)*.52)}
+.capture .approved-template.competition-six .comp-metric-col{width:calc((var(--canvas-w) - var(--team) - var(--summary) - 130px)/var(--slot-count)*.48)}
+.capture .approved-template.competition-six .competition-slots thead th{font-size:34px;padding:4px}
+.capture .approved-template.competition-six .competition-slots thead tr:first-child th{font-size:43px}
+.capture .approved-template.competition-six .competition-slots tbody tr{height:auto}
+.capture .approved-template.competition-six .comp-fixture,.capture .approved-template.competition-six .comp-pair{height:var(--fit-row,150px);min-height:0}
+.capture .approved-template.competition-six .comp-fixture b{font-size:42px}
+.capture .approved-template.competition-six .comp-date{font-size:28px}
+.capture .approved-template.competition-six .comp-fdr-line .fdr-value{font-size:48px}
+.capture .approved-template.competition-six .comp-rest{font-size:30px}
+.capture .approved-template.competition-six .comp-pair>span{font-size:49px}
+.capture .approved-template.competition-six .comp-divider{padding:0 4px}
+.capture .approved-template.competition-six .comp-unavailable{font-size:43px}
+.capture .approved-template.competition-six .competition-slots .avg{font-size:52px}
+
+/* Keep the rank, crest and wrapped full name inside the actual club track. */
+.competition-six .competition-slots th.team{white-space:normal}
+.competition-six .comp-club{display:grid;grid-template-columns:1.75em 1.7em minmax(0,1fr);align-items:center;gap:.25em;width:100%;min-width:0;line-height:1.08}
+.competition-six .comp-club .rank{width:auto;text-align:center}
+.competition-six .comp-club-badge{display:flex;align-items:center;justify-content:center;min-width:0}
+.competition-six .comp-club .comp-club-badge img{display:block;width:1.55em;height:1.55em;max-width:100%;object-fit:contain;margin:0}
+.competition-six .comp-club-name{min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.capture .approved-template.competition-six .competition-slots tbody th.team{font-size:40px;padding:0 9px}
+.capture .approved-template.competition-six .competition-slots .comp-club .comp-club-badge img{width:57px;height:57px;margin:0}
+.capture .approved-template.competition-six .comp-cup .cup-icon{width:38px;height:38px}
+
+/* Six-GW view alone has a fourth summary track and outcome ranges. */
+body:not(.capture) .pl-six .rolling-grid{min-width:calc(240px + var(--rolling-weeks)*190px + 328px)}
+.capture .approved-template.rolling.pl-six .fixture-track{
+  width:clamp(275px,calc((var(--canvas-w) - var(--team) - 4 * var(--summary)) / var(--rolling-weeks) * .39),1050px)
+}
+.pl-six .rolling-grid .goal-interval{font-size:.62em;font-weight:700;white-space:nowrap}
+.pl-six .rolling-grid td.avg small{display:block;font-size:.55em;line-height:1.1}
+.pl-six .rolling-grid .number:has(.goal-interval){flex-wrap:wrap;column-gap:.2em}
+
+/* Dedicated market-only board: three balanced columns, locked artwork. */
+.market-board{--green:#47df81;--cyan:#61d9f1;--grey:#d8dee9;--red:#da265c;--unknown:#8796a8;--ink:#091424;background:#051126 var(--market-bg,none) center/100% 100% no-repeat;color:#f3f8ff;padding:6.7% 1.3% 6.5%;display:flex;flex-direction:column;gap:12px;min-width:0}
+.market-board header{display:block;background:none;border:0;padding:0;text-align:center;min-height:0;height:auto}
+.market-board h1{color:#64e5f5;font-size:clamp(18px,2.1vw,150px);line-height:1.05;max-width:76%;margin:auto}
+.market-board header p{color:#fff;font-size:clamp(12px,.95vw,65px)}
+.market-grid{display:grid;grid-template-columns:1fr 1fr 1.12fr;gap:1.1%;min-height:0;flex:1}
+.market-block{min-width:0;background:#101f32;border:1px solid #36546d;border-radius:8px;padding:.4%;display:flex;flex-direction:column}
+.market-block h2{text-align:center;color:#70eaff;font-size:clamp(12px,1.25vw,90px);line-height:1.05;margin:.35em 0}
+.market-block table{table-layout:fixed;width:100%;min-width:0;border-spacing:3px;flex:1}
+.market-block thead th,.market-block thead tr:first-child th{background:#203c58;color:#fff;font-size:clamp(10px,1.02vw,73px);min-width:0;height:auto;padding:.25em .1em}
+.market-block tbody tr{height:auto}
+.market-block tbody th,.market-block tbody td{background:#19354f;color:#fff;font-size:clamp(12px,1.6vw,116px);line-height:1.05;padding:.2em .1em;white-space:nowrap;border-radius:4px}
+.market-block tbody th{font-size:clamp(12px,1.28vw,92px)}
+.market-block th img{width:1.25em;height:1.25em;object-fit:contain;vertical-align:middle;margin-right:.2em}
+.market-block th small{display:block;font-size:.45em}
+.market-block tbody td[title]{color:#fff1b8;background:#253c50}
+.market-note{font-size:clamp(10px,.68vw,48px);line-height:1.25;text-align:center;background:#101f32;color:#e6f4ff;padding:.35em}
+.capture .market-board{width:7680px;height:4320px;padding:0 100px 340px;gap:22px}
+.capture .market-board header{height:440px;flex:none;padding-top:75px}
+.capture .market-board h1{font-size:118px;max-width:67%}
+.capture .market-board header p{font-size:55px}
+.capture .market-board .market-grid{flex:1}
+.capture .market-block table{height:100%;min-height:0}
+.capture .market-block tbody th,.capture .market-block tbody td{padding:0 10px}
+.capture .market-block thead th{height:105px}
+.capture .market-block h2{flex:none;margin:12px 0}
+.capture .market-board .market-note{flex:none}
+@media(max-width:700px){body:not(.capture) .market-grid{grid-template-columns:1fr}body:not(.capture) .market-board{padding:12px}body:not(.capture) .market-block tbody tr{height:42px}}
+/* The six-GW board has more summary columns and must not expand beyond its viewport. */
+.capture .approved-template.rolling.pl-six .rolling-grid{height:auto;width:100%;min-width:0}
+.capture .approved-template.rolling.pl-six .rolling-grid :is(.fixture,.number){height:calc(var(--fit-row,145px) - 8px)}
+.capture .approved-template.rolling.pl-six .rolling-grid [data-count="2"]>:is(.fixture,.number){height:calc((var(--fit-row,145px) - 12px)/2)}
+.capture .approved-template.rolling.pl-six .rolling-grid [data-count="3"]>:is(.fixture,.number){height:calc((var(--fit-row,145px) - 14px)/3)}
+.capture .approved-template.rolling.pl-six .fixture-track{width:calc((100% - var(--team) - 4 * var(--summary) - 100px) / 6 * .36)}
+
+/* Presentation refresh: preserve all established font sizes and numeric fills. */
+.sheet header h1,.market-board h1,.market-board h2,.market-board header p,
+.market-board thead th,.market-opponent,.market-note {text-transform:none}
+.market-team-block .market-club-col{width:58%}
+.market-team-block .market-metric-col{width:21%}
+.market-grid{grid-template-columns:1.06fr 1.06fr 1fr}
+.market-club-main,.market-opponents{display:flex;align-items:center;justify-content:center;gap:.2em;flex-wrap:wrap;line-height:1.05}
+.market-opponent{display:inline-flex;align-items:center;justify-content:center;gap:.16em;white-space:nowrap;line-height:1.05;font-size:inherit}
+.market-club-main img,.market-opponent img{margin:0;flex:none}
+.market-team-block th.market-club{white-space:normal}
+.market-opponents{gap:.3em; margin-top:.08em}
+.market-team-block thead th{white-space:normal}
+.capture .market-team-block thead th{height:160px}
+.capture .market-team-block .market-club-main,.capture .market-team-block .market-opponents{min-height:1.25em}
+@media(max-width:700px){body:not(.capture) .market-grid{grid-template-columns:1fr}body:not(.capture) .market-team-block tbody tr{height:auto;min-height:42px}}
+
+/* Historical xG delta: preserve the Market Edge typography and scoreline grid. */
+.market-team-block.with-last .market-club-col{width:43%}
+.market-team-block.with-last :is(.market-metric-col,.market-delta-col){width:19%}
+.market-team-block td.market-delta{text-align:center;font-variant-numeric:tabular-nums}
+.market-team-block td.market-delta.above{color:#85f6ab}
+.market-team-block td.market-delta.below{color:#ffb1bc}
+.market-team-block td.market-delta.no-compare{color:#b5c5d5}
+
+/* Market Edge only: dark portrait export and a 70/30 desktop board. */
+.market-board.market-portrait {
+  box-sizing:border-box;background:#05070c;padding:clamp(10px,2vw,28px);
+  --market-font:clamp(12px,1.45vw,30px);--market-num:clamp(14px,1.8vw,36px);
+  --market-label:clamp(10px,1.04vw,20px);color:#eef5ff;gap:clamp(8px,1vw,16px);
+}
+.market-portrait .market-brand-strip,.market-portrait .market-brand-footer{
+  background-image:var(--market-bg,none);background-repeat:no-repeat;background-size:100% auto;
+  flex:none;width:100%;aspect-ratio:19.2
+}
+.market-portrait .market-brand-strip{background-position:center top}
+.market-portrait .market-brand-footer{background-position:center bottom;aspect-ratio:22.8}
+.market-portrait header{display:flex;align-items:flex-end;justify-content:space-between;gap:.6em;text-align:left}
+.market-portrait .market-kicker{color:#6ee7ef;font-size:var(--market-label);font-weight:800}
+.market-portrait header h1{color:#f5f8fc;font-size:clamp(24px,3.4vw,64px);max-width:none;margin:.12em 0}
+.market-portrait header p{margin:0;border:1px solid #316278;border-radius:.5em;padding:.65em;white-space:nowrap;font-size:var(--market-label);color:#8deff2;background:#102b3d}
+.market-portrait .market-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,3fr);gap:1.4%;min-height:0}
+.market-portrait .market-block{background:#090f19;border-color:#294058;padding:0;overflow:hidden}
+.market-portrait .market-block h2{font-size:var(--market-label);line-height:1.2;margin:0;padding:.65em .55em;text-align:left;white-space:nowrap}
+.market-portrait .market-block table{border-spacing:2px}
+.market-portrait .market-block thead th{font-size:var(--market-label);height:auto;background:#101b2a;color:#c8d6e8;line-height:1.15}
+.market-portrait .market-block tbody :is(th,td){font-size:var(--market-num);background:#111d2b;color:#f3f8ff;font-variant-numeric:tabular-nums;text-align:center}
+.market-portrait .market-block tbody tr:nth-child(even) :is(th,td){background:#0c1521}
+.market-portrait .market-team-block .market-rank-col{width:7%}
+.market-portrait .market-team-block .market-club-col{width:55%}
+.market-portrait .market-team-block .market-metric-col{width:19%}
+.market-portrait .market-team-block.with-last .market-club-col{width:43%}
+.market-portrait .market-team-block.with-last :is(.market-metric-col,.market-delta-col){width:16.66%}
+.market-portrait .market-team-block tbody .market-rank{font-size:calc(.68 * var(--market-font));color:#a7bcd3}
+.market-portrait .market-team-block tbody .market-club{font-size:var(--market-font);white-space:nowrap;text-align:left}
+.market-portrait .market-club-main,.market-portrait .market-opponent{display:inline-flex;flex-wrap:nowrap;align-items:center;gap:.2em;min-height:0}
+.market-portrait .market-club-main{margin-left:.2em;margin-right:.48em;color:#f5f8fc}
+.market-portrait .market-opponent{color:#cbd9e9;font-size:.88em}
+.market-portrait .market-club-main small{font-size:.57em;margin-inline-start:.1em}
+.market-portrait .market-opponent img{width:.9em;height:.9em;display:none}
+.market-portrait .market-block tbody td.green{background:#47df81;color:#091424}
+.market-portrait .market-block tbody td.cyan{background:#61d9f1;color:#091424}
+.market-portrait .market-block tbody td.grey{background:#d8dee9;color:#091424}
+.market-portrait .market-block tbody td.red{background:#da265c;color:#fff}
+.market-portrait .market-block tbody tr td.market-delta.above{background:#123024;color:#a1f4bc}
+.market-portrait .market-block tbody tr td.market-delta.below{background:#351926;color:#ffb0bd}
+.market-portrait .market-score-block tbody th{font-size:var(--market-font)}
+.market-portrait .market-score-block tbody th img{display:none}
+.market-portrait .market-score-block tbody td[title]{background:#1d3249;color:#ffda87}
+.market-portrait .market-note{background:#101b2a;font-size:var(--market-label);padding:.5em;line-height:1.26;text-align:left}
+.capture .market-board.market-portrait{
+  width:2160px;height:3840px;padding:40px 56px 42px;gap:22px;
+  --market-font:64px;--market-num:66px;--market-label:35px
+}
+.capture .market-portrait header h1{font-size:77px}
+.capture .market-portrait .market-block thead th{height:81px}
+.capture .market-portrait .market-grid{flex:1}
+.capture .market-portrait .market-block h2{padding:.62em .54em}
+.capture .market-portrait .market-club-main,.capture .market-portrait .market-opponent{min-height:0}
+@media(max-width:740px){
+  body:not(.capture) .market-portrait .market-grid{grid-template-columns:1fr;gap:10px}
+  body:not(.capture) .market-portrait header{align-items:flex-start;flex-direction:column}
+  body:not(.capture) .market-portrait .market-club-main img{width:.95em;height:.95em}
+}

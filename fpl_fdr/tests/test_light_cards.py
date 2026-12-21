@@ -5,6 +5,35 @@ from fpl_fdr.config import load
 
 
 class LightCards(unittest.TestCase):
+    def test_competition_ranks_are_independent(self):
+        import re
+        teams=[{'id':1,'name':'Alpha','short_name':'ALP'},
+               {'id':2,'name':'Beta','short_name':'BET'},
+               {'id':3,'name':'Unknown','short_name':'UNK'}]
+        rows=[]
+        for i,a,d in ((1,1,5),(2,4,1)):
+            rows.append({'team_id':i,'gameweek':16,'fixture_id':i,
+                         'opponent':'OPP','venue':'H','attack_fdr':a,'defence_fdr':d,
+                         'overall_fdr':(a+d)/2,'kickoff':'2026-12-19T15:00:00Z',
+                         'projected_goals':1.5,'cs_probability':.3})
+        payload={'teams':teams,'rows':rows,'gameweeks':[16],'season':'2026-27',
+                 'as_of_utc':'2026-12-15T12:00:00Z','model_version':'test',
+                 'display_next_matches':6}
+        assets={'badges':{},'vortex':'','epl':''}
+        config=load()['presentation']
+        for mode,expected in (('attack',['1','2','3']),('defence',['2','1','3']),
+                              ('overall',['2','1','3'])):
+            with self.subTest(mode=mode):
+                markup=table(payload,[16],assets,config,'calendar',mode)
+                self.assertEqual(re.findall(r'<tr data-team="(\d+)"',markup),expected)
+        doc=page(payload,[16],assets,config,kind='calendar')
+        for mode in ('overall','attack','defence'):
+            self.assertIn(f'data-panel="{mode}"',doc)
+            self.assertIn(f'data-mode="{mode}"',doc)
+        capture=page(payload,[16],assets,config,kind='calendar',capture=True)
+        self.assertNotIn('data-panel="attack"',capture)
+        self.assertEqual(re.findall(r'<tr data-team="(\d+)"',capture),['2','1','3'])
+
     def test_bands(self):
         for metric, pairs in {
             'fdr': [(1,'green'),(2.65,'green'),(2.7,'cyan'),(3.55,'cyan'),(3.6,'grey'),(4.05,'grey'),(4.1,'red'),(5,'red')],
@@ -65,7 +94,7 @@ class LightCards(unittest.TestCase):
         rows.append(dict(rows[13],opponent='DEF',kickoff=(datetime.fromisoformat(rows[13]['kickoff'])+timedelta(days=2)).isoformat()))
         payload={'teams':teams,'rows':rows,'gameweeks':weeks,'season':'2026-27',
                  'as_of_utc':'2026-12-04T18:00:00Z','model_version':'test',
-                 'events':[{'id':gw,'finished':gw<14} for gw in weeks]}
+                 'events':[{'id':gw,'finished':gw<14,'deadline_time':(datetime(2026,8,22,13,tzinfo=timezone.utc)+timedelta(days=7*(gw-1))).isoformat()} for gw in weeks]}
         payload['supplemental_schedule'] = {'events': [
             {'team_codes':['C01'],'type':'EUROPE','competition_code':'UCL',
              'opponent_code':'RMA','opponent':'Real Madrid','venue':'A',
@@ -97,6 +126,44 @@ class LightCards(unittest.TestCase):
             output=Path(os.environ.get('FPL_FDR_TEST_PREVIEW_DIR', directory))
             assets = load_assets(None, Path(directory)/'assets', [], config)
             assets['badges'] = {str(t['id']):uri for t in teams}
+            # Assign stable fixture/event identities for the production tomorrow window.
+            for i, row in enumerate(rows):
+                row.setdefault('fixture_id', i+1)
+            for i, event in enumerate(payload['supplemental_schedule']['events']):
+                event.setdefault('id', 'test-'+str(i))
+            tomorrow_output=Path(directory)/'tomorrow'
+            from fpl_fdr.market_board import build as market_build
+            from fpl_fdr.probabilities import score_matrix, summary
+            import numpy as np
+            full=load()
+            m=score_matrix(2.0,.8,0.,full['probability'])
+            s=summary(m)
+            x,y=np.indices(m.shape)
+            quotes={i:{'probabilities':[s['home_win'],s['draw'],s['away_win'],float(m[x+y>2.5].sum())],
+                       'as_of_utc':'2026-12-04T17:55:00Z','books':3} for i in range(1,11)}
+            games=[dict(id=i,event=16,team_h=2*i-1,team_a=2*i,kickoff_time='2026-12-05T15:00:00Z') for i in range(1,11)]
+            payload['market_intelligence']=market_build(teams,[dict(id=16,deadline_time='2026-12-05T13:00:00Z')],games,quotes,datetime(2026,12,4,18,tzinfo=timezone.utc),full)
+            payload['market_intelligence']['last_market'] = dict(
+                gameweek=15, covered=10, expected=10, source="Football-Data.co.uk closing consensus",
+                deltas={str(team): (-1 if team % 2 else 1) * .38
+                        for team in range(1, 21)})
+            self.assertEqual(payload['market_intelligence']['covered'],10)
+            future=export(payload,assets,tomorrow_output,config,tomorrow_only=True)
+            from fpl_fdr.display_windows import STEMS
+            self.assertEqual({x['file'] for x in future},{s+'.png' for s in STEMS})
+            self.assertEqual(future[0]['weeks'],list(range(1,39)))
+            self.assertEqual(future[1]['weeks'],list(range(16,24)))
+            with Image.open(tomorrow_output/'05-market-intelligence.png') as market_png:
+                self.assertEqual(market_png.size,(2160,3840))
+            self.assertIn('Rotation <em>fixture edge</em>',(tomorrow_output/'FPL-FDR.html').read_text())
+            self.assertEqual(len(list(tomorrow_output.glob('*-caption.txt'))),len(STEMS))
+            self.assertFalse(list(tomorrow_output.glob('*-hashtags.txt')))
+            for caption_path in tomorrow_output.glob('*-caption.txt'):
+                self.assertEqual(caption_path.read_text().count('#'),3)
+                self.assertLessEqual(len(caption_path.read_text()),280)
+            self.assertIn('NEXT SIX KNOWN DATED CLUB MATCHES PER TEAM',(tomorrow_output/'FPL-FDR.html').read_text())
+            self.assertIn('data-tip=',(tomorrow_output/'FPL-FDR.html').read_text())
+            self.assertEqual([p.name for p in tomorrow_output.glob('*.html')],['FPL-FDR.html'])
             manifest=export(payload,assets,output,config)
             self.assertEqual(len(list(output.glob('*.html'))),3)
             self.assertEqual(len(manifest),3)
@@ -121,6 +188,87 @@ class LightCards(unittest.TestCase):
                 if os.environ.get('FPL_FDR_CHROMIUM'):
                     options['executable_path'] = os.environ['FPL_FDR_CHROMIUM']
                 browser = play.chromium.launch(**options)
+                dashboard=browser.new_page(viewport={'width':1440,'height':900},accept_downloads=True)
+                dashboard.goto((tomorrow_output/'FPL-FDR.html').resolve().as_uri())
+                self.assertEqual(dashboard.get_by_role('tab').count(),len(STEMS))
+                dashboard.get_by_role('tab',name='Fixture Swing Targets').click()
+                self.assertEqual(dashboard.locator('#panel-06-fixture-swing-targets [data-swing-club]').count(),20)
+                dashboard.get_by_role('tab',name='Midseason Swing').click()
+                self.assertEqual(dashboard.locator('#panel-07-midseason-swing [data-swing-club]').count(),20)
+                dashboard.get_by_role('tab',name='Run-In Swing').click()
+                self.assertEqual(dashboard.locator('#panel-08-run-in-swing [data-swing-club]').count(),20)
+                dashboard.get_by_role('tab',name='Market intelligence').click()
+                self.assertEqual(dashboard.locator('#panel-05-market-intelligence [data-market-team]').count(),20)
+                self.assertEqual(dashboard.locator('#panel-05-market-intelligence [data-market-match]').count(),10)
+                market_panel=dashboard.locator('#panel-05-market-intelligence')
+                self.assertEqual(market_panel.locator('[data-market-team] [data-opponent]').count(),20)
+                for tid in range(1,21):
+                    opponent=tid+1 if tid%2 else tid-1
+                    row=market_panel.locator(f'[data-market-team="{tid}"]')
+                    self.assertEqual(row.locator(f'[data-opponent="{opponent}"] img').count(),1)
+                    self.assertEqual(row.locator('.market-club-main img').count(),1)
+                self.assertEqual(market_panel.locator('h1').inner_text(),'Market edge: goals & clean sheets')
+                self.assertEqual(market_panel.locator('h1').evaluate('e=>getComputedStyle(e).textTransform'),'none')
+                from fpl_fdr.market_board import page as market_page
+                market_capture=browser.new_page(viewport={'width':2160,'height':3840})
+                market_capture.set_content(market_page(payload['market_intelligence'],teams,assets,config,capture=True))
+                self.assertEqual(market_capture.locator('[data-market-team] .market-club').first.evaluate('e=>getComputedStyle(e).fontSize'),'64px')
+                self.assertEqual(market_capture.locator('[data-market-team] td:not(.market-rank)').first.evaluate('e=>getComputedStyle(e).fontSize'),'66px')
+                self.assertEqual(market_capture.locator('.market-opponent').first.evaluate('e=>getComputedStyle(e).whiteSpace'),'nowrap')
+                self.assertEqual(market_capture.locator('.market-team-block thead th').nth(2).inner_text(),'Proj\ngoals')
+                self.assertEqual(market_capture.locator('.market-opponent').count(),20)
+                self.assertEqual(market_capture.locator('.market-team-block').count(),1)
+                self.assertEqual(market_capture.locator('[data-market-team]').count(),20)
+                self.assertEqual(market_capture.locator('[data-market-match]').count(),10)
+                left = market_capture.locator('.market-team-block').bounding_box()
+                right = market_capture.locator('.market-score-block').bounding_box()
+                self.assertAlmostEqual(left["width"]/(left["width"]+right["width"]),.70,places=2)
+                self.assertEqual(market_capture.locator('.market-portrait').evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(5, 7, 12)')
+                self.assertEqual(market_capture.locator('.market-block td.green').first.evaluate('e=>getComputedStyle(e).backgroundColor'),'rgb(71, 223, 129)')
+
+                self.assertEqual(market_capture.locator('.market-delta').count(),20)
+                self.assertEqual(market_capture.locator('.market-team-block thead th').nth(4).inner_text(),'GW15 xG\nvs market')
+                self.assertEqual(market_capture.locator('.market-delta.above').count(),10)
+                self.assertEqual(market_capture.locator('.market-delta.below').count(),10)
+                self.assertEqual(market_capture.locator('.market-delta.no-compare').count(),0)
+                for width in (1920, 390):
+                    market_capture.set_viewport_size({'width':width,'height':1080})
+                    market_capture.set_content(market_page(payload['market_intelligence'],teams,assets,config))
+                    spill = market_capture.locator('.market-team-block :is(th,td)').evaluate_all(
+                        "(items) => items.filter(e => e.scrollWidth > e.clientWidth + 2).length")
+                    self.assertEqual(spill,0, f'Market cell clipped at {width}px')
+                market_capture.close()
+                dashboard.get_by_role('tab',name='PL next 6 GWs').click()
+                self.assertEqual(dashboard.locator('#panel-04-pl-six-gw section[data-panel="overall"] .gw-head').count(),6)
+                dashboard.get_by_role('tab',name='Rotation FDR').click()
+                self.assertTrue(dashboard.locator('#panel-02-rotation-fdr').is_visible())
+                rotation=dashboard.locator('#panel-02-rotation-fdr')
+                self.assertEqual(rotation.locator('section[data-panel="overall"] table.rolling-grid thead tr:first-child th.gw-head').count(),8)
+                self.assertIn('AVG',rotation.locator('section[data-panel="overall"] thead tr:first-child th').last.inner_text())
+                self.assertIn('FDR',rotation.locator('section[data-panel="overall"] thead tr:first-child th').last.inner_text())
+                self.assertFalse(dashboard.locator('#panel-01-full-season').is_visible())
+                self.assertEqual(rotation.locator('button[data-mode="attack"]').evaluate('e=>getComputedStyle(e).color'), 'rgb(244, 250, 255)')
+                self.assertEqual(rotation.locator('button[data-mode="attack"]').evaluate('e=>getComputedStyle(e).backgroundColor'), 'rgb(25, 53, 79)')
+                dashboard.locator('#board-02-rotation-fdr-team-filter').fill('ZZZ NOT A CLUB')
+                self.assertTrue(dashboard.locator('#board-02-rotation-fdr-empty-filter').is_visible())
+                dashboard.get_by_role('tab',name='All competitions').click()
+                self.assertTrue(dashboard.locator('#panel-03-all-competitions').is_visible())
+                calendar=dashboard.locator('#panel-03-all-competitions')
+                self.assertEqual(calendar.locator('section[data-panel="overall"] .competition-slots .gw-head').count(),6)
+                for mode in ('attack','defence','overall'):
+                    calendar.locator(f'button[data-mode="{mode}"]').click()
+                    self.assertTrue(calendar.locator(f'section[data-panel="{mode}"]').is_visible())
+                    self.assertEqual(calendar.locator('tbody tr:visible').count(),20)
+                self.assertEqual(calendar.locator('button[aria-pressed="true"]').get_attribute('data-mode'),'overall')
+                self.assertIn('|',dashboard.locator('#panel-03-all-competitions .comp-pair').first.inner_text())
+                self.assertTrue(dashboard.locator('#panel-03-all-competitions tbody tr:visible').count() >= 20)
+                dashboard.locator('#share-board').click()
+                self.assertTrue(dashboard.locator('#share-dialog').is_visible())
+                self.assertIn('#FPL',dashboard.locator('#share-caption').inner_text())
+                with dashboard.expect_download() as received:
+                    dashboard.locator('#download-board').click()
+                self.assertEqual(received.value.suggested_filename,'03-all-competitions.png')
+                dashboard.close()
                 tab = browser.new_page(viewport={'width':7680,'height':4320})
                 for kind, view, min_font in zip(
                     ('season', 'rolling', 'calendar'), definitions(payload, config), (40, 45, 40)
@@ -170,9 +318,10 @@ class LightCards(unittest.TestCase):
         self.assertEqual(cell.count('stack-metric cyan'),2)
         season=fixture_cell(dict(row,finished=True,actual_goals_for=2,actual_goals_against=0),'overall',config,kind='season')
         self.assertIn('<b>TOT[H]</b>',season)
-        self.assertIn('class="season-metrics"',season)
-        self.assertLess(season.index('>2.0</span>'),season.index('>1.48</span>'))
-        self.assertLess(season.index('>1.48</span>'),season.index('>36%</span>'))
+        self.assertNotIn('class="season-metrics"',season)
+        self.assertIn('>2.0</span>',season)
+        self.assertNotIn('>1.48</span>',season)
+        self.assertNotIn('>36%</span>',season)
         self.assertIn('FT 2–0',season)
         self.assertNotIn('<small>FT',season)
         teams=[{'id':1,'name':'CLUB ONE','short_name':'ONE'}]
@@ -241,7 +390,7 @@ class LightCards(unittest.TestCase):
         self.assertEqual(board.count('>TBD</td>'),1)
         self.assertIn('Kickoff date pending: GW15 vs T4',board)
         self.assertIn('DATE<br>PENDING',board)
-        self.assertIn('12.12<br>GW15',board)
+        self.assertIn('class="fixture-date">12.12</span><br>GW15',board)
         self.assertIn('T2[A]',board)
         self.assertIn('No known fixture awaiting a date',board)
         no_fixture = {**payload, 'rows':[]}
@@ -271,7 +420,7 @@ class LightCards(unittest.TestCase):
             dict(e,type='INTERNATIONAL',start_utc='2026-12-10T20:00:00Z')
         ]}}
         markup = table(p,[15],a,load()['presentation'],'calendar')
-        self.assertIn('09.12<br>CUP',markup)
+        self.assertIn('class="fixture-date">09.12</span><br>CUP',markup)
         self.assertNotIn('CUP/EUR',markup)
         for unused in ('10.12<br>','11.12<br>','03.12<br>'):
             self.assertNotIn(unused,markup)

@@ -13,6 +13,7 @@ from day3 import live_evidence, readiness
 
 class ReadinessTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(os.environ, DAY3_ALLOW_PARTIAL="0"))
         now = datetime.now(timezone.utc)
         self.deadline = (now + timedelta(days=1)).isoformat()
         self.events = [{"id": 14, "deadline_time": (now - timedelta(days=1)).isoformat()},
@@ -40,6 +41,16 @@ class ReadinessTests(unittest.TestCase):
         self.assertIn("No production or upload was started", summary)
         self.assertIn("GW14 fixture #134", log)
         self.assertEqual(self.paths, ["/bootstrap-static/", "/fixtures/"])
+
+    def test_production_can_start_with_unfinished_review(self):
+        future = {"id": 135, "event": 15, "started": False}
+        self.load = lambda path: {"/bootstrap-static/": {"events": self.events},
+                                  "/fixtures/": [self.fixture, future]}[path]
+        with patch.dict(os.environ, DAY3_ALLOW_PARTIAL="1"):
+            code, out, summary, _ = self.gate()
+        self.assertEqual(code, 0)
+        self.assertIn("gw=15", out)
+        self.assertIn("provisional", summary)
 
     def test_final_or_verified_score_lock_allows_capture_only(self):
         for patch_values in ({"finished": True}, {}):

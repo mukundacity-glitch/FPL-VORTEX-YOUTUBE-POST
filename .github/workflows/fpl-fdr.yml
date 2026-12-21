@@ -38,6 +38,34 @@ jobs:
         env:
           FPL_FDR_TEST_BROWSER: '1'
       - run: python -m compileall -q fpl_fdr
+      - name: Verify live official FPL and original source coverage without publishing
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          python - <<'PY'
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from fpl_fdr.config import load
+          from fpl_fdr.feeds import Client, bootstrap, fixtures
+          from fpl_fdr.source import module, collect
+          cfg = load()
+          now = datetime.now(timezone.utc)
+          with TemporaryDirectory(prefix="fdr-transport-") as directory:
+              root = Path(directory)
+              client = Client(root / "feeds", cfg["source"], now)
+              url = cfg["source"]["fpl_base"]
+              boot = client.feed("bootstrap", url + "bootstrap-static/", "bootstrap", bootstrap,
+                                 allow_stale=False, force_refresh=True)
+              games = client.feed("fixtures", url + "fixtures/", "fixtures", fixtures,
+                                  allow_stale=False, force_refresh=True)
+              inputs = root / "inputs"
+              inputs.mkdir()
+              model = module(client, inputs, cfg["source"])
+              base, raw = collect(model, client, boot.data, games.data, inputs, now)
+              assert not boot.stale and not games.stale and base and not raw.empty
+              print(f"Verified live incumbent inputs: {len(boot.data['teams'])} clubs, "
+                    f"{len(games.data)} fixtures, {len(raw)} historical team-match rows")
+          PY
 
   refresh:
     needs: tests
@@ -114,7 +142,7 @@ jobs:
         with:
           script: |
             const title = '[FPL-FDR] Refresh failed';
-            const body = `The FPL-FDR build or Drive delivery failed. Review the sanitized run summary and job logs. Inspect manifest.json and publication.json in the annual Drive folder; partial uploads can leave mixed generations.\n\nRun: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = `The FPL-FDR build or Drive delivery failed. Review the sanitized run summary and job logs. Inspect the run artifact manifest and the internal FORECAST-EVIDENCE publication receipt; partial uploads can leave mixed generations.\n\nRun: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const issues = await github.rest.issues.listForRepo({...context.repo, state:'open', creator:'github-actions[bot]', per_page:100});
             const old = issues.data.find(x => x.title === title && !x.pull_request);
             if (old) await github.rest.issues.update({...context.repo, issue_number:old.number, body});

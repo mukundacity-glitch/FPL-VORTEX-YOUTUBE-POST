@@ -105,49 +105,35 @@ def availability(player: dict[str, Any]) -> tuple[float | None, str]:
     return None, "AVAILABILITY_UNCONFIRMED"
 
 
-def poisson_tail(mean: float, threshold: int) -> float:
-    term = math.exp(-mean)
-    cumulative = term
-    for count in range(1, threshold):
-        term *= mean / count
-        cumulative += term
-    return max(0.0, min(1.0, 1 - cumulative))
-
-
 def dc_forecast(rate90: Any, position: str, minutes_pmf: list[tuple[float, float]],
                 probability_override: Any = None) -> tuple[float, float]:
     if position in {"GK", "GKP"}:
         return 0.0, 0.0
     if position not in DC_THRESHOLDS:
         raise ValueError(f"Unknown FPL position {position}")
-    if minutes_pmf and all(minutes == 0 for minutes, weight in minutes_pmf if weight > 0):
-        if not math.isclose(sum(weight for _, weight in minutes_pmf), 1.0, abs_tol=1e-6):
-            raise ValueError("Minutes distribution does not sum to one")
-        return 0.0, 0.0
-    # A missing rate is unknown, even if pandas would otherwise sum it as zero.
-    try:
-        rate = number(rate90, "defensive-contribution rate")
-    except ValueError:
-        return math.nan, math.nan
-    expected = probability = appearance = total_mass = 0.0
-    for minutes, weight in minutes_pmf:
-        minutes = number(minutes, "PMF minutes")
-        weight = number(weight, "PMF weight")
-        if minutes > 90 + 1e-8 or weight > 1 + 1e-8:
-            raise ValueError("Invalid minutes distribution")
-        minutes, weight = min(90.0, minutes), min(1.0, weight)
-        total_mass += weight
-        mean = rate * minutes / 90
-        expected += weight * mean
-        if minutes > 0:
-            appearance += weight
-            probability += weight * poisson_tail(mean, DC_THRESHOLDS[position])
-    if not math.isclose(total_mass, 1.0, abs_tol=1e-6):
+    # The vendored MY-FPL-DATA kernel (99bbd547, player_math/defcon_dispersion.py)
+    # supports calibrated dispersion. Keep alpha zero without settled calibration
+    # data. Its survival function preserves very small non-zero probabilities.
+    from day1_math.player_math.defcon_dispersion import defcon_probability
+    rows = [(number(m, "PMF minutes"), number(w, "PMF weight")) for m, w in minutes_pmf]
+    if any(m > 90 or w > 1 for m, w in rows):
+        raise ValueError("Invalid minutes distribution")
+    if abs(math.fsum(w for _, w in rows) - 1) > 1e-9:
         raise ValueError("Minutes distribution does not sum to one")
+    appearance = math.fsum(w for m, w in rows if m > 0)
     if probability_override is not None:
         probability = number(probability_override, "DEFCON probability override")
         if probability > appearance + 1e-8:
             raise ValueError("DEFCON award probability exceeds appearance probability")
+    if appearance == 0:
+        return 0.0, 0.0
+    try:
+        rate = number(rate90, "defensive-contribution rate")
+    except ValueError:
+        return math.nan, math.nan
+    expected = rate * math.fsum(m * w for m, w in rows) / 90
+    if probability_override is None:
+        probability = defcon_probability(rate, 0.0, DC_THRESHOLDS[position], rows)
     return expected, min(appearance, probability)
 
 
@@ -213,6 +199,16 @@ def _unfinished_prior_fixtures(
     )
 
 
+def _pending_review_fixtures(fixtures, next_gw, score_locked):
+    """Track unfinished previous-round fixtures, including those yet to kick off."""
+    return [
+        row for row in fixtures
+        if row.get("event") is not None
+        and (int(row["event"]) == next_gw - 1 or (int(row["event"]) < next_gw and row.get("started")))
+        and not _fixture_verified_final(row, score_locked)
+    ]
+
+
 def _describe_fixture_status(fixture: dict[str, Any], bootstrap: dict[str, Any]) -> str:
     teams = {int(row["id"]): str(row.get("name") or f"Team {row['id']}") for row in bootstrap.get("teams", [])}
 
@@ -236,7 +232,7 @@ def _describe_fixtures(fixtures: list[dict[str, Any]], bootstrap: dict[str, Any]
     return "; ".join(_describe_fixture_status(row, bootstrap) for row in fixtures)
 
 def build_evidence(bootstrap: dict[str, Any], fixtures: list[dict[str, Any]],
-                   live_events: dict[int, dict[str, Any]], cutoff: str) -> dict[str, Any]:
+                   live_events: dict[int, dict[str, Any]], cutoff: str, *, allow_partial: bool = False) -> dict[str, Any]:
     # The notebook uses model-only FDR. Keep official fixture identity and
     # results, but leave the official difficulty fields out of model state.
     fixtures = [{key: value for key, value in row.items() if key not in OFFICIAL_DIFFICULTY_FIELDS}
@@ -253,11 +249,16 @@ def build_evidence(bootstrap: dict[str, Any], fixtures: list[dict[str, Any]],
     score_locked = _score_locked_gameweeks(bootstrap)
     completed = _completed_prior_fixtures(fixtures, next_gw, score_locked)
     unfinished = _unfinished_prior_fixtures(fixtures, next_gw, score_locked)
-    if unfinished:
+    pending = _pending_review_fixtures(fixtures, next_gw, score_locked) if allow_partial else []
+    partial_gws = {int(row["event"]) for row in pending}
+    if unfinished and not allow_partial:
         raise RuntimeError(
             "An earlier Gameweek fixture is not verified final: "
             + _describe_fixtures(unfinished, bootstrap)
         )
+    # FPL's live endpoint gives event aggregates. Exclude incomplete events
+    # from the fitted timeline rather than interpreting missing minutes as zero.
+    completed = [row for row in completed if int(row["event"]) not in partial_gws]
     history_gws = sorted({int(row["event"]) for row in completed})
     if set(history_gws) != set(live_events):
         raise RuntimeError("Official event history does not cover the completed fixture set")
@@ -306,9 +307,9 @@ def build_evidence(bootstrap: dict[str, Any], fixtures: list[dict[str, Any]],
         totals = event_totals[player_id]
         minutes = sum(row["minutes"] for row in totals)
         actions = sum(row["dc"] for row in totals)
-        if not math.isclose(minutes, number(player.get("minutes"), "season minutes"), abs_tol=1e-6):
+        if not partial_gws and not math.isclose(minutes, number(player.get("minutes"), "season minutes"), abs_tol=1e-6):
             raise RuntimeError(f"Player {player_id}: bootstrap/history season minutes conflict")
-        if not math.isclose(actions, number(player.get("defensive_contribution"), "season DC"), abs_tol=1e-6):
+        if not partial_gws and not math.isclose(actions, number(player.get("defensive_contribution"), "season DC"), abs_tol=1e-6):
             raise RuntimeError(f"Player {player_id}: bootstrap/history DC conflict")
         appearances = sum(row["minutes"] > 0 for row in observations[player_id])
         matches = sorted([row for row in completed if team_id in (int(row["team_h"]), int(row["team_a"]))],
@@ -363,6 +364,8 @@ def build_evidence(bootstrap: dict[str, Any], fixtures: list[dict[str, Any]],
     snapshot = {
         "version": VERSION, "cutoff": cutoff, "next_gw": next_gw, "deadline": target["deadline_time"],
         "history_gameweeks": history_gws, "players": output, "teams": teams, "fixtures": fixtures,
+        "review_status": "LIVE/PARTIAL" if partial_gws else "FINAL",
+        "provisional_fixture_ids": sorted(int(row["id"]) for row in pending),
         "event_ids": [int(event["id"]) for event in bootstrap["events"]],
         "source_hash": digest(source_state),
         "source_section_hashes": {name: digest(rows) for name, rows in source_state.items()},
@@ -380,14 +383,9 @@ def capture_evidence(
     poll_interval_seconds: float = EVIDENCE_POLL_INTERVAL_SECONDS,
     max_wait_seconds: float = EVIDENCE_MAX_WAIT_SECONDS,
     expected_target: tuple[int, str] | None = None,
+    allow_partial: bool = False,
 ) -> dict[str, Any]:
-    """
-    Capture consistent official evidence, waiting for started fixtures to be verified final.
-
-    The notebook's initial bootstrap/fixtures can become stale while a match is live.
-    Refresh both official endpoints on every attempt; never bypass the final-statistics
-    guard or build a snapshot from a partially updated Gameweek.
-    """
+    """Freeze a fresh official snapshot; partial production keeps its review separate from training."""
     if data is not None and data.get("api_fallback_used"):
         raise RuntimeError("Day 3 narration requires fresh official data; cached fallback is forbidden")
     if poll_interval_seconds < 0 or max_wait_seconds < 0:
@@ -420,7 +418,7 @@ def capture_evidence(
 
         score_locked = _score_locked_gameweeks(bootstrap)
         unfinished = _unfinished_prior_fixtures(fixtures, current_next_gw, score_locked)
-        if unfinished:
+        if unfinished and not allow_partial:
             elapsed = time.monotonic() - wait_started
             remaining = max_wait_seconds - elapsed
             details = _describe_fixtures(unfinished, bootstrap)
@@ -439,14 +437,23 @@ def capture_evidence(
             continue
 
         completed = _completed_prior_fixtures(fixtures, current_next_gw, score_locked)
-        history_gws = sorted({int(row["event"]) for row in completed})
+        pending = _pending_review_fixtures(fixtures, current_next_gw, score_locked) if allow_partial else []
+        partial_gws = {int(row["event"]) for row in pending}
+        history_gws = {int(row["event"]) for row in completed} - partial_gws
+        review_gw = current_next_gw - 1
+        review_gws = {review_gw} if review_gw in partial_gws else set()
+        endpoint_gws = sorted(history_gws | review_gws)
         with ThreadPoolExecutor(max_workers=6) as executor:
             responses = list(executor.map(
                 lambda gameweek: loader(f"/event/{gameweek}/live/"),
-                history_gws,
+                endpoint_gws,
             ))
-        live_events = dict(zip(history_gws, responses))
-        snapshot = build_evidence(bootstrap, fixtures, live_events, cutoff)
+        live_events = dict(zip(endpoint_gws, responses))
+        if any(not isinstance(payload, dict) or not isinstance(payload.get("elements"), list)
+               or not payload["elements"] for payload in live_events.values()):
+            raise RuntimeError("Official FPL event data was missing or invalid")
+        snapshot = build_evidence(bootstrap, fixtures, {gw: live_events[gw] for gw in history_gws},
+                                  cutoff, allow_partial=allow_partial)
         snapshot["_event_payloads"] = live_events
         snapshot["_bootstrap"] = bootstrap
         if snapshot["next_gw"] != requested_next_gw:
@@ -608,7 +615,22 @@ def assert_snapshot_current(snapshot: dict[str, Any], loader: Callable[[str], An
         raise RuntimeError("Day 3 planning Gameweek or deadline changed; start a new run with current inputs")
     if "video_scope" in snapshot:
         state = scoped_source_state(bootstrap, fixtures, snapshot["video_scope"], snapshot["next_gw"])
-        changes = list(scoped_source_changes(snapshot["video_source_state"], state))
+        before = snapshot["video_source_state"]
+        if snapshot.get("review_status") == "LIVE/PARTIAL":
+            # A sealed, labelled as-of review must not repeatedly restart while
+            # games are live. Keep identity, availability, cost and schedule gates.
+            pending_ids = {str(value) for value in snapshot["provisional_fixture_ids"]}
+            def stable_partial(source):
+                return {
+                    "player": {key: {k: v for k, v in row.items()
+                                     if k not in {"minutes", "defensive_contribution"}}
+                               for key, row in source["player"].items()},
+                    "fixture": {key: {k: v for k, v in row.items()
+                                      if key not in pending_ids or k not in {"team_h_score", "team_a_score"}}
+                                for key, row in source["fixture"].items()},
+                }
+            before, state = stable_partial(before), stable_partial(state)
+        changes = list(scoped_source_changes(before, state))
         if changes:
             raise SourceChanged("Day 3 video evidence changed: " + "; ".join(changes),
                                 (snapshot["next_gw"], snapshot["deadline"]))

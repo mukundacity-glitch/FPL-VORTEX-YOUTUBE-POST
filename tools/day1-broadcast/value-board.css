@@ -1,17 +1,17 @@
 .canvas--value-board {
-  --vb-violet: #430474;
-  --vb-plum: #200137;
+  --vb-violet: #17405a;
+  --vb-plum: #102233;
   --vb-white: #fcfff8;
-  --vb-yellow: #ffeb53;
-  --vb-cyan: #00e8ff;
-  background: #11800a;
+  --vb-yellow: #f4ce81;
+  --vb-cyan: #9ce5e6;
+  background: #14513f;
 }
 .vb-pitch {
   position: absolute; inset: 122px 0 67px; overflow: hidden;
   background:
-    radial-gradient(ellipse at 51% -8%, #91ff118c 0%, transparent 58%),
-    repeating-conic-gradient(from 78deg at 50% -106%, #45dd161f 0deg 3.5deg, #0a640d24 3.5deg 7deg),
-    linear-gradient(108deg, #17ae09, #0a8309 52%, #26c60d);
+    radial-gradient(ellipse at 51% -8%, #69ba9f44 0%, transparent 58%),
+    repeating-conic-gradient(from 78deg at 50% -106%, #69ba9f10 0deg 3.5deg, #163f3424 3.5deg 7deg),
+    linear-gradient(108deg, #236e56, #155540 52%, #296d58);
 }
 .vb-pitch::before {
   content: ''; position: absolute; inset: 0;
@@ -33,23 +33,23 @@
 .vb-position {
   display:flex; align-items:center; gap:8px; width:max-content; margin:0;
   padding:0 20px 0 0; height:56px; border:3px solid var(--vb-white); border-radius:35px;
-  background: linear-gradient(#6908a3 0%, var(--vb-violet) 46%, var(--vb-plum) 100%);
+  background: linear-gradient(#24506b 0%, var(--vb-violet) 46%, var(--vb-plum) 100%);
   box-shadow:0 6px 8px #08230670; color:var(--vb-white); text-transform:uppercase;
   font-size:30px; font-weight:900; letter-spacing:-.8px; white-space:nowrap;
 }
 .vb-position span {
   width:71px; height:71px; display:grid; place-items:center; margin-left:-5px; border-radius:50%;
-  background:linear-gradient(#520787,#19002f); border:3px solid var(--vb-white);
+  background:linear-gradient(#24506b,#102233); border:3px solid var(--vb-white);
 }
 .vb-position svg { width:44px; height:44px; stroke:var(--vb-white); stroke-width:2; stroke-linejoin:round; fill:none; }
 .vb-position b { color:var(--vb-yellow); }
 .vb-player { position:relative; flex:0 0 249px; height:211px; isolation:isolate; }
 .vb-card-outline {
   position:absolute; inset:55px 0 0; border:3px solid var(--vb-white); border-radius:20px;
-  background:linear-gradient(145deg,#19c70b61,#08710914);
+  background:linear-gradient(145deg,#76bc9a61,#12564a14);
   box-shadow:0 6px 9px #06420f82;
 }
-.vb-player--active .vb-card-outline { border-color:var(--vb-yellow); box-shadow:0 0 12px #ffed55a0; }
+.vb-player--active .vb-card-outline { border-color:var(--vb-yellow); box-shadow:0 0 12px #dfbe7760; }
 .vb-photo { position:absolute; inset:0 15px 72px 10px; overflow:hidden; }
 .vb-photo img { position:absolute; bottom:-22px; left:50%; transform:translateX(-50%); width:205px; height:172px; object-fit:contain; object-position:center bottom; }
 .vb-crest { position:absolute; top:38px; right:13px; width:69px; height:69px; object-fit:contain; filter:drop-shadow(0 2px 2px #10250d80); }
@@ -57,7 +57,7 @@
 .vb-name { display:flex; justify-content:center; align-items:center; height:36px; color:#14112b; font-weight:900; line-height:1; white-space:nowrap; }
 .vb-player-info {
   display:flex; align-items:center; justify-content:center; height:35px; gap:10px;
-  border-radius:10px; background:linear-gradient(#57058a,#2b0346);
+  border-radius:10px; background:linear-gradient(#204159,#102233);
   color:var(--vb-white); font-size:23px; font-weight:850; letter-spacing:-.5px; font-variant-numeric:tabular-nums;
 }
 .vb-player-info b { padding-left:10px; border-left:2px solid #e4c6ec; color:var(--vb-cyan); }
@@ -143,10 +143,65 @@
 }
 .vb-trend-track i {
   position:absolute; left:0; right:0; display:block; width:100%;
-  min-height:3px; border-radius:3px;
+  min-height:0; border-radius:3px;
   background:linear-gradient(180deg,#ffe86d 0%,#48d8f0 100%);
   box-shadow:0 0 12px #48d8f044;
 }
 .vb-trend-item b { font-size:20px; line-height:1; }
 .vb-trend-item small { color:#b9d2f5; font-size:15px; line-height:1; }
 .vb-no-trend { margin:0; color:#b9d2f5; font-size:18px; }
+
+/* Match the Gameweek Review spotlight's navy/gold header, portrait/stats
+   split and fixture tiles. Keep Value Board forecasts explicitly separate. */
+.vb-hero{inset:12px 24px 14px;display:grid;grid-template-columns:minmax(0,1.51fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:stretch;gap:22px;padding:24px;background:#081827;border:1px solid #39566a;border-radius:18px;box-shadow:0 12px 32px #06111b99}
+.vb-review-card{position:relative;isolation:isolate;min-width:0;min-height:0;display:grid;grid-template-rows:94px 80px minmax(0,1fr) 112px;gap:10px;padding:12px;background:radial-gradient(ellipse at 82% 48%,#26536a,#12283c 48%);border-radius:14px;overflow:hidden}
+.vb-hero-title{width:100%;background:#102233;color:#faf7ee;border-left:6px solid #dfbe77;padding:8px 14px;gap:14px;z-index:1}
+.vb-hero-title img{width:66px;height:66px}
+.vb-hero-title h2{color:#faf7ee;white-space:normal;overflow-wrap:anywhere;line-height:1.02;text-transform:uppercase;text-overflow:clip}
+.vb-review-meta{display:flex;flex-direction:column;justify-content:center;gap:5px;padding:8px 12px;background:#102233;color:#c3dce3;font-size:26px;line-height:1.1;z-index:1}
+.vb-review-meta span{color:#84e5d3;font-size:24px}
+.vb-review-metrics{width:60%;align-self:stretch;min-height:0;z-index:1}
+.vb-review-metrics dl{height:100%;display:grid;grid-auto-rows:1fr;margin:0}
+.vb-review-metrics dl div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;border-bottom:1px solid #39566a;padding:8px 12px;font-size:30px;line-height:1.08;color:#c1d5d8}
+.vb-review-metrics dt{overflow-wrap:anywhere}
+.vb-review-metrics dd{margin:0;font-weight:800;font-size:36px;color:#faf7ee;font-variant-numeric:tabular-nums;white-space:nowrap}
+.vb-hero-photo{z-index:0;right:1%;bottom:15%;width:39%;height:57%;object-position:center bottom}
+.vb-hero-fixtures{z-index:1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.vb-hero-fixtures li{font-size:25px;border-radius:5px;min-width:0;display:grid;grid-template-rows:1fr auto}
+.vb-hero-fixtures span{display:grid;place-items:center;padding:6px 2px}
+.vb-hero-fixtures small{font-size:21px;padding:6px 2px;background:#102233;color:#c3dce3}
+.vb-hero-fixtures li[data-fdr='1']{background:#257d5a;color:#fff}
+.vb-hero-fixtures li[data-fdr='2']{background:#87dfbd;color:#10221c}
+.vb-hero-fixtures li[data-fdr='3']{background:#e4e6de;color:#111820}
+.vb-hero-fixtures li[data-fdr='4']{background:#ad3856;color:#fff}
+.vb-hero-fixtures li[data-fdr='5']{background:#731f41;color:#fff}
+.vb-hero-stats{width:100%;min-height:0;display:flex;flex-direction:column;background:#132a40;padding:18px;border-radius:14px}
+.vb-hero-price{padding:12px 0;gap:10px 18px;font-size:30px;color:#f4ce81}
+.vb-hero-quality{font-size:20px;padding:12px 0;gap:8px;border-color:#39566a}
+.vb-hero-quality span{border-color:#39566a}
+.vb-hero-trends{display:grid;grid-template-columns:1fr;grid-template-rows:repeat(2,minmax(0,1fr));gap:16px;flex:1;min-height:0;padding:16px 0 0;border:0}
+.vb-trend-group{display:flex;flex-direction:column;min-height:0;background:#102233;border-radius:10px;padding:12px}
+.vb-trend-group>strong{font-size:24px;letter-spacing:.05em;color:#f4ce81}
+.vb-trend-bars{height:auto;flex:1;min-height:0;align-items:flex-end;justify-content:space-around}
+.vb-trend-track{max-width:46px}
+.vb-trend-item b{font-size:25px}
+.vb-trend-item small{font-size:20px}
+.vb-pitch{background:radial-gradient(ellipse at 50% 10%,#397d66,#174e40 72%)}
+.vb-pitch::before{opacity:.25}
+
+.vb-hero-price{justify-content:space-between;align-items:baseline;color:#c1d5d8;font-size:24px;font-weight:700}
+.vb-hero-price b{color:#f4ce81;font-size:48px;line-height:1}
+.vb-trend-item{height:100%;min-height:0}
+.vb-trend-track{height:auto;flex:1;min-height:42px}
+.vb-trend-track::after{top:50%}
+.vb-trend-track i{background:linear-gradient(180deg,#f4ce81,#4fa9b8);box-shadow:none}
+.vb-trend-group>strong{margin-bottom:10px}
+
+.vb-hero{grid-template-columns:minmax(0,1.04fr) minmax(0,1fr)}
+.vb-hero .vxh-readout{font-size:27px;margin-top:10px}
+.vb-hero .vb-trend-item b{font-size:28px}
+.vb-hero .vb-trend-item small{font-size:23px}
+.vb-hero .vb-trend-track i{background:linear-gradient(180deg,#a1efe3,#388e9d)}
+.vb-hero .vb-trend-group:nth-child(2) .vb-trend-track i{background:linear-gradient(180deg,#fae0a0,#ac8542)}
+@font-face{font-family:ReviewInter;src:url('../../vortex/scene3_assets/Inter.ttf') format('truetype');font-weight:100 900;font-display:swap}
+@font-face{font-family:ReviewDisplay;src:url('../../day3/assets/fonts/BarlowCondensed-Bold.ttf') format('truetype');font-weight:700 900;font-display:swap}

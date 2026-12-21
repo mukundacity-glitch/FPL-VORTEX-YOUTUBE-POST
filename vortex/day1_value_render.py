@@ -66,7 +66,7 @@ def _speaking_name(player):
     return re.sub(r"^[A-Za-z]\.\s*", "", player["name"].strip())
 
 
-SCENE_LIMIT_SECONDS = 120
+SCENE_LIMIT_SECONDS = 180
 
 
 def narration_parts(board, *, compact=False):
@@ -87,6 +87,10 @@ def narration_parts(board, *, compact=False):
         f"the starting eleven and captain are forecast at {horizon_total:.1f} points, "
         f"or {average_week:.1f} a week. Treat that as a research estimate, not a promise."
     )]
+    if compact:
+        parts = [(None, f"Gameweek {gameweek}. This squad costs {price(board['totalCost'])}. "
+                  f"Our {horizon}-week estimate is {horizon_total:.1f} points including captaincy, "
+                  f"or {average_week:.1f} per week.")]
     changes = board.get("selectionChanges", {})
     removed, added = changes.get("omitted", []), changes.get("added", [])
     if removed and added and board.get("preferredCost", 0) and board["preferredCost"] > board["budget"]:
@@ -105,10 +109,14 @@ def narration_parts(board, *, compact=False):
             signal = str(player.get("modelSignal") or "LIMITED").upper()
 
             if compact:
-                if position == "GK" and index == 0:
+                if player["id"] == captain["id"]:
+                    vice = next(p for p in starters if p.get("viceCaptain"))
+                    gap = float(f"{points:.1f}") - float(f"{vice['nextGwXpts']:.1f}")
+                    line = f"Captain {name}, {points:.1f} projected points."
+                    if round(gap, 1) > 0:
+                        line += f" That’s {gap:.1f} ahead of {_speaking_name(vice)}."
+                elif position == "GK" and index == 0:
                     line = f"{name} starts in goal, at {points:.1f} projected points."
-                elif player["id"] == captain["id"]:
-                    line = f"{name} leads the starting eleven's forecast at {points:.1f} points."
                 else:
                     line = f"{name} projects at {points:.1f} points."
             elif player["id"] == captain["id"]:
@@ -149,6 +157,9 @@ def narration_parts(board, *, compact=False):
                     f"{round(float(expected_minutes))} minutes modelled."
                 )
             parts.append((player["id"], line))
+    if compact:
+        parts.append((None, "Check late team news before the deadline."))
+        return parts
     parts.append((
         None,
         f"The available {horizon}-Gameweek outlook is built from official prices, availability, "
@@ -157,16 +168,198 @@ def narration_parts(board, *, compact=False):
     ))
     return parts
 
+def rewritten_value_narration(board):
+    """The user’s five-part Value Board read, using its actual squad and forecast."""
+    from .day1_brief import deadline_copy
+
+    try:
+        horizon = int(board["forecastHorizonWeeks"])
+        total = float(board["fiveGwXpts"])
+        cost, bank = (float(board[k]) for k in ("totalCost", "bank"))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("Missing Value Board cost, bank or projection evidence") from exc
+    if horizon < 1 or not all(math.isfinite(v) and v >= 0 for v in (total, cost, bank)):
+        raise ValueError("Invalid Value Board budget or projection evidence")
+    starters = board["starters"]
+    captain = next(p for p in starters if p.get("captain"))
+    vice = next(p for p in starters if p.get("viceCaptain"))
+    cap_points, vice_points = (float(f"{float(p['nextGwXpts']):.1f}") for p in (captain, vice))
+    margin = cap_points - vice_points
+    parts = [(None,
+        f"This is the Value Board squad for Gameweek {board['nextGameweek']}. "
+        f"Cost: {cost:.1f} million pounds. Budget remaining: {bank:.1f} million pounds. "
+        f"Our {horizon}-week projection: {total:.1f} points, captaincy included. "
+        f"That is {total/horizon:.1f} points per week.")]
+    cap = f"The armband goes to {_speaking_name(captain)}. {cap_points:.1f} projected points"
+    if margin > .001:
+        cap += f", just {margin:.1f} ahead of {_speaking_name(vice)}. That's the strongest projection in the starting eleven."
+    elif abs(margin) <= .001:
+        cap += f", level with {_speaking_name(vice)} on the rounded forecast."
+    else:
+        cap += ". That's the board's captaincy recommendation, not a guarantee."
+    parts.append((captain["id"], cap))
+
+    players = [*starters,*board["bench"]]
+    for position, heading in (("GK","In goal"),("DEF","Defence"),("MID","Midfield"),("FWD","Forwards")):
+        pool = [p for p in players if p["position"] == position]
+        for order,p in enumerate(pool):
+            prefix = ("Reserve goalkeeper: " if position == "GK" and order == 1 else
+                      f"{heading}: " if order == 0 else "")
+            parts.append((p["id"], f"{prefix}{_speaking_name(p)}, {float(p['nextGwXpts']):.1f} projected points."))
+        if position == "DEF":
+            values = [p for p in pool if float(p["price"]) > 0]
+            if values:
+                best = max(values,key=lambda p:float(p["nextGwXpts"])/float(p["price"]))
+                ppm = float(best["nextGwXpts"])/float(best["price"])
+                parts.append((None,f"The best-value defender on this board is {_speaking_name(best)}, at {ppm:.2f} projected points per million next gameweek."))
+        if position in {"MID","FWD"} and pool:
+            best = max(pool,key=lambda p:float(p["nextGwXpts"]))
+            parts.append((None,f"{_speaking_name(best)} leads this group on next-gameweek projected points."
+                          if sum(round(float(p["nextGwXpts"]),1)==round(float(best["nextGwXpts"]),1) for p in pool) == 1
+                          else "There is no clear leader in this group on the rounded projections."))
+    _, deadline = deadline_copy(board.get("deadlineUTC"))
+    close = ("The biggest edge in this squad is balancing the next deadline with the longer fixture run. "
+             "Projections are forecasts, not guaranteed returns. Check late team news before the deadline"
+             + (f": {deadline}." if deadline else "."))
+    close += (f" That is the Value Board squad for Gameweek {board['nextGameweek']}. "
+              "The one move I would put above all others: wait for the final team news before committing a transfer. "
+              "If this helped, hit like and leave your take in the comments.")
+    close += " Follow Fantasy Premier League Vortex and turn on notifications"
+    following = board["nextGameweek"] + 1
+    if following <= 38:
+        close += f", so you don't miss Gameweek {following}."
+        close += " Next week, we break down who to buy, who to sell and who to hold, with the numbers behind every call."
+    else:
+        close += ", so you don't miss the next episode."
+    close += " Good luck at the deadline, and see you next gameweek."
+    parts.append((None, close))
+    return parts
+
+
+def compact_value_narration(board):
+    """Keep all 15 spoken picks and their cues, with less connective copy."""
+    from .day1_brief import deadline_copy
+
+    starters = board["starters"]
+    bench = board["bench"]
+    captain = next(p for p in starters if p.get("captain"))
+    vice = next(p for p in starters if p.get("viceCaptain"))
+    horizon = int(board["forecastHorizonWeeks"])
+    total = float(board["fiveGwXpts"])
+    parts = [(None,
+        f"Gameweek {board['nextGameweek']} Value Board. "
+        f"Cost: {float(board['totalCost']):.1f} million. Bank: {float(board['bank']):.1f}. "
+        f"Over {horizon} weeks: {total:.1f} projected points with captaincy, "
+        f"{total/horizon:.1f} per week.")]
+    for squad, status in ((starters, ""), (bench, "Bench: ")):
+        for i, p in enumerate(squad):
+            role = "Captain " if p["id"] == captain["id"] else (
+                "Vice captain " if p["id"] == vice["id"] else "")
+            prefix = status if i == 0 else ""
+            parts.append((p["id"], f"{prefix}{role}{_speaking_name(p)}, {float(p['nextGwXpts']):.1f}."))
+    _, deadline = deadline_copy(board.get("deadlineUTC"))
+    close = "Those are projected points, not guaranteed returns. Check late team news"
+    close += f" before the deadline: {deadline}." if deadline else " before the deadline."
+    parts.append((None, close))
+    return parts
+
+
+def player_report_parts(reports):
+    gw = reports["gameweek"]
+    history = (f"from Gameweek one through {reports['throughGameweek']}, "
+               f"covering {reports['fixtureCount']} completed matches")
+    if reports["provisional"]:
+        history += ". The latest numbers are provisional"
+    intros = {
+        "defcon": f"Here are the defensive contribution leaders {history}. "
+                  "Defenders need ten qualifying actions for two FPL points. "
+                  "Midfielders and forwards need twelve.",
+        "xg": "Now the expected goals leaders. This ranks expected goals per ninety, "
+              "with at least five appearances and seventy-five minutes per appearance on average.",
+        "xpts": f"Finally, the top projected scorers for Gameweek {gw}, from our FPL Data forecast.",
+    }
+    for slide in reports["slides"]:
+        key = slide["key"]
+        parts = [(None, intros[key])]
+        for player in slide["players"]:
+            name, value, stats = _speaking_name(player), player["value"], player["details"]
+            if key == "defcon":
+                line = (f"{name} hit the threshold in {stats['defcon_threshold_hits']} "
+                        f"of {stats['matches_played']} appearances. That is {value:.1f} percent.")
+            elif key == "xg":
+                line = (f"{name} recorded {value:.2f} expected goals per ninety, "
+                        f"with {stats['average_minutes']:.0f} minutes per appearance.")
+            else:
+                line = (f"{name} projects at {value:.2f} points, "
+                        f"with {stats['expected_minutes']:.0f} expected minutes.")
+            parts.append((player["id"], line))
+        yield key, parts
+
+
+def value_narration_plan(board, make_parts):
+    parts = make_parts(board)
+    reports = board.get("playerReports")
+    if not reports:
+        return parts, {}
+    parts.pop()
+    boundaries = {}
+    for key, beats in player_report_parts(reports):
+        boundaries[key] = len(parts)
+        parts.extend(beats)
+    parts.append((None, "Those are model estimates. Check late team news before the deadline, "
+                        "and I’ll see you next gameweek."))
+    return parts, boundaries
+
+
+# Allow room for half a second of picture tail, frame rounding and muxing.
+VALUE_BOARD_EXPORT_MARGIN = 1.0
+
+
+async def fit_value_narration(board, work, scene_limit):
+    if not math.isfinite(scene_limit) or scene_limit <= VALUE_BOARD_EXPORT_MARGIN:
+        raise RuntimeError(f"No usable Scene 05 export allowance: {scene_limit:.1f}s")
+    attempts = []
+    for mode, make_parts in (("full", rewritten_value_narration),
+                             ("compact", compact_value_narration)):
+        parts, boundaries = value_narration_plan(board, make_parts)
+        if any(not line.strip() or re.search(r"\(xxx\)|\[MISSING DATA:", line, re.I)
+               for _, line in parts):
+            raise RuntimeError("Unresolved or empty Scene 05 narration")
+        target = work / mode
+        target.mkdir()
+        audio, cues, seconds = await render_voice(parts, target)
+        attempts.append(f"{mode}={seconds:.1f}s")
+        print(f"[SCENE 05] {mode} narration: {seconds:.1f}s; export allowance: {scene_limit:.1f}s")
+        if math.isfinite(seconds) and seconds > 0 and seconds + VALUE_BOARD_EXPORT_MARGIN < scene_limit:
+            if boundaries:
+                for slide in board["playerReports"]["slides"]:
+                    start = boundaries[slide["key"]]
+                    slide["start"] = cues[start]["start"]
+                    slide["cues"] = cues[start + 1:start + 1 + len(slide["players"])]
+            return audio, cues, seconds, mode
+    raise RuntimeError(
+        f"Scene 05 exceeds its {scene_limit:.1f}s export allowance ({', '.join(attempts)})"
+    )
+
+
 async def render_voice(parts, work):
     pieces, times, elapsed = [], [], 0.0
     for index, (player_id, text) in enumerate(parts):
         target = work / f"voice-{index:02d}.mp3"
-        voice = edge_tts.Communicate(text, voice=VOICE, **PROFILE)
-        await voice.save(str(target))
+        from .day1_hero_card import readout_cues
+        voice = edge_tts.Communicate(text, voice=VOICE, boundary="WordBoundary", **PROFILE)
+        words = []
+        with target.open("wb") as stream:
+            async for packet in voice.stream():
+                if packet["type"] == "audio":
+                    stream.write(packet["data"])
+                elif packet["type"] == "WordBoundary":
+                    words.append({"start":elapsed + packet["offset"] / 10_000_000, "text":packet["text"]})
         seconds = duration(target)
         pieces.append(target)
         times.append({"playerId": player_id, "start": round(elapsed, 3),
-                      "end": round(elapsed + seconds, 3), "text": text})
+                      "end": round(elapsed + seconds, 3), "text": text,
+                      "readouts":readout_cues(words, elapsed, elapsed+seconds)})
         elapsed += seconds
     playlist = work / "voices.txt"
     playlist.write_text("".join("file '" + p.as_posix().replace("'", "'\\''") + "'\n" for p in pieces))
@@ -226,7 +419,9 @@ def local_assets(board, root):
         board["leagueLogo"] = "value-assets/league-logo.png"
 
     with requests.Session() as session:
-        for player in [*board["starters"], *board["bench"]]:
+        report_players = [player for slide in board.get("playerReports", {}).get("slides", [])
+                          for player in slide["players"]]
+        for player in [*board["starters"], *board["bench"], *report_players]:
             portrait = root / f"player-{player['id']}.png"
             code = player.get("photoCode")
             base = "https://resources.premierleague.com"
@@ -239,7 +434,7 @@ def local_assets(board, root):
             if player.get("portrait"):
                 sources.append(player["portrait"])
             player["portrait"] = ("/value-assets/" + portrait.name if
-                any(_asset(session, source, portrait) for source in sources) else "")
+                portrait.is_file() or any(_asset(session, source, portrait) for source in sources) else "")
             crest = root / f"club-{player['teamId']}.png"
             player["clubLogo"] = ("/value-assets/" + crest.name if
                 crest.is_file() or _asset(session, player.get("clubLogo"), crest) else "")
@@ -259,7 +454,7 @@ def _check_previous_program(qa, review, board):
         raise RuntimeError("Scene 05 must be inserted before external background music integration")
 
 
-def integrate(output_root, *, remotion_root):
+def integrate(output_root, *, remotion_root, report_directory=None):
     root = Path(output_root)
     data = root / "DATA"
     mp4_dir = root / "MP4"
@@ -267,7 +462,8 @@ def integrate(output_root, *, remotion_root):
     qa_file = data / "final_video_qa.json"
     qa = json.loads(qa_file.read_text())
     review = json.loads((data / "gw_review_package.json").read_text())
-    board = make_live_value_board()
+    board = make_live_value_board(phase10_dir=data / "PHASE10_PLAYER_EXPECTED_POINTS",
+                                  report_directory=report_directory)
     _check_previous_program(qa, review, board)
     originals = sorted(mp4_dir.glob("*COMBINED*.mp4"))
     audios = sorted(mp3_dir.glob("*COMBINED*.mp3"))
@@ -283,22 +479,17 @@ def integrate(output_root, *, remotion_root):
         work = Path(staging)
         public = remotion_root / "public"
         assets = public / "value-assets"
-        parts = narration_parts(board)
-        if any(not line.strip() or re.search(r"\(xxx\)|\[MISSING DATA:", line, re.I)
-               for _, line in parts):
-            raise RuntimeError("Unresolved or empty Scene 05 narration")
-        voice, cues, voice_duration = asyncio.run(render_voice(parts, work))
         scene_limit = min(SCENE_LIMIT_SECONDS, DAY1_MAX_EXPORT_SECONDS - before_seconds)
-        if voice_duration + .55 >= scene_limit:
-            voice, cues, voice_duration = asyncio.run(render_voice(narration_parts(board, compact=True), work))
-        if voice_duration + .55 >= scene_limit:
-            raise RuntimeError(
-                f"Scene 05 exceeds its {scene_limit:.1f}s remaining export allowance"
-            )
+        voice, cues, voice_duration, narration_mode = asyncio.run(
+            fit_value_narration(board, work, scene_limit)
+        )
         local_assets(board, assets)
         shutil.copy2(voice, assets / "scene-5-narration.mp3")
-        board["narrationCues"] = [dict(playerId=c["playerId"], start=c["start"], end=c["end"])
-                                 for c in cues if c["playerId"] is not None]
+        reports = board.get("playerReports", {}).get("slides", [])
+        value_end = reports[0]["start"] if reports else voice_duration
+        board["narrationCues"] = [dict(playerId=c["playerId"], start=c["start"], end=c["end"],
+                                      readouts=c.get("readouts", []))
+                                 for c in cues if c["playerId"] is not None and c["start"] < value_end]
         props = {"board": board,
                  "durationInFrames": int(math.ceil((voice_duration + .5) * fps)), "fps": fps}
         props_path = work / "value-board-props.json"
@@ -317,6 +508,12 @@ def integrate(output_root, *, remotion_root):
         scene_duration = duration(clip)
         run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", "1",
             "-i", clip, "-frames:v", "1", root / "SLIDE" / "scene05_value_board.png")
+        for slide in reports:
+            cue = slide["cues"][0]
+            sample = (cue["start"] + cue["end"]) / 2
+            still = root / "SLIDE" / f"scene05_{slide['key']}.png"
+            run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-ss", str(sample), "-i", clip, "-frames:v", "1", still)
         temporary = mp4_dir / (".five-scene-" + master.name)
         try:
             run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
@@ -360,10 +557,21 @@ def integrate(output_root, *, remotion_root):
             "gw": board["nextGameweek"], "squad": 15, "start_xi": 11,
             "bench": 4, "budget": board["totalCost"],
             "video_seconds": scene_duration, "narration_seconds": voice_duration,
+            "narration_mode": narration_mode,
             "generation_method": board["method"],
             "frame_size": [width, height], "fps": fps, "render_profile": selected.name,
             "sha256": hashlib.sha256(master.read_bytes()).hexdigest(),
         }
+        if reports:
+            edition = board["playerReports"]
+            qa["scene05_verified"]["player_reports"] = {
+                "history": edition["history"], "provisional": edition["provisional"],
+                "completed_fixtures": edition["fixtureCount"],
+                "observation_sha256": edition["archiveSha256"],
+                "forecast_sha256": edition["forecastSha256"],
+                "slides": [{"key": slide["key"], "start_seconds": slide["start"],
+                            "still": f"scene05_{slide['key']}.png"} for slide in reports],
+            }
         write_json(qa_file, qa)
         print(f"[SCENE 05] PASS: GW{board['nextGameweek']}, £{board['totalCost']:.1f}m, 15 players, {measured:.2f}s combined")
         return qa["scene05_verified"]
@@ -373,8 +581,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-root", default="/content/drive/MyDrive/FPL_VORTEX/FIRST VIDEO")
     parser.add_argument("--remotion-root", default="tools/day1-broadcast")
+    parser.add_argument("--player-reports", type=Path)
     args = parser.parse_args()
-    integrate(args.output_root, remotion_root=Path(args.remotion_root).resolve())
+    integrate(args.output_root, remotion_root=Path(args.remotion_root).resolve(),
+              report_directory=args.player_reports)
 
 
 if __name__ == "__main__":

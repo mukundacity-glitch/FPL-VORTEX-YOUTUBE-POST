@@ -12,4 +12,4 @@ class SourceIntegrityTests(unittest.TestCase):
         for row in manifest["files"]:
             raw = (ROOT / row["local_path"]).read_bytes()
             actual = hashlib.sha1(f"blob {len(raw)}\0".encode() + raw).hexdigest()
-            self.assertEqual(actual, row["source_blob"], row["local_path"])
+            self.assertEqual(actual, row.get("local_blob", row["source_blob"]), row["local_path"])

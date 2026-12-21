@@ -4272,7 +4272,7 @@ print(f"✅ Footer data stamp: Updated: {VX_FOOTER_UPDATED_DATE}")
 # ============================================================
 # EDGE-TTS NARRATION PROFILE — SINGLE SOURCE OF TRUTH
 # ============================================================
-from day3.wcfh_delivery import VOICE, PROFILE as WC_FH_BODY, INTRO_PROFILE as WC_FH_INTRO
+from vortex.day1_voice import VOICE, PROFILE as WC_FH_BODY, INTRO_PROFILE as WC_FH_INTRO
 
 MOODS = {
     "intro": dict(WC_FH_INTRO),
@@ -11003,13 +11003,12 @@ def _vx_phase10_set_piece_role(row):
 # ----------------------------------------------------------------
 # PLAYER EVIDENCE FEATURES
 # ----------------------------------------------------------------
-def _vx_phase10_weighted_mean(values, weights):
-    v = np.asarray(values, dtype=float)
-    w = np.asarray(weights, dtype=float)
-    mask = np.isfinite(v) & np.isfinite(w) & (w > 0)
-    if not np.any(mask):
-        return np.nan
-    return float(np.average(v[mask], weights=w[mask]))
+# MY-FPL-DATA original_day1 adapter, vendored with its source manifest.
+from day1_math.adapters import original_day1 as _day1_core
+from day1_math.adapters.original_day1 import (
+    _vx_phase10_weighted_mean, _vx_phase10_expected_floor_poisson,
+    _vx_phase10_prob_ge_poisson, _vx_phase10_return_stats,
+)
 
 
 def _vx_phase10_shrunk_rate(player_frame, numer, position, prior_col):
@@ -11301,24 +11300,6 @@ for _tid, _idx in phase10_player_features.groupby("team_id").groups.items():
 # ----------------------------------------------------------------
 # EXPECTED-POINTS MATH HELPERS
 # ----------------------------------------------------------------
-def _vx_phase10_expected_floor_poisson(mu, divisor, tail=30):
-    mu = float(max(0.0, mu))
-    probs = [math.exp(-mu)]
-    for k in range(1, int(tail) + 1):
-        probs.append(probs[-1] * mu / k)
-    # Remaining tail is negligible for football-count means at chosen support.
-    return float(sum((k // int(divisor)) * probs[k] for k in range(len(probs))))
-
-
-def _vx_phase10_prob_ge_poisson(mu, threshold, tail=40):
-    mu = float(max(0.0, mu))
-    p = math.exp(-mu)
-    cdf = p if threshold > 0 else 0.0
-    for k in range(1, int(threshold)):
-        p = p * mu / k
-        cdf += p
-    return float(np.clip(1.0 - cdf, 0.0, 1.0))
-
 # Basic mathematical self-checks.
 if not math.isclose(_vx_phase10_expected_floor_poisson(0.0, 2), 0.0, abs_tol=1e-12):
     raise RuntimeError("Phase 10 Poisson floor helper self-test failed")
@@ -11331,52 +11312,21 @@ if not (0.0 <= _vx_phase10_prob_ge_poisson(2.0, 3) <= 1.0):
 _prob_idx = fixture_probabilities_model_only.set_index("fixture_id", drop=False)
 _feature_by_team = {int(t): g.copy() for t, g in phase10_player_features.groupby("team_id", sort=False)}
 
+# Group once instead of rescanning the full role table for every simulation.
+_phase10_history = {}
+if not _role.empty:
+    for _code, _rows in _role.groupby(pd.to_numeric(_role["player_code"], errors="coerce"), sort=False):
+        _phase10_history[int(_code)] = list(zip(
+            pd.to_numeric(_rows["minutes_played"], errors="coerce").fillna(0.0),
+            pd.to_numeric(_rows["recency_weight"], errors="coerce").fillna(0.0),
+        ))
+
+
 def _vx_phase10_minutes_distribution(player_code, appearance_probability, sixty_probability, expected_minutes):
-    """Three-state minutes PMF matching current appearance/60+/mean constraints.
-
-    Nonlinear FPL scoring is integrated over this PMF instead of evaluating at
-    mean minutes. Historical minutes set the typical short/long minute locations;
-    current availability/overrides set the probability masses.
-    """
-    app = float(np.clip(appearance_probability, 0.0, 1.0))
-    p60 = float(np.clip(sixty_probability, 0.0, app))
-    target = float(np.clip(expected_minutes, 0.0, 90.0))
-    p_short = max(0.0, app - p60)
-    p_long = p60
-
-    rg = _role.loc[pd.to_numeric(_role.get("player_code", pd.Series(dtype=float)), errors="coerce").eq(int(player_code))].copy() if not _role.empty else pd.DataFrame()
-    short_m, long_m = 30.0, 75.0
-    if not rg.empty:
-        mins_hist = pd.to_numeric(rg.get("minutes_played", 0), errors="coerce").fillna(0.0)
-        ww = pd.to_numeric(rg.get("recency_weight", 1.0), errors="coerce").fillna(0.0)
-        sh = (mins_hist > 0) & (mins_hist < 60)
-        lg = mins_hist >= 60
-        if sh.any():
-            val = _vx_phase10_weighted_mean(mins_hist.loc[sh], ww.loc[sh])
-            if np.isfinite(val): short_m = float(np.clip(val, 1.0, 59.0))
-        if lg.any():
-            val = _vx_phase10_weighted_mean(mins_hist.loc[lg], ww.loc[lg])
-            if np.isfinite(val): long_m = float(np.clip(val, 60.0, 90.0))
-
-    # Reconcile the support values to the current expected-minutes constraint.
-    if p_long > 1e-12:
-        long_m = float((target - p_short * short_m) / p_long)
-        if long_m < 60.0 or long_m > 90.0:
-            long_m = float(np.clip(long_m, 60.0, 90.0))
-            if p_short > 1e-12:
-                short_m = float(np.clip((target - p_long * long_m) / p_short, 1.0, 59.0))
-    elif p_short > 1e-12:
-        short_m = float(np.clip(target / p_short, 1.0, 59.0))
-
-    pmf = []
-    p0 = max(0.0, 1.0 - app)
-    if p0 > 1e-12: pmf.append((0.0, p0))
-    if p_short > 1e-12: pmf.append((short_m, p_short))
-    if p_long > 1e-12: pmf.append((long_m, p_long))
-    total = sum(p for _, p in pmf)
-    if total <= 0:
-        return [(0.0, 1.0)]
-    return [(float(m), float(p / total)) for m, p in pmf]
+    return _day1_core._vx_phase10_minutes_distribution(
+        player_code, appearance_probability, sixty_probability, expected_minutes,
+        _phase10_history.get(int(player_code), []),
+    )
 
 
 PHASE10_FIXTURE_FIELDS = (
@@ -11545,112 +11495,21 @@ if phase10_player_fixture_expected_points.empty:
 # This does NOT replace fixture_expected_points. It adds an explicit return
 # distribution for captaincy/risk analysis while preserving the analytic mean
 # as the canonical xPts forecast.
-PHASE10_RETURN_SIMULATIONS = 1600
-PHASE10_RETURN_SEED = 2627
+PHASE10_RETURN_SIMULATIONS = _day1_core.PHASE10_RETURN_SIMULATIONS
+PHASE10_RETURN_SEED = _day1_core.PHASE10_RETURN_SEED
 PHASE10_RETURN_MODEL = "APPROX_JOINT_EVENT_MONTE_CARLO_V1"
 _phase10_feature_idx = phase10_player_features.set_index("player_id", drop=False)
 _phase10_return_samples = {}
 
-def _vx_phase10_return_stats(samples):
-    a = np.asarray(samples, dtype=float)
-    if a.size == 0 or not np.isfinite(a).any():
-        return {
-            "return_mc_mean": np.nan, "return_mc_std": np.nan,
-            "return_p10": np.nan, "return_p25": np.nan, "return_p50": np.nan,
-            "return_p75": np.nan, "return_p90": np.nan,
-            "prob_10_plus": np.nan, "prob_15_plus": np.nan,
-        }
-    return {
-        "return_mc_mean": float(np.mean(a)),
-        "return_mc_std": float(np.std(a, ddof=0)),
-        "return_p10": float(np.quantile(a, 0.10)),
-        "return_p25": float(np.quantile(a, 0.25)),
-        "return_p50": float(np.quantile(a, 0.50)),
-        "return_p75": float(np.quantile(a, 0.75)),
-        "return_p90": float(np.quantile(a, 0.90)),
-        "prob_10_plus": float(np.mean(a >= 10.0)),
-        "prob_15_plus": float(np.mean(a >= 15.0)),
-    }
-
 def _vx_phase10_simulate_fixture_return(row):
-    pid = int(row["player_id"]); pcode = int(row["player_code"]); fid = int(row["fixture_id"])
+    pid = int(row["player_id"])
     feat = _phase10_feature_idx.loc[pid] if pid in _phase10_feature_idx.index else None
     if isinstance(feat, pd.DataFrame):
         feat = feat.iloc[0]
-    rng = np.random.default_rng(PHASE10_RETURN_SEED + fid * 100003 + pid * 97)
-    n = int(PHASE10_RETURN_SIMULATIONS)
-    app = float(np.clip(row["appearance_probability"], 0.0, 1.0))
-    p60 = float(np.clip(row["sixty_minute_probability"], 0.0, app))
-    em = float(np.clip(row["expected_minutes"], 0.0, 90.0))
-    pmf = _vx_phase10_minutes_distribution(pcode, app, p60, em)
-    mins_vals = np.asarray([m for m, _ in pmf], dtype=float)
-    probs = np.asarray([p for _, p in pmf], dtype=float)
-    probs = probs / probs.sum()
-    mins = rng.choice(mins_vals, size=n, p=probs)
-    played = mins > 0
-    sixty = mins >= 60.0
-    pts = played.astype(float) + sixty.astype(float)
+    return _day1_core._vx_phase10_simulate_fixture_return(
+        row, feat, _phase10_history.get(int(row["player_code"]), []),
+    )
 
-    expected_frac = float(sum((m / 90.0) * p for m, p in pmf))
-    mu_goal = float(row.get("expected_nonpenalty_goals", 0.0) or 0.0) + float(row.get("expected_penalty_goals", 0.0) or 0.0)
-    mu_assist = float(row.get("assist_points", 0.0) or 0.0) / max(PHASE10_ASSIST_POINTS, 1e-9)
-    if expected_frac > 1e-12:
-        goal_rate90 = max(0.0, mu_goal / expected_frac)
-        assist_rate90 = max(0.0, mu_assist / expected_frac)
-        goals = rng.poisson(goal_rate90 * mins / 90.0)
-        assists = rng.poisson(assist_rate90 * mins / 90.0)
-    else:
-        goals = np.zeros(n, dtype=int); assists = np.zeros(n, dtype=int)
-    pos = str(row["position"])
-    pts += goals * PHASE10_GOAL_POINTS.get(pos, 0.0)
-    pts += assists * PHASE10_ASSIST_POINTS
-
-    lam_against = float(row.get("opponent_projected_goals", 0.0) or 0.0)
-    conceded = rng.poisson(np.maximum(0.0, lam_against * mins / 90.0))
-    if PHASE10_CS_POINTS.get(pos, 0.0) > 0:
-        pts += (sixty & (conceded == 0)).astype(float) * PHASE10_CS_POINTS[pos]
-    if pos in {"GK", "DEF"}:
-        pts -= np.floor(conceded / 2.0)
-
-    if feat is not None and pos == "GK":
-        saves90 = float(max(0.0, feat.get("saves_per90", 0.0) or 0.0))
-        saves = rng.poisson(saves90 * mins / 90.0)
-        pts += np.floor(saves / 3.0)
-        psave_rate = float(max(0.0, feat.get("penalty_saves_per_appearance", 0.0) or 0.0))
-        pts += rng.poisson(psave_rate, size=n) * played.astype(int) * PHASE10_PENALTY_SAVE_POINTS
-
-    if feat is not None:
-        # DEFCON and bonus are sampled conditional on appearing. Bonus evidence is
-        # current-regime only; before enough 2026/27 evidence exists its mean is zero,
-        # avoiding contamination from the previous BPS rules.
-        defcon_uncond = float(np.clip(feat.get("defcon_probability", 0.0) or 0.0, 0.0, 1.0))
-        defcon_cond = float(np.clip(defcon_uncond / app, 0.0, 1.0)) if app > 1e-12 else 0.0
-        pts += (rng.random(n) < defcon_cond).astype(float) * played.astype(float) * PHASE10_DEFCON_POINTS
-
-        bonus_uncond = float(np.clip(feat.get("bonus_probability", 0.0) or 0.0, 0.0, 1.0))
-        bonus_cond = float(np.clip(bonus_uncond / app, 0.0, 1.0)) if app > 1e-12 else 0.0
-        bonus_mean_app = float(np.clip(feat.get("bonus_points_per_appearance", 0.0) or 0.0, 0.0, 3.0))
-        bonus_hit = (rng.random(n) < bonus_cond) & played
-        if bonus_cond > 1e-12:
-            award_mean = float(np.clip(bonus_mean_app / bonus_cond, 1.0, 3.0))
-            lo = int(math.floor(award_mean)); hi = int(math.ceil(award_mean))
-            if hi == lo:
-                award = np.full(n, lo, dtype=float)
-            else:
-                award = lo + (rng.random(n) < (award_mean - lo)).astype(float)
-            pts += bonus_hit.astype(float) * award
-
-        # Rare negatives are sampled as count processes conditional on playing.
-        for col, score in (
-            ("yellow_cards_per_appearance", PHASE10_YELLOW_POINTS),
-            ("red_cards_per_appearance", PHASE10_RED_POINTS),
-            ("own_goals_per_appearance", PHASE10_OWN_GOAL_POINTS),
-            ("penalty_misses_per_appearance", PHASE10_PENALTY_MISS_POINTS),
-        ):
-            rate = float(max(0.0, feat.get(col, 0.0) or 0.0))
-            pts += rng.poisson(rate, size=n) * played.astype(int) * float(score)
-
-    return pts.astype(float)
 
 _phase10_dist_rows = []
 for _i, _r in phase10_player_fixture_expected_points.iterrows():
@@ -11793,6 +11652,7 @@ phase10_player_gameweek_expected_points.to_json(PHASE10_GAMEWEEK_PATH, orient="r
 phase10_player_horizon_expected_points.to_json(PHASE10_HORIZON_PATH, orient="records", date_format="iso", indent=2)
 
 PHASE10_SUMMARY = {
+    "fixture_sha256": hashlib.sha256(PHASE10_FIXTURE_PATH.read_bytes()).hexdigest(),
     "phase10_version": PHASE10_VERSION,
     "calculated_at": PHASE10_TIMESTAMP,
     "output_mode": PHASE10_OUTPUT_MODE,
@@ -14616,10 +14476,10 @@ _vx_team_short = {
 _vx_display_gws = list(range(int(NEXT_GW), int(NEXT_GW) + 6))
 
 # ------------------------------------------------------------
-# FPL-FDR ratings for production graphics and speech. The separate Day 1
-# projections still consume their own model probabilities and player estimates.
+# FPL-FDR fixture ratings, projected goals and clean sheets for graphics and speech.
+# The independently validated Day 1 player model remains explicitly separate.
 # Local notebook sessions can retain their legacy FDR when no edition is staged.
-from vortex.day1_fdr import load_fixture_ratings
+from vortex.day1_fdr import load_fixture_ratings, canonical_team_projection
 
 _vx_display_ratings = load_fixture_ratings(
     f"{EPL_SEASON}-{(EPL_SEASON + 1) % 100:02d}",
@@ -14635,6 +14495,7 @@ for _, _vx_fdr in fixture_fdr_model_only.iterrows():
     _vx_gw = int(_vx_fdr["gameweek"])
     if _vx_display_ratings is not None and _vx_gw not in _vx_display_gws:
         continue
+    _vx_brief_fixture = canonical_team_projection(_vx_brief_fixture, _vx_display_ratings)
     for _vx_side, _vx_opp_side, _vx_venue in (("home", "away", "H"), ("away", "home", "A")):
         _vx_team_id = int(_vx_fdr[f"{_vx_side}_team_id"])
         _vx_opponent_id = int(_vx_fdr[f"{_vx_opp_side}_team_id"])
@@ -14736,8 +14597,8 @@ fdr_table = pd.DataFrame(_vx_fdr_rows).sort_values(
     ["average_fdr", "team_short"], ascending=[True, True], na_position="last", kind="stable"
 ).reset_index(drop=True)
 
-# Projected Goals presentation uses the exact same Phase-4 fixture snapshot as FDR.
-# Phase 4 carries the Phase-3 model lambdas unchanged; this audit blocks any drift.
+# Verify the separate research model's Phase-3/4 integrity before selecting the
+# authoritative FPL-FDR edition for presentation.
 _vx_phase3_goal_audit = fixture_goal_expectations_model[
     ["fixture_id", "model_lambda_home", "model_lambda_away"]
 ].copy()
@@ -14764,10 +14625,9 @@ for _vx_side in ("home", "away"):
             f"Projected Goals / FDR lambda drift detected for {_vx_side} fixtures"
         )
 
-_vx_goal_frame = fixture_fdr_model_only.copy()
-# Fix 11: Clean Sheet presentation reads the SAME Phase-4B fixture snapshot as FDR.
-# No separate clean-sheet presentation table or second probability calculation.
-_vx_probability_frame = fixture_fdr_model_only.copy()
+_vx_goal_frame = pd.DataFrame(_vx_brief_fixture_rows)
+# Goals, CS and FDR now share the same verified fixture edition in the presentation.
+_vx_probability_frame = _vx_goal_frame.copy()
 _vx_probability_by_fixture = {
     int(row["fixture_id"]): row for _, row in _vx_probability_frame.iterrows()
 }
@@ -14847,56 +14707,64 @@ goalkeeper_fixture_fdr_df = model_fixture_fdr_df[
     ["fixture_id", "gw", "team_id", "team", "defence_fdr_model"]
 ].rename(columns={"defence_fdr_model": "goalkeeper_fdr_model"})
 
-_vx_player_fixture = globals().get("phase10_player_fixture_expected_points", pd.DataFrame())
-player_fixture_xpts_df = _vx_player_fixture.copy() if isinstance(_vx_player_fixture, pd.DataFrame) else pd.DataFrame()
-if not player_fixture_xpts_df.empty:
-    player_fixture_xpts_df = player_fixture_xpts_df.rename(
-        columns={"gameweek": "gw", "fixture_expected_points": "xpts"}
-    )
+from vortex.day1_master_xpts import load_edition, presentation_frames
+_vx_master_edition = load_edition(data["bootstrap"], fixtures_raw.to_dict(orient="records"), int(NEXT_GW))
+if _vx_master_edition is not None:
+    _vx_player_fixture, player_horizon_xpts_df = presentation_frames(_vx_master_edition)
+    player_fixture_xpts_df = _vx_player_fixture.rename(
+        columns={"gameweek": "gw", "fixture_expected_points": "xpts"})
+    print("✅ Master V3 player analytical xPts and xMins selected for Day 1 research presentation")
+else:
+    _vx_player_fixture = globals().get("phase10_player_fixture_expected_points", pd.DataFrame())
+    player_fixture_xpts_df = _vx_player_fixture.copy() if isinstance(_vx_player_fixture, pd.DataFrame) else pd.DataFrame()
+    if not player_fixture_xpts_df.empty:
+        player_fixture_xpts_df = player_fixture_xpts_df.rename(
+            columns={"gameweek": "gw", "fixture_expected_points": "xpts"}
+        )
 
-_vx_player_horizon = globals().get("phase10_player_horizon_expected_points", pd.DataFrame())
-player_horizon_xpts_df = _vx_player_horizon.copy() if isinstance(_vx_player_horizon, pd.DataFrame) else pd.DataFrame()
-if not player_horizon_xpts_df.empty:
-    player_horizon_xpts_df["next_gw_xpts"] = player_horizon_xpts_df["final_gameweek_xpts"]
-    player_horizon_xpts_df["xpts_3gw"] = player_horizon_xpts_df["next_3_xpts"]
-    player_horizon_xpts_df["xpts_5gw"] = player_horizon_xpts_df["next_5_xpts"]
+    _vx_player_horizon = globals().get("phase10_player_horizon_expected_points", pd.DataFrame())
+    player_horizon_xpts_df = _vx_player_horizon.copy() if isinstance(_vx_player_horizon, pd.DataFrame) else pd.DataFrame()
+    if not player_horizon_xpts_df.empty:
+        player_horizon_xpts_df["next_gw_xpts"] = player_horizon_xpts_df["final_gameweek_xpts"]
+        player_horizon_xpts_df["xpts_3gw"] = player_horizon_xpts_df["next_3_xpts"]
+        player_horizon_xpts_df["xpts_5gw"] = player_horizon_xpts_df["next_5_xpts"]
 
-    _vx_player_gameweek = globals().get("phase10_player_gameweek_expected_points", pd.DataFrame())
-    if isinstance(_vx_player_gameweek, pd.DataFrame) and not _vx_player_gameweek.empty:
-        _vx_next_eight = _vx_player_gameweek.loc[
-            pd.to_numeric(_vx_player_gameweek["gameweek"], errors="coerce").between(
-                int(NEXT_GW), int(NEXT_GW) + 7
+        _vx_player_gameweek = globals().get("phase10_player_gameweek_expected_points", pd.DataFrame())
+        if isinstance(_vx_player_gameweek, pd.DataFrame) and not _vx_player_gameweek.empty:
+            _vx_next_eight = _vx_player_gameweek.loc[
+                pd.to_numeric(_vx_player_gameweek["gameweek"], errors="coerce").between(
+                    int(NEXT_GW), int(NEXT_GW) + 7
+                )
+            ].groupby("player_id", as_index=False)["gameweek_expected_points"].sum(min_count=1)
+            _vx_next_eight = _vx_next_eight.rename(columns={"gameweek_expected_points": "xpts_8gw"})
+            player_horizon_xpts_df = player_horizon_xpts_df.merge(
+                _vx_next_eight, on="player_id", how="left", validate="one_to_one"
             )
-        ].groupby("player_id", as_index=False)["gameweek_expected_points"].sum(min_count=1)
-        _vx_next_eight = _vx_next_eight.rename(columns={"gameweek_expected_points": "xpts_8gw"})
-        player_horizon_xpts_df = player_horizon_xpts_df.merge(
-            _vx_next_eight, on="player_id", how="left", validate="one_to_one"
-        )
-    else:
-        player_horizon_xpts_df["xpts_8gw"] = np.nan
+        else:
+            player_horizon_xpts_df["xpts_8gw"] = np.nan
 
-    if isinstance(_vx_player_fixture, pd.DataFrame) and not _vx_player_fixture.empty:
-        _vx_next = _vx_player_fixture.loc[
-            pd.to_numeric(_vx_player_fixture["gameweek"], errors="coerce").eq(int(NEXT_GW))
-        ].copy()
-        _vx_minutes_rows = []
-        for _vx_player_id, _vx_group in _vx_next.groupby("player_id", sort=False):
-            def _vx_at_least_one(column):
-                probabilities = pd.to_numeric(_vx_group[column], errors="coerce").dropna().clip(0, 1)
-                return float(1.0 - np.prod(1.0 - probabilities)) if len(probabilities) else np.nan
+        if isinstance(_vx_player_fixture, pd.DataFrame) and not _vx_player_fixture.empty:
+            _vx_next = _vx_player_fixture.loc[
+                pd.to_numeric(_vx_player_fixture["gameweek"], errors="coerce").eq(int(NEXT_GW))
+            ].copy()
+            _vx_minutes_rows = []
+            for _vx_player_id, _vx_group in _vx_next.groupby("player_id", sort=False):
+                def _vx_at_least_one(column):
+                    probabilities = pd.to_numeric(_vx_group[column], errors="coerce").dropna().clip(0, 1)
+                    return float(1.0 - np.prod(1.0 - probabilities)) if len(probabilities) else np.nan
 
-            _vx_minutes_rows.append({
-                "player_id": int(_vx_player_id),
-                "p_start_next_gw": _vx_at_least_one("start_probability"),
-                "p_appear_next_gw": _vx_at_least_one("appearance_probability"),
-                "p_60_next_gw": _vx_at_least_one("sixty_minute_probability"),
-                "expected_minutes_next_gw": float(
-                    pd.to_numeric(_vx_group["expected_minutes"], errors="coerce").sum(min_count=1)
-                ),
-            })
-        player_horizon_xpts_df = player_horizon_xpts_df.merge(
-            pd.DataFrame(_vx_minutes_rows), on="player_id", how="left", validate="one_to_one"
-        )
+                _vx_minutes_rows.append({
+                    "player_id": int(_vx_player_id),
+                    "p_start_next_gw": _vx_at_least_one("start_probability"),
+                    "p_appear_next_gw": _vx_at_least_one("appearance_probability"),
+                    "p_60_next_gw": _vx_at_least_one("sixty_minute_probability"),
+                    "expected_minutes_next_gw": float(
+                        pd.to_numeric(_vx_group["expected_minutes"], errors="coerce").sum(min_count=1)
+                    ),
+                })
+            player_horizon_xpts_df = player_horizon_xpts_df.merge(
+                pd.DataFrame(_vx_minutes_rows), on="player_id", how="left", validate="one_to_one"
+            )
 
 
 def _vx_phase11_rows(name):
@@ -14917,6 +14785,11 @@ CURRENT_SQUAD_DECISIONS = {
     "captain_rankings": _vx_phase11_rows("phase11_captain_rankings"),
     "transfer_shortlist": _vx_transfer_rows,
 }
+
+# The master forecast remains research-only; do not mix legacy actionable
+# decisions with the V3 analytical estimates or silently promote a release.
+if _vx_master_edition is not None:
+    CURRENT_SQUAD_DECISIONS = {key: [] for key in CURRENT_SQUAD_DECISIONS}
 
 market_probabilities = {}
 
@@ -14985,7 +14858,7 @@ else:
     # Self-contained approved GW Review pitch template.
     # It consumes only the canonical Python snapshot built earlier.
 
-    EMBEDDED_PITCH_TEMPLATE = '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8" />\n<meta name="viewport" content="width=device-width, initial-scale=1.0" />\n<title>FPL VORTEX — 4K Gameweek Review</title>\n<style>\n  :root{\n    --W:3840px; --H:2160px;\n    --gold:#ffd33f; --gold2:#f6b800; --gold3:#b87900;\n    --ink:#07111e; --ink2:#0d1f31; --ink3:#132a3f;\n    --white:#f7fbff; --muted:#9fb1c3; --lime:#39e05e; --green:#12b94b;\n    --red:#ff5148; --orange:#ff9f26; --cyan:#48d9ff;\n    --panelShadow: 0 26px 70px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.45);\n  }\n  *{box-sizing:border-box}\n  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#02070d;font-family:Inter,Arial,Helvetica,sans-serif;color:var(--white)}\n  body{display:flex;align-items:center;justify-content:center}\n  #scaleShell{width:3840px;height:2160px;transform-origin:center center;position:relative;flex:none}\n  #stage{width:3840px;height:2160px;position:relative;overflow:hidden;background:\n    radial-gradient(circle at 86% 2%,rgba(255,255,255,.82) 0 14px,rgba(182,220,255,.24) 16px 90px,transparent 220px),\n    radial-gradient(circle at 44% 10%,rgba(88,188,255,.20),transparent 20%),\n    linear-gradient(180deg,#071628 0 19%,#0c2234 31%,#153a2c 53%,#06190e 100%);\n  }\n  #stage:before{content:"";position:absolute;inset:0;background:\n    radial-gradient(ellipse at 56% 27%,rgba(124,207,255,.17),transparent 31%),\n    linear-gradient(104deg,transparent 0 9%,rgba(255,255,255,.08) 9.5% 10%,transparent 10.5% 21%,rgba(255,255,255,.06) 21.3% 21.8%,transparent 22.2% 100%);\n    pointer-events:none;mix-blend-mode:screen;opacity:.65}\n  .stadium{position:absolute;left:0;right:0;top:250px;height:900px;overflow:hidden;opacity:.82}\n  .stadium:before{content:"";position:absolute;inset:0;background:\n    repeating-linear-gradient(90deg,rgba(255,255,255,.07) 0 7px,transparent 7px 56px),\n    linear-gradient(180deg,rgba(2,9,18,.25),rgba(9,21,31,.62) 18%,rgba(55,73,83,.22) 48%,rgba(4,9,14,.84) 82%,transparent);\n    clip-path:polygon(0 15%,100% 0,100% 74%,0 88%);filter:blur(2px)}\n  .stadium:after{content:"";position:absolute;left:-5%;right:-5%;bottom:30px;height:245px;background:radial-gradient(ellipse at center,rgba(170,220,255,.2),transparent 60%);filter:blur(30px)}\n  .lights{position:absolute;left:0;right:0;top:0;height:320px;background:\n    radial-gradient(circle at 4% 28%,white 0 8px,#b8e6ff 10px 19px,transparent 48px),\n    radial-gradient(circle at 9% 31%,white 0 8px,#b8e6ff 10px 19px,transparent 48px),\n    radial-gradient(circle at 14% 34%,white 0 8px,#b8e6ff 10px 19px,transparent 48px),\n    radial-gradient(circle at 78% 18%,white 0 8px,#b8e6ff 10px 19px,transparent 48px),\n    radial-gradient(circle at 83% 14%,white 0 8px,#b8e6ff 10px 19px,transparent 48px),\n    radial-gradient(circle at 88% 11%,white 0 8px,#b8e6ff 10px 19px,transparent 48px),\n    radial-gradient(circle at 93% 9%,white 0 8px,#b8e6ff 10px 19px,transparent 48px),\n    radial-gradient(circle at 98% 7%,white 0 8px,#b8e6ff 10px 19px,transparent 48px);opacity:.92}\n\n  /* BRAND */\n  .brand{position:absolute;left:58px;top:46px;width:1185px;height:360px;display:flex;align-items:center;gap:44px;z-index:20}\n  .crestmark{width:288px;height:288px;position:relative;filter:drop-shadow(0 12px 18px rgba(0,0,0,.45))}\n  .crestmark .ring{position:absolute;inset:36px;border:17px solid #fff;border-radius:50%;box-shadow:0 0 28px rgba(255,255,255,.14)}\n  .crestmark .ring:before{content:"";position:absolute;width:92px;height:66px;left:36px;top:82px;border:15px solid #fff;border-left-color:transparent;border-bottom-color:transparent;transform:rotate(-20deg);border-radius:8px}\n  .crestmark .crown{position:absolute;left:58px;top:0;width:170px;height:105px;clip-path:polygon(0 78%,8% 11%,34% 42%,50% 0,67% 42%,91% 11%,100% 78%);background:#fff}\n  .crestmark .ball{position:absolute;left:104px;top:128px;width:78px;height:78px;border:13px solid #fff;border-radius:50%;}\n  .brandText{margin-top:-5px}\n  .brandTop{font-weight:1000;font-size:111px;letter-spacing:-5px;line-height:.85;font-style:italic;text-shadow:0 6px 12px rgba(0,0,0,.55)}\n  .brandMain{font-weight:1000;font-size:148px;letter-spacing:-8px;line-height:.94;font-style:italic;background:linear-gradient(180deg,#fff6a3 0,#ffd84b 33%,#e9a900 76%,#8b5300 100%);-webkit-background-clip:text;color:transparent;text-shadow:0 4px 0 rgba(0,0,0,.08);filter:drop-shadow(0 9px 3px rgba(0,0,0,.55))}\n  .brandSub{font-size:30px;font-weight:900;letter-spacing:8px;color:#d9e6f4;margin-top:12px}\n  .slash{display:inline-block;width:108px;height:13px;background:linear-gradient(90deg,#fff4a6,var(--gold));transform:skewX(-42deg) translateY(-22px);margin-left:9px;box-shadow:0 0 18px rgba(255,210,63,.65)}\n\n  /* LEFT PANELS */\n  .left{position:absolute;left:54px;top:428px;width:1202px;height:1642px;z-index:15;display:flex;flex-direction:column;gap:24px}\n  .panel{position:relative;border-radius:21px;overflow:hidden;background:linear-gradient(180deg,#ffe86f 0,#ffd33e 46%,#efaf13 100%);border:2px solid rgba(255,241,164,.9);box-shadow:var(--panelShadow);color:#09111a}\n  .panel:after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,rgba(255,255,255,.32),transparent 23%,transparent 73%,rgba(122,72,0,.08));pointer-events:none}\n  .panelTitle{height:98px;padding:18px 39px 12px;font-size:52px;font-weight:1000;font-style:italic;letter-spacing:1px;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(90deg,rgba(255,255,255,.47),rgba(255,255,255,.05));border-bottom:5px solid rgba(68,45,0,.65);text-shadow:0 2px 0 rgba(255,255,255,.5)}\n  .panelTitle .smallTitle{font-size:24px;font-style:normal;letter-spacing:3px;padding:9px 16px;background:#091523;color:#fff;border-radius:999px}\n  .reviewPanel{height:474px}\n  .reviewGrid{height:376px;display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;background:rgba(20,20,20,.18)}\n  .metric{padding:22px 24px 16px;background:linear-gradient(180deg,rgba(255,248,177,.45),rgba(255,215,61,.10));display:flex;flex-direction:column;justify-content:center}\n  .metricLabel{font-size:27px;font-weight:900;letter-spacing:.8px;opacity:.76}\n  .metricValue{font-size:61px;font-weight:1000;letter-spacing:-3px;line-height:1.08;margin-top:5px}\n  .metricValue.good{color:#086e2d}.metricValue.bad{color:#9d1616}.metricValue.neutral{color:#131c26}\n  .metricSub{font-size:20px;font-weight:850;margin-top:3px;opacity:.7}\n  .chipsPanel{height:272px}\n  .chipRow{height:174px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:13px 17px 16px}\n  .chip{border-radius:16px;border:2px solid rgba(62,35,0,.18);background:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,231,115,.14));display:flex;flex-direction:column;justify-content:center;align-items:center;position:relative;text-align:center}\n  .chipCode{width:88px;height:61px;border-radius:13px;background:#071522;color:#fff;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:1000;box-shadow:0 5px 12px rgba(0,0,0,.22)}\n  .chipName{font-size:22px;font-weight:1000;margin-top:8px}.chipStatus{font-size:18px;font-weight:900;margin-top:2px;color:#116c31}.chipStatus.used{color:#a11b1b}\n  .chipPlan{position:absolute;right:9px;top:8px;font-size:14px;font-weight:1000;background:rgba(4,18,29,.92);color:#ffe263;padding:5px 7px;border-radius:8px}\n  .fixturesPanel{height:294px}\n  .fixtureRow{height:196px;display:grid;grid-template-columns:repeat(5,1fr);padding:12px 14px 15px;gap:8px}\n  .fx{border-right:2px solid rgba(46,34,4,.26);display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}.fx:last-child{border-right:none}\n  .fxCrest{width:72px;height:72px;object-fit:contain;filter:drop-shadow(0 3px 3px rgba(0,0,0,.25))}.fxCrest.ph{border-radius:50%;background:#111d2c;color:#fff;font-weight:1000;display:flex;align-items:center;justify-content:center;font-size:22px}\n  .fxOpp{font-size:24px;font-weight:1000;margin-top:5px;white-space:nowrap}\n  .benchPanel{height:408px;flex:1}\n  .benchCards{height:calc(100% - 98px);display:grid;grid-template-columns:repeat(4,1fr);gap:15px;padding:14px 17px 17px}\n  .mini{position:relative;border-radius:15px;background:linear-gradient(180deg,#ffe85f,#dca216);border:2px solid rgba(92,55,0,.28);overflow:hidden;padding-top:39px;text-align:center}\n  .miniPos{position:absolute;left:0;right:0;top:5px;font-size:18px;font-weight:1000;letter-spacing:.7px}\n  .miniPhoto{height:128px;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}.miniPhoto img{height:144px;max-width:100%;object-fit:contain;filter:drop-shadow(0 5px 5px rgba(0,0,0,.25))}.miniAvatar{width:98px;height:98px;border-radius:50%;background:linear-gradient(160deg,#15273a,#07111c);display:flex;align-items:center;justify-content:center;color:#fff;font-size:28px;font-weight:1000;margin-bottom:8px}\n  .miniName{height:45px;background:#07131f;color:#fff;font-size:21px;font-weight:1000;display:flex;align-items:center;justify-content:center;padding:0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n  .miniMeta{height:39px;background:#0b1722;color:#fff;font-size:17px;font-weight:850;display:flex;align-items:center;justify-content:center}.miniPts{position:absolute;right:9px;bottom:8px;width:51px;height:37px;border-radius:7px;background:#2ee86c;color:#06120b;font-size:22px;font-weight:1000;display:flex;align-items:center;justify-content:center}\n\n  /* PITCH */\n  .pitchShell{position:absolute;left:1286px;top:105px;width:2512px;height:1978px;z-index:10;filter:drop-shadow(0 30px 40px rgba(0,0,0,.55))}\n  .pitch{position:absolute;inset:0;clip-path:polygon(6.7% 0,91.5% 0,100% 100%,0 100%);background:repeating-linear-gradient(0deg,#11633f 0%,#11633f 14.28%,#16734b 14.28%,#16734b 28.56%);border:7px solid rgba(204,237,219,.60)}\n  .pitch:before{content:"";position:absolute;inset:0;background-image:\n    radial-gradient(circle at 20% 20%,rgba(255,255,255,.09) 0 1px,transparent 1.5px),\n    radial-gradient(circle at 70% 60%,rgba(0,0,0,.07) 0 1px,transparent 1.5px);background-size:12px 12px,15px 15px;opacity:.55}\n  .pitchSvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}\n  .pitchGlow{position:absolute;inset:-20px;clip-path:polygon(6.7% 0,91.5% 0,100% 100%,0 100%);border:16px solid rgba(172,228,255,.26);filter:blur(7px);pointer-events:none}\n  .pitchHeader{position:absolute;top:24px;left:50%;transform:translateX(-50%);z-index:6;background:rgba(4,17,27,.82);border:2px solid rgba(255,221,77,.75);border-radius:18px;padding:10px 26px;display:flex;gap:17px;align-items:center;backdrop-filter:blur(8px);box-shadow:0 10px 24px rgba(0,0,0,.25)}\n  .pitchHeader .gw{font-size:28px;font-weight:1000;color:#ffe45f}.pitchHeader .team{font-size:23px;font-weight:900}.sourceDot{width:12px;height:12px;border-radius:50%;background:#2ee86c;box-shadow:0 0 16px #2ee86c}\n  .players{position:absolute;inset:0;z-index:8}\n  .playerCard{position:absolute;width:300px;height:350px;transform:translate(-50%,-50%);background:linear-gradient(155deg,#07111b 0,#102638 65%,#02070d 100%);border-radius:25px;border:4px solid rgba(236,249,255,.72);box-shadow:0 20px 35px rgba(0,0,0,.58),inset 0 0 0 2px rgba(255,255,255,.08);overflow:hidden}\n  .playerCard.captain{border-color:#ffdf52;box-shadow:0 20px 35px rgba(0,0,0,.58),0 0 25px rgba(255,217,66,.36),inset 0 0 0 2px rgba(255,255,255,.12)}\n  .playerCard.vice{border-color:#9ddcff}\n  .photoZone{position:absolute;left:0;right:0;top:0;height:226px;display:flex;align-items:flex-end;justify-content:center;background:radial-gradient(circle at 50% 42%,rgba(56,97,128,.6),transparent 62%);overflow:hidden}\n  .photoZone img{height:226px;max-width:255px;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 7px 8px rgba(0,0,0,.55))}\n  .avatarFallback{width:165px;height:165px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin-bottom:22px;background:linear-gradient(145deg,#274a65,#07131f);font-size:46px;font-weight:1000;color:#dcecff;border:3px solid rgba(255,255,255,.18)}\n  .teamCrest{position:absolute;right:14px;top:13px;width:72px;height:72px;object-fit:contain;filter:drop-shadow(0 4px 3px rgba(0,0,0,.65))}\n  .badge{position:absolute;left:13px;top:14px;min-width:58px;height:54px;padding:0 10px;border-radius:12px;background:#ffda43;color:#06111a;font-size:28px;font-weight:1000;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(0,0,0,.35)}\n  .badge.vc{background:#b8e8ff}.playerName{position:absolute;left:0;right:0;top:221px;height:58px;background:linear-gradient(180deg,#03070b,#0b1117);border-top:3px solid rgba(230,243,255,.58);border-bottom:3px solid rgba(230,243,255,.58);display:flex;align-items:center;justify-content:center;padding:0 8px;font-size:25px;font-weight:1000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 2px #000}\n  .playerMeta{position:absolute;left:0;right:0;bottom:0;height:69px;background:#07111a;display:flex;align-items:center;padding:0 84px 0 16px;font-size:23px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.points{position:absolute;right:0;bottom:0;width:81px;height:69px;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:1000;color:#04100b;border-left:3px solid rgba(255,255,255,.4)}\n  .points.p0{background:#6f7c87;color:#fff}.points.p1{background:#ef5548;color:#fff}.points.p2{background:#a4ec42}.points.p3{background:#5ee84d}.points.p4{background:#2fdb5b}.points.p5{background:#14be54}.points.p6{background:#06a950;color:#fff}.points.haul{background:linear-gradient(180deg,#ffe96e,#ffb21f);color:#241400}\n  .tinyScore{position:absolute;left:12px;bottom:8px;font-size:13px;font-weight:900;color:#8ca2b5;letter-spacing:1px}\n\n  /* review ribbons on pitch */\n  .analysisRibbon{position:absolute;right:46px;top:44px;width:510px;z-index:11;display:flex;flex-direction:column;gap:12px}\n  .insight{height:82px;border-radius:16px;background:linear-gradient(90deg,rgba(4,16,27,.95),rgba(8,27,42,.88));border:2px solid rgba(255,220,65,.48);box-shadow:0 10px 24px rgba(0,0,0,.28);padding:10px 18px;display:grid;grid-template-columns:134px 1fr;align-items:center;backdrop-filter:blur(7px)}\n  .insightKey{font-size:17px;color:#ffdb55;font-weight:1000;letter-spacing:1.1px}.insightVal{font-size:24px;font-weight:1000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.insightVal.good{color:#5cff80}.insightVal.bad{color:#ff7e72}\n\n  __PL_BUG_CSS__\n  .footer{position:absolute;left:58px;bottom:22px;right:64px;height:47px;display:flex;align-items:center;justify-content:space-between;z-index:30;font-size:24px;font-weight:850;color:#b8c7d4;letter-spacing:1px;text-shadow:0 2px 4px #000}.footer strong{color:#ffe04a}\n  .loading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;border-radius:26px;padding:28px 44px;background:rgba(3,13,23,.93);border:2px solid rgba(255,220,72,.6);font-size:29px;font-weight:900;box-shadow:0 20px 50px rgba(0,0,0,.45)}\n  .hide{display:none!important}\n</style>\n\n<style id="gw-review-v2-ui">\n.panel{background:linear-gradient(180deg,#fff2a6 0%,#ffe37a 48%,#f4c94f 100%) !important;border-color:#fff1b7 !important}\n.panel:after{background:linear-gradient(105deg,rgba(255,255,255,.48),transparent 26%,transparent 76%,rgba(110,65,0,.05)) !important}\n.panelTitle{background:linear-gradient(90deg,rgba(255,255,255,.72),rgba(255,244,177,.30)) !important;border-bottom-color:rgba(69,43,0,.52) !important}\n.metric{background:linear-gradient(180deg,rgba(255,255,255,.48),rgba(255,236,139,.22)) !important}\n.metricLabel{opacity:.92 !important;color:#17202a !important}\n.metricSub{opacity:.88 !important;color:#24303a !important;font-size:22px !important;font-weight:900 !important}\n.chip{background:linear-gradient(180deg,#fff7c7 0%,#ffe98c 100%) !important;border-color:rgba(71,43,0,.22) !important}\n.chipCode{width:96px !important;height:66px !important;border-radius:18px !important;font-size:32px !important;letter-spacing:1px !important;color:#fff !important;border:3px solid rgba(255,255,255,.72) !important;box-shadow:0 7px 16px rgba(0,0,0,.24),inset 0 0 0 2px rgba(255,255,255,.12) !important}\n.chip:nth-child(1) .chipCode{background:linear-gradient(135deg,#4b0e8f,#e61792) !important}\n.chip:nth-child(2) .chipCode{background:linear-gradient(135deg,#00c8ff,#5b2cff) !important}\n.chip:nth-child(3) .chipCode{background:linear-gradient(135deg,#29e56f,#08a7d8) !important}\n.chip:nth-child(4) .chipCode{background:linear-gradient(135deg,#ffd447,#ff4f91) !important;color:#151018 !important}\n.chipName{font-size:23px !important}.chipStatus{font-size:19px !important}\n.pitchHeader{top:30px !important;left:70px !important;right:auto !important;transform:none !important;justify-content:flex-start !important;min-width:710px !important;padding:15px 26px !important;border-radius:15px !important;background:rgba(4,17,27,.90) !important}\n.pitchHeader .gw{font-size:48px !important;line-height:1 !important;font-weight:1000 !important;letter-spacing:1.2px !important;color:#ffe681 !important;text-transform:uppercase !important}\n.pitchHeader .team{font-size:25px !important;font-weight:950 !important;color:#fff !important;text-transform:uppercase !important}\n.sourceDot{width:15px !important;height:15px !important}\n.analysisRibbon{display:none !important}\n.playerCard{width:310px !important;height:350px !important}\n.photoZone{height:210px !important}\n.photoZone img{height:210px !important;max-width:270px !important}\n.teamCrest{width:82px !important;height:82px !important;right:12px !important;top:10px !important}\n.playerName{top:206px !important;height:66px !important;background:linear-gradient(180deg,#fff2a3,#f1c64e) !important;color:#07111a !important;border-top:3px solid rgba(255,255,255,.88) !important;border-bottom:3px solid rgba(91,58,0,.32) !important;font-size:30px !important;font-weight:1000 !important;text-shadow:none !important;padding:0 10px !important}\n.playerMeta{height:78px !important;background:linear-gradient(180deg,#fff8cf,#f6df8c) !important;color:#101922 !important;padding:0 102px 0 17px !important;font-size:27px !important;font-weight:1000 !important;letter-spacing:.2px !important}\n.tinyScore{left:17px !important;bottom:7px !important;font-size:16px !important;color:#3b4650 !important;font-weight:1000 !important}\n.points{width:96px !important;height:78px !important;font-size:43px !important;font-weight:1000 !important;border-left:3px solid rgba(55,37,0,.25) !important}\n.mini{background:linear-gradient(180deg,#fff2a6,#f2c84e) !important}\n.miniName{background:#fff0a4 !important;color:#101820 !important;font-size:23px !important;font-weight:1000 !important;border-top:2px solid rgba(86,55,0,.22) !important}\n.miniMeta{background:#fff8ce !important;color:#202b34 !important;font-size:19px !important;font-weight:950 !important}\n.miniPts{font-size:24px !important}\n</style>\n\n<style id="vortex-gw-review-final-polish">\n.brand.brandImage{left:58px!important;top:42px!important;width:1185px!important;height:345px!important;display:flex!important;align-items:center!important;justify-content:flex-start!important}\n.brand.brandImage .vortex-logo{display:block!important;width:auto!important;max-width:1120px!important;height:auto!important;max-height:320px!important;object-fit:contain!important;object-position:left center!important;filter:drop-shadow(0 12px 18px rgba(0,0,0,.42))!important}\n.brand.brandImage .logo-fallback,.brand.brandImage .text-logo{font-size:118px!important;font-weight:1000!important;color:#fff!important}\n#reviewMode{display:none!important}\n.pitchHeader{top:30px!important;left:190px!important;right:auto!important;transform:none!important;min-width:0!important;width:auto!important;max-width:1180px!important;padding:15px 28px!important;justify-content:flex-start!important}\n.pitchHeader .gw{font-size:50px!important;line-height:1!important;font-weight:1000!important;letter-spacing:1.2px!important;white-space:nowrap!important}\n.pitchHeader .team{font-size:27px!important;font-weight:1000!important;white-space:nowrap!important}\n.chipRow{height:174px!important;grid-template-columns:repeat(4,1fr)!important;gap:12px!important;padding:10px 17px 13px!important}\n.chip{border-radius:16px!important;padding:6px 8px 8px!important;justify-content:center!important;background:linear-gradient(180deg,#fff8c8 0%,#f7dd80 100%)!important;border:2px solid rgba(69,43,0,.18)!important}\n.chipPlan{display:none!important}\n.chipIcon{width:58px!important;height:58px!important;object-fit:contain!important;display:block!important;margin:0 auto 2px!important;filter:brightness(.48) saturate(.92) contrast(1.15)!important}\n.chipName{font-size:23px!important;line-height:1.05!important;font-weight:1000!important;margin:1px 0 5px!important;color:#101722!important;text-transform:uppercase!important;white-space:nowrap!important}\n.chipStatus{width:92%!important;min-height:34px!important;padding:5px 8px!important;margin:0 auto!important;border-radius:7px!important;display:flex!important;align-items:center!important;justify-content:center!important;font-size:20px!important;line-height:1!important;font-weight:1000!important;letter-spacing:.7px!important;text-transform:uppercase!important;border:2px solid rgba(0,0,0,.22)!important}\n.chipStatus.available{background:#49e675!important;color:#07130b!important}\n.chipStatus.used{background:#e7353d!important;color:#fff!important;border-color:#a70d14!important}\n.benchCards{height:calc(100% - 98px)!important;gap:14px!important;padding:12px 17px 15px!important}\n.mini{padding-top:28px!important;background:linear-gradient(180deg,#fff4b0 0%,#f1ce62 100%)!important;border-radius:18px!important;overflow:hidden!important}\n.miniPos{top:4px!important;font-size:18px!important;line-height:1.05!important}\n.miniPhoto{height:188px!important;display:flex!important;align-items:flex-end!important;justify-content:center!important;overflow:hidden!important;padding-top:10px!important}\n.miniPhoto img{height:172px!important;max-width:94%!important;object-fit:contain!important;object-position:center bottom!important;filter:drop-shadow(0 6px 6px rgba(0,0,0,.28))!important}\n.miniAvatar{width:142px!important;height:142px!important;font-size:40px!important;margin-bottom:7px!important}\n.miniName{height:62px!important;background:linear-gradient(180deg,#fff2a3,#f1c64e)!important;color:#07111a!important;font-size:30px!important;line-height:1!important;font-weight:1000!important;padding:0 8px!important;border-top:3px solid rgba(255,255,255,.85)!important;border-bottom:3px solid rgba(91,58,0,.28)!important}\n.miniMeta{height:72px!important;background:linear-gradient(180deg,#fff8cf,#f6df8c)!important;color:#101922!important;font-size:27px!important;line-height:1!important;font-weight:1000!important;padding:0 88px 0 10px!important;justify-content:flex-start!important}\n.miniPts{right:0!important;bottom:0!important;width:80px!important;height:72px!important;border-radius:0!important;font-size:40px!important;font-weight:1000!important;border-left:3px solid rgba(55,37,0,.25)!important}\n.miniPts.p0{background:#6f7c87!important;color:#fff!important}.miniPts.p1{background:#ef5548!important;color:#fff!important}.miniPts.p2{background:#a4ec42!important;color:#07120b!important}.miniPts.p3{background:#5ee84d!important;color:#07120b!important}.miniPts.p4{background:#2fdb5b!important;color:#07120b!important}.miniPts.p5{background:#14be54!important;color:#07120b!important}.miniPts.p6{background:#06a950!important;color:#fff!important}.miniPts.haul{background:linear-gradient(180deg,#ffe96e,#ffb21f)!important;color:#241400!important}\n</style>\n\n\n<style id="gw-review-v3-final-request">\n/* Left data stack slightly higher for clean footer clearance */\n.left{top:398px!important;}\n\n/* Review metric typography: black, larger, fully opaque; GW points red */\n.metric{padding:19px 24px 14px!important;}\n.metricLabel{font-size:32px!important;line-height:1!important;font-weight:1000!important;color:#070b0f!important;opacity:1!important;letter-spacing:.5px!important;}\n.metricValue{font-size:68px!important;line-height:1!important;font-weight:1000!important;color:#070b0f!important;opacity:1!important;margin-top:8px!important;}\n.metricValue.good,.metricValue.bad,.metricValue.neutral{color:#070b0f!important;}\n#gwPoints{color:#d71920!important;}\n.metricSub{font-size:25px!important;line-height:1.05!important;font-weight:1000!important;color:#070b0f!important;opacity:1!important;margin-top:8px!important;}\n\n/* Chips: actual reference symbols, enlarged to fit the card, all dark blue */\n.chipRow{height:174px!important;gap:12px!important;padding:7px 17px 10px!important;}\n.chip{padding:3px 7px 7px!important;justify-content:center!important;overflow:hidden!important;}\n.chipIcon{width:82px!important;height:82px!important;max-width:82px!important;max-height:82px!important;object-fit:contain!important;margin:-2px auto 0!important;filter:none!important;}\n.chipName{font-size:22px!important;line-height:1!important;margin:-3px 0 5px!important;color:#071522!important;font-weight:1000!important;}\n.chipStatus{min-height:33px!important;height:33px!important;font-size:19px!important;line-height:1!important;padding:4px 7px!important;}\n\n/* Bench cards: team crest by player\'s head/right, no overlap */\n.miniPhoto{position:relative!important;height:188px!important;padding-top:10px!important;overflow:hidden!important;}\n.miniPlayerImg{height:172px!important;max-width:88%!important;object-fit:contain!important;object-position:center bottom!important;}\n.miniCrest{position:absolute!important;right:8px!important;top:14px!important;width:55px!important;height:55px!important;object-fit:contain!important;z-index:8!important;padding:4px!important;border-radius:50%!important;background:rgba(255,250,218,.92)!important;border:2px solid rgba(7,21,34,.24)!important;box-shadow:0 4px 10px rgba(0,0,0,.24)!important;}\n.miniName{font-size:30px!important;font-weight:1000!important;}\n.miniMeta{font-size:27px!important;font-weight:1000!important;}\n.miniPts{font-size:40px!important;font-weight:1000!important;}\n\n/* Footer social strip: large, centered, clear */\n.footer{left:58px!important;right:58px!important;bottom:10px!important;height:66px!important;font-size:24px!important;font-weight:950!important;color:#eef6ff!important;letter-spacing:.5px!important;text-shadow:0 2px 4px #000!important;display:flex!important;align-items:center!important;justify-content:space-between!important;z-index:50!important;}\n.footerLeft{white-space:nowrap!important;}\n.footerRight{white-space:nowrap!important;font-size:22px!important;color:#cbd8e5!important;}\n.footerSocial{position:absolute!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;display:flex!important;align-items:center!important;justify-content:center!important;gap:32px!important;white-space:nowrap!important;font-size:29px!important;font-weight:1000!important;color:#ffffff!important;letter-spacing:.5px!important;}\n.socialPair{display:inline-flex!important;align-items:center!important;gap:10px!important;}\n.ytIcon{width:48px!important;height:34px!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))!important;}\n.ytIcon svg{width:48px!important;height:34px!important;display:block!important;}\n.xIcon{width:38px!important;height:38px!important;border-radius:9px!important;background:#020406!important;color:#ffffff!important;border:2px solid rgba(255,255,255,.88)!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;font-size:27px!important;line-height:1!important;font-family:Arial,Helvetica,sans-serif!important;font-weight:1000!important;box-shadow:0 2px 4px rgba(0,0,0,.5)!important;}\n</style>\n\n</head>\n<body>\n<div id="scaleShell">\n<div id="stage">\n  <div class="lights"></div><div class="stadium"></div>\n\n  <div class="brand brandImage">__VORTEX_LOGO_HTML__</div>\n\n  <section class="left">\n    <div class="panel reviewPanel">\n      <div class="panelTitle"><span>GAMEWEEK REVIEW</span></div>\n      <div class="reviewGrid">\n        <div class="metric"><div class="metricLabel">GW POINTS</div><div class="metricValue neutral" id="gwPoints">—</div><div class="metricSub" id="vsAvg">vs avg —</div></div>\n        <div class="metric"><div class="metricLabel">OVERALL RANK</div><div class="metricValue neutral" id="overallRank">—</div><div class="metricSub" id="rankDelta">movement —</div></div>\n        <div class="metric"><div class="metricLabel">GW RANK</div><div class="metricValue neutral" id="gwRank">—</div><div class="metricSub" id="gwPercentile">global finish</div></div>\n        <div class="metric"><div class="metricLabel">CAPTAIN RETURN</div><div class="metricValue neutral" id="captainReturn">—</div><div class="metricSub" id="captainName">captain</div></div>\n        <div class="metric"><div class="metricLabel">BENCH POINTS</div><div class="metricValue neutral" id="benchPoints">—</div><div class="metricSub">unused output</div></div>\n        <div class="metric"><div class="metricLabel">TRANSFER COST</div><div class="metricValue neutral" id="hitPoints">0</div><div class="metricSub" id="teamValue">team value —</div></div>\n      </div>\n    </div>\n\n    <div class="panel chipsPanel">\n      <div class="panelTitle"><span>CHIP INTELLIGENCE</span><span class="smallTitle">CURRENT CHIP STATUS</span></div>\n      <div class="chipRow" id="chipRow"></div>\n    </div>\n\n    <div class="panel fixturesPanel">\n      <div class="panelTitle"><span id="fixtureTitle">GW REVIEW • CAPTAIN</span><span class="smallTitle">FIXTURE</span></div>\n      <div class="fixtureRow" id="fixtureRow"></div>\n    </div>\n\n    <div class="panel benchPanel">\n      <div class="panelTitle"><span>SUBSTITUTES</span><span id="benchSum" class="smallTitle">0 PTS</span></div>\n      <div class="benchCards" id="benchCards"></div>\n    </div>\n  </section>\n\n  <section class="pitchShell">\n    <div class="pitch"></div><div class="pitchGlow"></div>\n    <svg class="pitchSvg" viewBox="0 0 2512 1978" preserveAspectRatio="xMidYMid meet" aria-hidden="true">\n      <g fill="none" stroke="rgba(246,255,239,.90)" stroke-width="10">\n        <path d="M171,43 L2290,43 L2473,1870 L38,1870 Z" />\n        <line x1="104" y1="1000" x2="2385" y2="1000" />\n        <ellipse cx="1245" cy="1000" rx="252" ry="165" />\n        <circle cx="1245" cy="1000" r="11" fill="rgba(246,255,239,.9)" />\n        <path d="M672 43 L1811 43 L1848 377 L633 377 Z" />\n        <path d="M979 43 L1507 43 L1523 188 L962 188 Z" />\n        <path d="M466 1870 L2048 1870 L2017 1515 L492 1515 Z" />\n        <path d="M835 1870 L1679 1870 L1665 1688 L849 1688 Z" />\n        <path d="M1035 377 C1105 494 1385 494 1455 377" />\n        <path d="M920 1515 C1015 1375 1465 1375 1560 1515" />\n        <path d="M104 1000 C104 936 161 886 224 886" /><path d="M2385 1000 C2385 936 2328 886 2265 886" />\n        <path d="M38 1870 C38 1802 98 1748 168 1748" /><path d="M2473 1870 C2473 1802 2413 1748 2343 1748" />\n      </g>\n    </svg>\n    <div class="pitchHeader"><span class="sourceDot" id="sourceDot"></span><span class="gw" id="pitchGW">GW — REVIEW</span><span class="team" id="entryName">FPL VORTEX</span></div>\n    <div class="analysisRibbon" id="analysisRibbon"></div>\n    <div class="players" id="players"></div>\n  </section>\n\n  __PL_BUG_HTML__<div class="footer">\n    <span class="footerLeft">FPL VORTEX &nbsp;|&nbsp; <strong id="footerGW">GAMEWEEK REVIEW</strong> &nbsp;|&nbsp; __SEASON_FULL__ SEASON</span>\n    <span class="footerSocial">\n      <span class="socialPair"><span class="ytIcon" aria-label="YouTube"><svg viewBox="0 0 48 34" aria-hidden="true"><rect x="1" y="1" width="46" height="32" rx="9" fill="#ff0000"/><path d="M20 9 L34 17 L20 25 Z" fill="#ffffff"/></svg></span><span>@FPLVORTEX</span></span>\n      <span class="socialPair"><span class="xIcon" aria-label="X">𝕏</span><span>@FPLVORTEXM</span></span>\n    </span>\n    <span id="dataStamp" class="footerRight">PUBLIC FPL DATA • ENTRY 158256</span>\n  </div>\n  <div id="loading" class="loading">Loading FPL review data…</div>\n</div>\n</div>\n<script>\n/* ============================================================\n   FPL VORTEX — GAMEWEEK REVIEW 4K\n   Native canvas: 3840 × 2160 (16:9)\n   Live URL options:\n     fpl_vortex_gw_review_4k.html?team=158256\n     fpl_vortex_gw_review_4k.html?team=158256&gw=3\n   ============================================================ */\nconst CONFIG = { teamId: __TEAM_ID__ };\nconst $ = s => document.querySelector(s);\nconst nf = n => (n==null || Number.isNaN(Number(n))) ? \'—\' : Number(n).toLocaleString(\'en-GB\');\nconst initials = s => (s||\'?\').split(/\\s+/).map(x=>x[0]).join(\'\').slice(0,2).toUpperCase();\nconst safe = s => String(s ?? \'\').replace(/[&<>"]/g, c=>({\'&\':\'&amp;\',\'<\':\'&lt;\',\'>\':\'&gt;\',\'"\':\'&quot;\'}[c]));\nfunction fit(){ const scale=Math.min(innerWidth/3840,innerHeight/2160); $(\'#scaleShell\').style.transform=`scale(${scale})`; }\naddEventListener(\'resize\',fit); fit();\nfunction crestImg(code){ return code ? `https://resources.premierleague.com/premierleague/badges/70/t${code}.png` : \'\'; }\nfunction pointsClass(p){ p=Number(p||0); if(p>=8) return \'haul\'; if(p<=0)return \'p0\'; if(p===1)return \'p1\'; if(p===2)return \'p2\'; if(p===3)return \'p3\'; if(p===4)return \'p4\'; if(p===5)return \'p5\'; return \'p6\'; }\nfunction posLabel(type){ return ({1:\'GK\',2:\'DEF\',3:\'MID\',4:\'FWD\'})[type]||\'SUB\'; }\nfunction chipPretty(name){ return ({wildcard:[\'WC\',\'WILDCARD\'],freehit:[\'FH\',\'FREE HIT\'],bboost:[\'BB\',\'BENCH BOOST\'],\'3xc\':[\'TC\',\'TRIPLE CAPTAIN\']})[name] || [name.toUpperCase(),name.toUpperCase()]; }\nfunction deltaFmt(d){ if(d==null) return \'movement —\'; if(d>0) return `▲ ${nf(d)} places`; if(d<0) return `▼ ${nf(Math.abs(d))} places`; return \'— no movement\'; }\nfunction setMetric(id,val,mode=\'neutral\'){ const el=$(id); el.textContent=val; el.className=\'metricValue \'+mode; }\nfunction scoreMode(n,good=0,bad=0){ return n>=good?\'good\':n<=bad?\'bad\':\'neutral\'; }\n\nconst CHIP_ICONS={"bboost":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAC4AAAA8CAYAAAAZp4inAAABhklEQVR4nO1ZSxbCIAykfS68i8fxnB7Hu7jTFb4aC2SSIf08ZifFzBCSJtApEXG93d+156/nY2JxzSxDLdHaOVq4PWAV4/W+y+MeD3q9bxbO2HaPDXi7mHG6BBo66sm9BEtoF9CchAouEbPsZBQfIkToNjNs/w32FMzk+vmhNcSsgFbe7+twK9GIzaXGWQ4wCLLNHmGXbaoLEGJ4KRhZAOIYlfAe4eHlonWHKdVDjl3AmsItieOZo+W8aAwxxMj5XdvayNhGuUc/Hm2jGOOtrVp7Hn5Y3jKWa1jTlceo7/FIDOHRKHaHloyv5Yolj2q63JVTIirRIeG9T/r0tnaPqAqPukuxcB/W41NKtlIt/2Pt262tA8XjSFKx3joqjzMJW9BqUXs8IlERDqg77CkePY/OcoBFgMByiD7HpSfLaAuMu3L6xf4aEbvTTOnMn1IkDvfxSoK1AGuCm0s+o5J6bLh6FQ+xd+G0/iP6UwytH9cI2uvF08DAwMDAwPlhPnJtXb4Pe3f4Ae1eCAMNvOM7AAAAAElFTkSuQmCC","3xc":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADYAAAA8CAYAAAAt3km7AAABzElEQVR4nO2ZQW7EMAhF66qL3qXH6TlznNwlu3YVybKCDZ8P7lS85UyC+TbGBLe3RD6/vn9m/1/n0VhjvbMMrViJ0j6jhTZDEqiz3tULXTHPCnhXL0wYI6w8NuihyNwnPdbQpAmLEjSiFegWZhUkOcaycwMLszhiDSOGbbOwSEHMsUJmkllBoOOq0/0uURabvY/mF1AHGCFs8YMmbHSGmf5721pfKJXHODD7TOvtacMyrbr3Yp0st7CIZMEYk7piWWWVhg/Py+PMXefR0K9kpKSaveMShpD14UkXdjvACkt0D8N7jBVSGpAjRD0bo+EnYZ7qAikCZn5Rs6ImbK7zaE/PsY+NkD0mzb61NJLe1RBSeaycsIYsspoqYU+OSM6tNjqSXCSbs9/+fOWB2tySPKJs99D32M4v6B6XMCnGV4f3mBBmCUKqZFYhSk3392Cr5HE7q1kJdI9RWgOe88mCtg6ltQYy2JI8kJ6EBSQiUtpv2f19dfvNalRr04J1fHUoIt1YFsik1qUEc1Cmbcl++sXfkyMMGyN1Vavl312uj7xs+20F4zzz2AitFT2OeScm7aYku3JJq+4j2wZFURRFURR7adE9wV28TCfYyi+STGRoqyIsewAAAABJRU5ErkJggg==","wildcard":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAC8AAAA8CAYAAAD2ZeOZAAABgElEQVR4nO1ZSxaDIBCDvi56lx6n5/Q43sVdu9KnVGFmEkB4ZOkniWHk6x0Zr/fnG7u/zJNnaT1YRM6ljUufkYKSgtUQ2gpw8kiSaCtA5hklgHCYmo1Zt3toy0j1cC7TIaQfIXpIa/pKnMWzInpTI6ZtcgY3nBDa3SFaf8JSMuZIadU9GECMM+pZq78RWI2jPZCVb5knrxqk2KWCaojNlzCu1aLOKktDZL5k6hrNvpOvkbpUu+/kESzz5HO2XNR8zZKRYDPPNrrnQ7jP3l2vPa2kUqGze6xFTdNbH/QfNmaOvYzczJ8Rl1qzxhDz1XQ/T/1h9wgTy9HtZkm+VAkmzdes+5R20zUvMl8jfYlm/8k7VzZ9qZYq+RIfoNHoY9PJSsACvN2nJQrJLKButLKIU2CUWZbDhTMxBkeI/o91QjR5oBaC9RHWnx6aHjC6S4QDntuwtzU0qD7QIKDOKiWm7r4LNzAwMDAwMOCdO85Jro5fpMO65R0rHleTqTscLKTwAxF8+OSxa/oLAAAAAElFTkSuQmCC","freehit":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADQAAAA8CAYAAAApK5mGAAABu0lEQVR4nO2Zy3UDIQxFmTlZuBeX4zpTjnvJzllNDsFgPUlPYuJwlzbogxgkxFaIXK63x6v/v+6fG1Nfj50lSHIGHePFvWJWI6Oi5YqQZ8WjomV2iGFQhFPqsEetLGsLwkIyPuhS/I6Jk7WOjAxiyZEYTtIYoFUeKftpcJSyQ249J0LXr0GoAm9E2vlMvT/HdpYzvd9QmYiNOzpQo1hjgFa2JBNOrJHOWHX0gBzKcMaqq4VWbR9kJeARokOWo9mLJ0ofDANK0TszGh+65ZjHKUovAWtwf0MRR75ngdIueJfr7TG1pyApt6xiVAKv2S0CIg2r5/TmSzLVW067zTSy0yqFg8ikyfq+YIcQZ6xGMQ+LrRQ5yc2KjCX5ihH6C9ushl6cokzrnCKKtcZFJtiXDqF11Yyb6Qi42mb0207xnDLjjjOtOEXJiMwB5FBmj8C7I6iVQku2M6Uoq+0z9LvhatvqlKXEl2SOQOTSmvWWXkB4sz5amUW2Vj79watnQGZb+P89Sba8zaNxyxnavj3MpQ/DkNNd8DwGRdV3NKEZTUQEWrUdcbNdLBaLxWKx4PIWpUhdR057TmHRFsXfD9E72ChremIAAAAASUVORK5CYII="};\nfunction renderChips(chips, gw){\n  const names=[\'bboost\',\'3xc\',\'wildcard\',\'freehit\'];\n  const byName=Object.fromEntries((chips||[]).map(c=>[c.name,c.event]));\n  $(\'#chipRow\').innerHTML=names.map(name=>{\n    const [code,title]=chipPretty(name), used=byName[name];\n    const status=used?`USED GW${used}`:\'AVAILABLE\';\n    const statusClass=used?\'used\':\'available\';\n    const icon=CHIP_ICONS[name]||\'\';\n    return `<div class="chip"><img class="chipIcon" src="${icon}" alt="${safe(title)}"><div class="chipName">${title}</div><div class="chipStatus ${statusClass}">${status}</div></div>`;\n  }).join(\'\');\n}\nfunction renderFixtures(fixtures){\n  $(\'#fixtureRow\').innerHTML=(fixtures||[]).slice(0,5).map(f=>{\n    const crest=f.teamCode?`<img class="fxCrest" src="${crestImg(f.teamCode)}" onerror="this.replaceWith(Object.assign(document.createElement(\'div\'),{className:\'fxCrest ph\',textContent:\'${safe(initials(f.opp))}\'}))">`:`<div class="fxCrest ph">${safe(initials(f.opp))}</div>`;\n    return `<div class="fx">${crest}<div class="fxOpp">${safe(f.opp)} (${safe(f.side)})</div></div>`;\n  }).join(\'\');\n}\nfunction renderBench(bench){\n  const total=bench.reduce((s,p)=>s+Number(p.points||0),0); $(\'#benchSum\').textContent=`${total} PTS`;\n  $(\'#benchCards\').innerHTML=bench.map((p,i)=>{\n    const img=p.photo?`<img class="miniPlayerImg" src="${safe(p.photo)}" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'">`:\'\';\n    const crest=p.teamCode?`<img class="miniCrest" src="${crestImg(p.teamCode)}" onerror="this.style.display=\'none\'">`:\'\';\n    return `<div class="mini"><div class="miniPos">${i+1}. ${posLabel(p.type)}</div><div class="miniPhoto">${img}<div class="miniAvatar" style="${p.photo?\'display:none\':\'\'}">${safe(initials(p.name))}</div>${crest}</div><div class="miniName">${safe(p.name)}</div><div class="miniMeta">${safe(p.fixture||\'REVIEW FIXTURE\')}</div><div class="miniPts ${pointsClass(p.points)}">${p.points??0}</div></div>`;\n  }).join(\'\');\n}\nfunction cardHtml(p,x,y){\n  const badge=p.captain?`<div class="badge">C</div>`:p.vice?`<div class="badge vc">VC</div>`:\'\';\n  const photo=p.photo?`<img src="${safe(p.photo)}" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'">`:\'\';\n  const crest=p.teamCode?`<img class="teamCrest" src="${crestImg(p.teamCode)}" onerror="this.style.display=\'none\'">`:\'\';\n  const shown=Number.isFinite(Number(p.appliedPoints))?Number(p.appliedPoints):(Number(p.points||0)*Math.max(1,Number(p.multiplier||1)));\n  return `<div class="playerCard ${p.captain?\'captain\':\'\'} ${p.vice?\'vice\':\'\'}" style="left:${x}%;top:${y}%">${badge}<div class="photoZone">${photo}<div class="avatarFallback" style="${p.photo?\'display:none\':\'\'}">${safe(initials(p.name))}</div>${crest}</div><div class="playerName">${safe(p.name)}</div><div class="playerMeta">${safe(p.fixture||p.teamName||\'FIXTURE\')}<span class="tinyScore">${posLabel(p.type)}</span></div><div class="points ${pointsClass(shown)}">${shown}</div></div>`;\n}\nfunction renderPlayers(starters){\n  const groups={1:[],2:[],3:[],4:[]}; starters.forEach(p=>(groups[p.type]||groups[3]).push(p));\n  const ys={1:13.5,2:35.5,3:58.2,4:82.0};\n  const html=[];\n  [1,2,3,4].forEach(type=>{\n    const arr=groups[type]; if(!arr.length)return;\n    const span = type===1 ? 0 : (type===4?47:56);\n    arr.forEach((p,i)=>{\n      const x= arr.length===1 ? 50 : 50-span/2 + (span*(i/(arr.length-1)));\n      html.push(cardHtml(p,x,ys[type]));\n    });\n  });\n  $(\'#players\').innerHTML=html.join(\'\');\n}\nfunction renderInsights(data){\n  const starters=data.players.filter(p=>!p.bench), bench=data.players.filter(p=>p.bench);\n  const top=[...starters].sort((a,b)=>b.points-a.points)[0];\n  const cap=starters.find(p=>p.captain)||starters[0];\n  const benchPts=bench.reduce((s,p)=>s+p.points,0);\n  const diff=Number(data.history.points||0)-Number(data.event.average_entry_score||0);\n  const hit=Number(data.history.event_transfers_cost||0);\n  const rows=[\n    [\'TOP RETURN\',`${top?.name||\'—\'} • ${top?.points||0} pts`,\'good\'],\n    [\'CAPTAIN\',`${cap?.name||\'—\'} • ${cap?.points||0} raw pts`,cap?.points>=6?\'good\':\'\'],\n    [\'VS AVERAGE\',`${diff>=0?\'+\':\'\'}${diff} pts`,diff>=0?\'good\':\'bad\'],\n    [\'BENCH LEAK\',`${benchPts} pts`,benchPts>=10?\'bad\':benchPts<=5?\'good\':\'\'],\n    [\'TRANSFER HIT\',hit?`-${hit} pts`:\'No hit\',hit?\'bad\':\'good\']\n  ];\n  $(\'#analysisRibbon\').innerHTML=rows.map(r=>`<div class="insight"><div class="insightKey">${r[0]}</div><div class="insightVal ${r[2]}">${safe(r[1])}</div></div>`).join(\'\');\n}\nfunction render(data){\n  const h=data.history,e=data.event;\n  $(\'#pitchGW\').textContent=`GAMEWEEK ${e.id} REVIEW`;\n  $(\'#footerGW\').textContent=`GAMEWEEK ${e.id} REVIEW`;\n  $(\'#entryName\').textContent=(data.entry.name||\'FPL VORTEX\').toUpperCase();\n  setMetric(\'#gwPoints\',nf(h.points),scoreMode(Number(h.points)-Number(e.average_entry_score),4,-4));\n  const diff=Number(h.points||0)-Number(e.average_entry_score||0); $(\'#vsAvg\').textContent=`${diff>=0?\'+\':\'\'}${diff} vs avg ${e.average_entry_score??\'—\'}`;\n  setMetric(\'#overallRank\',nf(h.overall_rank),\'neutral\');\n  const rankMove=data.previousRank?Number(data.previousRank)-Number(h.overall_rank):null; $(\'#rankDelta\').textContent=deltaFmt(rankMove);\n  setMetric(\'#gwRank\',nf(h.rank),\'neutral\'); $(\'#gwPercentile\').textContent=e.highest_score?`high score ${e.highest_score}`:\'global finish\';\n  const starters=data.players.filter(p=>!p.bench), cap=starters.find(p=>p.captain)||starters[0];\n  const capMult=cap?.multiplier||2, capReturn=(cap?.points||0)*capMult; setMetric(\'#captainReturn\',capReturn,scoreMode(capReturn,12,4)); $(\'#captainName\').textContent=cap?`${cap.name} ×${capMult}`:\'captain\';\n  const bench=data.players.filter(p=>p.bench), bp=bench.reduce((s,p)=>s+Number(p.points||0),0); setMetric(\'#benchPoints\',bp,scoreMode(-bp,-5,-10));\n  const hit=Number(h.event_transfers_cost||0); setMetric(\'#hitPoints\',hit?`-${hit}`:\'0\',hit?\'bad\':\'good\'); $(\'#teamValue\').textContent=`team £${((h.value??data.entry.last_deadline_value??1000)/10).toFixed(1)}m`;\n  renderChips(data.chips,e.id); renderFixtures(data.fixtures); renderBench(bench); renderPlayers(starters); renderInsights(data);\n  $(\'#dataStamp\').textContent=`LIVE PUBLIC FPL API • ENTRY ${CONFIG.teamId}`;\n  $(\'#loading\').classList.add(\'hide\');\n}\n\nconst PY_LIVE_DATA = __REVIEW_DATA_JSON__;\nrender(PY_LIVE_DATA);\n</script>\n</body>\n</html>\n'    # Build the final HTML directly; no unused intermediate template file.
+    EMBEDDED_PITCH_TEMPLATE = '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8" />\n<meta name="viewport" content="width=device-width, initial-scale=1.0" />\n<title>FPL VORTEX — 4K Gameweek Review</title>\n<style>\n  :root{\n    --W:3840px; --H:2160px;\n    --gold:#ffd33f; --gold2:#f6b800; --gold3:#b87900;\n    --ink:#07111e; --ink2:#0d1f31; --ink3:#132a3f;\n    --white:#f7fbff; --muted:#9fb1c3; --lime:#39e05e; --green:#12b94b;\n    --red:#ff5148; --orange:#ff9f26; --cyan:#48d9ff;\n    --panelShadow: 0 26px 70px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.45);\n  }\n  *{box-sizing:border-box}\n  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#02070d;font-family:Inter,Arial,Helvetica,sans-serif;color:var(--white)}\n  body{display:flex;align-items:center;justify-content:center}\n  #scaleShell{width:3840px;height:2160px;transform-origin:center center;position:relative;flex:none}\n  #stage{width:3840px;height:2160px;position:relative;overflow:hidden;background:\n    radial-gradient(circle at 86% 2%,rgba(255,255,255,.82) 0 14px,rgba(182,220,255,.24) 16px 90px,transparent 220px),\n    radial-gradient(circle at 44% 10%,rgba(88,188,255,.20),transparent 20%),\n    linear-gradient(180deg,#071628 0 19%,#0c2234 31%,#153a2c 53%,#06190e 100%);\n  }\n  #stage:before{content:"";position:absolute;inset:0;background:\n    radial-gradient(ellipse at 56% 27%,rgba(124,207,255,.17),transparent 31%),\n    linear-gradient(104deg,transparent 0 9%,rgba(255,255,255,.08) 9.5% 10%,transparent 10.5% 21%,rgba(255,255,255,.06) 21.3% 21.8%,transparent 22.2% 100%);\n    pointer-events:none;mix-blend-mode:screen;opacity:.65}\n  .stadium{position:absolute;left:0;right:0;top:250px;height:900px;overflow:hidden;opacity:.82}\n  .stadium:before{content:"";position:absolute;inset:0;background:\n    repeating-linear-gradient(90deg,rgba(255,255,255,.07) 0 7px,transparent 7px 56px),\n    linear-gradient(180deg,rgba(2,9,18,.25),rgba(9,21,31,.62) 18%,rgba(55,73,83,.22) 48%,rgba(4,9,14,.84) 82%,transparent);\n    clip-path:polygon(0 15%,100% 0,100% 74%,0 88%);filter:blur(2px)}\n  .stadium:after{content:"";position:absolute;left:-5%;right:-5%;bottom:30px;height:245px;background:radial-gradient(ellipse at center,rgba(170,220,255,.2),transparent 60%);filter:blur(30px)}\n  .lights{position:absolute;left:0;right:0;top:0;height:320px;background:\n    radial-gradient(circle at 4% 28%,white 0 8px,#b8e6ff 10px 19px,transparent 48px),\n    radial-gradient(circle at 9% 31%,white 0 8px,#b8e6ff 10px 19px,transparent 48px),\n    radial-gradient(circle at 14% 34%,white 0 8px,#b8e6ff 10px 19px,transparent 48px),\n    radial-gradient(circle at 78% 18%,white 0 8px,#b8e6ff 10px 19px,transparent 48px),\n    radial-gradient(circle at 83% 14%,white 0 8px,#b8e6ff 10px 19px,transparent 48px),\n    radial-gradient(circle at 88% 11%,white 0 8px,#b8e6ff 10px 19px,transparent 48px),\n    radial-gradient(circle at 93% 9%,white 0 8px,#b8e6ff 10px 19px,transparent 48px),\n    radial-gradient(circle at 98% 7%,white 0 8px,#b8e6ff 10px 19px,transparent 48px);opacity:.92}\n\n  /* BRAND */\n  .brand{position:absolute;left:58px;top:46px;width:1185px;height:360px;display:flex;align-items:center;gap:44px;z-index:20}\n  .crestmark{width:288px;height:288px;position:relative;filter:drop-shadow(0 12px 18px rgba(0,0,0,.45))}\n  .crestmark .ring{position:absolute;inset:36px;border:17px solid #fff;border-radius:50%;box-shadow:0 0 28px rgba(255,255,255,.14)}\n  .crestmark .ring:before{content:"";position:absolute;width:92px;height:66px;left:36px;top:82px;border:15px solid #fff;border-left-color:transparent;border-bottom-color:transparent;transform:rotate(-20deg);border-radius:8px}\n  .crestmark .crown{position:absolute;left:58px;top:0;width:170px;height:105px;clip-path:polygon(0 78%,8% 11%,34% 42%,50% 0,67% 42%,91% 11%,100% 78%);background:#fff}\n  .crestmark .ball{position:absolute;left:104px;top:128px;width:78px;height:78px;border:13px solid #fff;border-radius:50%;}\n  .brandText{margin-top:-5px}\n  .brandTop{font-weight:1000;font-size:111px;letter-spacing:-5px;line-height:.85;font-style:italic;text-shadow:0 6px 12px rgba(0,0,0,.55)}\n  .brandMain{font-weight:1000;font-size:148px;letter-spacing:-8px;line-height:.94;font-style:italic;background:linear-gradient(180deg,#fff6a3 0,#ffd84b 33%,#e9a900 76%,#8b5300 100%);-webkit-background-clip:text;color:transparent;text-shadow:0 4px 0 rgba(0,0,0,.08);filter:drop-shadow(0 9px 3px rgba(0,0,0,.55))}\n  .brandSub{font-size:30px;font-weight:900;letter-spacing:8px;color:#d9e6f4;margin-top:12px}\n  .slash{display:inline-block;width:108px;height:13px;background:linear-gradient(90deg,#fff4a6,var(--gold));transform:skewX(-42deg) translateY(-22px);margin-left:9px;box-shadow:0 0 18px rgba(255,210,63,.65)}\n\n  /* LEFT PANELS */\n  .left{position:absolute;left:54px;top:428px;width:1202px;height:1642px;z-index:15;display:flex;flex-direction:column;gap:24px}\n  .panel{position:relative;border-radius:21px;overflow:hidden;background:linear-gradient(180deg,#ffe86f 0,#ffd33e 46%,#efaf13 100%);border:2px solid rgba(255,241,164,.9);box-shadow:var(--panelShadow);color:#09111a}\n  .panel:after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,rgba(255,255,255,.32),transparent 23%,transparent 73%,rgba(122,72,0,.08));pointer-events:none}\n  .panelTitle{height:98px;padding:18px 39px 12px;font-size:52px;font-weight:1000;font-style:italic;letter-spacing:1px;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(90deg,rgba(255,255,255,.47),rgba(255,255,255,.05));border-bottom:5px solid rgba(68,45,0,.65);text-shadow:0 2px 0 rgba(255,255,255,.5)}\n  .panelTitle .smallTitle{font-size:24px;font-style:normal;letter-spacing:3px;padding:9px 16px;background:#091523;color:#fff;border-radius:999px}\n  .reviewPanel{height:474px}\n  .reviewGrid{height:376px;display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;background:rgba(20,20,20,.18)}\n  .metric{padding:22px 24px 16px;background:linear-gradient(180deg,rgba(255,248,177,.45),rgba(255,215,61,.10));display:flex;flex-direction:column;justify-content:center}\n  .metricLabel{font-size:27px;font-weight:900;letter-spacing:.8px;opacity:.76}\n  .metricValue{font-size:61px;font-weight:1000;letter-spacing:-3px;line-height:1.08;margin-top:5px}\n  .metricValue.good{color:#086e2d}.metricValue.bad{color:#9d1616}.metricValue.neutral{color:#131c26}\n  .metricSub{font-size:20px;font-weight:850;margin-top:3px;opacity:.7}\n  .chipsPanel{height:272px}\n  .chipRow{height:174px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:13px 17px 16px}\n  .chip{border-radius:16px;border:2px solid rgba(62,35,0,.18);background:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,231,115,.14));display:flex;flex-direction:column;justify-content:center;align-items:center;position:relative;text-align:center}\n  .chipCode{width:88px;height:61px;border-radius:13px;background:#071522;color:#fff;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:1000;box-shadow:0 5px 12px rgba(0,0,0,.22)}\n  .chipName{font-size:22px;font-weight:1000;margin-top:8px}.chipStatus{font-size:18px;font-weight:900;margin-top:2px;color:#116c31}.chipStatus.used{color:#a11b1b}\n  .chipPlan{position:absolute;right:9px;top:8px;font-size:14px;font-weight:1000;background:rgba(4,18,29,.92);color:#ffe263;padding:5px 7px;border-radius:8px}\n  .fixturesPanel{height:294px}\n  .fixtureRow{height:196px;display:grid;grid-template-columns:repeat(5,1fr);padding:12px 14px 15px;gap:8px}\n  .fx{border-right:2px solid rgba(46,34,4,.26);display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}.fx:last-child{border-right:none}\n  .fxCrest{width:72px;height:72px;object-fit:contain;filter:drop-shadow(0 3px 3px rgba(0,0,0,.25))}.fxCrest.ph{border-radius:50%;background:#111d2c;color:#fff;font-weight:1000;display:flex;align-items:center;justify-content:center;font-size:22px}\n  .fxOpp{font-size:24px;font-weight:1000;margin-top:5px;white-space:nowrap}\n  .benchPanel{height:408px;flex:1}\n  .benchCards{height:calc(100% - 98px);display:grid;grid-template-columns:repeat(4,1fr);gap:15px;padding:14px 17px 17px}\n  .mini{position:relative;border-radius:15px;background:linear-gradient(180deg,#ffe85f,#dca216);border:2px solid rgba(92,55,0,.28);overflow:hidden;padding-top:39px;text-align:center}\n  .miniPos{position:absolute;left:0;right:0;top:5px;font-size:18px;font-weight:1000;letter-spacing:.7px}\n  .miniPhoto{height:128px;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}.miniPhoto img{height:144px;max-width:100%;object-fit:contain;filter:drop-shadow(0 5px 5px rgba(0,0,0,.25))}.miniAvatar{width:98px;height:98px;border-radius:50%;background:linear-gradient(160deg,#15273a,#07111c);display:flex;align-items:center;justify-content:center;color:#fff;font-size:28px;font-weight:1000;margin-bottom:8px}\n  .miniName{height:45px;background:#07131f;color:#fff;font-size:21px;font-weight:1000;display:flex;align-items:center;justify-content:center;padding:0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n  .miniMeta{height:39px;background:#0b1722;color:#fff;font-size:17px;font-weight:850;display:flex;align-items:center;justify-content:center}.miniPts{position:absolute;right:9px;bottom:8px;width:51px;height:37px;border-radius:7px;background:#2ee86c;color:#06120b;font-size:22px;font-weight:1000;display:flex;align-items:center;justify-content:center}\n\n  /* PITCH */\n  .pitchShell{position:absolute;left:1286px;top:105px;width:2512px;height:1978px;z-index:10;filter:drop-shadow(0 30px 40px rgba(0,0,0,.55))}\n  .pitch{position:absolute;inset:0;clip-path:polygon(6.7% 0,91.5% 0,100% 100%,0 100%);background:repeating-linear-gradient(0deg,#11633f 0%,#11633f 14.28%,#16734b 14.28%,#16734b 28.56%);border:7px solid rgba(204,237,219,.60)}\n  .pitch:before{content:"";position:absolute;inset:0;background-image:\n    radial-gradient(circle at 20% 20%,rgba(255,255,255,.09) 0 1px,transparent 1.5px),\n    radial-gradient(circle at 70% 60%,rgba(0,0,0,.07) 0 1px,transparent 1.5px);background-size:12px 12px,15px 15px;opacity:.55}\n  .pitchSvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}\n  .pitchGlow{position:absolute;inset:-20px;clip-path:polygon(6.7% 0,91.5% 0,100% 100%,0 100%);border:16px solid rgba(172,228,255,.26);filter:blur(7px);pointer-events:none}\n  .pitchHeader{position:absolute;top:24px;left:50%;transform:translateX(-50%);z-index:6;background:rgba(4,17,27,.82);border:2px solid rgba(255,221,77,.75);border-radius:18px;padding:10px 26px;display:flex;gap:17px;align-items:center;backdrop-filter:blur(8px);box-shadow:0 10px 24px rgba(0,0,0,.25)}\n  .pitchHeader .gw{font-size:28px;font-weight:1000;color:#ffe45f}.pitchHeader .team{font-size:23px;font-weight:900}.sourceDot{width:12px;height:12px;border-radius:50%;background:#2ee86c;box-shadow:0 0 16px #2ee86c}\n  .players{position:absolute;inset:0;z-index:8}\n  .playerCard{position:absolute;width:300px;height:350px;transform:translate(-50%,-50%);background:linear-gradient(155deg,#07111b 0,#102638 65%,#02070d 100%);border-radius:25px;border:4px solid rgba(236,249,255,.72);box-shadow:0 20px 35px rgba(0,0,0,.58),inset 0 0 0 2px rgba(255,255,255,.08);overflow:hidden}\n  .playerCard.captain{border-color:#ffdf52;box-shadow:0 20px 35px rgba(0,0,0,.58),0 0 25px rgba(255,217,66,.36),inset 0 0 0 2px rgba(255,255,255,.12)}\n  .playerCard.vice{border-color:#9ddcff}\n  .photoZone{position:absolute;left:0;right:0;top:0;height:226px;display:flex;align-items:flex-end;justify-content:center;background:radial-gradient(circle at 50% 42%,rgba(56,97,128,.6),transparent 62%);overflow:hidden}\n  .photoZone img{height:226px;max-width:255px;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 7px 8px rgba(0,0,0,.55))}\n  .avatarFallback{width:165px;height:165px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin-bottom:22px;background:linear-gradient(145deg,#274a65,#07131f);font-size:46px;font-weight:1000;color:#dcecff;border:3px solid rgba(255,255,255,.18)}\n  .teamCrest{position:absolute;right:14px;top:13px;width:72px;height:72px;object-fit:contain;filter:drop-shadow(0 4px 3px rgba(0,0,0,.65))}\n  .badge{position:absolute;left:13px;top:14px;min-width:58px;height:54px;padding:0 10px;border-radius:12px;background:#ffda43;color:#06111a;font-size:28px;font-weight:1000;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(0,0,0,.35)}\n  .badge.vc{background:#b8e8ff}.playerName{position:absolute;left:0;right:0;top:221px;height:58px;background:linear-gradient(180deg,#03070b,#0b1117);border-top:3px solid rgba(230,243,255,.58);border-bottom:3px solid rgba(230,243,255,.58);display:flex;align-items:center;justify-content:center;padding:0 8px;font-size:25px;font-weight:1000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 2px #000}\n  .playerMeta{position:absolute;left:0;right:0;bottom:0;height:69px;background:#07111a;display:flex;align-items:center;padding:0 84px 0 16px;font-size:23px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.points{position:absolute;right:0;bottom:0;width:81px;height:69px;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:1000;color:#04100b;border-left:3px solid rgba(255,255,255,.4)}\n  .points.p0{background:#6f7c87;color:#fff}.points.p1{background:#ef5548;color:#fff}.points.p2{background:#a4ec42}.points.p3{background:#5ee84d}.points.p4{background:#2fdb5b}.points.p5{background:#14be54}.points.p6{background:#06a950;color:#fff}.points.haul{background:linear-gradient(180deg,#ffe96e,#ffb21f);color:#241400}\n  .tinyScore{position:absolute;left:12px;bottom:8px;font-size:13px;font-weight:900;color:#8ca2b5;letter-spacing:1px}\n\n  /* review ribbons on pitch */\n  .analysisRibbon{position:absolute;right:46px;top:44px;width:510px;z-index:11;display:flex;flex-direction:column;gap:12px}\n  .insight{height:82px;border-radius:16px;background:linear-gradient(90deg,rgba(4,16,27,.95),rgba(8,27,42,.88));border:2px solid rgba(255,220,65,.48);box-shadow:0 10px 24px rgba(0,0,0,.28);padding:10px 18px;display:grid;grid-template-columns:134px 1fr;align-items:center;backdrop-filter:blur(7px)}\n  .insightKey{font-size:17px;color:#ffdb55;font-weight:1000;letter-spacing:1.1px}.insightVal{font-size:24px;font-weight:1000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.insightVal.good{color:#5cff80}.insightVal.bad{color:#ff7e72}\n\n  __PL_BUG_CSS__\n  .footer{position:absolute;left:58px;bottom:22px;right:64px;height:47px;display:flex;align-items:center;justify-content:space-between;z-index:30;font-size:24px;font-weight:850;color:#b8c7d4;letter-spacing:1px;text-shadow:0 2px 4px #000}.footer strong{color:#ffe04a}\n  .loading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;border-radius:26px;padding:28px 44px;background:rgba(3,13,23,.93);border:2px solid rgba(255,220,72,.6);font-size:29px;font-weight:900;box-shadow:0 20px 50px rgba(0,0,0,.45)}\n  .hide{display:none!important}\n</style>\n\n<style id="gw-review-v2-ui">\n.panel{background:linear-gradient(180deg,#fff2a6 0%,#ffe37a 48%,#f4c94f 100%) !important;border-color:#fff1b7 !important}\n.panel:after{background:linear-gradient(105deg,rgba(255,255,255,.48),transparent 26%,transparent 76%,rgba(110,65,0,.05)) !important}\n.panelTitle{background:linear-gradient(90deg,rgba(255,255,255,.72),rgba(255,244,177,.30)) !important;border-bottom-color:rgba(69,43,0,.52) !important}\n.metric{background:linear-gradient(180deg,rgba(255,255,255,.48),rgba(255,236,139,.22)) !important}\n.metricLabel{opacity:.92 !important;color:#17202a !important}\n.metricSub{opacity:.88 !important;color:#24303a !important;font-size:22px !important;font-weight:900 !important}\n.chip{background:linear-gradient(180deg,#fff7c7 0%,#ffe98c 100%) !important;border-color:rgba(71,43,0,.22) !important}\n.chipCode{width:96px !important;height:66px !important;border-radius:18px !important;font-size:32px !important;letter-spacing:1px !important;color:#fff !important;border:3px solid rgba(255,255,255,.72) !important;box-shadow:0 7px 16px rgba(0,0,0,.24),inset 0 0 0 2px rgba(255,255,255,.12) !important}\n.chip:nth-child(1) .chipCode{background:linear-gradient(135deg,#4b0e8f,#e61792) !important}\n.chip:nth-child(2) .chipCode{background:linear-gradient(135deg,#00c8ff,#5b2cff) !important}\n.chip:nth-child(3) .chipCode{background:linear-gradient(135deg,#29e56f,#08a7d8) !important}\n.chip:nth-child(4) .chipCode{background:linear-gradient(135deg,#ffd447,#ff4f91) !important;color:#151018 !important}\n.chipName{font-size:23px !important}.chipStatus{font-size:19px !important}\n.pitchHeader{top:30px !important;left:70px !important;right:auto !important;transform:none !important;justify-content:flex-start !important;min-width:710px !important;padding:15px 26px !important;border-radius:15px !important;background:rgba(4,17,27,.90) !important}\n.pitchHeader .gw{font-size:48px !important;line-height:1 !important;font-weight:1000 !important;letter-spacing:1.2px !important;color:#ffe681 !important;text-transform:uppercase !important}\n.pitchHeader .team{font-size:25px !important;font-weight:950 !important;color:#fff !important;text-transform:uppercase !important}\n.sourceDot{width:15px !important;height:15px !important}\n.analysisRibbon{display:none !important}\n.playerCard{width:310px !important;height:350px !important}\n.photoZone{height:210px !important}\n.photoZone img{height:210px !important;max-width:270px !important}\n.teamCrest{width:82px !important;height:82px !important;right:12px !important;top:10px !important}\n.playerName{top:206px !important;height:66px !important;background:linear-gradient(180deg,#fff2a3,#f1c64e) !important;color:#07111a !important;border-top:3px solid rgba(255,255,255,.88) !important;border-bottom:3px solid rgba(91,58,0,.32) !important;font-size:30px !important;font-weight:1000 !important;text-shadow:none !important;padding:0 10px !important}\n.playerMeta{height:78px !important;background:linear-gradient(180deg,#fff8cf,#f6df8c) !important;color:#101922 !important;padding:0 102px 0 17px !important;font-size:27px !important;font-weight:1000 !important;letter-spacing:.2px !important}\n.tinyScore{left:17px !important;bottom:7px !important;font-size:16px !important;color:#3b4650 !important;font-weight:1000 !important}\n.points{width:96px !important;height:78px !important;font-size:43px !important;font-weight:1000 !important;border-left:3px solid rgba(55,37,0,.25) !important}\n.mini{background:linear-gradient(180deg,#fff2a6,#f2c84e) !important}\n.miniName{background:#fff0a4 !important;color:#101820 !important;font-size:23px !important;font-weight:1000 !important;border-top:2px solid rgba(86,55,0,.22) !important}\n.miniMeta{background:#fff8ce !important;color:#202b34 !important;font-size:19px !important;font-weight:950 !important}\n.miniPts{font-size:24px !important}\n</style>\n\n<style id="vortex-gw-review-final-polish">\n.brand.brandImage{left:58px!important;top:42px!important;width:1185px!important;height:345px!important;display:flex!important;align-items:center!important;justify-content:flex-start!important}\n.brand.brandImage .vortex-logo{display:block!important;width:auto!important;max-width:1120px!important;height:auto!important;max-height:320px!important;object-fit:contain!important;object-position:left center!important;filter:drop-shadow(0 12px 18px rgba(0,0,0,.42))!important}\n.brand.brandImage .logo-fallback,.brand.brandImage .text-logo{font-size:118px!important;font-weight:1000!important;color:#fff!important}\n#reviewMode{display:none!important}\n.pitchHeader{top:30px!important;left:190px!important;right:auto!important;transform:none!important;min-width:0!important;width:auto!important;max-width:1180px!important;padding:15px 28px!important;justify-content:flex-start!important}\n.pitchHeader .gw{font-size:50px!important;line-height:1!important;font-weight:1000!important;letter-spacing:1.2px!important;white-space:nowrap!important}\n.pitchHeader .team{font-size:27px!important;font-weight:1000!important;white-space:nowrap!important}\n.chipRow{height:174px!important;grid-template-columns:repeat(4,1fr)!important;gap:12px!important;padding:10px 17px 13px!important}\n.chip{border-radius:16px!important;padding:6px 8px 8px!important;justify-content:center!important;background:linear-gradient(180deg,#fff8c8 0%,#f7dd80 100%)!important;border:2px solid rgba(69,43,0,.18)!important}\n.chipPlan{display:none!important}\n.chipIcon{width:58px!important;height:58px!important;object-fit:contain!important;display:block!important;margin:0 auto 2px!important;filter:brightness(.48) saturate(.92) contrast(1.15)!important}\n.chipName{font-size:23px!important;line-height:1.05!important;font-weight:1000!important;margin:1px 0 5px!important;color:#101722!important;text-transform:uppercase!important;white-space:nowrap!important}\n.chipStatus{width:92%!important;min-height:34px!important;padding:5px 8px!important;margin:0 auto!important;border-radius:7px!important;display:flex!important;align-items:center!important;justify-content:center!important;font-size:20px!important;line-height:1!important;font-weight:1000!important;letter-spacing:.7px!important;text-transform:uppercase!important;border:2px solid rgba(0,0,0,.22)!important}\n.chipStatus.available{background:#49e675!important;color:#07130b!important}\n.chipStatus.used{background:#e7353d!important;color:#fff!important;border-color:#a70d14!important}\n.benchCards{height:calc(100% - 98px)!important;gap:14px!important;padding:12px 17px 15px!important}\n.mini{padding-top:28px!important;background:linear-gradient(180deg,#fff4b0 0%,#f1ce62 100%)!important;border-radius:18px!important;overflow:hidden!important}\n.miniPos{top:4px!important;font-size:18px!important;line-height:1.05!important}\n.miniPhoto{height:188px!important;display:flex!important;align-items:flex-end!important;justify-content:center!important;overflow:hidden!important;padding-top:10px!important}\n.miniPhoto img{height:172px!important;max-width:94%!important;object-fit:contain!important;object-position:center bottom!important;filter:drop-shadow(0 6px 6px rgba(0,0,0,.28))!important}\n.miniAvatar{width:142px!important;height:142px!important;font-size:40px!important;margin-bottom:7px!important}\n.miniName{height:62px!important;background:linear-gradient(180deg,#fff2a3,#f1c64e)!important;color:#07111a!important;font-size:30px!important;line-height:1!important;font-weight:1000!important;padding:0 8px!important;border-top:3px solid rgba(255,255,255,.85)!important;border-bottom:3px solid rgba(91,58,0,.28)!important}\n.miniMeta{height:72px!important;background:linear-gradient(180deg,#fff8cf,#f6df8c)!important;color:#101922!important;font-size:27px!important;line-height:1!important;font-weight:1000!important;padding:0 88px 0 10px!important;justify-content:flex-start!important}\n.miniPts{right:0!important;bottom:0!important;width:80px!important;height:72px!important;border-radius:0!important;font-size:40px!important;font-weight:1000!important;border-left:3px solid rgba(55,37,0,.25)!important}\n.miniPts.p0{background:#6f7c87!important;color:#fff!important}.miniPts.p1{background:#ef5548!important;color:#fff!important}.miniPts.p2{background:#a4ec42!important;color:#07120b!important}.miniPts.p3{background:#5ee84d!important;color:#07120b!important}.miniPts.p4{background:#2fdb5b!important;color:#07120b!important}.miniPts.p5{background:#14be54!important;color:#07120b!important}.miniPts.p6{background:#06a950!important;color:#fff!important}.miniPts.haul{background:linear-gradient(180deg,#ffe96e,#ffb21f)!important;color:#241400!important}\n</style>\n\n\n<style id="gw-review-v3-final-request">\n/* Left data stack slightly higher for clean footer clearance */\n.left{top:398px!important;}\n\n/* Review metric typography: black, larger, fully opaque; GW points red */\n.metric{padding:19px 24px 14px!important;}\n.metricLabel{font-size:32px!important;line-height:1!important;font-weight:1000!important;color:#070b0f!important;opacity:1!important;letter-spacing:.5px!important;}\n.metricValue{font-size:68px!important;line-height:1!important;font-weight:1000!important;color:#070b0f!important;opacity:1!important;margin-top:8px!important;}\n.metricValue.good,.metricValue.bad,.metricValue.neutral{color:#070b0f!important;}\n#gwPoints{color:#d71920!important;}\n.metricSub{font-size:25px!important;line-height:1.05!important;font-weight:1000!important;color:#070b0f!important;opacity:1!important;margin-top:8px!important;}\n\n/* Chips: actual reference symbols, enlarged to fit the card, all dark blue */\n.chipRow{height:174px!important;gap:12px!important;padding:7px 17px 10px!important;}\n.chip{padding:3px 7px 7px!important;justify-content:center!important;overflow:hidden!important;}\n.chipIcon{width:82px!important;height:82px!important;max-width:82px!important;max-height:82px!important;object-fit:contain!important;margin:-2px auto 0!important;filter:none!important;}\n.chipName{font-size:22px!important;line-height:1!important;margin:-3px 0 5px!important;color:#071522!important;font-weight:1000!important;}\n.chipStatus{min-height:33px!important;height:33px!important;font-size:19px!important;line-height:1!important;padding:4px 7px!important;}\n\n/* Bench cards: team crest by player\'s head/right, no overlap */\n.miniPhoto{position:relative!important;height:188px!important;padding-top:10px!important;overflow:hidden!important;}\n.miniPlayerImg{height:172px!important;max-width:88%!important;object-fit:contain!important;object-position:center bottom!important;}\n.miniCrest{position:absolute!important;right:8px!important;top:14px!important;width:55px!important;height:55px!important;object-fit:contain!important;z-index:8!important;padding:4px!important;border-radius:50%!important;background:rgba(255,250,218,.92)!important;border:2px solid rgba(7,21,34,.24)!important;box-shadow:0 4px 10px rgba(0,0,0,.24)!important;}\n.miniName{font-size:30px!important;font-weight:1000!important;}\n.miniMeta{font-size:27px!important;font-weight:1000!important;}\n.miniPts{font-size:40px!important;font-weight:1000!important;}\n\n/* Footer social strip: large, centered, clear */\n.footer{left:58px!important;right:58px!important;bottom:10px!important;height:66px!important;font-size:24px!important;font-weight:950!important;color:#eef6ff!important;letter-spacing:.5px!important;text-shadow:0 2px 4px #000!important;display:flex!important;align-items:center!important;justify-content:space-between!important;z-index:50!important;}\n.footerLeft{white-space:nowrap!important;}\n.footerRight{white-space:nowrap!important;font-size:22px!important;color:#cbd8e5!important;}\n.footerSocial{position:absolute!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;display:flex!important;align-items:center!important;justify-content:center!important;gap:32px!important;white-space:nowrap!important;font-size:29px!important;font-weight:1000!important;color:#ffffff!important;letter-spacing:.5px!important;}\n.socialPair{display:inline-flex!important;align-items:center!important;gap:10px!important;}\n.ytIcon{width:48px!important;height:34px!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))!important;}\n.ytIcon svg{width:48px!important;height:34px!important;display:block!important;}\n.xIcon{width:38px!important;height:38px!important;border-radius:9px!important;background:#020406!important;color:#ffffff!important;border:2px solid rgba(255,255,255,.88)!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;font-size:27px!important;line-height:1!important;font-family:Arial,Helvetica,sans-serif!important;font-weight:1000!important;box-shadow:0 2px 4px rgba(0,0,0,.5)!important;}\n</style>\n\n</head>\n<body>\n<div id="scaleShell">\n<div id="stage">\n  <div class="lights"></div><div class="stadium"></div>\n\n  <div class="brand brandImage">__VORTEX_LOGO_HTML__</div>\n\n  <section class="left">\n    <div class="panel reviewPanel">\n      <div class="panelTitle"><span>GAMEWEEK REVIEW</span></div>\n      <div class="reviewGrid">\n        <div class="metric"><div class="metricLabel">GW POINTS</div><div class="metricValue neutral" id="gwPoints">—</div><div class="metricSub" id="vsAvg">vs avg —</div></div>\n        <div class="metric"><div class="metricLabel">OVERALL RANK</div><div class="metricValue neutral" id="overallRank">—</div><div class="metricSub" id="rankDelta">movement —</div></div>\n        <div class="metric"><div class="metricLabel">GW RANK</div><div class="metricValue neutral" id="gwRank">—</div><div class="metricSub" id="gwPercentile">global finish</div></div>\n        <div class="metric"><div class="metricLabel">CAPTAIN RETURN</div><div class="metricValue neutral" id="captainReturn">—</div><div class="metricSub" id="captainName">captain</div></div>\n        <div class="metric"><div class="metricLabel">BENCH POINTS</div><div class="metricValue neutral" id="benchPoints">—</div><div class="metricSub">unused output</div></div>\n        <div class="metric"><div class="metricLabel">TRANSFER COST</div><div class="metricValue neutral" id="hitPoints">0</div><div class="metricSub" id="teamValue">team value —</div></div>\n      </div>\n    </div>\n\n    <div class="panel chipsPanel">\n      <div class="panelTitle"><span>CHIP INTELLIGENCE</span><span class="smallTitle">CURRENT CHIP STATUS</span></div>\n      <div class="chipRow" id="chipRow"></div>\n    </div>\n\n    <div class="panel fixturesPanel">\n      <div class="panelTitle"><span id="fixtureTitle">GW REVIEW • CAPTAIN</span><span class="smallTitle">FIXTURE</span></div>\n      <div class="fixtureRow" id="fixtureRow"></div>\n    </div>\n\n    <div class="panel benchPanel">\n      <div class="panelTitle"><span>SUBSTITUTES</span><span id="benchSum" class="smallTitle">0 PTS</span></div>\n      <div class="benchCards" id="benchCards"></div>\n    </div>\n  </section>\n\n  <section class="pitchShell">\n    <div class="pitchBackdrop" aria-hidden="true"></div><div class="pitch"></div><div class="pitchGlow"></div>\n    <svg class="pitchSvg" viewBox="0 0 2512 1978" preserveAspectRatio="xMidYMid meet" aria-hidden="true">\n      <g fill="none" stroke="#f1fff5" stroke-opacity=".91" stroke-width="6.5" stroke-linejoin="round" stroke-linecap="round">\n        <path d="M206.0,35.0 L2306.0,35.0 L2496.0,1920.0 L16.0,1920.0 Z" />\n        <path d="M103.1,1055.6 L2408.9,1055.6" />\n        <path d="M1566.3,1055.6 L1564.4,1076.0 L1557.6,1096.0 L1546.0,1115.3 L1529.7,1133.6 L1509.1,1150.7 L1484.4,1166.2 L1455.9,1179.9 L1424.2,1191.7 L1389.8,1201.3 L1353.2,1208.6 L1314.9,1213.6 L1275.8,1216.1 L1236.2,1216.1 L1197.1,1213.6 L1158.8,1208.6 L1122.2,1201.3 L1087.8,1191.7 L1056.1,1179.9 L1027.6,1166.2 L1002.9,1150.7 L982.3,1133.6 L966.0,1115.3 L954.4,1096.0 L947.6,1076.0 L945.7,1055.6 L948.7,1035.1 L956.6,1014.9 L969.1,995.2 L986.0,976.4 L1007.1,958.9 L1032.1,942.8 L1060.4,928.5 L1091.8,916.1 L1125.6,906.0 L1161.4,898.3 L1198.7,893.0 L1236.8,890.4 L1275.2,890.4 L1313.3,893.0 L1350.6,898.3 L1386.4,906.0 L1420.2,916.1 L1451.6,928.5 L1479.9,942.8 L1504.9,958.9 L1526.0,976.4 L1542.9,995.2 L1555.4,1014.9 L1563.3,1035.1 L1566.3,1055.6 Z" />\n        <circle cx="1256.0" cy="1055.6" r="7" fill="#f1fff5" />\n        <path d="M633.4,35.0 L613.1,375.1 L1898.9,375.1 L1878.6,35.0" />\n        <path d="M973.1,35.0 L970.0,150.5 L1542.0,150.5 L1538.9,35.0" />\n        <circle cx="1256.0" cy="263.8" r="6" fill="#f1fff5" />\n        <path d="M1489.2,375.1 L1475.2,386.0 L1459.9,396.2 L1443.3,405.7 L1425.5,414.2 L1406.7,421.9 L1387.0,428.7 L1366.4,434.4 L1345.2,439.2 L1323.4,442.9 L1301.1,445.6 L1278.6,447.2 L1256.0,447.8 L1233.4,447.2 L1210.9,445.6 L1188.6,442.9 L1166.8,439.2 L1145.6,434.4 L1125.0,428.7 L1105.3,421.9 L1086.5,414.2 L1068.7,405.7 L1052.1,396.2 L1036.8,386.0 L1022.8,375.1" />\n        <path d="M520.8,1920.0 L536.1,1662.9 L1975.9,1662.9 L1991.2,1920.0" />\n        <path d="M921.9,1920.0 L924.2,1835.7 L1587.8,1835.7 L1590.1,1920.0" />\n        <circle cx="1256.0" cy="1750.0" r="6" fill="#f1fff5" />\n        <path d="M994.9,1662.9 L1011.0,1654.2 L1028.5,1646.0 L1047.3,1638.4 L1067.4,1631.5 L1088.5,1625.3 L1110.6,1619.9 L1133.5,1615.2 L1157.2,1611.3 L1181.4,1608.3 L1206.0,1606.1 L1230.9,1604.8 L1256.0,1604.3 L1281.1,1604.8 L1306.0,1606.1 L1330.6,1608.3 L1354.8,1611.3 L1378.5,1615.2 L1401.4,1619.9 L1423.5,1625.3 L1444.6,1631.5 L1464.7,1638.4 L1483.5,1646.0 L1501.0,1654.2 L1517.1,1662.9" />\n        <path d="M236.9,35.0 L236.2,38.3 L234.7,41.5 L232.6,44.6 L229.8,47.4 L226.4,50.0 L222.5,52.1 L218.1,53.9 L213.5,55.1 L208.7,55.9 L203.9,56.2" />\n        <path d="M2308.1,56.2 L2303.3,55.9 L2298.5,55.1 L2293.9,53.9 L2289.5,52.1 L2285.6,50.0 L2282.2,47.4 L2279.4,44.6 L2277.3,41.5 L2275.8,38.3 L2275.1,35.0" />\n        <path d="M2459.5,1920.0 L2459.7,1917.6 L2460.9,1915.3 L2462.8,1913.1 L2465.6,1911.1 L2469.1,1909.2 L2473.3,1907.7 L2478.1,1906.4 L2483.3,1905.5 L2488.8,1905.0 L2494.5,1904.8" />\n        <path d="M17.5,1904.8 L23.2,1905.0 L28.7,1905.5 L33.9,1906.4 L38.7,1907.7 L42.9,1909.2 L46.4,1911.1 L49.2,1913.1 L51.1,1915.3 L52.3,1917.6 L52.5,1920.0" />\n      </g>\n    </svg>\n    <div class="pitchHeader"><span class="sourceDot" id="sourceDot"></span><span class="gw" id="pitchGW">GW — REVIEW</span><span class="team" id="entryName">FPL VORTEX</span></div>\n    <div class="analysisRibbon" id="analysisRibbon"></div>\n    <div class="players" id="players"></div>\n  </section>\n\n  __PL_BUG_HTML__<div class="footer">\n    <span class="footerLeft">FPL VORTEX &nbsp;|&nbsp; <strong id="footerGW">GAMEWEEK REVIEW</strong> &nbsp;|&nbsp; __SEASON_FULL__ SEASON</span>\n    <span class="footerSocial">\n      <span class="socialPair"><span class="ytIcon" aria-label="YouTube"><svg viewBox="0 0 48 34" aria-hidden="true"><rect x="1" y="1" width="46" height="32" rx="9" fill="#ff0000"/><path d="M20 9 L34 17 L20 25 Z" fill="#ffffff"/></svg></span><span>@FPLVORTEX</span></span>\n      <span class="socialPair"><span class="xIcon" aria-label="X">𝕏</span><span>@FPLVORTEXM</span></span>\n    </span>\n    <span id="dataStamp" class="footerRight">PUBLIC FPL DATA • ENTRY 158256</span>\n  </div>\n  <div id="loading" class="loading">Loading FPL review data…</div>\n</div>\n</div>\n<script>\n/* ============================================================\n   FPL VORTEX — GAMEWEEK REVIEW 4K\n   Native canvas: 3840 × 2160 (16:9)\n   Live URL options:\n     fpl_vortex_gw_review_4k.html?team=158256\n     fpl_vortex_gw_review_4k.html?team=158256&gw=3\n   ============================================================ */\nconst CONFIG = { teamId: __TEAM_ID__ };\nconst $ = s => document.querySelector(s);\nconst nf = n => (n==null || Number.isNaN(Number(n))) ? \'—\' : Number(n).toLocaleString(\'en-GB\');\nconst initials = s => (s||\'?\').split(/\\s+/).map(x=>x[0]).join(\'\').slice(0,2).toUpperCase();\nconst safe = s => String(s ?? \'\').replace(/[&<>"]/g, c=>({\'&\':\'&amp;\',\'<\':\'&lt;\',\'>\':\'&gt;\',\'"\':\'&quot;\'}[c]));\nfunction fit(){ const scale=Math.min(innerWidth/3840,innerHeight/2160); $(\'#scaleShell\').style.transform=`scale(${scale})`; }\naddEventListener(\'resize\',fit); fit();\nfunction crestImg(code){ return code ? `https://resources.premierleague.com/premierleague/badges/70/t${code}.png` : \'\'; }\nfunction pointsClass(p){ p=Number(p||0); if(p>=8) return \'haul\'; if(p<=0)return \'p0\'; if(p===1)return \'p1\'; if(p===2)return \'p2\'; if(p===3)return \'p3\'; if(p===4)return \'p4\'; if(p===5)return \'p5\'; return \'p6\'; }\nfunction posLabel(type){ return ({1:\'GK\',2:\'DEF\',3:\'MID\',4:\'FWD\'})[type]||\'SUB\'; }\nfunction chipPretty(name){ return ({wildcard:[\'WC\',\'WILDCARD\'],freehit:[\'FH\',\'FREE HIT\'],bboost:[\'BB\',\'BENCH BOOST\'],\'3xc\':[\'TC\',\'TRIPLE CAPTAIN\']})[name] || [name.toUpperCase(),name.toUpperCase()]; }\nfunction deltaFmt(d){ if(d==null) return \'movement —\'; if(d>0) return `▲ ${nf(d)} places`; if(d<0) return `▼ ${nf(Math.abs(d))} places`; return \'— no movement\'; }\nfunction setMetric(id,val,mode=\'neutral\'){ const el=$(id); el.textContent=val; el.className=\'metricValue \'+mode; }\nfunction scoreMode(n,good=0,bad=0){ return n>=good?\'good\':n<=bad?\'bad\':\'neutral\'; }\n\nconst CHIP_ICONS={"bboost":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAC4AAAA8CAYAAAAZp4inAAABhklEQVR4nO1ZSxbCIAykfS68i8fxnB7Hu7jTFb4aC2SSIf08ZifFzBCSJtApEXG93d+156/nY2JxzSxDLdHaOVq4PWAV4/W+y+MeD3q9bxbO2HaPDXi7mHG6BBo66sm9BEtoF9CchAouEbPsZBQfIkToNjNs/w32FMzk+vmhNcSsgFbe7+twK9GIzaXGWQ4wCLLNHmGXbaoLEGJ4KRhZAOIYlfAe4eHlonWHKdVDjl3AmsItieOZo+W8aAwxxMj5XdvayNhGuUc/Hm2jGOOtrVp7Hn5Y3jKWa1jTlceo7/FIDOHRKHaHloyv5Yolj2q63JVTIirRIeG9T/r0tnaPqAqPukuxcB/W41NKtlIt/2Pt262tA8XjSFKx3joqjzMJW9BqUXs8IlERDqg77CkePY/OcoBFgMByiD7HpSfLaAuMu3L6xf4aEbvTTOnMn1IkDvfxSoK1AGuCm0s+o5J6bLh6FQ+xd+G0/iP6UwytH9cI2uvF08DAwMDAwPlhPnJtXb4Pe3f4Ae1eCAMNvOM7AAAAAElFTkSuQmCC","3xc":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADYAAAA8CAYAAAAt3km7AAABzElEQVR4nO2ZQW7EMAhF66qL3qXH6TlznNwlu3YVybKCDZ8P7lS85UyC+TbGBLe3RD6/vn9m/1/n0VhjvbMMrViJ0j6jhTZDEqiz3tULXTHPCnhXL0wYI6w8NuihyNwnPdbQpAmLEjSiFegWZhUkOcaycwMLszhiDSOGbbOwSEHMsUJmkllBoOOq0/0uURabvY/mF1AHGCFs8YMmbHSGmf5721pfKJXHODD7TOvtacMyrbr3Yp0st7CIZMEYk7piWWWVhg/Py+PMXefR0K9kpKSaveMShpD14UkXdjvACkt0D8N7jBVSGpAjRD0bo+EnYZ7qAikCZn5Rs6ImbK7zaE/PsY+NkD0mzb61NJLe1RBSeaycsIYsspoqYU+OSM6tNjqSXCSbs9/+fOWB2tySPKJs99D32M4v6B6XMCnGV4f3mBBmCUKqZFYhSk3392Cr5HE7q1kJdI9RWgOe88mCtg6ltQYy2JI8kJ6EBSQiUtpv2f19dfvNalRr04J1fHUoIt1YFsik1qUEc1Cmbcl++sXfkyMMGyN1Vavl312uj7xs+20F4zzz2AitFT2OeScm7aYku3JJq+4j2wZFURRFURR7adE9wV28TCfYyi+STGRoqyIsewAAAABJRU5ErkJggg==","wildcard":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAC8AAAA8CAYAAAD2ZeOZAAABgElEQVR4nO1ZSxaDIBCDvi56lx6n5/Q43sVdu9KnVGFmEkB4ZOkniWHk6x0Zr/fnG7u/zJNnaT1YRM6ljUufkYKSgtUQ2gpw8kiSaCtA5hklgHCYmo1Zt3toy0j1cC7TIaQfIXpIa/pKnMWzInpTI6ZtcgY3nBDa3SFaf8JSMuZIadU9GECMM+pZq78RWI2jPZCVb5knrxqk2KWCaojNlzCu1aLOKktDZL5k6hrNvpOvkbpUu+/kESzz5HO2XNR8zZKRYDPPNrrnQ7jP3l2vPa2kUqGze6xFTdNbH/QfNmaOvYzczJ8Rl1qzxhDz1XQ/T/1h9wgTy9HtZkm+VAkmzdes+5R20zUvMl8jfYlm/8k7VzZ9qZYq+RIfoNHoY9PJSsACvN2nJQrJLKButLKIU2CUWZbDhTMxBkeI/o91QjR5oBaC9RHWnx6aHjC6S4QDntuwtzU0qD7QIKDOKiWm7r4LNzAwMDAwMOCdO85Jro5fpMO65R0rHleTqTscLKTwAxF8+OSxa/oLAAAAAElFTkSuQmCC","freehit":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADQAAAA8CAYAAAApK5mGAAABu0lEQVR4nO2Zy3UDIQxFmTlZuBeX4zpTjnvJzllNDsFgPUlPYuJwlzbogxgkxFaIXK63x6v/v+6fG1Nfj50lSHIGHePFvWJWI6Oi5YqQZ8WjomV2iGFQhFPqsEetLGsLwkIyPuhS/I6Jk7WOjAxiyZEYTtIYoFUeKftpcJSyQ249J0LXr0GoAm9E2vlMvT/HdpYzvd9QmYiNOzpQo1hjgFa2JBNOrJHOWHX0gBzKcMaqq4VWbR9kJeARokOWo9mLJ0ofDANK0TszGh+65ZjHKUovAWtwf0MRR75ngdIueJfr7TG1pyApt6xiVAKv2S0CIg2r5/TmSzLVW067zTSy0yqFg8ikyfq+YIcQZ6xGMQ+LrRQ5yc2KjCX5ihH6C9ushl6cokzrnCKKtcZFJtiXDqF11Yyb6Qi42mb0207xnDLjjjOtOEXJiMwB5FBmj8C7I6iVQku2M6Uoq+0z9LvhatvqlKXEl2SOQOTSmvWWXkB4sz5amUW2Vj79watnQGZb+P89Sba8zaNxyxnavj3MpQ/DkNNd8DwGRdV3NKEZTUQEWrUdcbNdLBaLxWKx4PIWpUhdR057TmHRFsXfD9E72ChremIAAAAASUVORK5CYII="};\nfunction renderChips(chips, gw){\n  const names=[\'bboost\',\'3xc\',\'wildcard\',\'freehit\'];\n  const byName=Object.fromEntries((chips||[]).map(c=>[c.name,c.event]));\n  $(\'#chipRow\').innerHTML=names.map(name=>{\n    const [code,title]=chipPretty(name), used=byName[name];\n    const status=used?`USED GW${used}`:\'AVAILABLE\';\n    const statusClass=used?\'used\':\'available\';\n    const icon=CHIP_ICONS[name]||\'\';\n    return `<div class="chip"><img class="chipIcon" src="${icon}" alt="${safe(title)}"><div class="chipName">${title}</div><div class="chipStatus ${statusClass}">${status}</div></div>`;\n  }).join(\'\');\n}\nfunction renderFixtures(fixtures){\n  $(\'#fixtureRow\').innerHTML=(fixtures||[]).slice(0,5).map(f=>{\n    const crest=f.teamCode?`<img class="fxCrest" src="${crestImg(f.teamCode)}" onerror="this.replaceWith(Object.assign(document.createElement(\'div\'),{className:\'fxCrest ph\',textContent:\'${safe(initials(f.opp))}\'}))">`:`<div class="fxCrest ph">${safe(initials(f.opp))}</div>`;\n    return `<div class="fx">${crest}<div class="fxOpp">${safe(f.opp)} (${safe(f.side)})</div></div>`;\n  }).join(\'\');\n}\nfunction renderBench(bench){\n  const total=bench.reduce((s,p)=>s+Number(p.points||0),0); $(\'#benchSum\').textContent=`${total} PTS`;\n  $(\'#benchCards\').innerHTML=bench.map((p,i)=>{\n    const img=p.photo?`<img class="miniPlayerImg" src="${safe(p.photo)}" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'">`:\'\';\n    const crest=p.teamCode?`<img class="miniCrest" src="${crestImg(p.teamCode)}" onerror="this.style.display=\'none\'">`:\'\';\n    return `<div class="mini"><div class="miniPos">${i+1}. ${posLabel(p.type)}</div><div class="miniPhoto">${img}<div class="miniAvatar" style="${p.photo?\'display:none\':\'\'}">${safe(initials(p.name))}</div>${crest}</div><div class="miniName">${safe(p.name)}</div><div class="miniMeta">${safe(p.fixture||\'REVIEW FIXTURE\')}</div><div class="miniPts ${pointsClass(p.points)}">${p.points??0}</div></div>`;\n  }).join(\'\');\n}\nfunction cardHtml(p,x,y){\n  const badge=p.captain?`<div class="badge">C</div>`:p.vice?`<div class="badge vc">VC</div>`:\'\';\n  const photo=p.photo?`<img src="${safe(p.photo)}" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'">`:\'\';\n  const crest=p.teamCode?`<img class="teamCrest" src="${crestImg(p.teamCode)}" onerror="this.style.display=\'none\'">`:\'\';\n  const shown=Number.isFinite(Number(p.appliedPoints))?Number(p.appliedPoints):(Number(p.points||0)*Math.max(1,Number(p.multiplier||1)));\n  return `<div class="playerCard ${p.captain?\'captain\':\'\'} ${p.vice?\'vice\':\'\'}" style="left:${x}%;top:${y}%">${badge}<div class="photoZone">${photo}<div class="avatarFallback" style="${p.photo?\'display:none\':\'\'}">${safe(initials(p.name))}</div>${crest}</div><div class="playerName">${safe(p.name)}</div><div class="playerMeta">${safe(p.fixture||p.teamName||\'FIXTURE\')}<span class="tinyScore">${posLabel(p.type)}</span></div><div class="points ${pointsClass(shown)}">${shown}</div></div>`;\n}\nfunction renderPlayers(starters){\n  const groups={1:[],2:[],3:[],4:[]}; starters.forEach(p=>(groups[p.type]||groups[3]).push(p));\n  const ys={1:13.5,2:35.5,3:58.2,4:82.0};\n  const html=[];\n  [1,2,3,4].forEach(type=>{\n    const arr=groups[type]; if(!arr.length)return;\n    const span = type===1 ? 0 : (type===4?47:56);\n    arr.forEach((p,i)=>{\n      const x= arr.length===1 ? 50 : 50-span/2 + (span*(i/(arr.length-1)));\n      html.push(cardHtml(p,x,ys[type]));\n    });\n  });\n  $(\'#players\').innerHTML=html.join(\'\');\n}\nfunction renderInsights(data){\n  const starters=data.players.filter(p=>!p.bench), bench=data.players.filter(p=>p.bench);\n  const top=[...starters].sort((a,b)=>b.points-a.points)[0];\n  const cap=starters.find(p=>p.captain)||starters[0];\n  const benchPts=bench.reduce((s,p)=>s+p.points,0);\n  const diff=Number(data.history.points||0)-Number(data.event.average_entry_score||0);\n  const hit=Number(data.history.event_transfers_cost||0);\n  const rows=[\n    [\'TOP RETURN\',`${top?.name||\'—\'} • ${top?.points||0} pts`,\'good\'],\n    [\'CAPTAIN\',`${cap?.name||\'—\'} • ${cap?.points||0} raw pts`,cap?.points>=6?\'good\':\'\'],\n    [\'VS AVERAGE\',`${diff>=0?\'+\':\'\'}${diff} pts`,diff>=0?\'good\':\'bad\'],\n    [\'BENCH LEAK\',`${benchPts} pts`,benchPts>=10?\'bad\':benchPts<=5?\'good\':\'\'],\n    [\'TRANSFER HIT\',hit?`-${hit} pts`:\'No hit\',hit?\'bad\':\'good\']\n  ];\n  $(\'#analysisRibbon\').innerHTML=rows.map(r=>`<div class="insight"><div class="insightKey">${r[0]}</div><div class="insightVal ${r[2]}">${safe(r[1])}</div></div>`).join(\'\');\n}\nfunction render(data){\n  const h=data.history,e=data.event;\n  $(\'#pitchGW\').textContent=`GAMEWEEK ${e.id} REVIEW`;\n  $(\'#footerGW\').textContent=`GAMEWEEK ${e.id} REVIEW`;\n  $(\'#entryName\').textContent=(data.entry.name||\'FPL VORTEX\').toUpperCase();\n  setMetric(\'#gwPoints\',nf(h.points),scoreMode(Number(h.points)-Number(e.average_entry_score),4,-4));\n  const diff=Number(h.points||0)-Number(e.average_entry_score||0); $(\'#vsAvg\').textContent=`${diff>=0?\'+\':\'\'}${diff} vs avg ${e.average_entry_score??\'—\'}`;\n  setMetric(\'#overallRank\',nf(h.overall_rank),\'neutral\');\n  const rankMove=data.previousRank?Number(data.previousRank)-Number(h.overall_rank):null; $(\'#rankDelta\').textContent=deltaFmt(rankMove);\n  setMetric(\'#gwRank\',nf(h.rank),\'neutral\'); $(\'#gwPercentile\').textContent=e.highest_score?`high score ${e.highest_score}`:\'global finish\';\n  const starters=data.players.filter(p=>!p.bench), cap=starters.find(p=>p.captain)||starters[0];\n  const capMult=cap?.multiplier||2, capReturn=(cap?.points||0)*capMult; setMetric(\'#captainReturn\',capReturn,scoreMode(capReturn,12,4)); $(\'#captainName\').textContent=cap?`${cap.name} ×${capMult}`:\'captain\';\n  const bench=data.players.filter(p=>p.bench), bp=bench.reduce((s,p)=>s+Number(p.points||0),0); setMetric(\'#benchPoints\',bp,scoreMode(-bp,-5,-10));\n  const hit=Number(h.event_transfers_cost||0); setMetric(\'#hitPoints\',hit?`-${hit}`:\'0\',hit?\'bad\':\'good\'); $(\'#teamValue\').textContent=`team £${((h.value??data.entry.last_deadline_value??1000)/10).toFixed(1)}m`;\n  renderChips(data.chips,e.id); renderFixtures(data.fixtures); renderBench(bench); renderPlayers(starters); renderInsights(data);\n  $(\'#dataStamp\').textContent=`LIVE PUBLIC FPL API • ENTRY ${CONFIG.teamId}`;\n  $(\'#loading\').classList.add(\'hide\');\n}\n\nconst PY_LIVE_DATA = __REVIEW_DATA_JSON__;\nrender(PY_LIVE_DATA);\n</script>\n</body>\n</html>\n'
     html = EMBEDDED_PITCH_TEMPLATE
     html = html.replace("__VORTEX_LOGO_HTML__", str(vortex_logo_html))
     html = html.replace("__PL_BUG_HTML__", PL_BUG_HTML)
@@ -15132,6 +15005,13 @@ else:
     html = html.replace("starters.find(p=>p.captain)||starters[0]",
         "data.players.find(p=>Number(p.multiplier)>1)||starters.find(p=>p.captain)")
     html = html.replace("`LIVE PUBLIC FPL API • ENTRY ${CONFIG.teamId}`", json.dumps(_source_label))
+    # Presentation only: deadline-tied review value/bank and verified next-GW FT.
+    from vortex.day1_review_header import apply_review_header, review_metrics
+    _header_ft = (globals().get("PHASE11_FREE_TRANSFERS")
+                  if globals().get("PHASE11_SQUAD_STATE_FRESH") is True and
+                  globals().get("PHASE11_CURRENT_GW") == int(NEXT_GW) else None)
+    _header_metrics = review_metrics(GW_REVIEW, next_gw=int(NEXT_GW), verified_next_transfers=_header_ft)
+    html = apply_review_header(html, _header_metrics, LIVE_REVIEW_DATA["chips"])
     # Inject the already-fetched canonical Python snapshot.
     _live_json = json.dumps(LIVE_REVIEW_DATA, ensure_ascii=False).replace("</", "<\\/")
     html = html.replace("__TEAM_ID__", "0", 1)
@@ -15751,7 +15631,8 @@ for pick in picks["picks"]:
         "season_ppg":float(e.get("points_per_game",0) or 0),
         "season_bonus":int(e.get("bonus",0) or 0),
         "season_bps":int(e.get("bps",0) or 0),
-        "season_penalties_saved":int(e.get("penalties_saved",0) or 0),
+        "season_penalties_saved":e.get("penalties_saved"),
+        "season_defcon":e.get("defensive_contribution"),
         # Official current-season totals for the responsive player card.
         # Frozen here so downstream cells never read preseason/shadow values.
         "season_minutes":int(e.get("minutes",0) or 0),
@@ -16284,7 +16165,7 @@ for _segment_id, _section in (("metric_captain", "captain_review"), ("hero_revie
 # Rebuild this week's editorial from verified review picks, official player
 # data, fixtures and explicitly attributed model estimates. No fixed targets.
 from vortex.day1_editorial import (
-    build_editorial_review, validate_narration, tighten_review_narration,
+    build_editorial_review, validate_narration, tighten_review_narration, replace_review_copy,
     review_voice_profile, measured_audio_report, word_timed_vtt,
 )
 _review_events = list(boot.get("events") or [])
@@ -16314,9 +16195,22 @@ if __import__("os").environ.get("VORTEX_DAY1_COMPACT") == "1":
         partial=GW_REVIEW_PARTIAL, automatic_subs=picks.get("automatic_subs") or [],
         bench=review_bench,
     )
-_bench_line = next((beat for beat in segments if beat["id"] == "bench_intro"), None)
-if _bench_line:
-    _bench_line["text"] = "Now the bench. What cover did we actually have?"
+_review_transfer_state = None
+if globals().get("PHASE11_SQUAD_STATE_FRESH") and int(PHASE11_CURRENT_GW) == int(NEXT_GW):
+    _review_transfer_state = dict(
+        bank=PHASE11_BANK, free_transfers=PHASE11_FREE_TRANSFERS,
+        selling_prices=phase11_current_squad_state.set_index("player_id")["selling_price"].to_dict(),
+    )
+_review_event = next(e for e in _review_events if int(e["id"]) == int(REVIEW_GW))
+replace_review_copy(
+    segments, review_starters, review_bench, _review_narration_context,
+    gameweek=int(REVIEW_GW), points=gw_points if _review_points_available else None,
+    average=_review_event.get("average_entry_score"), rank=cur_rank, previous_rank=prev_rank,
+    partial=GW_REVIEW_PARTIAL, market=VX_DAY1_MARKET_DESK, teams=review_teams,
+    fixtures=all_review_fixtures, next_gw=int(NEXT_GW), name_for=vx_narration_player,
+    current_state=_review_transfer_state,
+    minutes_estimates={key: row.get("expected_minutes_next_gw") for key, row in _review_horizon_by_id.items()},
+)
 for _segment in segments:
     _segment["text"] = vx_review_clean_text(_segment["text"])
 validate_narration(
@@ -17732,6 +17626,32 @@ def _pc_avg_minutes_per_start(season_minutes, season_starts):
         return "—"
 
 
+from concurrent.futures import ThreadPoolExecutor
+from vortex.day1_spotlight import recent_settled_matches, spotlight_markup
+from vortex.day1_hero_card import forecasts_by_player, readout_cues
+_vx_hero_forecast = forecasts_by_player(globals().get("_vx_master_edition"))
+
+
+
+def _vx_review_recent_matches(player):
+    player_id = int(player["id"])
+    try:
+        with _fpl_module._vx_http_session() as session:
+            summary = _fpl_module._vx_get_json(session, f"/element-summary/{player_id}/")
+        return recent_settled_matches(
+            summary.get("history", []), all_review_fixtures,
+            boot["events"], review_teams, int(pkg["gw"]),
+        )
+    except (RuntimeError, OSError, ValueError, TypeError, AttributeError) as exc:
+        print(f"Settled match history unavailable for player {player_id}: {type(exc).__name__}")
+        return []
+
+with ThreadPoolExecutor(max_workers=5) as _vx_history_pool:
+    _vx_recent_by_player = dict(zip(
+        (int(p["id"]) for p in pkg["players"]),
+        _vx_history_pool.map(_vx_review_recent_matches, pkg["players"]),
+    ))
+
 for p in pkg["players"]:
 
     # All review-season/player fields were frozen in the single GW_REVIEW
@@ -17847,7 +17767,37 @@ for p in pkg["players"]:
     else:
         leadership = f"GW {pkg['gw']}"
 
+    defcon = vx_review_number(p.get("season_defcon"))
+    if pos == "GK":
+        spotlight_stats = [
+            ("SAVES PER 90", stats["saves_per90"]),
+            ("CLEAN SHEETS", str(season_clean_sheets)),
+            ("GOALS CONCEDED PER 90", stats["goals_conceded_per90"]),
+            ("PENALTIES SAVED", _pc_text_number(p.get("season_penalties_saved"), 0)),
+            ("MINUTES PLAYED", f"{season_minutes:,}"),
+        ]
+    elif pos == "DEF":
+        spotlight_stats = [
+            ("xG PER 90", stats["xg_per90"]), ("xA PER 90", stats["xa_per90"]),
+            ("GOALS PER 90", stats["goals_per90"]), ("ASSISTS PER 90", stats["assists_per90"]),
+            ("DEFCON PER START", f"{defcon / season_starts:.2f}" if season_starts and defcon is not None else "—"),
+        ]
+    elif pos == "MID":
+        spotlight_stats = [
+            ("xG PER 90", stats["xg_per90"]), ("xA PER 90", stats["xa_per90"]),
+            ("xGI PER 90", _pc_per90(p.get("season_xgi"), season_minutes)),
+            ("ASSISTS", str(season_assists)), ("MINUTES PLAYED", f"{season_minutes:,}"),
+        ]
+    else:
+        spotlight_stats = [
+            ("xG PER 90", stats["xg_per90"]), ("GOALS PER 90", stats["goals_per90"]),
+            ("xGI PER 90", _pc_per90(p.get("season_xgi"), season_minutes)),
+            ("GOALS", str(season_goals)), ("MINUTES PLAYED", f"{season_minutes:,}"),
+        ]
     p["card"] = {
+        "spotlight_stats": [{"label": label, "value": value} for label, value in spotlight_stats],
+        "hero_weekly": _vx_hero_forecast.get(_pid, {}),
+        "recent_matches": _vx_recent_by_player[_pid],
         "id": p.get("id"),
         "name": p.get("name", ""),
         "full_name": p.get("full_name", ""),
@@ -17907,11 +17857,11 @@ groups = {
     for pos in ("GK","DEF","MID","FWD")
 }
 
-ys = {"GK":19, "DEF":40, "MID":62, "FWD":84}
+ys = {"GK":16, "DEF":38, "MID":58, "FWD":74}
 
 for pos, arr in groups.items():
 
-    span = 0 if pos == "GK" else 47 if pos == "FWD" else 56
+    span = {"GK": 0, "FWD": 39, "MID": 80, "DEF": 64}[pos]
 
     for i,p in enumerate(arr):
 
@@ -18287,8 +18237,18 @@ _market_cards = [
     for row in VX_DAY1_MARKET_DESK
 ]
 
+for _item in _market_cards:
+    if _item["card"]:
+        _item["card"]["hero_weekly"] = _vx_hero_forecast.get(_item["card"]["id"], {})
+
+_vx_hero_readouts = {}
+for _segment in pkg["segments"]:
+    _offset = float(_segment["t0"])
+    _words = [dict(w, start=float(w["start"]) + _offset) for w in _segment.get("words", [])]
+    _vx_hero_readouts[_segment["id"]] = readout_cues(_words, _offset, float(_segment["t1"]))
 JS_DATA = {
     "market_cards": _market_cards,
+    "hero_readouts": _vx_hero_readouts,
     "gw":pkg["gw"],
     "starters":pkg["starters"],
     "bench":pkg["bench"],
@@ -18455,6 +18415,45 @@ function vxPitchPhotoFallback(img,code){
     if(avatar) avatar.style.display="flex";
 }
 
+function vxPitchResult(p){
+    const f = p?.fixture || {};
+    const state = String(f.state || p?.review_state || "UNKNOWN").toUpperCase();
+    const side = f.ha === "H" || f.ha === "A" ? f.ha : "";
+    const opponent = f.opp && f.opp !== "—" ? String(f.opp) : "";
+    const parts = /^\s*(\d+)\s*[-–—:]\s*(\d+)\s*$/.exec(String(f.score || ""));
+    let label = "—", kind = "unknown";
+    if (state === "FINAL" && side && parts) {
+        const home = Number(parts[1]), away = Number(parts[2]);
+        const scored = side === "H" ? home : away, conceded = side === "H" ? away : home;
+        kind = scored > conceded ? "win" : scored === conceded ? "draw" : "loss";
+        label = (kind === "win" ? "W" : kind === "draw" ? "D" : "L") + " " + scored + "–" + conceded;
+    } else if (state === "LIVE") {
+        label = "LIVE"; kind = "live";
+    } else if (state === "PARTIAL") {
+        label = "PARTIAL"; kind = "live";
+    } else if (state === "PENDING") {
+        label = "PENDING"; kind = "pending";
+    }
+    return (opponent ? `<span class="vxPitchOpponent">${escv(opponent)}${side ? " " + side : ""}</span>` : "")
+         + `<span class="vxPitchScore" data-result="${kind}">${label}</span>`;
+}
+
+function vxPitchPoints(p){
+    const state = String(p?.fixture?.state || p?.review_state || "UNKNOWN").toUpperCase();
+    const points = typeof p?.points === "number" && Number.isFinite(p.points) ? p.points : null;
+    const minutes = typeof p?.minutes === "number" && Number.isFinite(p.minutes) ? p.minutes : null;
+    if (state === "FINAL" && minutes === 0) {
+        return {value:"DNP", label:"NO MIN", mood:"vxNoMinutes"};
+    }
+    if (points === null || !["FINAL","LIVE","PARTIAL"].includes(state) || (minutes === 0 && state !== "FINAL")) {
+        return {value:"—", label:"PTS", mood:"vxAwaiting"};
+    }
+    if (state !== "FINAL") {
+        return {value:String(points), label:"PTS SO FAR", mood:"vxProvisional"};
+    }
+    return {value:String(points), label:"PTS", mood:points < 0 ? "vxNegative" : pointsClass(points)};
+}
+
 function pitchCard(p){
 
     const crest = p.team_code
@@ -18478,6 +18477,8 @@ function pitchCard(p){
     const avatar = `<div class="avatarFallback"
          style="${p.photo?"display:none":"display:flex"}">${escv(initials(p.name))}</div>`;
 
+    const shown = vxPitchPoints(p);
+
     return `
     <div
       id="vxp_${p.id}"
@@ -18494,13 +18495,9 @@ function pitchCard(p){
 
       <div class="playerName">${escv(p.name)}</div>
 
-      <div class="playerMeta">
-        ${escv(p.fixture.opp)} (${escv(p.fixture.ha)})
-        <span class="tinyScore">${escv(p.pos)}</span>
-      </div>
-
-      <div class="points ${pointsClass(p.points)}">
-        ${p.points}
+      <div class="playerMeta">${vxPitchResult(p)}</div>
+      <div class="points ${shown.mood}" aria-label="${shown.value} ${shown.label}">
+        <span>${shown.value}</span><small class="vxPointsLabel">${shown.label}</small>
       </div>
 
     </div>`;
@@ -18514,17 +18511,6 @@ function buildReview(){
 
     const players=$v("#players");
     players.innerHTML=VX.starters.map(p=>pitchCard(p)).join("");
-    // The original football pitch remains authoritative. Each reviewed card
-    // lands in its original formation slot only after its spoken explanation.
-    // The flight overlay uses the SAME VXPlayerCard runtime as the left Hero.
-    const existingFlight=$v("#vxHeroFlight");
-    if(existingFlight) existingFlight.remove();
-    const flight=document.createElement("div");
-    flight.id="vxHeroFlight";
-    flight.style.cssText="position:fixed;z-index:98;pointer-events:none;opacity:0;transform-origin:top left;will-change:transform,opacity;visibility:hidden;";
-    document.body.appendChild(flight);
-    window.__vxFlightPlayer=null;
-
     const left=$v(".left");
 
     left.insertAdjacentHTML(
@@ -18539,7 +18525,17 @@ function buildReview(){
         );
     }
     benchCards.forEach((el,index)=>{
-        el.id=`vxb_${VX.bench[index].id}`;
+        const player=VX.bench[index];
+        el.id=`vxb_${player.id}`;
+        const meta=el.querySelector(".miniMeta");
+        if(meta)meta.innerHTML=vxPitchResult(player);
+        const score=el.querySelector(".miniPts");
+        if(score){
+            const shown=vxPitchPoints(player);
+            score.className="miniPts "+shown.mood;
+            score.textContent=shown.value;
+            score.setAttribute("aria-label",shown.value+" "+shown.label);
+        }
     });
 
     const metricSelectors={
@@ -18597,33 +18593,10 @@ window.__seek=function(t){
     }
 
     const pitchP=ease((t-Number(timing.pitch_at ?? 0))/.62);
-    document.querySelectorAll(".pitch,.pitchGlow,.pitchSvg").forEach(el=>{
+    document.querySelectorAll(".pitchBackdrop,.pitch,.pitchGlow,.pitchSvg").forEach(el=>{
         el.style.opacity=pitchP;
         el.style.transform=
           `translateY(${(1-pitchP)*34}px) scale(${.975+.025*pitchP})`;
-    });
-
-    /* ---------- STARTING XI ---------- */
-
-    VX.segments
-      .filter(s=>s.player_id && s.kind==="starter")
-      .forEach(s=>{
-
-        const el=$v(`#vxp_${s.player_id}`);
-
-        if(!el) return;
-
-        const end=Number(s.card_end_at ?? s.speech_end_at ?? s.t1);
-        const flightSeconds=Number(timing.hero_to_pitch_duration||.56);
-        const p=ease((t-end-flightSeconds)/Number(timing.entrance_duration||.42));
-        el.style.opacity=p;
-        el.style.transform=
-          `translate(-50%,-50%) scale(${.70+.30*p})`;
-
-        el.style.filter=
-          p>0 && p<1
-          ? `brightness(${1+.45*(1-p)})`
-          : "";
     });
 
     /* ---------- BENCH ---------- */
@@ -18642,114 +18615,18 @@ window.__seek=function(t){
         if(!el) return;
 
         const end=Number(s.card_end_at ?? s.speech_end_at ?? s.t1);
-        const flightSeconds=Number(timing.hero_to_pitch_duration||.56);
-        const p=ease((t-end-flightSeconds)/Number(timing.entrance_duration||.42));
+        const p=ease((t-end)/Number(timing.entrance_duration||.42));
         el.style.opacity=p;
         el.style.transform=
           `translateY(${(1-p)*30}px) scale(${.85+.15*p})`;
     });
 
-    /* ---------- TEMP HERO ---------- */
-
-    // All fifteen players, including four substitutes, have a full-sized
-    // LEFT Hero Card while their named narration is being spoken.
-    const heroSeg = VX.segments
-      .filter(s => s.player_id && (s.kind==="starter" || s.kind==="bench") &&
-        t >= Math.max(s.t0, Number(s.hero_on ?? s.reveal_at)-.14) &&
-        t < Number(s.card_end_at ?? s.speech_end_at ?? s.t1))
-      .sort((a,b)=>Number(b.reveal_at)-Number(a.reveal_at))[0];
-
+    /* ---------- SEASON REVIEW SPOTLIGHT AND TRANSFER WATCHLIST ---------- */
     const spotlight = VX.segments.find(s => s.spotlight_player_id &&
       t >= Math.max(s.t0, s.reveal_at-.14) && t < Number(s.card_end_at ?? s.speech_end_at));
-    const activeHero = spotlight || (t < VX.metrics_t ? heroSeg : null);
 
     const desk = (VX.market_cards || []).find(item => VX.segments.some(
       s => s.id === item.segment_id && t >= s.t0 && t < s.t1));
-    const deskSeg = desk && VX.segments.find(s => s.id === desk.segment_id);
-    const hw=$v("#vxHeroWrap");
-
-    if(activeHero){
-
-        const all=[...VX.starters,...VX.bench];
-
-        const p=all.find(
-          x=>x.id===(activeHero.spotlight_player_id ?? activeHero.player_id)
-        );
-
-        if(p){
-
-            if(hw.dataset.pid != String(p.id)){
-                if(!window.VXPlayerCard || typeof window.VXPlayerCard.mount !== "function"){
-                    throw new Error("PLAYER CARD DESIGN runtime missing. Run Cell 15A before Cell 16.");
-                }
-                window.VXPlayerCard.mount(hw, p.card || p);
-                hw.dataset.pid=String(p.id);
-            }
-
-            const nameAt=Number(activeHero.hero_on ?? activeHero.reveal_at);
-            const enterAt=Math.max(activeHero.t0,nameAt-.14);
-            const ein=.18+.82*ease((t-enterAt)/.20);
-            const spokenEnd=Number(activeHero.card_end_at ?? activeHero.speech_end_at ?? activeHero.t1);
-            const eout=1-ease((t-(spokenEnd-.12))/.12);
-            const vis=Math.min(ein,eout);
-
-            hw.style.opacity=vis;
-
-            hw.style.transform=
-              `translateX(${-(1-vis)*10}px) scale(${.94+.06*vis})`;
-        }
-    }
-    else if(desk && desk.card){
-        const cacheKey=`market_${desk.action}_${desk.card.id}`;
-        if(hw.dataset.pid !== cacheKey){
-            window.VXPlayerCard.mount(hw, desk.card);
-            hw.dataset.pid=cacheKey;
-        }
-        const vis=Math.min(ease((t-deskSeg.t0)/.32),
-            1-ease((t-Math.max(deskSeg.t0,deskSeg.t1-.32))/.32));
-        hw.style.opacity=vis;
-        hw.style.transform=`translateX(${-(1-vis)*10}px) scale(${.94+.06*vis})`;
-    }
-    else{
-        hw.style.opacity=0;
-    }
-    /* ---------- HERO CARD FLIES TO ORIGINAL PITCH/BENCH SLOT ---------- */
-    const flightSeconds=Number(timing.hero_to_pitch_duration||.56);
-    const flying=VX.segments.find(s => s.player_id &&
-      t >= Number(s.card_end_at ?? s.speech_end_at ?? s.t1) &&
-      t < Number(s.card_end_at ?? s.speech_end_at ?? s.t1)+flightSeconds);
-    const flightEl=$v("#vxHeroFlight");
-    if(flying && !desk){
-        const p=[...VX.starters,...VX.bench].find(x=>x.id===flying.player_id);
-        const dest=$v(flying.kind==="bench"
-          ? `#vxb_${flying.player_id}` : `#vxp_${flying.player_id}`);
-        if(!p || !dest) throw new Error("Original Hero Card flight destination missing");
-        const from=hw.getBoundingClientRect(), to=dest.getBoundingClientRect();
-        if(window.__vxFlightPlayer!==p.id){
-            // Set exact source dimensions BEFORE mounting so VXPlayerCard
-            // measures correct text/portrait geometry on first seek frame.
-            flightEl.style.width=from.width+"px";
-            flightEl.style.height=from.height+"px";
-            const mounted=window.VXPlayerCard.mount(flightEl,p.card||p);
-            if(window.VXPlayerCard.fitText) window.VXPlayerCard.fitText(mounted);
-            window.__vxFlightPlayer=p.id;
-        }
-        const q=ease((t-Number(flying.card_end_at ?? flying.speech_end_at ?? flying.t1))/flightSeconds);
-        flightEl.style.visibility="visible";
-        flightEl.style.width=from.width+"px";
-        flightEl.style.height=from.height+"px";
-        flightEl.style.left=from.left+"px";
-        flightEl.style.top=from.top+"px";
-        flightEl.style.transform=`translate(${(to.left-from.left)*q}px,${(to.top-from.top)*q}px) scale(${1+(to.width/Math.max(1,from.width)-1)*q},${1+(to.height/Math.max(1,from.height)-1)*q})`;
-        flightEl.style.opacity=String(q>.88 ? Math.max(0,(1-q)/.12):1);
-    }else{
-        flightEl.style.visibility="hidden";
-        flightEl.style.opacity=0;
-    }
-    document.documentElement.dataset.vxSquadSettled=String(
-      VX.segments.filter(s=>s.player_id && t >=
-        Number(s.card_end_at ?? s.speech_end_at ?? s.t1)+flightSeconds).length
-    );
     if(desk) benchPanel.style.setProperty("opacity",0,"important");
     $v("#pitchGW").textContent=desk
       ? `NEXT GAMEWEEK • ${desk.action} WATCHLIST`
@@ -18856,10 +18733,15 @@ window.__auditLayout=function(t){
       plLogo:Number($v(".plBug")?.style.opacity||0),
       title:Number($v(".pitchHeader")?.style.opacity||0),
       pitch:Number($v(".pitch")?.style.opacity||0),
-      hero:Number($v("#vxHeroWrap")?.style.opacity||0),
-      heroFlight:Number($v("#vxHeroFlight")?.style.opacity||0),
-      settledSquad:Number(document.documentElement.dataset.vxSquadSettled||0),
-      cardPlayerId:Number($v("#vxHeroWrap .vx-player-card")?.dataset.playerId||0),
+      hero:Number($v("#vxApprovedSpotlight")?.dataset.market==="true"),
+      spotlight:$v("#vxApprovedSpotlight")?.dataset.open==="true",
+      spotlightPlayerId:Number($v("#vxApprovedSpotlight")?.dataset.playerId||0),
+      spotlightCue:$v("#vxApprovedSpotlight")?.dataset.segmentId||"",
+      spotlightBars:$v("#vxApprovedSpotlight")?.querySelectorAll('svg text[visibility="visible"]').length||0,
+      spotlightExpected:Number($v("#vxApprovedSpotlight")?.dataset.matchCount||0),
+      pitchFocusId:Number($v(".playerCard.vx-focus")?.id.split("_")[1]||0),
+      cardPlayerId:$v("#vxApprovedSpotlight")?.dataset.market==="true"
+        ?Number($v("#vxApprovedSpotlight")?.dataset.playerId||0):0,
       benchCards:[...document.querySelectorAll(".benchPanel .mini")]
         .filter(x=>Number(x.style.opacity)>.5).length,
       table:Number(getComputedStyle($v(".reviewPanel")).opacity||0),
@@ -18912,11 +18794,12 @@ html = re.sub(
 
 from vortex.day1_broadcast import REVIEW_PANEL_CSS
 
+_spotlight_css, _spotlight_js = spotlight_markup()
 html = html.replace(
     "</head>",
     PLAYER_CARD_CSS + "\n" + CSS + "\n<style>"
     + REVIEW_PANEL_CSS.read_text(encoding="utf-8")
-    + "</style>\n</head>"
+    + "</style>" + _spotlight_css + "\n</head>"
 )
 
 html = html.replace(
@@ -18924,9 +18807,9 @@ html = html.replace(
     PLAYER_CARD_JS + "\n" +
     JS.replace(
         "__VX_DATA__",
-        json.dumps(JS_DATA,ensure_ascii=False)
+        json.dumps(JS_DATA,ensure_ascii=False).replace("<", r"\u003c")
     )
-    + "\n</body>"
+    + _spotlight_js + "\n</body>"
 )
 
 html = vx_polish_branding(html)
@@ -19337,7 +19220,7 @@ SOCIAL = r'''
 from vortex.day1_agenda import spoken_intro_agenda, render_intro_agenda
 from vortex.day1_brief import build_intro_agenda, build_brief, render_brief, build_timeline
 VX_BRIEF = build_brief(GW_REVIEW, next_gw=int(NEXT_GW),
-    player_model_rows=phase10_player_fixture_expected_points.to_dict(orient="records"),
+    player_model_rows=_vx_player_fixture.to_dict(orient="records"),
     fixture_model_rows=_vx_brief_fixture_rows)
 from vortex.day1_title import title_hook_from_bootstrap, opening_question
 VX_EARLY_THOUGHTS_HOOK = title_hook_from_bootstrap(data["bootstrap"], int(NEXT_GW))
@@ -23680,13 +23563,19 @@ if "export_4k_png" not in globals():
     raise RuntimeError("Run Cell 14 first — shared 4K renderer is missing.")
 print("⏳ Rendering restored original matrix slides...")
 if SLIDE_SELECTION.get("02_fdr", True):
-    from vortex.day1_transfer_outlook import build_outlook, narration as transfer_narration, render as render_transfers
+    from vortex.day1_transfer_outlook import (build_outlook, market_briefing,
+        render as render_transfers, spoken_card_players)
 
+    from vortex.day1_price_watch import load_price_watch
+    _vx_market_capture = datetime.fromisoformat(data_snapshot_timestamp)
+    _vx_market_price_watch = load_price_watch(data["bootstrap"], now=_vx_market_capture)
     VX_TRANSFER_OUTLOOK = build_outlook(
         data["bootstrap"], data["fixtures"].to_dict("records"), int(NEXT_GW),
-        datetime.fromisoformat(data_snapshot_timestamp),
+        _vx_market_capture,
         fdr=_vx_model_fdr_rows,
         eo_by_player=_eo_pivot.set_index("player_id").get("eo_top_10k", pd.Series(dtype=float)).to_dict(),
+        price_watch=_vx_market_price_watch,
+        hero_weekly=globals().get("_vx_hero_forecast", {}),
     )
     if VX_TRANSFER_OUTLOOK["title_hook"] != VX_EARLY_THOUGHTS_HOOK:
         raise RuntimeError("Opening and title must use the same official transfer evidence")
@@ -23694,13 +23583,13 @@ if SLIDE_SELECTION.get("02_fdr", True):
         json.dumps(VX_EARLY_THOUGHTS_HOOK, ensure_ascii=False, indent=2), encoding="utf-8")
     VX_TRANSFER_ASSETS = {
         row["id"]: (resolve_player_photo(row["element"]), team_meta_by_id[row["team"]]["badge"])
-        for side in ("in", "out") for row in VX_TRANSFER_OUTLOOK[side]
+        for row in spoken_card_players(VX_TRANSFER_OUTLOOK).values()
     }
 
     def _vx_transfer_spoken_name(row):
         return vx_narration_player({"id": row["id"], "name": row["name"]})
 
-    VX_TRANSFER_SCRIPT, VX_TRANSFER_BEATS = transfer_narration(VX_TRANSFER_OUTLOOK, _vx_transfer_spoken_name)
+    VX_TRANSFER_SCRIPT, VX_TRANSFER_BEATS = market_briefing(VX_TRANSFER_OUTLOOK, _vx_transfer_spoken_name)
     FDR_HTML_PATH.write_text(render_transfers(
         VX_TRANSFER_OUTLOOK, [], VX_TRANSFER_ASSETS, [], vortex_logo_html,
     ), encoding="utf-8")
@@ -23723,6 +23612,12 @@ if SLIDE_SELECTION.get("03_projected_goals", True):
         else:
             day1_player_hero.add_recent_context(_hero_profile, _hero_history.get("history", []), VX_PLAYER_HERO["gameweek"])
         day1_player_hero.add_visual_context(_hero_profile, _hero_history.get("history", []), _hero_fixtures, boot, int(REVIEW_GW))
+        _hero_profile["hero_weekly"] = globals().get("_vx_hero_forecast", {}).get(_hero_id, {})
+        _hero_element = _hero_profile["player"]
+        _hero_short = next((t.get("short_name", "") for t in boot["teams"] if t["id"] == _hero_element.get("team")), "")
+        if "_pc_fixture_pack" in globals():
+            _hero_profile["hero_fixtures"] = _pc_fixture_pack(
+                _hero_short, {1:"GK", 2:"DEF", 3:"MID", 4:"FWD"}.get(_hero_element.get("element_type"), ""), _hero_id)
     del _hero_fixtures, _hero_history
     (Path(DATA_DIR) / "player_hero_analysis.json").write_text(
         json.dumps(VX_PLAYER_HERO, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -23735,7 +23630,7 @@ if SLIDE_SELECTION.get("03_projected_goals", True):
         vx_narration_player({"id": profile["player_id"], "name": profile["name"]})
         for profile in VX_PLAYER_HERO["players"]
     ]
-    VX_PLAYER_HERO_SCRIPT = day1_player_hero.narration(VX_PLAYER_HERO, VX_PLAYER_HERO_NAMES)
+    VX_PLAYER_HERO_SCRIPT = day1_player_hero.extended_narration(VX_PLAYER_HERO, VX_PLAYER_HERO_NAMES)
     XG_HTML_PATH.write_text(day1_player_hero.render(
         VX_PLAYER_HERO, [], VX_PLAYER_HERO_ASSETS, vortex_logo_html), encoding="utf-8")
     await export_4k_png(XG_HTML_PATH, XG_PNG_PATH)
@@ -24294,6 +24189,16 @@ else:
                 raise RuntimeError(f"Invalid GW Review motion window: {window}")
             _vx17_add_motion_window(times, start, end, last_t)
 
+        # Capture both the pre-name highlight and the sequential bar build;
+        # sampling only the legacy hero entrance would freeze later bars.
+        for cue in _vx17_manifest["segments"]:
+            if cue.get("kind") not in {"starter", "bench"} and not cue.get("spotlight_player_id"):
+                continue
+            begin = float(cue.get("hero_on", cue["reveal_at"]))
+            stop = float(cue.get("card_end_at", cue.get("speech_end_at", cue["t1"])))
+            _vx17_add_motion_window(times, begin - .48, min(stop, begin + 2.6), last_t)
+            _vx17_add_motion_window(times, stop - .07, stop + .07, last_t)
+
         checkpoints = [
             0.0,
             float(_vx17_timeline["premier_league_logo_at"]) + 0.50,
@@ -24403,24 +24308,14 @@ else:
                 title_done = float(_vx17_timeline["review_title_at"]) + 0.60
                 pitch_done = float(_vx17_timeline["pitch_at"]) + 0.70
                 before_goalkeeper = (
-                    max(float(_vx17_first_segment["t0"]),
-                        float(_vx17_timeline["first_player_at"]) - .14) - 1.0 / FPS
+                    float(_vx17_timeline["first_player_at"]) - 1.0 / FPS
                 )
                 goalkeeper_done = float(_vx17_timeline["first_player_at"]) + 0.50
-                # The actual Hero opacity fades during the LAST 120 ms of
-                # measured speech, then the existing Hero Card flies into
-                # its pitch slot AFTER speech. Old hero_exit_at/hero_off
-                # metadata do not describe this live seek engine and must
-                # not be used for pitch-presence assertions.
+                # The spotlight is a clean cut from the selected pitch player
+                # and stays visible through the measured end of speech.
                 goalkeeper_speech_end = float(_vx17_first_segment.get("card_end_at", _vx17_first_segment["speech_end_at"]))
                 goalkeeper_exit_mid = goalkeeper_speech_end - 0.06
                 goalkeeper_exit_done = goalkeeper_speech_end + 0.05
-                goalkeeper_landed = (
-                    goalkeeper_speech_end
-                    + float(_vx17_timeline.get("hero_to_pitch_duration") or 0.56)
-                    + float(_vx17_timeline.get("entrance_duration") or 0.42)
-                    + 0.05
-                )
                 final_times = _vx17_final_hold_times((N_FRAMES - 1) / FPS)
 
                 checkpoint_times = {
@@ -24432,7 +24327,6 @@ else:
                     "goalkeeper_visible":goalkeeper_done,
                     "goalkeeper_exiting":goalkeeper_exit_mid,
                     "goalkeeper_hero_gone":goalkeeper_exit_done,
-                    "goalkeeper_landed":goalkeeper_landed,
                     "final_start":final_times[0],
                     "final_mid":final_times[1],
                     "final_end":final_times[2],
@@ -24459,44 +24353,27 @@ else:
 
                 pitch_state = checkpoint_states["pitch"]
                 _vx17_assert_near(pitch_state["pitch"], 1, "pitch within the first second")
-                if pitch_state["pitchPlayers"] != 0:
-                    raise RuntimeError(f"GW Review player appeared before their spoken name: {pitch_state}")
+                if pitch_state["pitchPlayers"] != 11:
+                    raise RuntimeError(f"GW Review opening XI is incomplete: {pitch_state}")
 
-                if checkpoint_states["before_goalkeeper"]["pitchPlayers"] != 0:
-                    raise RuntimeError("GW Review goalkeeper appeared before Ryan said their name.")
+                before = checkpoint_states["before_goalkeeper"]
+                first_id = int(_vx17_first_segment["player_id"])
+                # A prior named spotlight (for example the captain) may end
+                # on the first goalkeeper word. Assert pitch focus only
+                # when the pitch is the visible frame at this checkpoint.
+                if (before["spotlightCue"] == _vx17_first_segment["id"]
+                        or (not before["spotlight"] and before["pitchFocusId"] != first_id)):
+                    raise RuntimeError(f"GW Review did not highlight its goalkeeper before the spoken name: {before}")
                 goalkeeper_state = checkpoint_states["goalkeeper_visible"]
-                if goalkeeper_state["pitchPlayers"] != 0 or goalkeeper_state["hero"] < 0.88:
-                    raise RuntimeError(
-                        "GW Review goalkeeper Hero must be revealed during narration "
-                        "before its card flies back to the pitch: "
-                        f"{goalkeeper_state}"
-                    )
+                if not goalkeeper_state["spotlight"] or goalkeeper_state["spotlightPlayerId"] != first_id:
+                    raise RuntimeError(f"GW Review goalkeeper spotlight is not aligned to speech: {goalkeeper_state}")
                 exiting_state = checkpoint_states["goalkeeper_exiting"]
-                if (
-                    not (0.02 < exiting_state["hero"] < 0.98)
-                    or exiting_state["pitchPlayers"] != 0
-                    or exiting_state["heroFlight"] > 0.05
-                ):
-                    raise RuntimeError(
-                        "GW Review goalkeeper speech-end fade is not synchronized: "
-                        f"{exiting_state}"
-                    )
+                if (not exiting_state["spotlight"] or exiting_state["spotlightPlayerId"] != first_id
+                        or exiting_state["spotlightBars"] != exiting_state["spotlightExpected"]):
+                    raise RuntimeError(f"GW Review goalkeeper spotlight or settled bars ended early: {exiting_state}")
                 gone_state = checkpoint_states["goalkeeper_hero_gone"]
-                if (gone_state["hero"] > 0.05
-                        or gone_state["pitchPlayers"] != 0
-                        or gone_state["heroFlight"] < 0.1):
-                    raise RuntimeError(
-                        "GW Review goalkeeper Hero did not begin its flight after speech: "
-                        f"{gone_state}"
-                    )
-                landed_state = checkpoint_states["goalkeeper_landed"]
-                if (landed_state["pitchPlayers"] < 1
-                        or landed_state["settledSquad"] < 1
-                        or landed_state["heroFlight"] > 0.05):
-                    raise RuntimeError(
-                        "GW Review goalkeeper marker did not persist on pitch after flight: "
-                        f"{landed_state}"
-                    )
+                if gone_state["spotlight"] or gone_state["pitchPlayers"] != 11:
+                    raise RuntimeError(f"GW Review did not return to the full pitch after speech: {gone_state}")
 
                 metric_pulse = float(
                     _vx17_timeline.get("metric_highlight_duration") or 1.15
@@ -24523,7 +24400,7 @@ else:
                     sample = min(float(cue["reveal_at"]) + .12, (float(cue["reveal_at"]) + spoken_stop) / 2)
                     state = await _vx17_dom_state(page, sample)
                     expected_card = cue.get("spotlight_player_id") or cue.get("player_id")
-                    if state["cardPlayerId"] != expected_card or state["hero"] <= .1:
+                    if state["spotlightPlayerId"] != expected_card or not state["spotlight"]:
                         raise RuntimeError(f"Spoken Gameweek hero card is missing: {cue['id']}: {state}")
 
                 # Verify each post-review card in the real scene before encoding.
@@ -24545,6 +24422,7 @@ else:
                         state["pitchPlayers"] != 11
                         or state["benchCards"] != expected_bench
                         or state["hero"] > 0.05
+                        or state["spotlight"]
                         or state["table"] < 0.95
                         or state["chipsPanel"] < 0.95
                         or state["fixturePanel"] < 0.95
@@ -24995,22 +24873,82 @@ else:
         f"with an average fixture difficulty rating of {defence_pick_fdr:.1f}. That is the sort of defensive profile I would rather buy than a green fixture box on its own."
     )
 
+from vortex.day1_brief import build_opening
+_vx_hook_history = []
+_vx_intro_player = None
+if "00_intro" in SELECTED_SCENES:
+    from vortex.day1_intro_feature import (
+        choose_player as _vx_choose_intro_player, feature as _vx_intro_feature,
+        official_matchups as _vx_intro_matchups, review_highlight as _vx_intro_review_card,
+    )
+    from vortex.day1_live_editorial import _fresh as _vx_current_intro_editorial
+    _vx_intro_player = _vx_choose_intro_player(
+        data["bootstrap"], editorial=_vx_current_intro_editorial(int(NEXT_GW)))
+_vx_hook_pid = _vx_intro_player["id"] if _vx_intro_player else None
+if _vx_hook_pid:
+    _vx_history_client = _fpl_module._vx_http_session()
+    try:
+        _vx_hook_payload = _fpl_module._vx_get_json(
+            _vx_history_client, f"/element-summary/{_vx_hook_pid}/")
+    except (RuntimeError, OSError, ValueError) as exc:
+        print(f"Official narration history unavailable for player {_vx_hook_pid}: {exc}")
+    else:
+        if isinstance(_vx_hook_payload, dict) and isinstance(_vx_hook_payload.get("history"), list):
+            _vx_hook_history = _vx_hook_payload["history"]
+if "00_intro" in SELECTED_SCENES:
+    def _vx_intro_portrait(player):
+        if not player:
+            return ""
+        try:
+            return resolve_player_photo(player)
+        except (RuntimeError, OSError, ValueError, KeyError) as error:
+            print(f"Intro player photo unavailable: {type(error).__name__}")
+            return ""
+
+    _vx_intro_fixtures = data["fixtures"].to_dict("records")
+    _vx_intro_live_feature = _vx_intro_feature(
+        data["bootstrap"], _vx_intro_fixtures, _vx_intro_player, _vx_hook_history,
+        review=int(REVIEW_GW), name_for=vx_narration_player, photo=_vx_intro_portrait(_vx_intro_player),
+        badge=team_meta_by_id.get((_vx_intro_player or {}).get("team"), {}).get("badge", ""),
+    )
+    if _vx_intro_live_feature and _vx_intro_player:
+        _intro_element_id = int(_vx_intro_player["id"])
+        _intro_team = next((t["short_name"] for t in data["bootstrap"]["teams"]
+                            if t["id"] == _vx_intro_player.get("team")), "")
+        _vx_intro_live_feature["fixtures"] = _pc_fixture_pack(
+            _intro_team, {1:"GK", 2:"DEF", 3:"MID", 4:"FWD"}.get(_vx_intro_player.get("element_type"), ""),
+            _intro_element_id)
+        _vx_intro_live_feature["weekly"] = _vx_hero_forecast.get(_intro_element_id, {})
+    _vx_intro_agenda_motion = {
+        "reviewPlayer": _vx_intro_review_card(data["bootstrap"], int(REVIEW_GW),
+            name_for=vx_narration_player, art_for=_vx_intro_portrait, teams=team_meta_by_id),
+        "matchups": _vx_intro_matchups(_vx_intro_fixtures, int(NEXT_GW), team_meta_by_id),
+    }
+    _agenda_feature = _vx_intro_agenda_motion.get("reviewPlayer") or {}
+    if _agenda_feature:
+        _agenda_event = next((e for e in boot["events"] if e["id"] == int(REVIEW_GW)), {})
+        _agenda_id = _agenda_event.get("top_element")
+        _agenda_player = next((p for p in boot["elements"] if p["id"] == _agenda_id), {})
+        _agenda_team = next((t["short_name"] for t in boot["teams"]
+                             if t["id"] == _agenda_player.get("team")), "")
+        _agenda_feature["weekly"] = _vx_hero_forecast.get(_agenda_id, {})
+        _agenda_feature["fixtures"] = _pc_fixture_pack(
+            _agenda_team, {1:"GK", 2:"DEF", 3:"MID", 4:"FWD"}.get(_agenda_player.get("element_type"), ""), _agenda_id)
+    VX_BRIEF_SCRIPT, VX_INTRO_AGENDA = build_opening(
+        VX_BRIEF, VX_INTRO_AGENDA, bootstrap=data["bootstrap"], fixtures=data["fixtures"].to_dict("records"),
+        hook=VX_EARLY_THOUGHTS_HOOK, history=_vx_hook_history,
+        fixture_board=fdr_table.to_dict("records"), fixture_weeks=_vx_display_gws,
+        market=globals().get("VX_TRANSFER_OUTLOOK"), name_for=vx_narration_player,
+        live_feature=_vx_intro_live_feature, agenda_motion=_vx_intro_agenda_motion,
+    )
+    (Path(DATA_DIR) / "day1_brief_sources.json").write_text(
+        json.dumps({**{k: v for k, v in VX_BRIEF.items() if k != "agendaMotion"}, "earlyThoughts": {
+            k: v for k, v in _vx_intro_live_feature.items() if k not in {"photo", "badge"}
+        }}, ensure_ascii=False, indent=2), encoding="utf-8")
+
 scripts = {
 
-"00_intro":
-
-f"""
-
-{VX_BRIEF["headlineDilemma"]}
-This is Fantasy Premier League Vortex.
-Welcome to Gameweek {NEXT_GW}.
-
-{VX_INTRO_AGENDA_SPOKEN}
-
-Let's review the result.
-
-""".strip(),
-
+"00_intro": globals().get("VX_BRIEF_SCRIPT", ""),
 
 "02_fdr": globals().get("VX_TRANSFER_SCRIPT", ""),
 
@@ -25140,7 +25078,8 @@ async def make_audio(key,text,rate_override=None, *, card_anchors=(), settle_sec
     mood = SCENE_MOODS.get(key, "analysis")
     profile = dict(vx_tts_profile(mood))
     if key == "00_intro":
-        profile["rate"] = "+0%"
+        # This combined opening contains Early Thoughts, the Brief and the Agenda.
+        profile["rate"] = "+12%"
     if rate_override is not None:
         profile["rate"]=str(rate_override)
 
@@ -25189,34 +25128,31 @@ manifest={}
 for key,text in scripts.items():
     if key == "02_fdr":
         from vortex import day1_transfer_outlook
-        manifest[key] = await make_audio(key, text,
+        manifest[key] = await make_audio(key, text, rate_override="+13%",
             card_anchors=[beat["anchor"] for beat in VX_TRANSFER_BEATS],
             settle_seconds=day1_transfer_outlook.CARD_SETTLE_SECONDS)
-        TRANSFER_NARRATION_LIMIT = day1_transfer_outlook.NARRATION_LIMIT
-        if manifest[key]["duration"] >= TRANSFER_NARRATION_LIMIT:
-            text, VX_TRANSFER_BEATS = transfer_narration(VX_TRANSFER_OUTLOOK, _vx_transfer_spoken_name, compact=True)
-            manifest[key] = await make_audio(key, text,
-                card_anchors=[beat["anchor"] for beat in VX_TRANSFER_BEATS],
-                settle_seconds=day1_transfer_outlook.CARD_SETTLE_SECONDS)
-        if manifest[key]["duration"] >= TRANSFER_NARRATION_LIMIT:
-            raise RuntimeError("Market Outlook narration exceeds the under-two-minute export budget")
+        if manifest[key]["duration"] >= day1_transfer_outlook.EXTENDED_NARRATION_LIMIT:
+            raise RuntimeError("Market Outlook narration exceeds its expanded safety ceiling")
         manifest[key]["transfer_beats"] = VX_TRANSFER_BEATS
     elif key == "03_projected_goals":
-        manifest[key] = await make_audio(key, text, card_anchors=day1_player_hero.PLAYER_CUES,
+        manifest[key] = await make_audio(key, text, card_anchors=day1_player_hero.EXTENDED_PLAYER_CUES,
             settle_seconds=day1_player_hero.CARD_SETTLE_SECONDS)
-        if manifest[key]["duration"] >= day1_player_hero.NARRATION_LIMIT:
-            text = day1_player_hero.narration(VX_PLAYER_HERO, VX_PLAYER_HERO_NAMES, compact=True)
-            manifest[key] = await make_audio(key, text, card_anchors=day1_player_hero.PLAYER_CUES,
-                settle_seconds=day1_player_hero.CARD_SETTLE_SECONDS)
-        if manifest[key]["duration"] >= day1_player_hero.NARRATION_LIMIT:
-            raise RuntimeError("Player Hero narration exceeds the under-two-minute export budget")
+        if manifest[key]["duration"] >= day1_player_hero.EXTENDED_NARRATION_LIMIT:
+            raise RuntimeError("Player Hero narration exceeds its expanded safety ceiling")
     else:
         manifest[key] = await make_audio(key, text)
     if key == "00_intro":
         from vortex.day1_editorial import word_timed_vtt
         _intro_info = manifest[key]
         _intro_timeline = build_timeline(_intro_info["words"], duration=float(_intro_info["duration"]),
-            phrase_span=vx_phrase_span, cards=VX_INTRO_AGENDA)
+            phrase_span=vx_phrase_span, cards=VX_INTRO_AGENDA, extended=True,
+            hook_question=vx_full_word_narration(VX_BRIEF["headlineDilemma"], context="Opening question"),
+            feature_cues={key: vx_full_word_narration(phrase, context="Opening motion cue")
+                          for key, phrase in VX_BRIEF.get("earlyThoughts", {}).get("cues", {}).items()},
+            agenda_motion={**VX_BRIEF.get("agendaMotion", {}),
+                "reviewCue": vx_full_word_narration(VX_BRIEF["agendaMotion"]["reviewCue"], context="Agenda review cue")
+                if VX_BRIEF.get("agendaMotion", {}).get("reviewCue") else None})
+        _intro_timeline["heroReadouts"] = readout_cues(_intro_info["words"], end=float(_intro_timeline["brand"]))
         _intro_info["brief_timeline"] = _intro_timeline
         (TIMING / "day1_brief_timing.json").write_text(json.dumps(_intro_timeline, indent=2), encoding="utf-8")
         (TIMING / "day1_brief_script.json").write_text(json.dumps({"script":text,"words":_intro_info["words"]}, indent=2), encoding="utf-8")
@@ -26011,7 +25947,7 @@ for key,(src_name,out_name) in SCENES.items():
 
     if key == "02_fdr":
         from vortex.day1_brief import caption_cues
-        from vortex.day1_transfer_outlook import CARD_SETTLE_SECONDS
+        from vortex.day1_transfer_outlook import CARD_SETTLE_SECONDS, player_card_cues
 
         beats = info["transfer_beats"]
         starts = [vx_phrase_span(words, beat["anchor"], required=True, context="Market Outlook")[0]
@@ -26021,8 +25957,14 @@ for key,(src_name,out_name) in SCENES.items():
         cues = [{"row": beat["row"], "start": start, "end": end}
                 for beat, start, end in zip(beats, starts, (starts + [duration])[1:])]
         captions = caption_cues(words)
+        player_cues = player_card_cues(
+            words, VX_TRANSFER_OUTLOOK, cues, duration,
+            name_for=lambda row: vx_full_word_narration(_vx_transfer_spoken_name(row), context="Market player cue"),
+            normalize=vx_norm_text,
+        )
         out.write_text(render_transfers(
-            VX_TRANSFER_OUTLOOK, cues, VX_TRANSFER_ASSETS, captions, vortex_logo_html), encoding="utf-8")
+            VX_TRANSFER_OUTLOOK, cues, VX_TRANSFER_ASSETS, captions, vortex_logo_html,
+            player_cues=player_cues, hero_readouts=readout_cues(words, end=duration)), encoding="utf-8")
         manifest[key] = {"html": str(out), "audio": info["audio"], "duration": duration,
                          "canvas": [3840, 2160],
                          "events": [{"sel": f"#{cue['row']}", "at": cue["start"],
@@ -26031,16 +25973,17 @@ for key,(src_name,out_name) in SCENES.items():
         continue
 
     if key == "03_projected_goals":
-        from vortex.day1_player_hero import CARD_SETTLE_SECONDS, PLAYER_CUES
+        from vortex.day1_player_hero import CARD_SETTLE_SECONDS, EXTENDED_NARRATION_LIMIT, EXTENDED_PLAYER_CUES
         from vortex.day1_brief import caption_cues
 
-        if duration >= 120:
-            raise RuntimeError(f"Player Hero segment must be under two minutes, got {duration:.2f}s")
+        if duration >= EXTENDED_NARRATION_LIMIT:
+            raise RuntimeError(f"Player Hero segment exceeds its safety ceiling: {duration:.2f}s")
         cues = [vx_phrase_span(words, anchor, required=True, context="Player Hero")[0]
-                for anchor in PLAYER_CUES]
+                for anchor in EXTENDED_PLAYER_CUES]
         if cues != sorted(set(cues)):
             raise RuntimeError("Player Hero cues must follow narration order")
-        out.write_text(day1_player_hero.render(VX_PLAYER_HERO, cues, VX_PLAYER_HERO_ASSETS, vortex_logo_html),
+        out.write_text(day1_player_hero.render(VX_PLAYER_HERO, cues, VX_PLAYER_HERO_ASSETS, vortex_logo_html,
+                                               hero_readouts=readout_cues(words, end=duration)),
                        encoding="utf-8")
         manifest[key] = {"html": str(out), "audio": info["audio"], "duration": duration,
                          "canvas": [3840, 2160],

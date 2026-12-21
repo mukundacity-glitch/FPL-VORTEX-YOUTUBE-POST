@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..selected_math_source import source_text
 from .original_shared_return_replay import _kernel, NOTEBOOK_SHA
 from .day3_analytic_replay import _dc, calculate_forecast, calculate_fixture_points
 from .day3_bps import profiles, FIELDS
@@ -24,10 +25,13 @@ def build_features(*, notebook, players, role_rows, match_rows, gameweek_rows,
     defcon_rows: settled current-season contributions by player and GW.
     No previous predicted points or frozen feature table is accepted.
     """
-    raw = Path(notebook).read_bytes()
-    if sha256(raw).hexdigest() != NOTEBOOK_SHA:
-        raise ValueError("Unrecognized original feature source")
-    source = "".join(json.loads(raw)["cells"][18]["source"])
+    if notebook is None:
+        source = source_text("player")
+    else:
+        raw = Path(notebook).read_bytes()
+        if sha256(raw).hexdigest() != NOTEBOOK_SHA:
+            raise ValueError("Unrecognized original feature source")
+        source = "".join(json.loads(raw)["cells"][18]["source"])
     names = {"_vx_phase10_"+n for n in (
         "weighted_rate", "position_code", "build_assist_calibration", "availability",
         "set_piece_role", "weighted_mean", "shrunk_rate", "recent_gw",

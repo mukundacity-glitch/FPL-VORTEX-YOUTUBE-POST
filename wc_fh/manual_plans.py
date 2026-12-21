@@ -149,14 +149,14 @@ def install_manual_narration() -> None:
         for segment in segments:
             key = segment.get("segment_id", "")
             if key == "intro":
-                segment["narration_text"] = (f"This is your manually selected Wildcard squad for Gameweeks {plan['next_gw']} "
-                    f"to {plan['end_gw']}. The model selects the starting eleven and captain from these fifteen players. "
-                    f"The opening formation is {plan['formation']}. Recheck team news before the deadline.")
+                segment["narration_text"] = (f"Your Wildcard covers Gameweeks {plan['next_gw']} "
+                    f"to {plan['end_gw']}. You picked the fifteen. The model picks the eleven and captain. "
+                    f"We start in a {plan['formation']}. Recheck team news before the deadline.")
             elif key == "bench_intro":
-                segment["narration_text"] = "These are your selected reserves. Review their minutes and availability before confirming the squad."
+                segment["narration_text"] = "Check your reserves for minutes and availability."
             elif key.startswith("bench_") and segment.get("player_id") in by_id:
                 player = by_id[segment["player_id"]]
-                segment["narration_text"] = f"{player['full_name'] or player['name']} costs £{player['price']:.1f} million. This is your selected reserve; playing time is not guaranteed."
+                segment["narration_text"] = f"{player['full_name'] or player['name']} costs £{player['price']:.1f} million."
         return segments
     narrate.wc_fh_manual = True
     wildcard_slide3.generate_wildcard_slide3_narration = narrate

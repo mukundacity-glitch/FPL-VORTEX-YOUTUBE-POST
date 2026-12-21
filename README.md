@@ -4,16 +4,16 @@
 
 ## Run FPL workflows
 
-Use these **six** links for normal operation. Each opens the workflow without starting it. To launch a run, select **Run workflow** on `main`. No separate test is required before a normal video run. Check YouTube Studio for the private draft once the workflow succeeds.
+Use these **six** links for normal operation. Each opens the workflow without starting it. To launch a run, select **Run workflow** on `main`. No separate test is required before a normal video run. Check YouTube Studio for video workflows; FPL-FDR and XG-DEFCON deliver reports to Drive instead.
 
 | Workflow | What it does |
 | --- | --- |
 | [Day 1](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-1.yml) | Five-scene gameweek review and value board. |
 | [Day 2](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-2.yml) | Produce the Day 2 video, upload a **private** YouTube draft and save verified outputs to Drive. |
 | [Day 3](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-3.yml) | Check official FPL fixture results first. If ready, produce the transfer and chip plan as a **private** draft. |
-| [WC-FH](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/wc-fh.yml) | **Render and upload** creates private Wildcard and/or Free Hit drafts. **Refresh player picker** does not upload a video. The scheduled run checks for missing source videos for social posts; it does not publish to YouTube. |
+| [WC-FH](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/wc-fh.yml) | **Render and upload** creates private Wildcard and/or Free Hit drafts. **Refresh player picker** does not upload a video. WC-FH runs manually only. |
 | [FPL-FDR](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/fpl-fdr.yml) | Refresh fixture difficulty ratings and deliver the output to Drive. Runs every 12 hours or on demand; not a YouTube upload. |
-| [XG-DEFCON](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/xg-defcon.yml) | Produce the xG and defensive-contribution video and upload a **private** YouTube draft. Nothing is scheduled. [Review guide](docs/XG_DEFCON_PRIVATE_REVIEW.md). |
+| [XG-DEFCON](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/xg-defcon.yml) | Generate all eight original analytics reports and three next-gameweek targeting boards in GitHub, deliver PNGs and matching TXT captions to Drive. Daily deadline-gated checks and manual runs; no social or video publishing. [Migration guide](xg_reports/README.md). |
 
 <details>
 <summary>Why are there other entries in Actions?</summary>

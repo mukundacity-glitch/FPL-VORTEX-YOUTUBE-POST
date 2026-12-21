@@ -12,9 +12,10 @@ import sys
 from pathlib import Path
 
 import edge_tts
-import edge_tts.communicate as edge_communicate
 from edge_tts import constants as edge_constants
 from IPython.core.interactiveshell import InteractiveShell
+
+from .voice import INTRO_PROFILE, PROFILE, VOICE
 
 from . import shared
 from .visuals import install_visual_polish
@@ -28,19 +29,10 @@ QUALITY_PATTERN = re.compile(
 
 
 def _configure_edge_transport() -> None:
-    if edge_tts.__version__ != "7.2.8":
-        raise RuntimeError("Day 2 Edge transport requires the tested edge-tts 7.2.8")
+    if edge_tts.__version__ != "7.3.1" or not edge_constants.SEC_MS_GEC_VERSION.startswith("2-"):
+        raise RuntimeError("Day 2 Edge transport requires the tested edge-tts 7.3.1 v2 client")
+    print("[DAY 2] Edge v2 speech transport ready")
 
-    # Edge's Bing endpoint rejects synthesis; keep its speech engine on the working Edge endpoint.
-    endpoint = (
-        "wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1"
-        f"?Ocp-Apim-Subscription-Key={edge_constants.TRUSTED_CLIENT_TOKEN}"
-    )
-    edge_constants.WSS_URL = endpoint
-    edge_communicate.WSS_URL = endpoint
-    edge_constants.WSS_HEADERS["Sec-WebSocket-Protocol"] = "synthesize"
-    edge_communicate.WSS_HEADERS["Sec-WebSocket-Protocol"] = "synthesize"
-    print("[DAY 2] Edge speech transport: api.msedgeservices.com; Ryan profiles unchanged")
 
 
 async def _verify_edge_ryan(profile: dict) -> None:
@@ -1079,49 +1071,32 @@ def _patch_quality(payload: dict, quality: str, notebook_path: Path) -> None:
 
 
 def _patch_truthful_exposure_labels(payload: dict) -> None:
-    """Preserve every card/animation but never mislabel ownership as EO.
+    """Bind the current edition to the ranking and narration adapters."""
+    from .analysis_cards import analysis_source, exposure_graphics
 
-    The existing Day 2 model records exact EO or the fallback ownership source
-    in relevant_eo_label. Only rendered captions and their spoken descriptor
-    change; no projection, ranking, player choice or timing logic changes.
-    """
-    voice_cell = payload["cells"][4]
-    voice_source = _cell_source(voice_cell)
-    phrase = (
-        '    _eo = float(row.get("relevant_eo") or row.get("overall_ownership") or 0.0)'
-        '\n    _own = float(row.get("overall_ownership") or 0.0)'
-    )
-    replacement = phrase + "\n" + (
-        '    _eo_source = str(row.get("relevant_eo_label") or "OVERALL OWNERSHIP").upper()'
-        '\n    _eo_spoken = ("effective ownership" if _eo_source == "TOP 1K EO"'
-        ' else "top-one-thousand ownership" if _eo_source == "TOP 1K OWNERSHIP"'
-        ' else "overall ownership")'
-    )
-    if voice_source.count(phrase) != 1:
-        raise RuntimeError("Day 2 source-specific exposure narration anchor changed")
-    voice_source = voice_source.replace(phrase, replacement, 1)
-    wrong = 'f"At {_eo:.1f} percent effective ownership and {_own:.1f} percent overall ownership, there is clear room for rank gain. "'
-    correct = 'f"At {_eo:.1f} percent {_eo_spoken} and {_own:.1f} percent overall ownership, there is room for rank gain if minutes and fixtures support it. "'
-    if voice_source.count(wrong) != 1:
-        raise RuntimeError("Day 2 effective ownership narration phrase changed")
-    _set_cell_source(voice_cell, voice_source.replace(wrong, correct, 1))
+    voice = payload["cells"][4]
+    _set_cell_source(voice, analysis_source(_cell_source(voice)))
+    exposure = payload["cells"][15]
+    _set_cell_source(exposure, exposure_graphics(_cell_source(exposure)))
 
     graphics_cell = payload["cells"][13]
     graphics_source = _cell_source(graphics_cell)
     old1 = '    _eo = float(player.get("relevant_eo") or _own)'
-    new1 = old1 + "\n" + (
+    new1 = '    _eo = float(player["relevant_eo"] if player.get("relevant_eo") is not None else _own)' + "\n" + (
         '    _eo_source = str(player.get("relevant_eo_label") or "OVERALL OWNERSHIP").upper()'
         '\n    _eo_label = ("TOP1K EO" if _eo_source == "TOP 1K EO"'
         ' else "TOP1K OWN" if _eo_source == "TOP 1K OWNERSHIP" else "FPL OWN")'
     )
     old2 = '    _eo = float(player.get("relevant_eo") or player.get("overall_ownership") or 0.0)'
-    new2 = old2 + "\n" + (
+    new2 = '    _eo = float(player["relevant_eo"] if player.get("relevant_eo") is not None else player["overall_ownership"])' + "\n" + (
         '    _eo_source = str(player.get("relevant_eo_label") or "OVERALL OWNERSHIP").upper()'
         '\n    _eo_label = ("TOP1K EO" if _eo_source == "TOP 1K EO"'
         ' else "TOP1K OWN" if _eo_source == "TOP 1K OWNERSHIP" else "FPL OWN")'
     )
     changes = [
         (old1, new1),
+        ('<div>NEXT 3 • FDR</div>', '<div>UP TO 3 FIXTURES</div>'),
+        ('LOW EO • EXPECTED MINUTES', 'EXPOSURE • EXPECTED MINUTES'),
         (old2, new2),
         ('<span>RELEVANT EO</span>', '<span>{_eo_label}</span>'),
         ('<div class="band">EO {_eo:.1f}%</div>',
@@ -1184,6 +1159,27 @@ def _patch_brand_asset(payload: dict) -> None:
 
 
 
+
+def _patch_differential_fdr_palette(source: str, palette: dict) -> str:
+    """Change only the style helper; keep the fixture crest lookup beside it."""
+    matches = [node for node in ast.parse(source).body
+               if isinstance(node, ast.FunctionDef) and node.name == "_s5_fdr_style"]
+    if len(matches) != 1 or matches[0].decorator_list or len(matches[0].body) < 1:
+        raise RuntimeError("Day 2 differential FDR style anchor changed")
+    node = matches[0]
+    if (node.col_offset != 0 or node.end_lineno is None
+            or node.lineno == node.end_lineno):
+        raise RuntimeError("Day 2 differential FDR style span is not isolated")
+    lines = source.splitlines(keepends=True)
+    style = (
+        "def _s5_fdr_style(fdr):\n"
+        f"    palette = {palette!r}\n"
+        "    return palette.get(str(int(round(float(fdr)))), palette['3'])\n"
+    )
+    lines[node.lineno - 1:node.end_lineno] = [style]
+    return "".join(lines)
+
+
 def _patch_hosted_edition(payload: dict, output: Path, input_root: Path, profile: dict) -> None:
     """Port the reviewed notebook without bringing personal state into public Git."""
     cells = payload["cells"]
@@ -1215,8 +1211,8 @@ def _patch_hosted_edition(payload: dict, output: Path, input_root: Path, profile
         raise RuntimeError("Day 2 Ryan identity anchor changed")
     a = audio.index("MOODS = {")
     b = audio.index("def vx_tts_profile", a)
-    variants = {key: {k: v for k, v in profile.items() if k != "voice"}
-                for key in ("intro", "analysis", "key_stat", "warning", "outro")}
+    variants = {"intro": dict(INTRO_PROFILE)}
+    variants.update({key: dict(PROFILE) for key in ("analysis", "key_stat", "warning", "outro")})
     audio = audio[:a] + "MOODS = " + repr(variants) + "\n\n\n" + audio[b:]
     a = audio.index("    if rate is not None:", audio.index("async def vx_generate_voiceover"))
     b = audio.index("    audio_bytes, words", a)
@@ -1240,13 +1236,92 @@ def _patch_hosted_edition(payload: dict, output: Path, input_root: Path, profile
     _set_cell_source(cells[7], head + rows)
     # Preserve the fixture-card structure and use the official five paint pairs.
     diff = _cell_source(cells[13])
-    a = diff.index("def _s5_fdr_style(")
-    b = diff.index("\n\ndef ", a+1)
-    lock = shared.tokens(input_root)["fdr"]
-    diff = diff[:a] + ("def _s5_fdr_style(fdr):\n"
-                      f"    palette = {lock!r}\n"
-                      "    return palette.get(str(fdr), palette['3'])\n") + diff[b:]
-    _set_cell_source(cells[13], diff)
+    _set_cell_source(cells[13], _patch_differential_fdr_palette(
+        diff, shared.tokens(input_root)["fdr"]))
+
+
+def _sync_day2_agenda(payload: dict) -> None:
+    """Update the current-video agenda without touching the Day 3 teaser."""
+    cell = payload["cells"][4]
+    source = _cell_source(cell)
+    begin = source.index("scene1_agenda_items = [")
+    end = source.index("# Live Gameweek fixture strip", begin)
+    agenda = source[begin:end]
+    copy = (
+        ("TOP 20 • DEFCON AND STARTS", "TOP 20 • DEFCON, MINUTES & STARTS"),
+        ("TOP 1K EO WHEN AVAILABLE • LIVE OWNERSHIP FALLBACK", "RANK PRESSURE • BUY / SELL / HOLD"),
+        ("TOP LOW-OWNED RANK ACCELERATORS", "LOW-OWNED PICKS • MULTI-WEEK UPSIDE"),
+        ("TACTICAL AVOIDANCE • RISK BLUEPRINT", "WHERE POPULAR PICKS CARRY RISK"),
+    )
+    for before, after in copy:
+        if agenda.count(before) != 1:
+            raise ValueError("Day 2 agenda description anchor changed: " + before)
+        agenda = agenda.replace(before, after, 1)
+    source = source[:begin] + agenda + source[end:]
+    before = "defensive contributions and expected minutes, ownership pressure, "
+    after = "defensive contributions and expected minutes, ownership pressure and the buy, sell, hold board, "
+    if source.count(before) != 1:
+        raise ValueError("Day 2 agenda narration anchor changed")
+    _set_cell_source(cell, source.replace(before, after, 1))
+
+
+def _patch_recording_start(payload: dict) -> None:
+    # Chromium init scripts can run before the first HTML element exists.
+    # Arm the same gate as soon as the root is inserted, before any scene scripts.
+    cell = payload["cells"][1]
+    source = _cell_source(cell)
+    old = "document.documentElement.classList.add('vx-video'); document.documentElement.classList.remove('vx-run');"
+    new = (
+        "(() => { const arm = () => { const root = document.documentElement; "
+        "if (!root) return false; root.classList.add('vx-video'); "
+        "root.classList.remove('vx-run'); return true; }; "
+        "if (!arm()) { const observer = new MutationObserver(() => { "
+        "if (arm()) observer.disconnect(); }); observer.observe(document, {childList:true}); } })()"
+    )
+    if source.count(old) != 1:
+        raise RuntimeError("Day 2 recording start gate anchor changed")
+    _set_cell_source(cell, source.replace(old, new, 1))
+
+
+def _patch_final_audit_runtime_bindings(payload: dict) -> None:
+    """Cell 4 consumes the canonical forecast installed by the hosted runner."""
+    cell = payload["cells"][19]
+    source = _cell_source(cell)
+    old = '_known = set(dir(builtins)) | {"get_ipython", "display"}'
+    # The hosted namespace also supplies the official season footer fields.
+    new = '_known = set(dir(builtins)) | {"get_ipython", "display", "_vx_day2_math", "_vx_season_start", "_vx_season_end"}'
+    if source.count(old) != 1:
+        raise RuntimeError("Day 2 final audit namespace anchor changed")
+    source = source.replace(old, new, 1)
+    # Ownership Pressure delegates its HTML to the approved renderer, passes
+    # the common page CSS and receives pinned fonts from install_visual_polish.
+    # It no longer embeds the legacy Google Fonts link in its notebook cell.
+    old_fonts = (
+        '    if "family=Bebas+Neue&family=Montserrat" not in _src:\n'
+        '        raise RuntimeError(f"Final audit failed: cell {_idx} is missing the shared Bebas Neue / Montserrat font import.")'
+    )
+    new_fonts = (
+        '    if _idx == 9:\n'
+        '        for _token in ("from day2.ownership_attack import render as _vx_mkt_render", "_vx_mkt_render(", "vx_page_header_html(", "vx_page_footer_html("):\n'
+        '            if _src.count(_token) != 1:\n'
+        '                raise RuntimeError(f"Final audit failed: Ownership Pressure shared renderer contract missing {_token!r}")\n'
+        '    elif _idx == 15:\n'
+        '        for _token in ("from day2.transfer_board import render_board as _vx_tb_render", "_vx_tb_render(", "vx_page_header_html(", "vx_page_footer_html("):\n'
+        '            if _src.count(_token) != 1:\n'
+        '                raise RuntimeError(f"Final audit failed: transfer board shared renderer contract missing {_token!r}")\n'
+        '    elif "family=Bebas+Neue&family=Montserrat" not in _src:\n'
+        '        raise RuntimeError(f"Final audit failed: cell {_idx} is missing the shared Bebas Neue / Montserrat font import.")'
+    )
+    if source.count(old_fonts) != 1:
+        raise RuntimeError("Day 2 final audit shared-font anchor changed")
+    _set_cell_source(cell, source.replace(old_fonts, new_fonts, 1))
+
+
+def verify_final_audit(payload: dict, notebook_path: Path) -> None:
+    """Execute the actual final static audit, before any rendering or speech."""
+    source = _cell_source(payload["cells"][19])
+    exec(compile(source, "DAY2_FINAL.ipynb::cell-19", "exec"),
+         {"NOTEBOOK_JSON_PATH": str(notebook_path)})
 
 
 def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output: Path) -> dict:
@@ -1259,11 +1334,43 @@ def prepare_notebook(notebook_path: Path, quality: str, input_root: Path, output
     _replace_last_data_slide(payload)
     _patch_truthful_exposure_labels(payload)
     _patch_quality(payload, quality, input_root / "edition.ipynb")
+    _patch_recording_start(payload)
     _patch_hosted_edition(payload, output, input_root, shared.speech(input_root))
     _patch_brand_asset(payload)
+    from .math_alignment import patch_source
+    cell = payload["cells"][4]
+    _set_cell_source(cell, patch_source(_cell_source(cell)))
+    # Retain integer colour classes but display the exact half-step number.
+    minutes = _cell_source(payload["cells"][7])
+    minutes = minutes.replace("FDR {fdr}</b>", 'FDR {float(player["fixture_fdr"]):g}</b>')
+    minutes = minutes.replace('class="smallFdr fdr{fdr}">{fdr}</div>', 'class="smallFdr fdr{fdr}">{float(player["fixture_fdr"]):g}</div>')
+    _set_cell_source(payload["cells"][7], minutes)
+    graphics = _cell_source(payload["cells"][13])
+    graphics = graphics.replace('int(_fx.get("fdr") or 3)', 'float(_fx.get("fdr") or 3):g')
+    _set_cell_source(payload["cells"][13], graphics)
     patch_player_images(payload)
+    from .defcon_slide import patch_cells as patch_defcon_slide
+    patch_defcon_slide(payload)
+    from .ownership_attack import patch_cells as patch_ownership_attack
+    patch_ownership_attack(payload)
+    from .retired_rank_matrix import without_rank_matrix
+    without_rank_matrix(payload)
+    _sync_day2_agenda(payload)
+    from .transfer_board import patch_cells as patch_transfer_board
+    patch_transfer_board(payload)
+    _patch_final_audit_runtime_bindings(payload)
     _audit_notebook(payload)
     return payload
+
+
+def season_bindings(season: str) -> dict[str, str]:
+    """The pinned footer reads both season fields from its notebook namespace."""
+    if not re.fullmatch(r"20[0-9]{2}-[0-9]{2}", season):
+        raise ValueError("Invalid official Day 2 season")
+    start, end = season.split("-")
+    if (int(start) + 1) % 100 != int(end):
+        raise ValueError("Inconsistent official Day 2 season")
+    return dict(EPL_SEASON=start, _vx_season_start=start, _vx_season_end=end)
 
 
 def execute_notebook(notebook_path: Path, quality: str) -> None:
@@ -1276,10 +1383,10 @@ def execute_notebook(notebook_path: Path, quality: str) -> None:
     (output / "Data").mkdir()
     (output / "Data/day2_editorial_sources.json").write_bytes(editorial.read_bytes())
     (output / "Data/day2_edition.json").write_bytes((input_root / "edition.json").read_bytes())
+    from .diagnostic import stage
+    stage("notebook-prepare")
     payload = prepare_notebook(notebook_path, quality, input_root, output)
     notebook_path = input_root / "edition.ipynb"
-    _configure_edge_transport()
-    asyncio.run(_verify_edge_ryan(shared.speech(input_root)))
 
     # Cards and animations remain unchanged: inject source-attributed language
     # only into the existing Day 2 measured Ryan outro narration.
@@ -1312,6 +1419,14 @@ def execute_notebook(notebook_path: Path, quality: str) -> None:
         encoding="utf-8",
     )
     _audit_notebook(payload)
+    stage("notebook-audit", 19)
+    verify_final_audit(payload, notebook_path)
+    stage("shared-math")
+    from .math_alignment import live
+    common = live(shared.frozen("bootstrap"), shared.frozen("fixtures"))
+    stage("voice-preflight")
+    _configure_edge_transport()
+    asyncio.run(_verify_edge_ryan({"voice": VOICE, **PROFILE}))
 
     code_cells = [
         (index, _cell_source(cell))
@@ -1322,7 +1437,9 @@ def execute_notebook(notebook_path: Path, quality: str) -> None:
     shell = InteractiveShell.instance()
     shell.autoawait = True
     shell.user_ns["__name__"] = "__main__"
-    shell.user_ns["EPL_SEASON"] = json.loads((input_root / "edition.json").read_bytes())["season"][:4]
+    shell.user_ns["_vx_day2_math"] = common
+    season = json.loads((input_root / "edition.json").read_bytes())["season"]
+    shell.user_ns.update(season_bindings(season))
 
     print("[DAY 2] Notebook preflight: PASS")
     print(f"[DAY 2] Notebook: {notebook_path}")
@@ -1343,9 +1460,10 @@ def execute_notebook(notebook_path: Path, quality: str) -> None:
             flush=True,
         )
         try:
+            stage("notebook-cell", cell_index)
             result = shell.run_cell(source, store_history=False, silent=False)
             if not result.success:
-                raise RuntimeError(f"Day 2 execution failed in notebook cell {cell_index}")
+                raise (result.error_in_exec or result.error_before_exec or RuntimeError("Notebook execution failed"))
             install_visual_polish(shell.user_ns)
             install_player_images(shell.user_ns)
         finally:
@@ -1361,7 +1479,12 @@ def main() -> None:
     parser.add_argument("--notebook", type=Path, required=True)
     parser.add_argument("--quality", choices=("DRAFT", "FINAL"), default="FINAL")
     args = parser.parse_args()
-    execute_notebook(args.notebook, args.quality)
+    from .diagnostic import record_failure
+    try:
+        execute_notebook(args.notebook, args.quality)
+    except Exception as error:
+        record_failure(error)
+        raise
 
 
 if __name__ == "__main__":

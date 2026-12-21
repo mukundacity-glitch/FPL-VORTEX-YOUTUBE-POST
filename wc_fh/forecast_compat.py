@@ -130,7 +130,7 @@ def patch_forecast_loader(source: str) -> str:
         block = fetches[0]
         lines = source.splitlines(keepends=True)
         lines[block.lineno-1:block.end_lineno] = [
-            "from fpl_fdr.vendor import verified_source as _wc_fh_verified_source\n",
+            "from wc_fh.v3.model.fdr.vendor import verified_source as _wc_fh_verified_source\n",
             "_wc_fh_model_bytes = _wc_fh_verified_source(VX_DAY3_MODEL_SHA256)\n",
         ]
         source = "".join(lines).replace("_vx_model_response.content", "_wc_fh_model_bytes")

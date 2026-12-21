@@ -15,6 +15,7 @@ from typing import Any
 
 
 from day3.wcfh_delivery import INTRO_PROFILE, PROFILE
+from .day1_publish_contract import FORECAST_DISCLOSURE
 
 BANNED_STOCK = (
     'elite upside', 'tactical blueprint', 'midfield matrix',
@@ -173,7 +174,7 @@ def _player_script(p: dict[str, Any], ctx: dict[str, Any], idx: int, *, bench: b
             f'There were no minutes for {name} in the completed match.',
         ], idx))
     else:
-        lines.append(f"For {name}, the result is not verified yet. Don't count a missing score as a blank.")
+        lines.append(f"{name}'s final return is not verified yet.")
 
     recent = ctx.get('last_three') or {}
     total3 = _integer(recent.get('total_points')) if recent.get('complete') else None
@@ -376,7 +377,7 @@ def _compact_player_script(p: dict[str, Any], ctx: dict[str, Any], *,
             f'{name} was unused in the completed fixture.',
         ], variation)
     else:
-        first = f'We have not got a verified final return for {name} yet.'
+        first = f"{name}'s final return is not verified yet."
 
     # The cards already carry price, fixtures and stats; narration should sound
     # like a presenter, not a repeated reading of the same data fields.
@@ -804,6 +805,198 @@ def tighten_review_narration(segments, starters, context, *, review_gw, points,
             segment['text'] = copy[key]
     if 'availability_review' not in by_id:
         by_id['review_close']['text'] += ' ' + news
+
+
+def replace_review_copy(segments, starters, bench, context, *, gameweek, points, average, rank,
+                        previous_rank, partial, market, teams, fixtures, next_gw, name_for,
+                        current_state=None, minutes_estimates=None):
+    """Replace the spoken review, keeping the IDs consumed by the real renderer."""
+    from .day1_player_hero import spoken_scoring
+
+    by_id = {s["id"]: s for s in segments}
+    group = {"GK": "Goalkeeper.", "DEF": "Defence.", "MID": "Midfield.", "FWD": "Attack."}
+    roster = starters + bench
+    state = current_state or {}
+    prices = state.get("selling_prices", {})
+    points, average, rank, previous_rank = map(_integer, (points, average, rank, previous_rank))
+
+    def set_text(key, line):
+        if key in by_id:
+            by_id[key]["text"] = line
+
+    head = f"Gameweek {gameweek} "
+    head += ("is still to be confirmed." if points is None else
+             f"{'stands at' if partial else 'finished on'} {points} points.")
+    if average is not None and points is not None:
+        delta = points - average
+        comparison = f"{abs(delta)} {'above' if delta > 0 else 'below'} the mean" if delta else "level with the mean"
+        head += f" The average {'so far is' if partial else 'was'} {average}, so that is {comparison}."
+    if rank is not None and rank > 0:
+        change = (previous_rank - rank) if previous_rank else None
+        movement = ("holding steady, " if change == 0 else
+                    f"{'up' if change > 0 else 'down'} {abs(change):,} places, " if change is not None else "")
+        head += f" Overall rank: {movement}currently {rank:,}."
+    if partial:
+        head += " Those numbers are provisional."
+    head += " Let's start with the armband, because that is where most weeks are won or lost."
+    set_text("headline", head)
+
+    previous = None
+    finals = []
+    for index, p in enumerate(roster):
+        pid = int(p["id"])
+        seg = by_id[f"player_{pid}"]
+        ctx = context[pid]
+        name = seg["spoken_name"]
+        stats = ctx["stats"]
+        mins, pts = _integer(stats.get("minutes")), _integer(stats.get("total_points"))
+        confirmed = str(p.get("review_state", "")).upper() in {"FINAL", "COMPLETE", "DID_NOT_PLAY"}
+        if confirmed and mins is not None and pts is not None:
+            finals.append((p, pts, mins))
+            if mins > 0:
+                line = f"{name}, {pts} {'point' if pts == 1 else 'points'} from {mins} minutes."
+                scoring = spoken_scoring({k:v for k,v in ctx.get("point_breakdown", {}).items() if v})
+                if scoring:
+                    line += f" For {name}, the scoring breakdown was {scoring}."
+            else:
+                line = f"{name} did not play in the completed fixture."
+        else:
+            line = f"{name}, final return still to be confirmed."
+        if index < len(starters) and p["pos"] != previous:
+            if index == 0:
+                line = "Now the starting eleven, position by position. " + group[p["pos"]] + " " + line
+            else:
+                line = group[p["pos"]] + " " + line
+            previous = p["pos"]
+        seg["text"] = line
+
+    captain = next((p for p in roster if p.get("captain")), None)
+    if captain:
+        cid = int(captain["id"])
+        ctx = context[cid]
+        name = by_id[f"player_{cid}"]["spoken_name"]
+        match = next((r for r in finals if r[0] is captain and r[2]>0), None)
+        if match:
+            _, pts, mins = match
+            captain_copy = f"{name} was the captain. He played {mins} minutes and scored {pts} points."
+            multiplier = _integer(captain.get("multiplier"))
+            if multiplier in (2, 3):
+                captain_copy += f" The armband {'doubled' if multiplier == 2 else 'tripled'} that to {pts * multiplier}."
+            scoring = spoken_scoring({k:v for k,v in ctx.get("point_breakdown", {}).items() if v})
+            if scoring:
+                captain_copy += f" The breakdown: {scoring}."
+            xg, xa, shots = [_num(ctx["stats"].get(key)) for key in ("expected_goals", "expected_assists", "shots")]
+            if xg is not None and xa is not None:
+                captain_copy += f" He recorded {xg+xa:.2f} expected goal involvements"
+                captain_copy += f" from {int(shots)} shots" if shots is not None else ""
+                captain_copy += ". One match is not enough to call that luck."
+            set_text("metric_captain", captain_copy)
+
+    if "hero_review" in by_id:
+        best = max((r for r in finals if r[2] > 0), key=lambda r:r[1], default=None)
+        if best:
+            p, pts, mins = best
+            pid = int(p["id"])
+            name = by_id[f"player_{pid}"]["spoken_name"]
+            cause = spoken_scoring({k:v for k,v in context[pid].get("point_breakdown", {}).items() if v})
+            ties = sum(r[1] == pts and r[2] > 0 for r in finals)
+            line = (f"{name} shares the best confirmed return in the squad." if ties > 1 else
+                    f"The best confirmed return in the squad belongs to {name}.")
+            line += f" {pts} points" + (f", built from {cause}." if cause else f" in {mins} minutes.")
+            line += " Check whether that role and playing time carry forward."
+            by_id["hero_review"].update(text=line, spotlight_player_id=pid, spoken_name=name)
+
+    set_text("bench_intro", "Now the bench. What cover did we actually have?")
+    bench_ids = {int(p["id"]) for p in bench}
+    bench_totals = [pts for p,pts,_ in finals if int(p["id"]) in bench_ids]
+    if len(bench_totals) == len(bench) and not partial:
+        set_text("metrics_intro", f"{sum(bench_totals)} points sat on the bench before any automatic substitutions.")
+    else:
+        set_text("metrics_intro", "The full bench total is still provisional." if partial else
+                 "The complete bench total is not verified.")
+    set_text("quietest_review", "A quiet score can make a good decision look worse than it was. So the test is simple. Was there a warning we could have spotted before the deadline?")
+    flagged = next((p for p in starters if context[int(p["id"])].get("status") in {"d","i","s","u","n"}), None)
+    risk_note = ("The clearest availability concern is " + context[int(flagged["id"])]["full_name"] +
+                 ". He carries an official flag. Team news will tell you whether you need cover."
+                 if flagged else "No official flag singles out a starter here. Team news will tell you whether you need cover.")
+    set_text("availability_review", risk_note)
+    set_text("review_close", "I would judge the decision on what we knew at the deadline, not on the points alone." +
+             ("" if "availability_review" in by_id else f" {risk_note}"))
+
+    set_text("market_intro", "Now the transfer dilemmas. A popular move still needs a football reason.")
+    sell = None
+    for record in market:
+        action, player = record["action"], record["element"]
+        if not player:
+            continue
+        pid = int(player["id"])
+        name = name_for({"id": pid, "name": player["web_name"]})
+        incoming, outgoing = player.get("transfers_in_event"), player.get("transfers_out_event")
+        own, form, price = [_num(player.get(key)) for key in ("selected_by_percent","form","now_cost")]
+        line = f"{action.title()} watch: {name}."
+        if action == "BUY":
+            line += f" {incoming:,} transfers in against {outgoing:,} out this gameweek."
+            if player.get("status") == "a":
+                line += " Official status: available."
+            if price is not None and price > 0:
+                line += f" Price: {price/10:.1f} million pounds."
+            if own is not None and 0 <= own <= 100:
+                line += f" Ownership: {own:g} percent."
+            upcoming = sorted(
+                (f for f in fixtures if type(f.get("event")) is int and f["event"] >= next_gw
+                 and player["team"] in (f.get("team_h"), f.get("team_a"))),
+                key=lambda f:(f["event"], f.get("kickoff_time") or "", f["id"]))
+            names = []
+            for f in upcoming[:3]:
+                home = f["team_h"] == player["team"]
+                opponent = teams.get(f["team_a"] if home else f["team_h"], {})
+                if opponent.get("name"):
+                    names.append(opponent["name"] + (" at home" if home else " away"))
+            if names:
+                line += f" Next fixtures: {_phrase_join(names)}."
+            minutes = _num((minutes_estimates or {}).get(pid))
+            if minutes is not None and minutes > 0:
+                line += f" The model estimates {minutes:.0f} minutes next gameweek."
+            line += " Compare the likely role before you buy."
+        elif action == "HOLD":
+            if own is not None and form is not None:
+                line += f" Ownership is {own:g} percent, with form at {form:g} points per match."
+            xg, xa = (_num(player.get(k)) for k in ("expected_goals", "expected_assists"))
+            if xg is not None and xa is not None:
+                line += f" His season total is {xg+xa:.2f} expected goal involvements."
+            line += " One quiet run is not a reason to sell."
+        else:
+            sell = player
+            line += (f" {outgoing:,} transfers out against {incoming:,} in. That is selling pressure, but it is not an instruction."
+                     " Check his role, his minutes and the team news first. We pick this up in the market outlook.")
+        set_text(record["segment_id"], line)
+    set_text("editorial_squad_context", "Before you move, three checks. One. Start with the squad you actually have.")
+    selling = _num(prices.get(int(sell["id"]))) if sell else None
+    listed = _num(sell.get("now_cost")) if sell else None
+    set_text("editorial_squad_data",
+             f"Two. Your verified selling price is {selling:.1f} million pounds; the listed price is {listed/10:.1f} million."
+             if selling is not None and selling > 0 and listed else
+             "Two. Price the move at your real selling price, not the listed price.")
+    bank, free = _num(state.get("bank")), _integer(state.get("free_transfers"))
+    set_text("editorial_routes", f"Three. Your bank is {bank:.1f} million pounds and you have {free} free transfers."
+             if bank is not None and bank >= 0 and free is not None and 0 <= free <= 5 else
+             "Three. Check your bank and free transfers before you act.")
+    if "editorial_verdict" not in by_id:
+        raise ValueError("GW Review is missing the spoken forecast-disclosure segment")
+    set_text("editorial_verdict",
+             f"{FORECAST_DISCLOSURE}. With the review done, let's look at the numbers behind these points.")
+
+    # Captain and best return move as complete existing cues; the data-board
+    # reveal remains after the final reserve and the market card IDs stay fixed.
+    moves = [("metric_captain", f"player_{starters[0]['id']}"), ("hero_review", "bench_intro")]
+    for moved, before in moves:
+        if moved in by_id and before in by_id:
+            segment = by_id[moved]
+            segments.remove(segment)
+            segments.insert(segments.index(by_id[before]), segment)
+    # The original generated tail is only content, not part of the board reveal.
+    segments[:] = [s for s in segments if s["id"] not in {"editorial_comparison", "editorial_tradeoff", "editorial_defence"}]
+    return segments
 
 
 def validate_narration(segments: list[dict[str, Any]], *, player_ids: list[int], max_words: int = 1700) -> None:

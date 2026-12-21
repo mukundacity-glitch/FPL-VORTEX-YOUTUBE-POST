@@ -11,14 +11,14 @@ REVIEW_PANEL_CSS = Path(__file__).with_name("day1_review_panels.css")
 PROJECT = Path(__file__).resolve().parents[1] / "tools" / "day1-broadcast"
 REPO = PROJECT.parents[1]
 # Logical 1920×1080 safe area: reserve the full header and original footer artwork.
-CONTENT_TOP = 137
-CONTENT_HEIGHT = 783
+CONTENT_TOP = 104
+CONTENT_HEIGHT = 876
 # Crop windows describe the native renderer's furniture at 1920×1080.
 SCENES = {
     "00_intro": (1, "The Gameweek Brief", 150, 1080),
     "gw_review": (2, "Gameweek Review", 198, 1042),
     "03_projected_goals": (3, "The Numbers Behind the Points", 170, 1020),
-    "02_fdr": (4, "Market Outlook", 76, 1028),
+    "02_fdr": (4, "Market Outlook", 160, 1028),
     "04_value_board": (5, "The Value Board", 0, 1080),
 }
 

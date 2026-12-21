@@ -1,0 +1,221 @@
+name: VORTEX MANUAL STUDIO
+on:
+  workflow_dispatch:
+    inputs:
+      render_profile:
+        description: 'Draft 480p / 10 FPS private YouTube review or Final native 4K / 30 FPS private delivery. Uses the pasted script, or the privately saved one if the box is blank.'
+        required: true
+        type: choice
+        default: draft
+        options:
+          - draft
+          - final
+      master_script:
+        description: 'Paste the WHOLE script here in one block (all 12 sections with Animation: and Narration:), or leave BLANK to use the private saved script.'
+        required: false
+        type: string
+  pull_request:
+    paths:
+      - 'video_studio/**'
+      - '.github/workflows/manual-studio.yml'
+permissions:
+  contents: read
+concurrency:
+  group: vortex-manual-studio-input-${{ github.event_name == 'pull_request' && github.ref || 'manual' }}
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/vortex-manual-studio'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Install Studio rendering test dependencies
+        run: python -m pip install numpy==2.2.6 Pillow==11.3.0 'edge-tts>=7.3.1,<8' 'google-api-python-client>=2.147,<3' 'google-auth>=2.35,<3' 'google-auth-httplib2>=0.2,<1'
+      - name: Install and verify FFmpeg media tools
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
+      - name: Test input and identity boundary
+        run: python -m unittest video_studio.test_animation_cues video_studio.test_episode_inputs video_studio.test_scene_routing video_studio.test_render_contract video_studio.test_master_script video_studio.test_master_script_editor video_studio.test_canonical_bindings video_studio.test_master_player_card video_studio.test_next6_xpts video_studio.test_master_reports video_studio.test_official_assets video_studio.test_production_preflight video_studio.test_episode_production video_studio.test_media_packager video_studio.test_archive_reports video_studio.test_private_delivery video_studio.test_voice_runtime video_studio.test_verbatim_voice -v
+      - name: Select master script and prepare input manifest
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          STUDIO_FPL_MANAGER_ID: ${{ secrets.STUDIO_FPL_MANAGER_ID }}
+          STUDIO_RENDER_PROFILE: ${{ inputs.render_profile }}
+          STUDIO_MASTER_SCRIPT: ${{ secrets.STUDIO_MASTER_SCRIPT }}
+          STUDIO_SAVE_TOKEN: ${{ secrets.STUDIO_SCRIPT_SAVE_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+          from pathlib import Path
+          from video_studio.master_script import parse_master_script, require_locked_sections, ScriptFormatError
+          from video_studio.episode_inputs import configured_manager_id, prepare_validated_sections
+
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          fresh = event.get("inputs", {}).get("master_script", "")
+          saved = os.environ.pop("STUDIO_MASTER_SCRIPT", "")
+          token = os.environ.pop("STUDIO_SAVE_TOKEN", "")
+          script = fresh if fresh.strip() else saved
+          try:
+              sections = require_locked_sections(parse_master_script(script))
+              manager_id = configured_manager_id(os.environ)
+              prepare_validated_sections(sections, manager_id, os.environ["STUDIO_RENDER_PROFILE"])
+          except ScriptFormatError as exc:
+              sys.exit(str(exc))
+          except ValueError:
+              sys.exit("Script or Studio configuration failed validation (manager identity, narration settings, or render profile). No raw input is logged.")
+          if fresh.strip():
+              if token and len(script.encode("utf-8")) <= 48 * 1024:
+                  try:
+                      result = subprocess.run(
+                          ["gh", "secret", "set", "STUDIO_MASTER_SCRIPT", "--repo", os.environ["GITHUB_REPOSITORY"]],
+                          input=script.encode("utf-8"), capture_output=True, timeout=60,
+                          env={**os.environ, "GH_TOKEN": token}, check=False)
+                  except (OSError, subprocess.TimeoutExpired):
+                      sys.exit("Script could not be saved. Previous saved revision was not intentionally changed.")
+                  if result.returncode:
+                      sys.exit("Script save failed. Verify the Studio save token permission.")
+                  print("New master script saved privately.")
+              elif token:
+                  sys.exit("Script exceeds GitHub's 48 KB secret limit; use a shorter script or the local editor.")
+              else:
+                  print("::warning::New script will be used for this run only. Set STUDIO_SCRIPT_SAVE_TOKEN to enable automatic private saving.")
+          else:
+              print("Using the saved master script.")
+          os.environ["STUDIO_MASTER_SCRIPT"] = script
+          sys.argv = ["master_script", "--output", str(Path(os.environ["RUNNER_TEMP"]) / "studio-episode.json")]
+          from video_studio.master_script import main
+          main()
+          PY
+      - name: Read canonical MY-FPL-DATA forecast (read only)
+        uses: actions/checkout@v7
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: main
+          path: .studio-master-data
+          sparse-checkout: |
+            exports/topic3_current
+            design_system/premium_4k
+          fetch-depth: 50
+          persist-credentials: false
+      - name: Read master observation export (read only)
+        uses: actions/checkout@v7
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: master-engine/phase-1-scaffold
+          path: .studio-master-observations
+          sparse-checkout: |
+            exports/player_statistics/latest.json.gz
+            exports/player_statistics/receipt.json
+            exports/team_statistics/latest.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Verify real ranked-report coverage and native boards without private inputs
+        if: github.event_name == 'pull_request'
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          receipt=json.loads(Path('.studio-master-data/exports/topic3_current/receipt.json').read_bytes())
+          plan={'target_gameweek':receipt['start_gameweek'],'scene_routes':[]}
+          Path(os.environ['RUNNER_TEMP'],'studio-coverage-plan.json').write_text(json.dumps(plan))
+          PY
+          python -m video_studio.canonical_bindings \
+            --episode "$RUNNER_TEMP/studio-coverage-plan.json" \
+            --master-directory .studio-master-data/exports/topic3_current \
+            --observation-directory .studio-master-observations \
+            --asset-directory "$RUNNER_TEMP/studio-coverage-assets" \
+            --output "$RUNNER_TEMP/studio-coverage-bindings.json" \
+            --require-ranked-reports
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from video_studio.episode_boards import BoardRenderer, REPORTS, FIELDS
+          from video_studio.render_contract import render_profile
+          root=Path(os.environ['RUNNER_TEMP'])
+          bindings=json.loads((root/'studio-coverage-bindings.json').read_bytes())
+          for profile in ('draft','final'):
+              episode={'target_gameweek':bindings['provenance']['start_gameweek'],'render_profile':render_profile(profile)}
+              renderer=BoardRenderer(episode,bindings,Path('.studio-master-data/design_system/premium_4k'),Path('1.png'))
+              for section,source in REPORTS.items():
+                  if source=='MANAGER_REVIEW':continue
+                  data=bindings['next6_xpts'] if source=='NEXT6_XPTS' else bindings['reports'][source]
+                  panels=[{'type':'report','source':source,'data':data}]
+                  if source=='NEXT6_XPTS':panels.append({'type':'next6_fixtures','data':data})
+                  if source=='OWNERSHIP':panels.append({'type':'transfer_market','data':data})
+                  for panel in panels:
+                      print(f'Studio native board QA: {profile} {section} {panel["type"]}',flush=True)
+                      image=renderer.render(section,panel,1.0)
+                      assert image.size==(renderer.w,renderer.h)
+          print('Verified actual report boards and official assets in both render profiles; no private input or upload.')
+          PY
+      - name: Bind verified canonical forecast to scene plan
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          python -m video_studio.canonical_bindings \
+            --episode "$RUNNER_TEMP/studio-episode.json" \
+            --master-directory .studio-master-data/exports/topic3_current \
+            --observation-directory .studio-master-observations \
+            --asset-directory "$RUNNER_TEMP/studio-official-assets" \
+            --output "$RUNNER_TEMP/studio-model-bindings.json" \
+            --require-ranked-reports
+      - name: Render native official-asset player card previews
+        if: github.event_name == 'workflow_dispatch' && inputs.render_profile == 'draft'
+        run: |
+          python -m video_studio.production_preflight \
+            --episode "$RUNNER_TEMP/studio-episode.json" \
+            --bindings "$RUNNER_TEMP/studio-model-bindings.json" \
+            --directory "$RUNNER_TEMP/studio-player-previews" \
+            --design .studio-master-data/design_system/premium_4k \
+            --logo 1.png
+      - name: Render narrated MP4 in private runner workspace
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          STUDIO_RELEASE_APPROVAL: ${{ secrets.STUDIO_RELEASE_APPROVAL }}
+        run: |
+          python -m video_studio.episode_video \
+            --episode "$RUNNER_TEMP/studio-episode.json" \
+            --bindings "$RUNNER_TEMP/studio-model-bindings.json" \
+            --work "$RUNNER_TEMP/studio-video" \
+            --design .studio-master-data/design_system/premium_4k \
+            --media-root .
+      - name: Deliver MP4 to verified private YouTube channel before cleanup
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          STUDIO_DELIVERY_PROFILE: ${{ inputs.render_profile }}
+          STUDIO_RELEASE_APPROVAL: ${{ secrets.STUDIO_RELEASE_APPROVAL }}
+          STUDIO_UPLOAD_JOURNAL: ${{ secrets.STUDIO_UPLOAD_JOURNAL }}
+          STUDIO_SAVE_TOKEN: ${{ secrets.STUDIO_SCRIPT_SAVE_TOKEN }}
+          YOUTUBE_OAUTH_CLIENT_ID: ${{ secrets.YOUTUBE_OAUTH_CLIENT_ID }}
+          YOUTUBE_OAUTH_CLIENT_SECRET: ${{ secrets.YOUTUBE_OAUTH_CLIENT_SECRET }}
+          YOUTUBE_OAUTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_OAUTH_REFRESH_TOKEN }}
+          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+        run: |
+          args=()
+          if [[ "$STUDIO_DELIVERY_PROFILE" == draft ]]; then
+            args+=(--draft-review)
+          fi
+          python -m video_studio.private_delivery \
+            --episode "$RUNNER_TEMP/studio-episode.json" \
+            --bindings "$RUNNER_TEMP/studio-model-bindings.json" \
+            --work "$RUNNER_TEMP/studio-video" "${args[@]}"
+      - name: Remove private working file
+        if: always() && github.event_name == 'workflow_dispatch'
+        run: |
+          rm -f "$RUNNER_TEMP/studio-episode.json" "$RUNNER_TEMP/studio-model-bindings.json"
+          rm -rf "$RUNNER_TEMP/studio-official-assets" "$RUNNER_TEMP/studio-player-previews" "$RUNNER_TEMP/studio-video"

@@ -102,17 +102,20 @@
     {
       "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/day3_player_forecast.py",
       "local_path": "day1_math/adapters/day3_player_forecast.py",
-      "source_blob": "69f5df8e2cb6f15d43946ff25b263f8b04c210e6"
+      "source_blob": "77e4b187b74def00cf1c40229afd5211261a65dd",
+      "source_commit": "99bbd5471c3224e43cb50a55d90f6d82e8aa65b6"
     },
     {
       "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/day3_analytic_replay.py",
       "local_path": "day1_math/adapters/day3_analytic_replay.py",
-      "source_blob": "fce062f06f8b019acdc425d9cb7eb9ee542b53d9"
+      "source_blob": "d345f83622cf81a9f7d812f0e83d0edc185c63f2",
+      "source_commit": "99bbd5471c3224e43cb50a55d90f6d82e8aa65b6"
     },
     {
       "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/original_shared_return_replay.py",
       "local_path": "day1_math/adapters/original_shared_return_replay.py",
-      "source_blob": "d7ab431d3f34522f6b7dad399eeae4b9c59a2a43"
+      "source_blob": "7218dcc8dbe7358c4740d787d73646d2c7a53ecf",
+      "source_commit": "99bbd5471c3224e43cb50a55d90f6d82e8aa65b6"
     },
     {
       "source_path": "fpl_vortex_core/src/fpl_vortex_core/adapters/original_wildcard_acquisition.py",
@@ -147,7 +150,9 @@
     {
       "source_path": "fpl_vortex_core/src/fpl_vortex_core/ingestion/original_day3_feature_evidence.py",
       "local_path": "day1_math/ingestion/original_day3_feature_evidence.py",
-      "source_blob": "56d546fac9fe89a108e97f6d434b388455181e00"
+      "source_blob": "56d546fac9fe89a108e97f6d434b388455181e00",
+      "local_blob": "cc5e368b4ca5a44d5a9ebbc9d36c25528e6f226d",
+      "local_change": "Day 1 partial review cutoff and settled roster totals"
     },
     {
       "source_path": "fpl_vortex_core/src/fpl_vortex_core/ingestion/gameweek_clock.py",
@@ -188,7 +193,20 @@
       "source_path": "legacy_benchmarks/v1/notebooks/WC_FH_source.ipynb",
       "local_path": "day1_math/legacy_benchmarks/v1/notebooks/WC_FH_source.ipynb",
       "source_blob": "c9eee5d807ce9e8bca407e6db650d61aa50236ac"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/selected_math_source.py",
+      "local_path": "day1_math/selected_math_source.py",
+      "source_blob": "894a325697cb13ab74022f66a250565c0a464f09",
+      "source_commit": "99bbd5471c3224e43cb50a55d90f6d82e8aa65b6"
+    },
+    {
+      "source_path": "fpl_vortex_core/src/fpl_vortex_core/math_sources/player.py.txt",
+      "local_path": "day1_math/math_sources/player.py.txt",
+      "source_blob": "f5430747fb7f200848fe879a0c02d2157e81ae7a",
+      "source_commit": "99bbd5471c3224e43cb50a55d90f6d82e8aa65b6"
     }
   ],
-  "production_enabled": false
+  "production_enabled": false,
+  "latest_player_source_commit": "99bbd5471c3224e43cb50a55d90f6d82e8aa65b6"
 }

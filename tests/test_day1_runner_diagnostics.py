@@ -124,14 +124,17 @@ class TestDay1Diagnostics(unittest.TestCase):
         self.assertLess(production.index("test_day1_runner_diagnostics.py"),
                         production.index("Execute Day 1 cells once in order"))
 
-    def test_manual_dispatch_runs_final_profile_and_keeps_artifacts_private(self):
+    def test_manual_dispatch_selects_render_profile_and_keeps_artifacts_private(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         dispatch = workflow.split("  workflow_dispatch:\n", 1)[1].split("  pull_request:", 1)[0]
-        self.assertFalse(dispatch.strip())
+        self.assertIn("render_profile:", dispatch)
+        self.assertIn("type: choice", dispatch)
+        self.assertIn("default: final", dispatch)
+        self.assertRegex(dispatch, r"options:\s*\n\s*- draft\s*\n\s*- final")
         for name in ("fpl-preflight", "run-day-1"):
             guard = workflow.split(f"\n  {name}:\n", 1)[1].splitlines()[:5]
             self.assertTrue(any("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'" in line for line in guard))
-        self.assertIn("VORTEX_DAY1_RENDER_PROFILE: final", workflow)
+        self.assertIn("VORTEX_DAY1_RENDER_PROFILE: ${{ inputs.render_profile || 'final' }}", workflow)
         self.assertIn("run: python -m vortex.youtube_private_upload", workflow)
         for label in ("Save the complete five-scene Day 1 MP4", "Upload Day 1 execution log"):
             guard = workflow.split(f"- name: {label}\n", 1)[1].splitlines()[0]

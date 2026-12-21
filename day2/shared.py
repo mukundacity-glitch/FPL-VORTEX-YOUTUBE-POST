@@ -6,30 +6,25 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import gzip
 import hashlib
-import importlib.util
+from .voice import VOICE, PROFILE as BODY, INTRO_PROFILE
 import json
 import os
 from pathlib import Path
 import tempfile
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
+from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .common import write_json_atomic
 
-REPO = "mukundacity-glitch/MY-FPL-DATA"
 DESIGN = "6d3d595d82acf27bc6a67ea3f5155efebc3155b7"
-VOICE = "f8a1fe8d0ad0efcecf32790d2bac625aafb54187"
 NOTEBOOK = "1a7f06869dda9e31bdbd36694d0c1a847d701e21"
 PROFILE = "design_system/premium_4k"
 NOTEBOOK_PATH = "legacy_benchmarks/v1/notebooks/DAY2_source.ipynb"
 PINS = {
-    "consumer/pull.py": (DESIGN, "7932917efd68d2e2e75af3bc1c5bf253c8c1883fbb3ec47d371eab0b1e8a811f"),
-    "consumer/consumer.json": (DESIGN, "8ec0610610dbf0632b50137e6b51495632b26894971f332167a9a25233371156"),
     PROFILE + "/tokens.json": (DESIGN, "1426ddd317fc1a529ab8f470b5cbdf99744b4ae13b2fd0f795d7eb7f57a2237d"),
     PROFILE + "/fonts.json": (DESIGN, "748fa97af8c7fec6b0f16855b5a1c4a85ade9f18"),
-    "configs/voice_narration.yaml": (VOICE, "9b94acd2166badc6549822505e74425f401f3e484f716af64f33b00355bb5240"),
     NOTEBOOK_PATH: (NOTEBOOK, "6725cb2e8295ded50181c71e56dca569be1f1f85"),
 }
 FONTS = {"Inter", "Barlow Condensed", "Bebas Neue"}
@@ -41,10 +36,20 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def get_json(url, token=None):
+def get_json(url):
     headers = {"User-Agent": "FPL-Vortex-Day2", "Accept": "application/json"}
-    if token:
-        headers.update(Authorization="Bearer " + token, Accept="application/vnd.github+json")
+    parsed = urlsplit(url)
+    if parsed.scheme == "https" and parsed.netloc == "fantasy.premierleague.com" and parsed.path.startswith("/api/"):
+        headers.update({
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+            "Accept": "application/json, text/plain, */*",
+            "Accept-Language": "en-GB,en;q=0.9",
+            "Origin": "https://fantasy.premierleague.com",
+            "Referer": "https://fantasy.premierleague.com/",
+            "Sec-Fetch-Dest": "empty", "Sec-Fetch-Mode": "cors",
+            "Sec-Fetch-Site": "same-origin", "Cache-Control": "no-cache",
+            "Pragma": "no-cache",
+        })
     opener = build_opener(NoRedirect())
     for attempt in range(3):
         try:
@@ -71,33 +76,30 @@ def verify(raw, digest):
     return raw
 
 
-def stage_profile(root, fetch):
-    def store(path, ref, digest):
-        rec = fetch("/contents/" + quote(path, safe="/") + "?ref=" + ref)
-        if rec.get("encoding") != "base64":
-            raise ValueError("Unexpected GitHub file encoding")
-        raw = verify(base64.b64decode(rec["content"]), digest)
+def stage_profile(root):
+    """Authenticate the local private source before writing any notebook files."""
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    key = base64.b64decode(os.environ["DAY2_PROFILE_KEY"], validate=True)
+    blob = Path(__file__).with_name("profile.enc").read_bytes()
+    files = json.loads(gzip.decompress(AESGCM(key).decrypt(blob[:12], blob[12:], b"day2-v1")))
+
+    def store(path, digest):
+        raw = verify(base64.b64decode(files[path], validate=True), digest)
         dst = root / path
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(raw)
 
-    for path, (ref, digest) in PINS.items():
-        store(path, ref, digest)
+    for path, (_, digest) in PINS.items():
+        store(path, digest)
     manifest = json.loads((root / PROFILE / "fonts.json").read_bytes())["fonts"]
     for font in manifest:
         if font["family"] in FONTS:
-            store(PROFILE + "/fonts/" + font["file"], DESIGN, font["git_blob"])
+            store(PROFILE + "/fonts/" + font["file"], font["git_blob"])
     font_faces(root)
-    speech(root)
 
 
 def speech(root, visual_type=None):
-    path = "configs/voice_narration.yaml"
-    obj = json.loads(verify((root / path).read_bytes(), PINS[path][1]))
-    profile = "animated" if visual_type in obj["animated_visual_types"] else "default"
-    if obj["voice"] != "en-GB-RyanNeural":
-        raise ValueError("Day 2 requires the approved Ryan voice")
-    return {"voice": obj["voice"], **{k: obj["profiles"][profile][k] for k in ("rate", "pitch", "volume")}}
+    return {"voice": VOICE, **(INTRO_PROFILE if visual_type == "intro" else BODY)}
 
 
 def tokens(root):
@@ -223,11 +225,7 @@ def overlay_observed(bootstrap, players, clubs, season, gameweek, deadline, now)
     return result
 
 
-def stage_run(root, token):
-    if not token:
-        raise RuntimeError("Missing existing Day 2 FPL_DATA_READ_TOKEN")
-    def fetch(path):
-        return get_json("https://api.github.com/repos/" + REPO + path, token)
+def stage_run(root):
     def official(name):
         return get_json("https://fantasy.premierleague.com/api/" + name)
     root = root.resolve()
@@ -236,34 +234,15 @@ def stage_run(root, token):
     with tempfile.TemporaryDirectory(dir=root.parent, prefix=".day2-input-") as tmp:
         stage = Path(tmp) / "snapshot"
         stage.mkdir()
-        stage_profile(stage, fetch)
+        stage_profile(stage)
         bootstrap, fixtures = official("bootstrap-static/"), official("fixtures/")
         now = datetime.now(timezone.utc)
         season, gw, deadline = edition(bootstrap, fixtures, now)
-        spec = importlib.util.spec_from_file_location("_day2_master_reader", stage / "consumer/pull.py")
-        reader = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(reader)
-        catalog = reader.CATALOG["snapshots"]
         receipt = {"season": season, "gameweek": gw, "deadline": deadline.isoformat(),
                    "captured_at": now.isoformat(), "design": DESIGN, "voice": VOICE,
                    "observations": "Official FPL (frozen runner snapshot)",
-                   "forecast": "Day 2 existing models; selected MY-FPL-DATA V3 not released",
+                   "forecast": "Verified MY-FPL-DATA master V3 and incumbent FPL-FDR",
                    "fixtures": "Official FPL (frozen runner snapshot)"}
-        # Do not execute or admit research forecasts. A rejected observed
-        # dataset cannot change any values used by the episode.
-        try:
-            bundle = stage / "observed"
-            lock = reader.pull(fetch, ("players", "clubs"), bundle, season, gw, now=now)
-            def read(key):
-                path = catalog["products"][key]["file"]
-                raw = verify((bundle / path).read_bytes(), lock["sha256"][path])
-                return reader.strict_json(gzip.decompress(raw) if path.endswith(".gz") else raw)
-            bootstrap = overlay_observed(bootstrap, read("players"), read("clubs"), season, gw, deadline, now)
-            receipt.update(observations="MY-FPL-DATA observed fields, reconciled to official FPL",
-                           observations_commit=lock["commit"])
-        except (OSError, ValueError, RuntimeError, KeyError, TypeError, OverflowError) as err:
-            receipt["observation_fallback"] = ("Observed export unavailable, stale, incomplete "
-                                               "or different from frozen official FPL (" + type(err).__name__ + ")")
         write_json_atomic(stage / "edition.json", receipt)
         write_json_atomic(stage / "bootstrap.json", bootstrap)
         write_json_atomic(stage / "fixtures.json", fixtures)
@@ -283,4 +262,4 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("directory", type=Path)
     args = cli.parse_args()
-    stage_run(args.directory, os.environ.get("FPL_DATA_READ_TOKEN"))
+    stage_run(args.directory)

@@ -7,6 +7,18 @@ from day3.publish_private import _metadata, _thumbnail_source
 from day3.remove_shortlists import REMOVED_SCENE, _RemovePresentation, purge_shortlist_artifacts
 
 
+class DeadlineTitleTests(unittest.TestCase):
+    def test_player_news_requires_matching_edition(self):
+        snapshot = {
+            "next_gw": 7,
+            "video_scope": {"decision_player_ids": [123], "quoted_news_player_ids": [123]},
+            "players": {"123": {"name": "Example Player", "availability": 0,
+                                "availability_reason": "INJURED"}},
+        }
+        self.assertTrue(_metadata(7, 6, "ROLL", "AUTO", snapshot=snapshot)["title"].startswith("Example Player Ruled Out"))
+        self.assertTrue(_metadata(8, 7, "ROLL", "AUTO", snapshot=snapshot)["title"].startswith("Roll the Transfer?"))
+
+
 class RemoveShortlistsTests(unittest.TestCase):
     def transform(self, source):
         tree = _RemovePresentation().visit(ast.parse(source))

@@ -44,7 +44,11 @@ class Day2PrivacyTests(unittest.TestCase):
         for prohibited in ("rclone", "GOOGLE_OAUTH_REFRESH_TOKEN", "day2.drive_io", "/content/drive"):
             self.assertNotIn(prohibited, source)
         self.assertIn("DAY2_QUALITY:", source)
-        self.assertIn("FPL_DATA_READ_TOKEN", source)
+        self.assertIn("DAY2_PROFILE_KEY", source)
+        self.assertNotIn("FPL_DATA_READ_TOKEN", source)
+        self.assertNotIn("gh run download", source)
+        self.assertIn("python -m day2.master", source)
+        self.assertIn("python -m day2.model.fdr.live", source)
         # Keep the existing OAuth application's possible shared client identity,
         # but expose it only in the YouTube step and never use a Drive scope/token.
         upload = source.split("id: youtube\n", 1)[1].split("- name:", 1)[0]
@@ -55,10 +59,13 @@ class Day2PrivacyTests(unittest.TestCase):
 
     def test_public_run_has_status_summary_but_no_private_artifacts_or_raw_logs(self):
         source = WORKFLOW.read_text(encoding="utf-8")
+        dispatch = source.split("  workflow_dispatch:\n", 1)[1].split("  pull_request:", 1)[0]
+        self.assertFalse(dispatch.strip())
+        self.assertIn("DAY2_QUALITY: final", source)
         self.assertEqual(source.count("uses: actions/upload-artifact"), 1)
         self.assertRegex(
             source,
-            r"(?m)^        if: inputs\.quality == 'draft' && github\.event\.repository\.private == true\n"
+            r"(?m)^        if: github\.event\.repository\.private == true\n"
             r"        uses: actions/upload-artifact@",
         )
         self.assertNotIn("| tee", source)

@@ -14,6 +14,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..selected_math_source import source_text
+
 NOTEBOOK_SHA = "177d14c0a7058be21955552c5c9d0fc161b7e72486b2121eecb2d39f7a9b4380"
 FUNCS = {"_vx_phase10_" + name for name in
          "return_stats build_shared_match_states sample_minutes_intervals count_goals_on_pitch simulate_fixture_return apply_match_state_copula minutes_distribution weighted_mean".split()}
@@ -22,10 +24,13 @@ ASSIGNS = {"PHASE10_" + name for name in
 
 
 def _kernel(path):
-    raw = Path(path).read_bytes()
-    if sha256(raw).hexdigest() != NOTEBOOK_SHA:
-        raise ValueError("Unrecognized math source")
-    source = "".join(json.loads(raw)["cells"][18]["source"])
+    if path is None:
+        source = source_text("player")
+    else:
+        raw = Path(path).read_bytes()
+        if sha256(raw).hexdigest() != NOTEBOOK_SHA:
+            raise ValueError("Unrecognized math source")
+        source = "".join(json.loads(raw)["cells"][18]["source"])
     allowed = []
     names = set()
     for n in ast.parse(source).body:

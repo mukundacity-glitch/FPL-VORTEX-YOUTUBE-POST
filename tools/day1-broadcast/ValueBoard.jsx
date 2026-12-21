@@ -1,6 +1,8 @@
 import React from 'react';
 import {Easing, Img, interpolate, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 import './value-board.css';
+import '../../vortex/day1_hero_card.css';
+import {heroMarkup} from '../../vortex/day1_hero_card';
 
 const positions = [
   ['GK', 'Goalkeepers', 'M8 17V8a2 2 0 0 1 4 0v6-9a2 2 0 0 1 4 0v9-7a2 2 0 0 1 4 0v8-4a2 2 0 0 1 4 0v9c0 5-3 8-8 8-4 0-7-2-9-5l-3-5a2 2 0 0 1 3-2l4 4'],
@@ -19,12 +21,14 @@ function TrendBars({title, rows, mode, progress, maxValue}) {
     {rows.length ? <div className="vb-trend-bars">
       {rows.map((row, index) => {
         const value = Number(row.value) || 0;
-        const height = Math.max(3, 27 * (Math.abs(value) / max) * progress);
-        const top = value >= 0 ? 29 - height : 29;
+        const delay = index * 0.045;
+        const reveal = interpolate(progress, [delay, 1], [0, 1], {extrapolateLeft: 'clamp'});
+        const height = 47 * (Math.abs(value) / max) * reveal;
+        const top = value >= 0 ? 50 - height : 50;
         const label = mode === 'actual' ? Math.round(value) : value.toFixed(1);
         return <div className="vb-trend-item" key={row.gameweek + '-' + index}
           aria-label={'Gameweek ' + row.gameweek + ': ' + label + ' ' + (mode === 'actual' ? 'actual points' : 'projected points')}>
-          <div className="vb-trend-track"><i style={{height, top}}/></div>
+          <div className="vb-trend-track"><i style={{height: `${height}%`, top: `${top}%`, background: value < 0 ? "#ff887d" : undefined}}/></div>
           <b>{label}</b><small>GW{row.gameweek}</small>
         </div>;
       })}
@@ -32,7 +36,7 @@ function TrendBars({title, rows, mode, progress, maxValue}) {
   </section>;
 }
 
-function HeroCard({player, opacity, lift, elapsed}) {
+function HeroCard({player, opacity, lift, elapsed, cue, seconds}) {
   const stat = player.heroStats || {};
   const actions = [['Defensive actions / 90', stat.defensiveActions90],
     ['Matches reaching DefCon', stat.defconAppearances ? stat.defconHits + ' / ' + stat.defconAppearances : null]];
@@ -55,30 +59,36 @@ function HeroCard({player, opacity, lift, elapsed}) {
     ...projected.map(row => Math.abs(row.value)));
   const trendProgress = interpolate(elapsed, [0, .55], [0, 1],
     {easing: revealEasing, extrapolateLeft:'clamp', extrapolateRight:'clamp'});
-  return <article className="vb-hero" style={{opacity, transform: 'translateY(' + lift + 'px)'}} aria-label={player.name}>
-    {player.portrait && <Img className="vb-hero-photo" src={staticFile(player.portrait.slice(1))} alt=""/>}
-    <header className="vb-hero-title">
-      {player.clubLogo && <Img src={staticFile(player.clubLogo.slice(1))} alt=""/>}
-      <div><h2>{player.name}</h2><p>{player.clubSpeechName || player.clubShortName} · {positionName[player.position]}</p></div>
-    </header>
+  const art = url => url?.startsWith('/') ? staticFile(url.slice(1)) : '';
+  const identity = heroMarkup({
+    name:player.name, club:player.clubSpeechName || player.clubShortName, position:positionName[player.position],
+    kicker:"VALUE BOARD FORECAST", portrait:art(player.portrait), crest:art(player.clubLogo),
+    price:`£${player.price.toFixed(1)}m`, ownership:player.ownership != null ? `${player.ownership.toFixed(1)}%` : null,
+    stats:stats.map(([label,value]) => ({label,value:typeof value === 'number' && !Number.isInteger(value) ? value.toFixed(2) : value})),
+    fixtures:player.fixtures, weekly:player.weekly
+  });
+  const readout = (cue?.readouts || []).findLast(row => seconds >= row.start);
+  const show = Boolean(readout && seconds < readout.end);
+  const progress = show ? interpolate(seconds-readout.start, [0,.22], [0,1],
+    {easing:revealEasing,extrapolateLeft:'clamp',extrapolateRight:'clamp'}) : 0;
+  return <article className="vb-hero" style={{opacity, transform:'translateY('+lift+'px)'}} aria-label={player.name}>
+    <div className="vxh-host" dangerouslySetInnerHTML={{__html:identity}}/>
     <div className="vb-hero-stats">
-      <div className="vb-hero-price"><b>£{player.price.toFixed(1)}m</b><b>{player.nextGwXpts.toFixed(1)} xPts</b>
-        {player.ownership != null && <b>{player.ownership.toFixed(1)}% owned</b>}</div>
+      <div className="vb-hero-price"><span>NEXT GAMEWEEK</span><b>{player.nextGwXpts.toFixed(1)} XPts</b></div>
       <div className="vb-hero-quality">
         <span>SAMPLE COVERAGE <b>{player.modelSignal || 'LIMITED'}</b></span>
         <span>EXPECTED MINUTES <b>{player.expectedMinutesNextGW == null ? '—' : Math.round(player.expectedMinutesNextGW)}</b></span>
         <span>xPts / £m <b>{player.xPtsPerMillion == null ? '—' : Number(player.xPtsPerMillion).toFixed(2)}</b></span>
       </div>
-      <dl>{stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{typeof value === 'number' && !Number.isInteger(value) ? value.toFixed(2) : value}</dd></div>)}</dl>
       <div className="vb-hero-trends">
         <TrendBars title="RECENT POINTS" rows={recent} mode="actual" progress={trendProgress} maxValue={trendMax}/>
         <TrendBars title="PROJECTED xPts" rows={projected} mode="model" progress={trendProgress} maxValue={trendMax}/>
       </div>
+      <div className="vxh-readout" data-active={String(show)} data-topic={show ? readout.topic : ''}
+           style={{'--vxh-enter':progress}} aria-hidden="true">
+        <small>{show ? readout.label : ''}</small><b>{show ? readout.text : ''}</b>
+      </div>
     </div>
-    {player.fixtures?.length > 0 && <ul className="vb-hero-fixtures" aria-label="Upcoming fixtures">
-      {player.fixtures.slice(0, 6).map(fixture => <li key={fixture.id} data-fdr={fixture.fdr || undefined}>
-        <span>{fixture.opponentShortName} ({fixture.venue})</span><small>GW {fixture.gw}</small></li>)}
-    </ul>}
   </article>;
 }
 
@@ -120,7 +130,8 @@ export default function ValueBoard({board}) {
   const seconds = frame / fps;
   const cue = (board.narrationCues || []).find(c => seconds >= c.start && seconds < c.end);
   const featured = squad.find(player => player.id === cue?.playerId);
-  const fade = featured ? interpolate(seconds - cue.start, [0, .23], [0, 1],
+  const remaining = featured ? cue.end - seconds : 0;
+  const fade = featured ? interpolate(Math.min(seconds - cue.start, remaining * 2), [0, .20], [0, 1],
     {easing: revealEasing, extrapolateLeft: 'clamp', extrapolateRight: 'clamp'}) : 0;
   return <main className="vb-pitch" aria-label={`Recommended Gameweek ${board.nextGameweek} squad`}>
     <PitchMarkings/>
@@ -136,6 +147,6 @@ export default function ValueBoard({board}) {
         </div>
       </section>;
     })}
-    {featured && <HeroCard player={featured} opacity={fade} lift={(1 - fade) * 12} elapsed={seconds - cue.start}/>}
+    {featured && <HeroCard player={featured} opacity={fade} lift={(1 - fade) * 12} elapsed={seconds - cue.start} cue={cue} seconds={seconds}/>}
   </main>;
 }

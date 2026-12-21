@@ -23,21 +23,16 @@ def script_literal(name):
     raise AssertionError("Existing Day 1 review engine missing")
 
 class Scene2RendererIntegrationTests(unittest.TestCase):
-    def test_uses_original_pitch_and_hero_card_runtime(self):
-        js=script_literal("JS")
-        self.assertIn("VX.starters.map(p=>pitchCard(p))",js)
-        self.assertIn("window.VXPlayerCard.mount(hw, p.card || p)",js)
-        self.assertIn("window.VXPlayerCard.mount(flightEl,p.card||p)",js)
-        self.assertIn('id="vxHeroFlight"',js) if False else self.assertIn('flight.id="vxHeroFlight"',js)
-
-    def test_player_lands_only_after_speech_and_persists(self):
-        js=script_literal("JS")
-        self.assertIn("t-end-flightSeconds",js)
-        self.assertIn('s.speech_end_at ?? s.t1',js)
-        self.assertIn('const flying=VX.segments.find',js)
-        self.assertIn("vxSquadSettled",js)
-        self.assertIn('s.kind==="starter" || s.kind==="bench"',js)
-        self.assertIn('t < VX.metrics_t',js)
+    def test_review_uses_the_pitch_and_the_new_spotlight_only(self):
+        js = script_literal("JS")
+        spotlight = (ROOT / "vortex" / "day1_spotlight.js").read_text()
+        self.assertIn("VX.starters.map(p=>pitchCard(p))", js)
+        self.assertNotIn("window.VXPlayerCard.mount(hw, desk.card)", js)
+        self.assertIn("window.VXHero.mountHero", spotlight)
+        self.assertNotIn("vxHeroFlight", js)
+        self.assertNotIn("mount(hw, p.card", js)
+        self.assertIn("window.__seek", spotlight)
+        self.assertIn("board.replaceChildren(renderCard(p,desk?.action),right)", spotlight)
 
     def test_review_preserves_original_table_captain_and_market_desk(self):
         js=script_literal("JS")
@@ -52,14 +47,12 @@ class Scene2RendererIntegrationTests(unittest.TestCase):
         self.assertIn('t < Number(firstPlayer?.reveal_at || 0)',js)
         self.assertIn('const scoreboardOpening = el.classList.contains("reviewPanel") &&',js)
 
-    def test_real_pitch_landing_is_after_card_hold_and_flight(self):
-        js=script_literal("JS")
-        self.assertIn("const end=Number(s.card_end_at ?? s.speech_end_at ?? s.t1);",js)
-        self.assertIn("const p=ease((t-end-flightSeconds)/Number(timing.entrance_duration||.42));",js)
-        self.assertIn('t >= Number(s.card_end_at ?? s.speech_end_at ?? s.t1)',js)
-        self.assertIn('t < Number(s.card_end_at ?? s.speech_end_at ?? s.t1)+flightSeconds',js)
-        self.assertIn('goalkeeper_speech_end = float(_vx17_first_segment.get("card_end_at", _vx17_first_segment["speech_end_at"]))',SOURCE)
-        self.assertIn('landed_state = checkpoint_states["goalkeeper_landed"]',SOURCE)
+    def test_capture_validates_the_named_spotlight_and_return_to_pitch(self):
+        self.assertIn('before["pitchFocusId"] != first_id', SOURCE)
+        self.assertIn('goalkeeper_state["spotlightPlayerId"] != first_id', SOURCE)
+        self.assertIn('exiting_state["spotlightBars"] != exiting_state["spotlightExpected"]', SOURCE)
+        self.assertIn('gone_state["spotlight"] or gone_state["pitchPlayers"] != 11', SOURCE)
+        self.assertIn('begin - .48, min(stop, begin + 2.6)', SOURCE)
 
     def test_extracted_review_js_parses_in_node(self):
         js=script_literal("JS").replace("__VX_DATA__","{}")
@@ -71,5 +64,21 @@ class Scene2RendererIntegrationTests(unittest.TestCase):
                                   capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)
 
-if __name__=="__main__":
+
+class HistoryLookup(unittest.TestCase):
+    def test_review_uses_loaded_fpl_module(self):
+        from unittest.mock import MagicMock
+        module = MagicMock()
+        module._vx_get_json.return_value = {"history": [{"fixture": 4}]}
+        scope = dict(_fpl_module=module, boot={"events": []}, pkg={"gw": 8},
+                     review_teams={}, all_review_fixtures=[], recent_settled_matches=MagicMock())
+        lookup = SOURCE.split("def _vx_review_recent_matches", 1)[1].split("with ThreadPoolExecutor", 1)[0]
+        exec("def _vx_review_recent_matches" + lookup, scope)
+        scope["_vx_review_recent_matches"]({"id": 37})
+        module._vx_get_json.assert_called_once_with(
+            module._vx_http_session.return_value.__enter__.return_value, "/element-summary/37/")
+        scope["recent_settled_matches"].assert_called_once_with([{"fixture": 4}], [], [], {}, 8)
+
+
+if __name__ == "__main__":
     unittest.main()
