@@ -222,6 +222,7 @@ body.vxPremium .d3DeskSlotCopy small{color:#b9c6e2!important}
         "has_horizon": bool(pd.notna(m.get("next_5_xpts"))),
         "has_minutes": bool(pd.notna(m.get("xmins"))),
         "has_start_probability": bool(pd.notna(m.get("start_probability"))),
+        "settled_points": DAY3_EVIDENCE["players"][pid]["settled_points"],
         "recent_performance":''')
     source = _replace(source, '''"name": str(m.get("player_name") or p.get("web_name") or f"PLAYER {pid}"),''',
                       '''"name": str(m.get("player_name") if pd.notna(m.get("player_name")) else p.get("web_name") or f"PLAYER {pid}"),''')
@@ -276,7 +277,8 @@ body.vxPremium .d3DeskSlotCopy small{color:#b9c6e2!important}
         f'<div class="d3DeskSlot {r["action"].lower()}"''')
     source = _replace(source, '''{r["xpts"]:.1f} xPTS • {r["xmins"]:.0f} xMINS''',
                       '''{points} xPTS • {minutes} xMINS''')
-    source = _replace(source, '["D","TRANSFER CALL",r["action"],""]', '["D","MARKET GROUP",r["action"],""]')
+    source = _replace(source, '["D","TRANSFER CALL",r["action"],""]',
+                      '["D","SETTLED FPL POINTS",str(r["settled_points"]) if r["settled_points"] is not None else "—",""]')
     for key, flag, format_spec in (("xpts", "has_projection", ".1f"), ("next_5_xpts", "has_horizon", ".1f"), ("start_probability", "has_start_probability", ".0f")):
         old = f'''"value":f'{{r["{key}"]:{format_spec}}}''' + ("%'" if key == "start_probability" else "'")
         source = _replace(source, old, old + f''' if r["{flag}"] else "—"''')

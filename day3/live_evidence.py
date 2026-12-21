@@ -298,13 +298,18 @@ def build_evidence(bootstrap: dict[str, Any], fixtures: list[dict[str, Any]],
                                                 "dc_hit": int(award > 0), "gameweek": gameweek})
             if not math.isclose(explained_minutes, minutes, abs_tol=1e-6):
                 raise RuntimeError(f"Player {player_id} GW{gameweek}: minutes do not reconcile")
-            event_totals[player_id].append({"gameweek": gameweek, "minutes": minutes, "dc": actions, "starts": starts})
+            points = stats.get("total_points")
+            event_totals[player_id].append({"gameweek": gameweek, "minutes": minutes, "dc": actions,
+                                            "starts": starts, "points": points if type(points) is int else None})
     output: dict[int, dict[str, Any]] = {}
     for player_id, player in master.items():
         team_id = int(player["team"])
         if team_id not in teams:
             raise RuntimeError(f"Player {player_id} has no current club mapping")
         totals = event_totals[player_id]
+        observed_points = [row["points"] for row in totals]
+        settled_points = (sum(observed_points) if observed_points and len(observed_points) == len(history_gws)
+                          and None not in observed_points else None)
         minutes = sum(row["minutes"] for row in totals)
         actions = sum(row["dc"] for row in totals)
         if not partial_gws and not math.isclose(minutes, number(player.get("minutes"), "season minutes"), abs_tol=1e-6):
@@ -351,6 +356,7 @@ def build_evidence(bootstrap: dict[str, Any], fixtures: list[dict[str, Any]],
             "team_id": team_id, "team_name": str(teams[team_id]["name"]),
             "position": positions[int(player["element_type"])], "price": number(player["now_cost"], "price") / 10,
             "minutes": minutes, "actions": actions, "appearances": appearances,
+            "settled_points": settled_points,
             "average_minutes": minutes / appearances if appearances else None,
             "rate90": actions * 90 / minutes if minutes else None,
             "hits": sum(row["dc_hit"] for row in observations[player_id]),
