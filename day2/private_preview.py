@@ -157,9 +157,22 @@ def selected_players(brief, manifest):
             for row in brief["sections"].get(section, [])]
 
 
+def archived_fixture_difficulty(fixture, club_id):
+    """A published, archived FPL difficulty is not an xPts or V6 forecast."""
+    if club_id == fixture["team_h"]:
+        side = "team_h_difficulty"
+    elif club_id == fixture["team_a"]:
+        side = "team_a_difficulty"
+    else:
+        raise ValueError("Fixture difficulty bound to the wrong club")
+    value = fixture.get(side)
+    return value if type(value) is int and 1 <= value <= 5 else None
+
+
 def card_models(manifest, data, profiles, players_and_categories):
     players = {p["id"]: p for p in data["bootstrap"]["elements"]}
     teams = {t["id"]: t for t in data["bootstrap"]["teams"]}
+    fixture_index = {f["id"]: f for f in data["fixtures"]}
     pos = {p["id"]: p.get("singular_name", p["singular_name_short"])
            for p in data["bootstrap"]["element_types"]}
     team_codes = {t["name"]: t["short_name"] for t in teams.values()}
@@ -185,7 +198,9 @@ def card_models(manifest, data, profiles, players_and_categories):
         if type(arrived) is int and type(departed) is int and min(arrived,departed)>=0:
             transfers = {"in": arrived, "out": departed}
         upcoming = [{"gameweek":gw["gameweek"],"matches":[
-            {**f,"opponent_short":team_codes[f["opponent"]]} for f in gw["matches"]
+            {**f,"opponent_short":team_codes[f["opponent"]],
+             "fpl_fdr": archived_fixture_difficulty(fixture_index[f["fixture_id"]], row["team"])}
+            for f in gw["matches"]
         ]} for gw in profile["upcoming_by_gameweek"]]
         cards.append({"player":row, "club":club, "category":category,
                       "display_name": row.get("web_name") or profile["name"], "club_name": club["name"],

@@ -14,12 +14,12 @@ def reserve_assets(root):
         shutil.copyfile(font,root/name)
     for name in ("logo.png","crest.png","player.png"):
         Image.new("RGBA",(500,500),(50,125,180,230)).save(root/name)
-    (root/"tokens.json").write_text('{"colors":{"white":"#fbfbfb","gold":"#dbb96f"}}')
+    (root/"tokens.json").write_text('{"colors":{"white":"#fbfbfb","gold":"#dbb96f"},"fdr":{"2":["#00FF86","#000000"],"4":["#FF005A","#FFFFFF"]}}')
 
 
 def test_native_animation_handles_double_blank_negative_and_missing(tmp_path):
     reserve_assets(tmp_path)
-    fixtures = [{"opponent_short":"AAA","home":True},{"opponent_short":"BBB","home":False}]
+    fixtures = [{"opponent_short":"AAA","home":True,"fpl_fdr":2},{"opponent_short":"BBB","home":False,"fpl_fdr":4}]
     stats={k:None for k in ("total_points","appearances","starts","minutes","bonus","goals_scored",
                             "assists","expected_goals","expected_assists","clean_sheets","points_per_match")}
     model={"portrait":"player.png","crest":"crest.png","display_name":"A Long Synthetic Player Name",
@@ -34,6 +34,8 @@ def test_native_animation_handles_double_blank_negative_and_missing(tmp_path):
     renderer=BroadcastCard(tmp_path)
     start,end=renderer.draw(model,0),renderer.draw(model,2.4)
     assert start.size==end.size==(WIDTH,HEIGHT)==(3840,2160)
+    assert end.getpixel((2080,1820))==(0,255,134)
+    assert end.getpixel((2080,1880))==(255,0,90)
     assert ImageChops.difference(start,end).getbbox()
     assert ImageChops.difference(end,renderer.draw(model,3)).getbbox() is None
 

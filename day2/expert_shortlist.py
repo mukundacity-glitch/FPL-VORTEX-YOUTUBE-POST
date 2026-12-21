@@ -223,11 +223,12 @@ def build_shortlist(roster_path, calls_path, data_path, *, now=None):
     }
 
 
-def decision_brief(shortlist, buy_cards=None, hold_cards=None, sell_cards=None):
+def decision_brief(shortlist, buy_cards=None, hold_cards=None, sell_cards=None, avoid_cards=None):
     """Private Day 2 script input, not narration or a publishing payload."""
     if shortlist.get("kind") != "day2_expert_shortlist" or shortlist.get("draft_only") is not True:
         raise ValueError("Expected a private Day 2 expert shortlist")
-    section_cards = {"buy": buy_cards or {}, "hold": hold_cards or {}, "sell": sell_cards or {}}
+    section_cards = {"buy": buy_cards or {}, "hold": hold_cards or {},
+                     "sell": sell_cards or {}, "avoid": avoid_cards or {}}
     plans = {}
     for section in SECTIONS:
         plans[section] = [
@@ -274,6 +275,7 @@ def main():
     args = parser.parse_args()
     try:
         result = build_shortlist(args.roster, args.calls, args.input)
+        from day2.avoid_evidence import avoid_cards, avoid_script
         from day2.buy_evidence import build_player_evidence, buy_cards_from_profiles, buy_script
         from day2.hold_evidence import hold_cards_from_profiles, hold_script
         from day2.sell_evidence import sell_cards_from_profiles, sell_script
@@ -285,17 +287,20 @@ def main():
         buy_ids = [p["player_id"] for p in result["sections"]["buy"]]
         hold_ids = [p["player_id"] for p in result["sections"]["hold"]]
         sell_ids = [p["player_id"] for p in result["sections"]["sell"]]
-        profiles = build_player_evidence(args.input, manifest, buy_ids + hold_ids + sell_ids)
+        avoid_ids = [p["player_id"] for p in result["sections"]["avoid"]]
+        profiles = build_player_evidence(args.input, manifest, buy_ids + hold_ids + sell_ids + avoid_ids)
         brief = decision_brief(result,
                                buy_cards=buy_cards_from_profiles({i: profiles[i] for i in buy_ids}),
                                hold_cards=hold_cards_from_profiles({i: profiles[i] for i in hold_ids}),
                                sell_cards=sell_cards_from_profiles(result["sections"]["sell"],
-                                                                   result["sections"]["buy"], profiles))
+                                                                   result["sections"]["buy"], profiles),
+                               avoid_cards=avoid_cards({i: profiles[i] for i in avoid_ids}))
         write_json(args.out / "editorial-brief.json", brief)
         write_json(args.out / "expert-audit.private.json", result)
         (args.out / "buy-narration.private.md").write_text(buy_script(brief), encoding="utf-8")
         (args.out / "hold-narration.private.md").write_text(hold_script(brief), encoding="utf-8")
         (args.out / "sell-narration.private.md").write_text(sell_script(brief), encoding="utf-8")
+        (args.out / "avoid-narration.private.md").write_text(avoid_script(brief), encoding="utf-8")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.exit(1, f"Day 2 shortlist refused: {exc}\n")
     print(f"GW{result['gameweek']}: {result['verified_experts']} verified in roster; "

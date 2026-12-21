@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import Counter
 from functools import lru_cache
 import json
-import math
+import re
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -43,7 +43,15 @@ class BroadcastCard:
     """Reference layout: portrait/latest GW, season, form/transfers, fixtures."""
     def __init__(self, assets):
         self.assets = assets
-        colors = json.loads((assets/"tokens.json").read_text(encoding="utf-8"))["colors"]
+        tokens = json.loads((assets/"tokens.json").read_text(encoding="utf-8"))
+        colors = tokens["colors"]
+        raw_palette = tokens.get("fdr", {})
+        self.fdr_palette = {
+            int(key): tuple(raw_palette[key]) for key in ("1","2","3","4","5")
+            if isinstance(raw_palette.get(key), list) and len(raw_palette[key]) == 2
+            and all(isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color)
+                    for color in raw_palette[key])
+        }
         self.white = colors.get("white", CREAM)
         self.gold = colors.get("gold", GOLD)
         self.base = self._backdrop()
@@ -244,22 +252,36 @@ class BroadcastCard:
             return
         self.box(d,(1740,1567,3774,1992))
         self.text(d,(1782,1607),"UPCOMING FIXTURES",80,title=True)
-        self.text(d,(3730,1630),"FDR / xPTS NOT APPROVED",45,MUTED,anchor="rt",max_width=900)
+        known = any(f.get("fpl_fdr") in self.fdr_palette for week in card["upcoming"] for f in week["matches"])
+        banner = "FPL FDR  /  xPTS WITHHELD" if known else "FDR UNAVAILABLE  /  xPTS WITHHELD"
+        self.text(d,(3730,1630),banner,45,MUTED,anchor="rt",max_width=1000)
         for i,week in enumerate(card["upcoming"]):
             u=ease((t-.93-.13*i)/.34)
             if not u:
                 continue
             x=1784+i*385
             y=1727+int(21*(1-u))
-            self.box(d,(x,y,x+364,1947),"#18354A",self.gold if not i else "#3E667A",24)
-            self.text(d,(x+182,y+23),f"GW{week['gameweek']}",56,self.gold if not i else MUTED,
+            frame = self.gold if not i else "#3E667A"
+            self.box(d,(x,y,x+364,1947),"#18354A",frame,24)
+            self.text(d,(x+182,y+18),f"GW{week['gameweek']}",53,self.gold if not i else MUTED,
                       title=True,anchor="mt")
             labels=fixture_label(week["matches"])
             if not labels:
-                labels=["BLANK"]
-            fsize=70 if len(labels)==1 else (57 if len(labels)==2 else 43)
-            for j,label in enumerate(labels):
-                self.text(d,(x+182,y+101+j*fsize),label,fsize,self.white,title=True,anchor="mt",max_width=328)
+                self.text(d,(x+182,y+111),"BLANK",66,MUTED,title=True,anchor="mt")
+                continue
+            for j,(label,match) in enumerate(zip(labels,week["matches"],strict=True)):
+                rating=match.get("fpl_fdr")
+                tier=self.fdr_palette.get(rating)
+                # Per-fixture colours, not a blended color for double gameweeks.
+                fill,ink=tier if tier is not None else ("#203D52",self.white)
+                h=min(106,121//len(labels))
+                top=y+74+j*(h+4)
+                self.box(d,(x+11,top,x+353,top+h),fill,fill,18)
+                self.text(d,(x+27,top+max(4,(h-52)//2)),label,64 if len(labels)==1 else 50,
+                          ink,title=True,max_width=245)
+                if tier is not None:
+                    self.text(d,(x+329,top+max(4,(h-51)//2)),str(rating),62 if len(labels)==1 else 48,
+                              ink,title=True,anchor="rt")
 
     def draw(self, card, time):
         im=self.base.copy()
