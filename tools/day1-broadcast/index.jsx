@@ -2,6 +2,7 @@ import React from 'react';
 import {AbsoluteFill, Audio, Composition, Img, OffthreadVideo, Sequence, interpolate, registerRoot, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 import './broadcast.css';
 import ValueBoard from './ValueBoard';
+import PlayerReports, {reportTitle} from './PlayerReports';
 import './branding.css';
 import vortexLogo from '../../1.png';
 import leagueLogo from '../../2.png';
@@ -11,11 +12,12 @@ function Broadcast({scene, media = false}) {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const value = scene.number === 5 && scene.valueBoard;
+  const report = value && (value.playerReports?.slides || []).findLast(slide => frame / fps >= slide.start);
   const sourceHeight = scene.bottom - scene.top;
   const scale = Math.min(1, 876 / sourceHeight);
   const light = interpolate(frame, [0, fps * 1.15], [-35, 112], {extrapolateRight: 'clamp'});
-  return <AbsoluteFill className={`canvas ${value ? "canvas--value-board" : ""}`}>
-    {media && scene.number === 5 && scene.valueBoard && <><ValueBoard board={scene.valueBoard}/><Audio src={staticFile(scene.narrationAudio || `scene-${scene.number}.mp4`)}/></>}
+  return <AbsoluteFill className={`canvas ${value ? "canvas--value-board" : ""} ${report ? "canvas--player-report" : ""}`}>
+    {media && scene.number === 5 && scene.valueBoard && <>{report ? <PlayerReports report={report} edition={value.playerReports}/> : <ValueBoard board={value}/>}<Audio src={staticFile(scene.narrationAudio || `scene-${scene.number}.mp4`)}/></>}
     {media && !(scene.number === 5 && scene.valueBoard) && <div className="scene-window" style={{width:1920*scale,height:sourceHeight*scale,left:(1920-1920*scale)/2,top:104+(876-sourceHeight*scale)/2}}>
       <OffthreadVideo src={staticFile(`scene-${scene.number}.mp4`)} style={{position:'absolute',top:-scene.top*scale,width:1920*scale,height:1080*scale}}/>
     </div>}
@@ -23,10 +25,17 @@ function Broadcast({scene, media = false}) {
       <div className="sheen" style={{left:`${light}%`,opacity:light>100?0:.7}}/>
       <div className="brand" aria-label="FPL VORTEX"><Img src={vortexLogo} alt="FPL VORTEX original logo"/></div>
       <div className="heading">
-        {value ? <>
+        {report ? <>
+          <span className="value-board-kicker">{report.key === "xpts"
+            ? "MY-FPL-DATA · Forecast"
+            : `${value.playerReports.history} · ${value.playerReports.provisional ? "Provisional results" : "Completed fixtures"}`}</span>
+          <h1>{reportTitle[report.key]}</h1>
+        </> : value ? <>
           <span className="value-board-kicker">{value.modelDiagnostics?.forecast_source === 'phase10'
             ? 'Phase 10 · fixture projections'
-            : 'Research estimate · form, minutes and fixture difficulty'}</span>
+            : value.modelDiagnostics?.forecast_source === 'master_v3_canonical'
+              ? 'MY-FPL-DATA · Research forecast'
+              : 'Research estimate · form, minutes and fixture difficulty'}</span>
           <h1>Value Board <span>– Gameweek {scene.valueBoard.nextGameweek}</span></h1>
           <div className="vb-total" aria-label="Squad value, bank and projected points">
             <div><span>Squad value</span><strong>£{scene.valueBoard.totalCost.toFixed(1)}m</strong></div>
