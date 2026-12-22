@@ -3,9 +3,7 @@ from .zero_stats import numeric, observed_number, status_evidence
 from .voice import speak_delivery
 import re
 
-LIVE_FIELDS=("status","news","news_added","chance_of_playing_next_round","minutes","starts","form","ep_next",
-             "now_cost","cost_change_event","price_change_percent","transfers_out_event","selected_by_percent",
-             "yellow_cards","scout_risks","expected_goal_involvements","goals_scored","assists","total_points")
+from .shared import LIVE_PLAYER_FIELDS as LIVE_FIELDS
 
 def live_fields(card, official):
     """Use the existing frozen FPL API payload, identity-bound; no new request."""
@@ -22,7 +20,7 @@ def last_three(data,manifest,pid):
         recent.append(row["stats"])
     if len(recent)<3:return {}
     result={}
-    for key in ("minutes","starts"):
+    for key in ("minutes","starts","total_points"):
         v=[numeric(r.get(key)) for r in recent]
         if all(x is not None for x in v):result[key]=sum(v)
     return result
@@ -39,20 +37,22 @@ def facts(c,p):
     goals,assists=numeric(observed.get("goals_scored")),numeric(observed.get("assists"))
     ga=goals+assists if n==5 and goals is not None and assists is not None else None
     xgi=numeric(observed.get("expected_goal_involvements")) if n==5 else None
-    forms=numeric(official.get("form",hub.get("form")));ep=numeric(official.get("ep_next",hub.get("ep_next")))
-    risk_records=official.get("scout_risks",hub.get("scout_risks",[]))
+    recent=c.get("last_three",{})
+    recent_points=numeric(recent.get("total_points"))
+    forms=recent_points/3 if recent_points is not None else None
+    ep=numeric(c.get("next_projection",{}).get("gameweek_expected_points"))
+    risk_records=hub.get("scout_risks",[])
     risktext=str(risk_records).lower()
     news=str(official.get("news",c.get("availability_evidence",{}).get("news",hub.get("news",""))) or "").strip()
-    yellow=numeric(official.get("yellow_cards",hub.get("yellow_cards")))
+    yellow=numeric(c.get("settled_yellow_cards",hub.get("yellow_cards")))
     risk_confirmed=yellow in (4,9,14) and (
         (isinstance(risk_records,list) and any(isinstance(x,dict) and x.get("property")=="suspension_risk" and "suspension" in str(x.get("notes","")).lower() and "next" in str(x.get("notes","")).lower() for x in risk_records))
         or bool(re.search(r"(one|1|next).*(card|booking|yellow).*(ban|suspension)|(ban|suspension).*(one|1|next).*(card|booking|yellow)",risktext+" "+news.lower())))
-    recent=c.get("last_three",{})
     return {"status":status,"chance":chance,"news":news,"avg_fdr":avg,"form":forms,"ep_next":ep,
             "last3_minutes":numeric(recent.get("minutes")),"last3_starts":numeric(recent.get("starts")),
             "last5_starts":numeric(observed.get("starts")) if n==5 else None,"last5_ga":ga,"last5_xgi":xgi,
-            "yellow_risk":risk_confirmed,"cost_change":numeric(official.get("cost_change_event",hub.get("cost_change_event"))),
-            "price_percent":numeric(official.get("price_change_percent",hub.get("price_change_percent"))),
+            "yellow_risk":risk_confirmed,"cost_change":numeric(hub.get("cost_change_event")),
+            "price_percent":numeric(hub.get("price_change_percent")),
             "ownership":numeric(p.get("ownership_pct")),"gw_points":numeric(c["next_projection"].get("gameweek_expected_points")),
             "next5_xpts":numeric(c.get("next_five_xpts"))}
 
@@ -78,9 +78,9 @@ def sell_decision(f,context=None):
         text=(f"He's lost his starting place, with {fmt(f['last3_minutes'],0)} minutes over three settled gameweeks." if f["last3_minutes"] else "He hasn't played in the last three settled gameweeks.")
         return decision("SELL","minutes",text,"He's not starting and has limited recent minutes.")
     if avg is not None and ep is not None and avg>=4 and ep<4:
-        return decision("SELL","fixtures",f"His next five average {fmt(avg)} difficulty, and FPL projects only {fmt(ep)} next round.")
+        return decision("SELL","fixtures",f"His next five average {fmt(avg)} difficulty, and VORTEX projects only {fmt(ep)} next round.")
     if form is not None and ep is not None and form<=2 and ep<=3:
-        return decision("SELL","form",f"His form is {fmt(form)} and the FPL projection is only {fmt(ep)}.")
+        return decision("SELL","form",f"His recent points per Gameweek are {fmt(form)} and the VORTEX projection is only {fmt(ep)}.")
     ga,xgi=f["last5_ga"],f["last5_xgi"]
     if ga is not None and xgi is not None and ga-xgi>=2:
         underlying=observed_number(xgi,1)
@@ -91,7 +91,7 @@ def sell_decision(f,context=None):
     if ch==75:
         return decision("WATCH","doubt","He has a 75 percent chance of playing, so wait for team news.","75 percent chance of playing; wait.")
     if s=="a" and f["last3_starts"] is not None and f["last3_starts"]>0 and form is not None and ep is not None:
-        return decision("HOLD","baseline",f"He's fit, starting, form is {fmt(form)}, and FPL projects {fmt(ep)}. No data says to sell.","He's starting; no confirmed sell trigger.")
+        return decision("HOLD","baseline",f"He's fit, starting, recent points per Gameweek are {fmt(form)}, and VORTEX projects {fmt(ep)}. No data says to sell.","He's starting; no confirmed sell trigger.")
     return decision("HOLD","unconfirmed","No confirmed sell trigger. Wait for team news if evidence is missing.","No confirmed sell trigger.")
 
 def hold_decision(f,context=None):
@@ -109,7 +109,7 @@ def hold_decision(f,context=None):
     if avg<=3:return decision("HOLD","fixtures",f"his next five average only {fmt(avg)} difficulty")
     if f["last5_xgi"] is not None and f["last5_ga"] is not None and f["last5_xgi"]>0 and f["last5_xgi"]>=f["last5_ga"]:
         return decision("HOLD","underlying",f"his {observed_number(f['last5_xgi'],1)} expected goal involvements back up the returns")
-    if form>=4 or ep>=4:return decision("HOLD","form",f"his form is {fmt(form)} and the FPL projection is {fmt(ep)}")
+    if form>=4 or ep>=4:return decision("HOLD","form",f"his recent points per Gameweek are {fmt(form)} and the VORTEX projection is {fmt(ep)}")
     if f["cost_change"] is not None and f["cost_change"]>0:return decision("HOLD","price","his price is rising")
     if f["ownership"] is not None and f["ownership"]<10:return decision("HOLD","differential",f"only {fmt(f['ownership'])} percent own him")
     return sell_decision(f,context)
@@ -178,7 +178,7 @@ def sale_variants(c,p,rank,limit=18,override=None):
     # Different expressions for the same causal evidence, not different verdicts.
     replacements=[("flagged","flagged"),("flagged","listed with news"),("flagged","carrying an issue"),("flagged","showing a concern")]
     reason=d["reason"].replace("flagged",replacements[i%4][1])
-    for src,opts in (("form",("form","recent output","points trend","run of results")),("FPL projection",("FPL projection","FPL forecast","expected points figure","outlook"))):
+    for src,opts in (("form",("form","recent output","points trend","run of results")),("VORTEX projection",("VORTEX projection","VORTEX forecast","expected points figure","outlook"))):
         reason=reason.replace(src,opts[i%4])
     fixtures=fixture_pair(c)
     fix=f"{SELL_FIX[i]} "+(" then ".join(fixtures))+"." if fixtures else ""

@@ -28,6 +28,20 @@ def planning(root, forecast, panel, official_bootstrap=None):
         pid = card["player"]["id"]
         card["availability_evidence"]=qualitative_news(card,official.get(pid))
         card["live_sell_fields"]=live_fields(card,official.get(pid))
+        allowed=card["live_sell_fields"]
+        arrived,departed=allowed.get("transfers_in_event"),allowed.get("transfers_out_event")
+        if type(arrived) is int and type(departed) is int and min(arrived,departed)>=0:
+            card["transfers"]={"in":arrived,"out":departed}
+        # The newest availability overlay is identity-bound; historical totals,
+        # price, ownership and forecasts remain the verified master values.
+        for k in ("status","chance_of_playing_next_round","news","news_added"):
+            if k in allowed:card["player"][k]=allowed[k]
+        if "status" in allowed:profiles[pid]["squad_status"]=allowed["status"]
+        if "chance_of_playing_next_round" in allowed:profiles[pid]["availability_flag_pct"]=allowed["chance_of_playing_next_round"]
+        from .buy_evidence import complete_sum
+        yellows=[numeric(row["stats"].get("yellow_cards")) for week in data["history"].values()
+                 for row in week if row["id"]==pid]
+        card["settled_yellow_cards"]=complete_sum(yellows)
         card["last_three"]=last_three(data,manifest,pid)
         card["recent_window_start"]=recent_window_start
         horizon = weekly[pid]

@@ -11,6 +11,8 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import re
+import subprocess
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -36,7 +38,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def get_json(url):
+def get_bytes(url):
     headers = {"User-Agent": "FPL-Vortex-Day2", "Accept": "application/json"}
     parsed = urlsplit(url)
     if parsed.scheme == "https" and parsed.netloc == "fantasy.premierleague.com" and parsed.path.startswith("/api/"):
@@ -57,7 +59,7 @@ def get_json(url):
                 data = response.read(24 * 1024 * 1024 + 1)
                 if len(data) > 24 * 1024 * 1024:
                     raise ValueError("Day 2 source response exceeds its size limit")
-                return json.loads(data)
+                return data
         except HTTPError as error:
             if error.code not in (429, 500, 502, 503, 504) or attempt == 2:
                 raise
@@ -65,6 +67,68 @@ def get_json(url):
             if attempt == 2:
                 raise
         time.sleep(2 ** attempt)
+
+
+def get_json(url):
+    return json.loads(get_bytes(url))
+
+
+# Only these live FPL player observations enter production content.
+LIVE_PLAYER_FIELDS = ("status", "news", "news_added", "chance_of_playing_this_round",
+                      "chance_of_playing_next_round", "transfers_in_event", "transfers_out_event",
+                      "transfers_in", "transfers_out")
+HUB_ORIGIN = "https://github.com/mukundacity-glitch/MY-FPL-DATA"
+
+def hub_revision():
+    result = subprocess.check_output(["git", "ls-remote", HUB_ORIGIN, "refs/heads/main"],
+                                     text=True, timeout=30).strip().split()
+    if len(result)!=2 or result[1]!="refs/heads/main" or not re.fullmatch(r"[0-9a-f]{40}",result[0]):
+        raise ValueError("Canonical MY-FPL-DATA main revision unavailable")
+    return result[0]
+
+def hub_archive(revision, now=None):
+    from .data import load_repo
+    # The early workflow step has only the stdlib and cryptography installed.
+    # Use its existing bounded HTTPS transport, not a new dependency or secret.
+    return load_repo(revision, fetch=get_bytes, now=now)
+
+def live_updates(bootstrap):
+    return [{"id": p["id"],"code":p["code"],"team":p["team"],
+             **{k:p[k] for k in LIVE_PLAYER_FIELDS if k in p}} for p in bootstrap["elements"]]
+
+def merge_live_updates(bootstrap, updates):
+    archive=index(bootstrap["elements"],"id"); live=index(updates,"id")
+    if set(archive)!=set(live):
+        raise ValueError("Master roster changed; refresh MY-FPL-DATA before Day 2")
+    merged=deepcopy(bootstrap)
+    for p in merged["elements"]:
+        update=live[p["id"]]
+        if (p["code"],p["team"])!=(update["code"],update["team"]):
+            raise ValueError("Master roster identity changed; refresh MY-FPL-DATA before Day 2")
+        for k in LIVE_PLAYER_FIELDS:
+            if k in update:
+                if k.startswith("transfers_") and (type(update[k]) is not int or update[k]<0):
+                    raise ValueError("Invalid live transfer observation")
+                p[k]=update[k]
+    return merged
+
+def rebind_archive(root,revision,now=None):
+    """Reconcile the earlier runner snapshot with the exact checked-out hub revision."""
+    now=now or datetime.now(timezone.utc)
+    root=Path(root)
+    receipt=json.loads((root/"edition.json").read_bytes())
+    if receipt.get("hub_revision")==revision:
+        return
+    archive=hub_archive(revision,now)
+    season,gw,deadline=edition(archive["bootstrap"],archive["fixtures"],now)
+    if (season,gw,deadline.isoformat())!=(receipt["season"],receipt["gameweek"],receipt["deadline"]):
+        raise ValueError("Master archive moved to a different edition during Day 2 setup")
+    updated=merge_live_updates(archive["bootstrap"],json.loads((root/"live_updates.json").read_bytes()))
+    write_json_atomic(root/"bootstrap.json",updated)
+    write_json_atomic(root/"fixtures.json",archive["fixtures"])
+    receipt.update(hub_revision=revision,hub_archive_sha256=archive["manifest"]["sha256"],
+                   hub_source_snapshot_at=archive["manifest"]["source_snapshot_at"])
+    write_json_atomic(root/"edition.json",receipt)
 
 
 def verify(raw, digest):
@@ -235,15 +299,22 @@ def stage_run(root):
         stage = Path(tmp) / "snapshot"
         stage.mkdir()
         stage_profile(stage)
-        bootstrap, fixtures = official("bootstrap-static/"), official("fixtures/")
+        revision=hub_revision()
+        archive=hub_archive(revision)
+        updates=live_updates(official("bootstrap-static/"))
         now = datetime.now(timezone.utc)
+        bootstrap=merge_live_updates(archive["bootstrap"],updates)
+        fixtures=archive["fixtures"]
         season, gw, deadline = edition(bootstrap, fixtures, now)
         receipt = {"season": season, "gameweek": gw, "deadline": deadline.isoformat(),
                    "captured_at": now.isoformat(), "design": DESIGN, "voice": VOICE,
-                   "observations": "Official FPL (frozen runner snapshot)",
-                   "forecast": "Verified MY-FPL-DATA master V3 and incumbent FPL-FDR",
-                   "fixtures": "Official FPL (frozen runner snapshot)"}
+                   "observations": "MY-FPL-DATA; live FPL availability and transfers only",
+                   "forecast": "Verified MY-FPL-DATA master V3 and team forecast",
+                   "fixtures": "MY-FPL-DATA",
+                   "hub_revision":revision,"hub_archive_sha256":archive["manifest"]["sha256"],
+                   "hub_source_snapshot_at":archive["manifest"]["source_snapshot_at"]}
         write_json_atomic(stage / "edition.json", receipt)
+        write_json_atomic(stage / "live_updates.json", updates)
         write_json_atomic(stage / "bootstrap.json", bootstrap)
         write_json_atomic(stage / "fixtures.json", fixtures)
         stage.rename(root)

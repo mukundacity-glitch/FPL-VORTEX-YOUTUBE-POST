@@ -80,7 +80,7 @@ def validate_edition(doc, bootstrap, fixtures, gw, *, now=None):
             or doc["season"] != f"{year}-{(year+1)%100:02d}" or doc["start_gameweek"] != gw
             or doc["through_gameweek"] != 38 or instant(doc["deadline"]) != deadline
             or not cutoff <= calculated <= now < deadline
-            or now-cutoff > timedelta(hours=12)):
+            or now-cutoff > timedelta(hours=8)):
         raise ValueError("Stale or mismatched master V3 research edition")
     return validate_coverage(doc, bootstrap, fixtures, gw)
 
@@ -202,10 +202,10 @@ def canonical_view(raw, receipt, bootstrap, fixtures, gw, *, now=None):
             or not cutoff <= now < deadline):
         raise ValueError("Canonical master forecast does not match the current FPL season, gameweek or deadline")
     age = now - cutoff
-    if age > timedelta(hours=12):
+    if age > timedelta(hours=8):
         raise ValueError(
             f"Canonical GW{gw} player forecast is {age.total_seconds()/3600:.1f} hours old "
-            f"(12-hour limit; calculated {cutoff.astimezone(timezone.utc).isoformat()}). "
+            f"(8-hour limit; calculated {cutoff.astimezone(timezone.utc).isoformat()}). "
             "Wait for a refreshed MY-FPL-DATA player forecast, then start a new Day 2 run."
         )
     roster = {p["player_id"]: (p["player_code"],p["team_id"]) for p in doc["roster"]}
@@ -217,6 +217,7 @@ def canonical_view(raw, receipt, bootstrap, fixtures, gw, *, now=None):
                 start_gameweek=gw,through_gameweek=38,cutoff=m["calculated_at"],
                 calculated_at=m["calculated_at"],deadline=m["target_deadline"],
                 master_source_commit=receipt["engine_commit"],selected_player_model=MODEL,
+                selected_team_fdr_model=m["selected_math"].get("team_fdr"),
                 consumer_scope="day2_research_estimates",forecast_recomputed=False,
                 production_enabled=False,forecast_sha256=receipt["forecast_sha256"],
                 master_run_id=receipt["run_id"],
@@ -275,7 +276,7 @@ def verify_master_checkout(directory, receipt):
 
 def stage_master(directory, output, target_gw):
     """Read one checked-out master export commit, verify run and official identity."""
-    from .shared import frozen
+    from .shared import frozen, rebind_archive
     directory,output = Path(directory),Path(output)
     metrics = directory.with_name("metrics_current")
     if directory.name == "topic3_current" and (metrics/"receipt.json").is_file():
@@ -284,6 +285,8 @@ def stage_master(directory, output, target_gw):
     with gzip.open(directory/"current-predictions.json.gz","rb") as stream:
         raw = stream.read(MAX_FORECAST_BYTES+1)
     publication=verify_master_checkout(directory,receipt)
+    revision=subprocess.check_output(["git","-C",str(directory.resolve().parents[1]),"rev-parse","HEAD"],text=True).strip()
+    rebind_archive(Path(os.environ["DAY2_SHARED_ROOT"]),revision)
     boot,fixtures = frozen("bootstrap"),frozen("fixtures")
     view = canonical_view(raw,receipt,boot,fixtures,target_gw)
     output.parent.mkdir(parents=True,exist_ok=True)
