@@ -134,7 +134,7 @@ def section_transitions(cards,manifest):
           "detail":"CHECK THE REPLACEMENT • DON'T FORCE A TRANSFER",**_speech([spoken,"First, review the squad spots you could improve."],6)}
     hold={**common,"section":"HOLD","heading":"HOLD REVIEW","headline":"NOT EVERY BLANK MEANS SELL",
           "detail":"KEEP THE PLAYERS WHO STILL JUSTIFY A PLACE",
-          **_speech(["Some players still justify patience. Think about what actually changes the call."],6)}
+          **_speech(["Some players still justify patience. Here is why.", "Patience can be a good move."],6)}
     return [sell,hold]
 
 
