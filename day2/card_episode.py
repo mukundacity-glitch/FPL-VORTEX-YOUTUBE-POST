@@ -38,7 +38,9 @@ def planning(root, forecast, panel, official_bootstrap=None):
             wk["xpts"] = horizon[wk["gameweek"]]["gameweek_expected_points"]
         card["next_five_xpts"] = sum(r["gameweek_expected_points"] for r in horizon.values())
         card["support"] = evidence["players"][pid]
-    scripts=episode_scripts(cards,profiles)
+    from .research_stories import research_batch, episode_stories
+    evidence["research_notes"] = research_batch(cards,profiles,data,manifest)
+    scripts=episode_stories(cards,profiles)
     return manifest, data, evidence, cards, scripts
 
 def fmt(x, digits=1):
