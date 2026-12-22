@@ -1,11 +1,17 @@
 """Check that public Day 2 Actions cannot publish or expose partial production."""
 from __future__ import annotations
 
+from contextlib import redirect_stdout
+import io
+import os
 import re
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+from day2 import diagnostic
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/day-2.yml"
@@ -38,6 +44,27 @@ class Day2PrivacyTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout, "[DAY 2] metadata-qa: PASS\n")
         self.assertEqual(result.stderr, "")
+
+    def test_notebook_failure_codes_do_not_leak_values(self):
+        self.addCleanup(diagnostic.stage, "runner-setup")
+        cases = (
+            (RuntimeError("Missing official Day 2 portrait for FPL ID 123"), "missing-portrait"),
+            (RuntimeError("Missing official Day 2 club crest for team code 456"), "missing-crest"),
+            (RuntimeError("PNG body does not fill the 4K canvas: private-values"), "png-body-dimensions"),
+            (RuntimeError("Unrecognized private failure"), None),
+        )
+        for error, expected in cases:
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as tmp:
+                with patch.dict(os.environ, {"DAY2_SHARED_ROOT": tmp}):
+                    diagnostic.stage("notebook-cell", 9)
+                    diagnostic.record_failure(error)
+                    output = io.StringIO()
+                    with redirect_stdout(output):
+                        diagnostic.public_summary()
+                    suffix = f", failure_code={expected}" if expected else ""
+                    self.assertEqual(output.getvalue(),
+                        "Day 2 failure: stage=notebook-cell, cell=9, error_type=RuntimeError" + suffix + "\n")
+                    self.assertNotIn(str(error), (Path(tmp) / "day2_diagnostic.json").read_text())
 
     def test_workflow_has_no_drive_io(self):
         source = WORKFLOW.read_text(encoding="utf-8")
