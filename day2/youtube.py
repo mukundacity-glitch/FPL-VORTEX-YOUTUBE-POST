@@ -113,7 +113,7 @@ def _render_metadata(config: dict[str, Any], video_date: str, *, scene_context: 
     if "transfer_sections" in scene_context:
         title=title_template.format(**{**values,"topic":"BUY, SELL & HOLD"})
         description=("GW"+str(scene_context["gameweek"])+" • FPL VORTEX Day 2: 30 transfer decisions, animated player cards, recent form and the next five gameweeks. All forecasts are estimates, not guaranteed returns. Shortlist informed by public editorial calls; original analytical commentary uses MY-FPL-DATA.\n\n"
-                     +"\n".join(k+": "+", ".join(p["name"] for p in v) for k,v in scene_context["transfer_sections"].items())
+                     +"\n".join(k+": "+", ".join(p["name"]+(f" ({p['verdict']})" if p.get("verdict",k)!=k else "") for p in v) for k,v in scene_context["transfer_sections"].items())
                      +"\nEditorial discovery: https://crowdfpl.com/experts/\n#FPL #FantasyPremierLeague #FPLVORTEX")
     else:
         featured = scene_context["expected_minutes_players"]

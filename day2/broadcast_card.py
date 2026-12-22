@@ -131,7 +131,7 @@ class BroadcastCard:
         own = card["ownership_pct"]
         self.text(d, (620,1487), "OWNERSHIP  " + ("—" if own is None else f"{value_text(own,1)}%"),
                   55, MUTED, max_width=510)
-        self.text(d, (1608,1487), card["category"], 55, self.gold, anchor="rt", max_width=420)
+        self.text(d, (1608,1487), card.get("decision_verdict",card["category"]), 55, self.gold, anchor="rt", max_width=420)
 
     def _head(self, im, card):
         im.paste(self.logo, (63, 35), self.logo)
@@ -139,7 +139,7 @@ class BroadcastCard:
         self.text(d, (1918,66), "THE NUMBERS BEHIND THE POINTS", 119, title=True,
                   anchor="mt", max_width=2250)
         self.box(d, (3273,62,3782,196), "#152C3F", self.gold, 26)
-        self.text(d, (3527,82), f"GW{card['next_gameweek']}  {card['category']}", 73, self.gold,
+        self.text(d, (3527,82), f"GW{card['next_gameweek']}  {card['category']}" + (" REVIEW" if card.get("decision_verdict",card["category"])!=card["category"] else ""), 73, self.gold,
                   title=True, anchor="mt", max_width=470)
         self.text(d, (66,2069), f"FPL VORTEX  /  DAY 2  •  {card['season']}", 57, self.gold,
                   title=True, max_width=1470)
@@ -239,7 +239,9 @@ class BroadcastCard:
                 values=[r.get(key) for r in samples]
                 return sum(values) if all(v is not None for v in values) else None
             recent=f"{value_text(total('total_points'))} PTS  ·  {value_text(total('minutes'))} MIN"
-            if card["player"]["element_type"] in (3,4):
+            if card.get("decision_kind")=="role":
+                recent+=f"  ·  {value_text(total('starts'))} STARTS"
+            elif card["player"]["element_type"] in (3,4):
                 recent+=f"  ·  {value_text(total('expected_goal_involvements'),1)} xGI"
             self.text(d,(3253,1061),recent,43,MUTED,anchor="mt",max_width=940)
 
@@ -252,7 +254,14 @@ class BroadcastCard:
         self.text(d,(2774,1190),f"GW{card['next_gameweek']}  {topic}",76,title=True)
         if transfers is None:
             self.text(d,(2779,1302),f"xPTS {value_text(card['next_projection']['gameweek_expected_points'],1)}   xMIN {value_text(card['next_projection']['expected_minutes'])}",93,TEAL,title=True,max_width=940)
-            self.text(d,(2780,1426),f"NEXT {len(card['upcoming'])} GWs  {value_text(card['next_five_xpts'],1)} xPTS",52,MUTED,max_width=943)
+            supporting=f"NEXT {len(card['upcoming'])} GWs  {value_text(card['next_five_xpts'],1)} xPTS"
+            if card.get("decision_kind") in ("form","fixtures","baseline"):
+                from .zero_stats import numeric
+                official=card.get("live_sell_fields",{})
+                form=numeric(official.get("form"));ep=numeric(official.get("ep_next"))
+                terms=[f"FPL FORM {value_text(form,1)}" for _ in [0] if form is not None]+[f"FPL EP {value_text(ep,1)}" for _ in [0] if ep is not None]
+                if terms:supporting="  /  ".join(terms)
+            self.text(d,(2780,1426),supporting,52,MUTED,max_width=943)
         else:
             net=transfers["in"]-transfers["out"]
             self.text(d,(2779,1302),f"NET  {net:+,}",108,TEAL if net>=0 else RED,title=True,max_width=938)

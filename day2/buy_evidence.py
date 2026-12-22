@@ -76,6 +76,11 @@ def recent_matches(history, fixtures, pid):
             if (not fixture or fixture["event"] != int(gw) or not fixture.get("kickoff_time")
                     or not (fixture["finished"] or fixture["finished_provisional"])):
                 raise ValueError(f"Unsettled or unidentified appearance for player {pid}, fixture {fid}")
+            # Preserve an explicit match-provider entry minute only if present; never
+            # calculate 90 minus minutes as a claimed substitution timestamp.
+            exact_entry=note.get("substitution_minute")
+            if type(exact_entry) is int and 0<exact_entry<=130:
+                fields["_entry_minute"]=exact_entry
             played.append((fixture, fields, minutes))
         if sum(item[2] for item in played) != metric(row["stats"].get("minutes")):
             raise ValueError(f"Fixture minutes do not reconcile for player {pid}, GW{gw}")
@@ -84,7 +89,7 @@ def recent_matches(history, fixtures, pid):
             if len(played) == 1:
                 stats = {k: metric(row["stats"].get(k)) if v is None else v for k, v in stats.items()}
             matches[fixture["id"]] = {"fixture_id": fixture["id"], "gameweek": int(gw),
-                "kickoff": fixture["kickoff_time"], "minutes": minutes, **stats}
+                "kickoff": fixture["kickoff_time"], "minutes": minutes, **stats, "substitution_minute":fields.get("_entry_minute")}
     from day2.data import _timestamp as timestamp
     return sorted(matches.values(), key=lambda line: (timestamp(line["kickoff"]), line["fixture_id"]))[-DISPLAY_MATCHES:]
 

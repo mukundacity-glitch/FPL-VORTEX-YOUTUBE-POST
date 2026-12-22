@@ -37,6 +37,10 @@ def verify_current_scene_package(root: str | Path) -> dict:
             raise RuntimeError("Day 2 program changed after card validation")
         for i,c in enumerate(cards):
             audio=c["audio"]
+            limit={"SELL":18,"HOLD":12}.get(c["category"])
+            if limit is not None:
+                if c.get("narration_limit")!=limit or not 0<float(audio.get("duration",0))<=limit or c.get("verdict") not in ("SELL","WATCH","HOLD"):
+                    raise RuntimeError("SELL/HOLD narration exceeds its approved duration or lacks a verified verdict")
             if (audio["voice"]!=VOICE or audio["settings"]!=PROFILE
                 or audio["script_sha256"]!=hashlib.sha256(c["narration"].encode()).hexdigest()
                 or sha(Path(root)/"MP3"/f"card-{i:02d}.mp3")!=audio["audio_sha256"]):

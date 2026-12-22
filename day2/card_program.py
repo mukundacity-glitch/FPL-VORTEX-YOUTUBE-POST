@@ -31,7 +31,8 @@ def execute(notebook,quality):
     forecast=master.load_edition(observations["bootstrap"],observations["fixtures"],gw)
     if forecast is None: raise ValueError("Canonical player forecast is missing")
     panel=collect()
-    manifest,obs,evidence,cards,scripts=planning(hub_dir,forecast,panel)
+    official_news=json.loads((shared/"bootstrap.json").read_text())
+    manifest,obs,evidence,cards,scripts=planning(hub_dir,forecast,panel,official_bootstrap=official_news)
     assets=root/"Data/card-assets";stage(cards,obs["bootstrap"],assets,hub_revision)
     from .run_notebook import _configure_edge_transport, _verify_edge_ryan
     from .voice import VOICE, PROFILE
@@ -43,14 +44,24 @@ def execute(notebook,quality):
         results=[]
         for i,script in enumerate(scripts):
             target=root/"MP3"/f"card-{i:02d}.mp3"
-            for attempt in range(2):
-                try:
-                    results.append(await synthesize(script,target))
+            card=cards[i]; choices=card.get("narration_variants") or [script]
+            limit=card.get("narration_limit")
+            for version in choices:
+                for attempt in range(2):
+                    try:
+                        receipt=await synthesize(version,target,category=card["category"])
+                        break
+                    except (TimeoutError,edge_tts.exceptions.NoAudioReceived,ClientConnectionError):
+                        target.unlink(missing_ok=True)
+                        if attempt:raise
+                        await asyncio.sleep(2)
+                if not limit or receipt["duration"]<=limit:
+                    scripts[i]=version
+                    results.append(receipt)
                     break
-                except (TimeoutError,edge_tts.exceptions.NoAudioReceived,ClientConnectionError):
-                    target.unlink(missing_ok=True)
-                    if attempt:raise
-                    await asyncio.sleep(2)
+                target.unlink(missing_ok=True)
+            else:
+                raise RuntimeError(f"Ryan could not fit card {i+1} within {limit} seconds without changing the voice")
         return results
     receipts=asyncio.run(voices())
     paths=[root/"MP3"/f"card-{i:02d}.mp3" for i in range(len(cards))]
@@ -72,12 +83,12 @@ def write_record(root,edition,manifest,forecast,evidence,cards,scripts,receipts,
     gw=manifest["next_gameweek"]
     hub_revision=manifest["hub_revision"]
     output=root/"MP4/FPL_VORTEX_DAY2_FINAL.mp4"
-    actions={s:[{"id":c["player"]["id"],"name":c["display_name"]} for c in cards if c["category"]==s] for s in ("BUY","SELL","HOLD")}
+    actions={s:[{"id":c["player"]["id"],"name":c["display_name"],"verdict":c.get("decision_verdict",c["category"])} for c in cards if c["category"]==s] for s in ("BUY","SELL","HOLD")}
     record={"schema":"day2-buy-sell-hold-v1","gameweek":gw,"season":edition["season"],
             "program_sha256":sha(output),"forecast_sha256":forecast["forecast_sha256"],"hub_sha256":manifest["sha256"],"hub_revision":hub_revision,
             "forecast_model":forecast["selected_player_model"],"source_experts":evidence["reported_experts"],
             "source_mode":"public aggregate","delivery":delivery,
-            "cards":[{"id":c["player"]["id"],"category":c["category"],"name":c["display_name"],"narration":s,"audio":r} for c,s,r in zip(cards,scripts,receipts)],
+            "cards":[{"id":c["player"]["id"],"category":c["category"],"verdict":c.get("decision_verdict",c["category"]),"narration_limit":c.get("narration_limit"),"name":c["display_name"],"narration":s,"audio":r} for c,s,r in zip(cards,scripts,receipts)],
             "scene_06_traps_blueprint":{"title":"BUY / SELL / HOLD","target_gw":gw,"transfer_board":{"gw":gw,"actions":actions}}}
     (root/"Data/scene_data.json").write_text(json.dumps(record,indent=2))
     (root/"Data/day2_editorial_sources.json").write_text(json.dumps(evidence,indent=2))
