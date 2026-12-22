@@ -22,33 +22,58 @@ def score(rows, weights):
             ordered = sorted(group, key=lambda r: r[key] or 0)
             for index, r in enumerate(ordered):
                 r["score"] += weight * (index + 1) / len(ordered)
+        for index, r in enumerate(sorted(group, key=lambda r: -r["score"])):
+            r["rank_no"], r["rank_of"] = index + 1, len(group)
 
 
-def _finish(group, spec, metrics):
+def why(r, words):
+    """Plain reasons for the call, built only from this run's data."""
+    out = []
+    if r["news"]:
+        out.append(words["news"].format(news=r["news"].rstrip(".") + "."))
+    if r["status"] == "s":
+        out.append(words["suspended"])
+    if r["no_keeper"]:
+        out.append(words["no_keeper"])
+        if r["fixtures"]:
+            out.append(words["fixtures"].format(fixtures=r["fixtures"]))
+        return out
+    if "rank_no" in r:
+        out.append(words["rank"].format(rank=r["rank_no"], total=r["rank_of"]))
+    out.append(words["minutes"].format(minutes=r["minutes"]))
+    if r["run"]:
+        out.append(words["run"].format(points=", ".join(f"GW{n} {v:.1f}" for n, v in r["run"])))
+    if r["fixtures"]:
+        out.append(words["fixtures"].format(fixtures=r["fixtures"]))
+    return out
+
+
+def _finish(group, spec, metrics, words):
     out = []
     for r in group:
         rows = checks(r, spec["checks"][r["position"]] if isinstance(spec["checks"], dict) else spec["checks"],
                       spec, metrics)
         if len(rows) >= spec["min_checks"]:
-            out.append({k: r[k] for k in ("id", "name", "club", "position", "price")} | {"checks": rows})
+            out.append({k: r[k] for k in ("id", "name", "club", "position", "price")} | {"why": why(r, words), "checks": rows})
         if len(out) == spec["limit"]:
             break
     return out
 
 
-def ranking(rows, spec, metrics, voices):
+def ranking(rows, spec, metrics, voices, words):
     group = [r for r in rows if r["position"] in spec["positions"] and r[spec["sort_by"]] is not None]
     group.sort(key=lambda r: (-r[spec["sort_by"]], r["id"]))
-    return {"TOP": _finish(group, spec, metrics)}
+    return {"TOP": _finish(group, spec, metrics, words)}
 
 
-def buy_sell_hold(rows, spec, metrics, voices):
+def buy_sell_hold(rows, spec, metrics, voices, words):
     """The forecast decides; outside calls only nudge. One list per player, never padded."""
     said, moved = voices
     rules = spec["rules"]
     score(rows, spec["score_weights"])
     heard, followed = tally(said), tally(moved)
     lists = {"BUY": [], "SELL": [], "HOLD": [], "AVOID": []}
+    review = []
     for r in rows:
         opinion, manager = heard.get(r["id"], Counter()), followed.get(r["id"], Counter())
         lean = 0.0
@@ -61,6 +86,12 @@ def buy_sell_hold(rows, spec, metrics, voices):
         owned = r["ownership"] >= rules["owned_percent"]
         net = r["net_transfers"]
         popular = net >= rules["popular_net"]
+        # A ban or a broken club forecast is not evidence for a transfer; a person decides.
+        if (owned or popular) and (r["status"] in rules["review_statuses"] or r["no_keeper"]):
+            review.append(r)
+            continue
+        if r["no_keeper"]:
+            continue
         if owned and (not secure or value < rules["weak_score"]):
             lists["SELL"].append((r["ownership"] * (1 - value), r))
         elif popular and (not secure or value < rules["weak_score"]):
@@ -69,8 +100,12 @@ def buy_sell_hold(rows, spec, metrics, voices):
             lists["BUY"].append((value, r))
         elif secure and owned and value >= rules["hold_score"]:
             lists["HOLD"].append((value, r))
-    return {action: _finish([r for _, r in sorted(group, key=lambda g: (-g[0], g[1]["id"]))], spec, metrics)
-            for action, group in lists.items()}
+    result = {action: _finish([r for _, r in sorted(group, key=lambda g: (-g[0], g[1]["id"]))],
+                              spec, metrics, words)
+              for action, group in lists.items()}
+    result["CHECK"] = [{k: r[k] for k in ("id", "name", "club", "position", "price")} | {"why": why(r, words)}
+                       for r in sorted(review, key=lambda r: -r["ownership"])]
+    return result
 
 
 TYPES = {"ranking": ranking, "buy_sell_hold": buy_sell_hold}

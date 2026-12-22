@@ -20,10 +20,10 @@ def fake_feeds(target=DEADLINE):
     tables = {
         "player_gameweek": [{"player_id": i, "gameweek": 17, "team_id": 1, "expected_minutes": m,
                              "fixture_count": 1, "expected_goals": g, "expected_assists": .1,
-                             "gameweek_expected_points": n / 5} for i, _, _, _, g, n, m in PEOPLE],
+                             "gameweek_expected_points": n / 5, "position": "MID"} for i, _, _, _, g, n, m in PEOPLE],
         "player_horizon": [{"player_id": p[0], "next_5_xpts": p[5]} for p in PEOPLE],
         "player_fixture": [{"player_id": p[0], "gameweek": 17, "fixture_id": 9, "team_id": 1,
-                            "team_name": "Chelsea", "opponent_team_id": 2,
+                            "team_name": "Chelsea", "opponent_team_id": 2, "fixture_expected_points": p[5] / 5,
                             "player_clean_sheet_probability": .3} for p in PEOPLE],
         "team_fixture": [{"fixture_id": 9, "home_team_id": 1, "attack_fdr_home": 2.1, "defence_fdr_home": 2.4}],
     }
@@ -66,7 +66,8 @@ class Hub(unittest.TestCase):
     def test_buy_sell_hold(self):
         public, audit, _ = build("day2_bsh", now=NOW, get=fake_feeds(), pause=0)
         ids = {k: [r["id"] for r in v] for k, v in public["lists"].items()}
-        self.assertEqual({"BUY": [1], "SELL": [2], "HOLD": [4], "AVOID": [3]}, ids)
+        self.assertEqual({"BUY": [1], "SELL": [2], "HOLD": [4], "AVOID": [3], "CHECK": []}, ids)
+        self.assertIn("Projected points: GW17", " ".join(public["lists"]["BUY"][0]["why"]))
         for group in public["lists"].values():
             for player in group:
                 self.assertIn(len(player["checks"]), (5, 6))
@@ -75,6 +76,15 @@ class Hub(unittest.TestCase):
                 self.assertNotIn("price_signal", keys)  # no fresh price feed, so no price line
         self.assertEqual((0, 1, False), (audit["opinion_voices"], audit["top_managers"], audit["price_lines"]))
         self.assertNotRegex(json.dumps(public).lower(), r"youtube|podcast|expert|crowd|manager|opinion")
+
+    def test_ban_is_not_an_automatic_sell(self):
+        feeds = fake_feeds()
+        saka = feeds("x/bootstrap-static/")["elements"][1]
+        saka.update(status="s", news="Suspended for one match")
+        public, _, _ = build("day2_bsh", now=NOW, get=feeds, pause=0)
+        self.assertEqual([], public["lists"]["SELL"])
+        self.assertEqual([2], [r["id"] for r in public["lists"]["CHECK"]])
+        self.assertIn("Suspended for one match", " ".join(public["lists"]["CHECK"][0]["why"]))
 
     def test_other_content_is_only_config(self):
         public, _, _ = build("top_xg", now=NOW, get=fake_feeds())

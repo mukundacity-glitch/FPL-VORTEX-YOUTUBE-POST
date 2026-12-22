@@ -16,5 +16,15 @@
     "rise": "FPL's price signal points to a rise.",
     "fall": "FPL's price signal points to a fall.",
     "none": "FPL shows no strong price move right now."
+  },
+  "min_keeper_minutes": 45,
+  "why": {
+    "rank": "Ranks {rank} of {total} in his position on the Vortex forecast.",
+    "minutes": "Expected minutes per match: {minutes:.0f}.",
+    "run": "Projected points: {points}.",
+    "fixtures": "Fixtures with Vortex difficulty: {fixtures}.",
+    "news": "FPL news: {news}",
+    "suspended": "He is suspended, so this needs a manual Sell or Hold decision.",
+    "no_keeper": "The forecast has no playing keeper for his club, so its numbers cannot be trusted."
   }
 }

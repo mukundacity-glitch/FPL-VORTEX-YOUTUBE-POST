@@ -2,16 +2,68 @@
   "type": "buy_sell_hold",
   "limit": 10,
   "score_weights": {
-    "GK": {"next5": 0.5, "gw_points": 0.2, "clean_sheet": 0.3},
-    "DEF": {"next5": 0.5, "gw_points": 0.2, "clean_sheet": 0.3},
-    "MID": {"next5": 0.5, "gw_points": 0.2, "xgi": 0.3},
-    "FWD": {"next5": 0.5, "gw_points": 0.2, "xgi": 0.3}
+    "GK": {
+      "next5": 0.5,
+      "gw_points": 0.2,
+      "clean_sheet": 0.3
+    },
+    "DEF": {
+      "next5": 0.5,
+      "gw_points": 0.2,
+      "clean_sheet": 0.3
+    },
+    "MID": {
+      "next5": 0.5,
+      "gw_points": 0.2,
+      "xgi": 0.3
+    },
+    "FWD": {
+      "next5": 0.5,
+      "gw_points": 0.2,
+      "xgi": 0.3
+    }
   },
   "checks": {
-    "GK": ["next5", "clean_sheet", "fixtures", "net_transfers", "price_signal", "ownership", "minutes", "last_points"],
-    "DEF": ["next5", "clean_sheet", "fixtures", "net_transfers", "price_signal", "ownership", "minutes", "last_points"],
-    "MID": ["next5", "xg", "fixtures", "net_transfers", "price_signal", "ownership", "xa", "minutes"],
-    "FWD": ["next5", "xg", "fixtures", "net_transfers", "price_signal", "ownership", "xa", "minutes"]
+    "GK": [
+      "next5",
+      "clean_sheet",
+      "fixtures",
+      "net_transfers",
+      "price_signal",
+      "ownership",
+      "minutes",
+      "last_points"
+    ],
+    "DEF": [
+      "next5",
+      "clean_sheet",
+      "fixtures",
+      "net_transfers",
+      "price_signal",
+      "ownership",
+      "minutes",
+      "last_points"
+    ],
+    "MID": [
+      "next5",
+      "xg",
+      "fixtures",
+      "net_transfers",
+      "price_signal",
+      "ownership",
+      "xa",
+      "minutes"
+    ],
+    "FWD": [
+      "next5",
+      "xg",
+      "fixtures",
+      "net_transfers",
+      "price_signal",
+      "ownership",
+      "xa",
+      "minutes"
+    ]
   },
   "min_checks": 5,
   "max_checks": 6,
@@ -23,11 +75,20 @@
     "weak_score": 0.5,
     "popular_net": 50000,
     "opinion_weight": 0.2,
-    "min_opinion_base": 20
+    "min_opinion_base": 20,
+    "review_statuses": [
+      "s"
+    ]
   },
   "voices": {
-    "feeds": ["https://allaboutfpl.com/feed/"],
-    "youtube_queries": ["FPL GW{gw} transfers", "FPL Gameweek {gw} buy sell hold", "FPL GW{gw} team selection"],
+    "feeds": [
+      "https://allaboutfpl.com/feed/"
+    ],
+    "youtube_queries": [
+      "FPL GW{gw} transfers",
+      "FPL Gameweek {gw} buy sell hold",
+      "FPL GW{gw} team selection"
+    ],
     "opinion_target": 100,
     "manager_count": 100
   }

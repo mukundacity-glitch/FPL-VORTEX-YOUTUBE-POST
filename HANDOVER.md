@@ -37,4 +37,7 @@ Read this before any "fix Day 1" style request. Update it at the end of every ta
 - Not wired into any video or workflow.
 - Open: far fewer than 100 outside opinions are collected; top managers are last Gameweek's moves.
 - Next: owner approves names, then hero card animation, script, render.
+- Each pick has a "why". Suspended players and keepers of clubs with no projected keeper go to a CHECK list.
+- Open, fix in MY-FPL-DATA: GW17 forecast gives Kelleher (one-match ban) 0 minutes for GW17-24
+  and Brentford no keeper at all.
 - Full goal, state and next steps: docs/DAY2_HANDOVER.md (read it for any "update Day 2" request)

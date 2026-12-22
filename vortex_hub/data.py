@@ -54,6 +54,12 @@ def players(settings, boot, tables, gw, now):
     games = {f["fixture_id"]: f for f in tables["team_fixture"]}
     weeks = {r["player_id"]: r for r in tables["player_gameweek"] if r["gameweek"] == gw}
     horizon = {r["player_id"]: r for r in tables["player_horizon"]}
+    keepers = {}
+    for r in tables["player_gameweek"]:
+        if r["gameweek"] == gw and r["position"] == "GK" and r.get("fixture_count"):
+            keepers[r["team_id"]] = keepers.get(r["team_id"], 0) + r["expected_minutes"]
+    # A club that plays with no projected keeper means the forecast is wrong for that club.
+    no_keeper = {team for team, minutes in keepers.items() if minutes < settings["min_keeper_minutes"]}
     price_deadline, _, fresh = _clock(boot, now)
     clubs = {t["id"]: t["short_name"] for t in boot["teams"]}
     out = []
@@ -66,8 +72,9 @@ def players(settings, boot, tables, gw, now):
         if not position:
             continue
         attacking = position in ("MID", "FWD")
-        labels = []
+        labels, run = [], []
         for number in sorted(n for n in matches.get(pid, {}) if n >= gw)[:settings["fixtures_shown"]]:
+            run.append((number, sum(m["fixture_expected_points"] for m in matches[pid][number])))
             for m in matches[pid][number]:
                 game = games[m["fixture_id"]]
                 side = "home" if game["home_team_id"] == m["team_id"] else "away"
@@ -89,6 +96,8 @@ def players(settings, boot, tables, gw, now):
             xg=xg, xa=xa, xgi=xg + xa, gw_points=float(week["gameweek_expected_points"]),
             next5=float(long["next_5_xpts"]),
             minutes=float(week["expected_minutes"]) / max(1, week.get("fixture_count") or 1),
+            news=(p.get("news") or "").strip(), run=run,
+            no_keeper=(position == "GK" and week["team_id"] in no_keeper),
             clean_sheet=_average([m.get("player_clean_sheet_probability") for m in this_week]),
             fixtures=", ".join(labels) or None))
     return out

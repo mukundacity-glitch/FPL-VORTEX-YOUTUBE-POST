@@ -26,7 +26,7 @@ def build(name, *, now, get=voices.fetch, youtube_key="", manual_csv="", pause=0
         said = voices.opinions(config, boot["elements"], gw, data.instant(locked["deadline_time"]),
                                youtube_key=youtube_key, manual_csv=manual_csv, get=get)
         moved = voices.top_managers(config["manager_count"], locked["id"], fpl, get=get, pause=pause)
-    lists = TYPES[spec["type"]](rows, spec, metrics, (said, moved))
+    lists = TYPES[spec["type"]](rows, spec, metrics, (said, moved), settings["why"])
     public = {"content": name, "gameweek": gw, "deadline": upcoming["deadline_time"],
               "forecast_calculated_at": receipt["calculated_at"], "fpl_checked_at": now.isoformat(), "lists": lists}
     audit = {"opinion_voices": len(said), "opinion_kinds": dict(Counter(v.split(":")[0] for v in said)),
