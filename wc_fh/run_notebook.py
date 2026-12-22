@@ -461,6 +461,13 @@ def execute(notebook_path: Path, *, validate_only: bool = False) -> None:
                                     "TimeoutError", "FileNotFoundError", "PermissionError", "OSError"}:
                     category = "Exception"
                 Path(diagnostic).write_text(f"Cell {label} {category}", encoding="ascii")
+                import re as _re
+                _safe_msg = f"{category}: {error}"
+                _safe_msg = _re.sub(r"https?://\S+", "<URL>", _safe_msg)
+                _safe_msg = _re.sub(r"UC[A-Za-z0-9_-]{22}", "<CHANNEL_ID>", _safe_msg)
+                _safe_msg = _re.sub(r"[A-Za-z0-9_-]{32,}", "<REDACTED>", _safe_msg)
+                _safe_msg = " ".join(_safe_msg.split())[:220]
+                (root / "safe_error.txt").write_text(_safe_msg, encoding="utf-8")
             (root / "runtime_error.txt").write_text("".join(traceback.format_exception(error)), encoding="utf-8")
             raise RuntimeError(f"WC- FH cell {label} failed") from error
     try:

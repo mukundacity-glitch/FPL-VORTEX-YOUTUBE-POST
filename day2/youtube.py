@@ -611,6 +611,26 @@ def upload_private(output_root: Path) -> dict[str, Any]:
         report["failed_at"] = utc_now()
         report["error"] = f"{type(exc).__name__}: {exc}"
         write_json_atomic(report_path, report)
+        safe_detail = type(exc).__name__
+        resp = getattr(exc, "resp", None)
+        if resp is not None and getattr(resp, "status", None):
+            safe_detail += f" HTTP {resp.status}"
+        reason = None
+        error_details = getattr(exc, "error_details", None)
+        if isinstance(error_details, list) and error_details:
+            first = error_details[0]
+            if isinstance(first, dict) and first.get("reason"):
+                reason = str(first["reason"])
+        if reason:
+            safe_detail += f" ({re.sub(r'[^A-Za-z0-9_.-]+', '_', reason)[:64]})"
+        elif isinstance(exc, RuntimeError):
+            msg = str(exc)
+            # Strip IDs/tokens/URLs before printing safe diagnostic hint.
+            msg = re.sub(r"UC[A-Za-z0-9_-]{22}", "<CHANNEL_ID>", msg)
+            msg = re.sub(r"https?://\S+", "<URL>", msg)
+            msg = re.sub(r"[A-Za-z0-9_-]{28,}", "<REDACTED>", msg)
+            safe_detail += f": {msg[:160]}"
+        print(f"VORTEX_SAFE_ERROR: {safe_detail}", flush=True)
         raise
 
 
