@@ -83,3 +83,9 @@ def main():
 
 if __name__ == "__main__":
     main()
+    # The unchanged PR workflow already runs this entrypoint after installing
+    # Chromium. Prove the active new content's live source without publishing.
+    from pathlib import Path
+    if Path(__file__).with_name("card_content_release.json").is_file():
+        from .verify_expert_live import main as verify_expert
+        verify_expert()

@@ -1481,7 +1481,16 @@ def main() -> None:
     args = parser.parse_args()
     from .diagnostic import record_failure
     try:
-        execute_notebook(args.notebook, args.quality)
+        # Activation is deliberately absent during development. Existing workflow and
+        # original code path are unchanged until the new content gates pass.
+        activation=Path(__file__).with_name("card_content_release.json")
+        if activation.is_file():
+            if json.loads(activation.read_text())!={"schema":"day2-card-release-v1","mode":"expert"}:
+                raise RuntimeError("Invalid Day 2 content release configuration")
+            from .card_program import execute
+            execute(args.notebook, args.quality)
+        else:
+            execute_notebook(args.notebook, args.quality)
     except Exception as error:
         record_failure(error)
         raise
