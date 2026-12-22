@@ -56,7 +56,56 @@ def choose_player(bootstrap, *, now=None, editorial=None):
     return max(candidates, key=lambda x: x[0])[1] if candidates else None
 
 
-def last_six(history, events, fixtures, review):
+STATUS_WORDS = {"a": "available", "d": "a doubt", "i": "injured", "s": "suspended", "u": "unavailable"}
+REASONS = {"i": "injury", "s": "suspension", "d": "a fitness doubt", "u": "unavailability"}
+
+
+def _detail(player):
+    text = " ".join(re.sub(r"<[^>]*>", " ", unescape(str(player.get("news") or ""))).split())
+    return text if not text or text[-1] in ".!?" else text + "."
+
+
+def _count(n, word):
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def next_game_blank(player, fixtures, next_gw):
+    """Why he cannot score next Gameweek, or "" when nothing says he cannot."""
+    team = player.get("team")
+    scheduled = [f for f in fixtures if f.get("event") == next_gw]
+    if scheduled and not any(team in (f.get("team_h"), f.get("team_a")) for f in scheduled):
+        return f"his team has no fixture in Gameweek {next_gw}."
+    status = player.get("status")
+    listed = {"i": "he is injured.", "s": "he is suspended.", "u": "he is unavailable."}.get(status)
+    if listed is None and _decimal(player.get("chance_of_playing_next_round")) == 0:
+        listed = "he has a zero percent chance of playing."
+    return f"{listed} {_detail(player)}".strip() if listed else ""
+
+
+def form_line(rows, player, *, blank_follows=False):
+    """The recent-games sentence and its visual cue, from recorded minutes only."""
+    if not rows or any(row["mins"] is None for row in rows):
+        return "", ""
+    played = [row for row in rows if row["mins"] > 0]
+    points = sum(row["points"] for row in played)
+    total, missed = len(rows), len(rows) - len(played)
+    span = "six" if total == 6 else str(total)
+    if len(played) >= 3:
+        cue = f"Across the last {span} games"
+        return f"{cue}, he earned {points} Fantasy Premier League point{'' if points == 1 else 's'}.", cue
+    if played:
+        cue = f"In the {_count(len(played), 'game')} he played"
+        return f"{cue}, he earned {_count(points, 'point')}. He missed {_count(missed, 'game')}.", cue
+    reason = REASONS.get(player.get("status"))
+    if reason:
+        line = f"He has missed the last {_count(missed, 'game')} because of {reason}, so he has no recent points to judge."
+        # The blank segment repeats the official note, so keep this slot short.
+        detail = "" if blank_follows else _detail(player)
+        return f"{line} {detail}".strip(), ""
+    return f"He has not played in the last {span} games, and no official reason is listed.", ""
+
+
+def last_six(history, events, fixtures, review, *, partial=False):
     """Six distinct completed PL fixtures; a double GW remains two labelled games."""
     settled = {e["id"] for e in events if e.get("finished") is True and e.get("data_checked") is True
                and type(e.get("id")) is int and e["id"] <= review}
@@ -77,7 +126,7 @@ def last_six(history, events, fixtures, review):
         kickoff = _stamp(fixture.get("kickoff_time") or row.get("kickoff_time"))
         matched[fid] = (kickoff, int(fixture["event"]), int(points), int(mins) if mins is not None else None)
     rows = sorted(matched.items(), key=lambda x: (x[1][1], x[1][0] or datetime.min.replace(tzinfo=timezone.utc), x[0]))[-6:]
-    if len(rows) != 6:
+    if len(rows) != 6 and not partial:
         return []
     return [dict(gw=gw, points=points, mins=mins) for _, (_, gw, points, mins) in rows]
 
@@ -115,7 +164,7 @@ def league_rank(teams, fixtures, team_id):
 
 
 def feature(bootstrap, fixtures, player, history, *, review, name_for,
-            photo="", badge="", now=None):
+            photo="", badge="", now=None, next_gw=None):
     if not player:
         return {}
     now = now or datetime.now(timezone.utc)
@@ -125,7 +174,9 @@ def feature(bootstrap, fixtures, player, history, *, review, name_for,
     teams = {t["id"]: t for t in bootstrap.get("teams", [])}
     club = teams.get(player.get("team"), {})
     club_name = full_club_name(club, speech=True) if club else ""
-    points = last_six(history, bootstrap.get("events", []), fixtures, review)
+    rows = last_six(history, bootstrap.get("events", []), fixtures, review, partial=True)
+    # Zero bars for a player who never took the field would read as a scored zero.
+    points = rows if len(rows) == 6 and any(r["mins"] is None or r["mins"] > 0 for r in rows) else []
     own = _decimal(player["selected_by_percent"])
     price = _decimal(player.get("now_cost"))
     form = _decimal(player.get("form"))
@@ -134,23 +185,21 @@ def feature(bootstrap, fixtures, player, history, *, review, name_for,
     ranking = league_rank(teams, fixtures, player.get("team")) if badge else None
     cues = {"player": name, "signal": "Here is the decision"}
     spoken = [f"{name} is the deadline decision I am watching."]
-    if status in {"i", "d", "s"}:
-        text = {"i": "the official game flags an injury", "d": "the official game flags his availability as a doubt",
-                "s": "the official game flags a suspension"}[status]
-        signal = {"i": "Injury flagged", "d": "Availability in doubt", "s": "Suspension flagged"}[status]
-    elif len(points) == 6 and all(row["mins"] is not None for row in points) and sum(r["mins"] for r in points[-2:]) <= 110:
-        signal = f'{sum(r["mins"] for r in points[-2:])} minutes in the last two games'
-        text = "recent playing time deserves a closer look"
-    elif form is not None:
-        signal = f"Official form rating {form:g}"
-        text = "look at the recent form before committing a transfer"
-    else:
-        signal = "Check minutes and team news before the deadline"
-        text = "check the latest team news before you commit"
+    word = STATUS_WORDS.get(status)
+    signal = {"a": "Listed as available", "d": "Availability in doubt", "i": "Injury flagged",
+              "s": "Suspension flagged", "u": "Unavailable"}.get(status, "Check team news")
+    text = (f"the official game flags his availability as {word}" if word
+            else "the official game lists no availability status")
     spoken.append(f"Here is the decision: {text}.")
-    if points:
-        cues["chart"] = "Across the last six games"
-        spoken.append(f"Across the last six games, he earned {sum(r['points'] for r in points)} Fantasy Premier League points.")
+    reason = next_game_blank(player, fixtures, next_gw or review + 1)
+    blank = ([f"In the next game, {name} shows as blank.", f"The reason: {reason}",
+              "Because he cannot play, he will score zero points, so I would not keep him this week."]
+             if reason else [])
+    line, cue = form_line(rows, player, blank_follows=bool(reason))
+    if line:
+        spoken.append(line)
+    if cue and points:
+        cues["chart"] = cue
     rank = side = None
     if ranking and club_name:
         rank, side = ranking
@@ -160,7 +209,7 @@ def feature(bootstrap, fixtures, player, history, *, review, name_for,
     return dict(name=name, club=club_name, clubShort=club.get("short_name"), position=POSITIONS[player["element_type"]],
                 ownership=f"{own:g}%", price=f"£{price / 10:.1f}m" if price and price > 0 else "",
                 signal=signal, news=note, bars=points, rank=rank, rankLabel=side,
-                photo=photo, badge=badge, cues=cues, speech=spoken)
+                photo=photo, badge=badge, cues=cues, speech=spoken, blank=blank)
 
 
 def markup(data, logo):

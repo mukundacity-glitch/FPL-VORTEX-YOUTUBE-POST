@@ -457,7 +457,9 @@ def build_opening(brief, cards, *, bootstrap, fixtures, hook, history=(), fixtur
                 motion["reviewCue"] = headline
         return "\n\n".join([
             " ".join([*live_feature.get("speech", []), question]),
-            "This is Fantasy Premier League Vortex.", welcome,
+            "This is Fantasy Premier League Vortex.",
+            " ".join([welcome.split(" The deadline is ")[0], *live_feature.get("blank", []),
+                      *(["The deadline is " + welcome.split(" The deadline is ")[1]] if " The deadline is " in welcome else [])]),
             " ".join(c["speech"] for c in opening_cards), "Let's review the result.",
         ]), opening_cards
     sections = ["\n".join([*cold, "", question]).strip(), "This is Fantasy Premier League Vortex.", welcome,
