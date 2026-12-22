@@ -110,19 +110,27 @@ def _render_metadata(config: dict[str, Any], video_date: str, *, scene_context: 
     }
     title = title_template.format(**values)
     description = description_template.format(**values)
-    featured = scene_context["expected_minutes_players"]
-    differ = scene_context["differential_players"]
-    description += ("\n\nGW" + str(scene_context["gameweek"])
-                    + " | VORTEX model minutes shortlist: "
-                    + ", ".join(str(p["name"]) for p in featured)
-                    + "\nGW" + str(scene_context["gameweek"])
-                    + " | VORTEX differential shortlist: "
-                    + ", ".join(str(p["name"]) for p in differ)
-                    + "\nExpected points and minutes are forecasts, not guaranteed returns.")
-    from .editorial import youtube_credits
-    description += youtube_credits(scene_context["gameweek"])
+    if "transfer_sections" in scene_context:
+        title=title_template.format(**{**values,"topic":"BUY, SELL & HOLD"})
+        description=("GW"+str(scene_context["gameweek"])+" • FPL VORTEX Day 2: 30 transfer decisions, animated player cards, recent form and the next five gameweeks. All forecasts are estimates, not guaranteed returns. Shortlist informed by public editorial calls; original analytical commentary uses MY-FPL-DATA.\n\n"
+                     +"\n".join(k+": "+", ".join(p["name"] for p in v) for k,v in scene_context["transfer_sections"].items())
+                     +"\nEditorial discovery: https://crowdfpl.com/experts/\n#FPL #FantasyPremierLeague #FPLVORTEX")
+    else:
+        featured = scene_context["expected_minutes_players"]
+        differ = scene_context["differential_players"]
+        description += ("\n\nGW" + str(scene_context["gameweek"])
+                        + " | VORTEX model minutes shortlist: "
+                        + ", ".join(str(p["name"]) for p in featured)
+                        + "\nGW" + str(scene_context["gameweek"])
+                        + " | VORTEX differential shortlist: "
+                        + ", ".join(str(p["name"]) for p in differ)
+                        + "\nExpected points and minutes are forecasts, not guaranteed returns.")
+        from .editorial import youtube_credits
+        description += youtube_credits(scene_context["gameweek"])
     hashtags = [str(item).strip() for item in config.get("hashtags") or [] if str(item).strip()]
     tags = [str(item).strip() for item in config.get("tags") or [] if str(item).strip()]
+    if "transfer_sections" in scene_context:
+        tags = ["FPL","Fantasy Premier League","Premier League","FPL VORTEX","FPL Gameweek","FPL Transfers","Buy Sell Hold","Expected Points"]
 
     if len(title) > 100:
         raise RuntimeError(f"YouTube title exceeds 100 characters: {len(title)}")

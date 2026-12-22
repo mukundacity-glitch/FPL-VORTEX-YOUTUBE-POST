@@ -1,5 +1,6 @@
 """Day 2 opening: short visible cross-dissolve, never eight seconds of preroll."""
 from pathlib import Path
+from fractions import Fraction
 import subprocess
 
 OPENING_SECONDS = 0.6
@@ -20,10 +21,18 @@ def first_frame_visible(path: Path) -> bool:
 def opening_filter(width, height, fps):
     # Both input first frames are held for the short transition. Blend ends on
     # the actual program's first frame; the original program remains stream-copy.
+    rate = Fraction(str(fps))
+    frames = int(rate * Fraction(str(OPENING_SECONDS)))
+    if frames < 2 or Fraction(frames, rate) != Fraction(str(OPENING_SECONDS)):
+        raise ValueError("Opening duration must align to whole video frames")
+    # Explicit loop of the first decoded frame avoids an FFmpeg 7.1
+    # trim/tpad+blend bug that emitted just one frame instead of 18.
+    # The original subsecond cross-dissolve and stream-copy workflow stay intact.
     base = (f"scale={width}:{height}:force_original_aspect_ratio=decrease:"
             f"force_divisible_by=2,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,"
             f"setsar=1,fps={fps},format=yuv420p,trim=end_frame=1,"
-            f"setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={OPENING_SECONDS}")
+            f"setpts=PTS-STARTPTS,loop=loop={frames-1}:size=1:start=0,"
+            f"setpts=N/({fps}*TB)")
     return (f"[0:v]{base}[ident];[1:v]{base}[main];"
             f"[ident][main]blend=all_expr='A*(1-min(T/{OPENING_SECONDS},1))+"
             f"B*min(T/{OPENING_SECONDS},1)':shortest=1[v]")
