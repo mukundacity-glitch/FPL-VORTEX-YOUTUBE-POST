@@ -28,3 +28,13 @@ Read this before any "fix Day 1" style request. Update it at the end of every ta
 ## Where things are
 - Workflow: .github/workflows/day-1.yml (video job runs from main)
 - Generated scripts and captions: owner's Google Drive, FPL_VORTEX folder
+
+## Day 2 data freshness (22 Dec 2026, owner approved, on top of PR #271)
+- No age limit on MY-FPL-DATA. It is accepted when every finished match is in and the forecast was
+  calculated after the last one (day2/freshness.json: match_settle_minutes).
+- Price, transfers in/out and injury news come from the FPL API pulled during the run.
+- Players whose availability worsened after the forecast are withheld from Buy and Hold.
+- Verified: 125 Day 2 tests and 9 editorial tests locally; hub gates rehearsed with real hub data
+  (FPL API stood in by hub values). Not verified: a full run or video.
+- Open: the external expert panel still has its own 8-hour limit (day2/expert_panel.py) and can
+  stop a run. The Kelleher forecast error still needs a fix in MY-FPL-DATA.

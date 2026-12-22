@@ -14,7 +14,7 @@ import tempfile
 
 from PIL import Image
 
-from day2.data import MAX_AGE, get
+from day2.data import get
 
 from day2.broadcast_card import BroadcastCard, FPS, HEIGHT, WIDTH
 from day2.buy_evidence import build_player_evidence, complete_sum, metric
@@ -25,8 +25,8 @@ def load_verified(root):
     now = datetime.now(timezone.utc)
     for field in ("generated_at", "source_snapshot_at"):
         made = datetime.fromisoformat(manifest[field].replace("Z", "+00:00"))
-        if made.utcoffset() is None or not 0 <= (now-made).total_seconds() <= MAX_AGE:
-            raise ValueError(f"Staged {field} is stale, future-dated or missing a timezone")
+        if made.utcoffset() is None or made > now:
+            raise ValueError(f"Staged {field} is future-dated or missing a timezone")
     if datetime.fromisoformat(manifest["target_deadline"]) <= now:
         raise ValueError("Staged data no longer targets an upcoming deadline")
     if manifest["embedded_forecast_admitted"] is not False:

@@ -24,7 +24,7 @@ def execute(notebook,quality):
     edition=json.loads((shared/"edition.json").read_text())
     hub_revision=subprocess.check_output(["git","-C",".day2-master-data","rev-parse","HEAD"],text=True).strip()
     hub_dir=root/"Data"/"hub"
-    data.run(hub_dir,hub_revision)
+    data.run(hub_dir,hub_revision,updates=json.loads((shared/"live_updates.json").read_text()))
     manifest, observations = load_verified(hub_dir)
     gw=manifest["next_gameweek"]
     if edition["gameweek"]!=gw or edition["season"].replace("–","-")!=manifest["season"].replace("–","-"):

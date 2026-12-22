@@ -17,6 +17,8 @@ import os
 import re
 import subprocess
 
+from .data import require_results_included
+
 MASTER_COMMIT = "99bbd5471c3224e43cb50a55d90f6d82e8aa65b6"
 MODEL = "VORTEX-V3-LIVE-ROLE-VERIFIED-DEFCON"
 ENV = "VORTEX_DAY2_PLAYER_EDITION"
@@ -79,9 +81,9 @@ def validate_edition(doc, bootstrap, fixtures, gw, *, now=None):
             or doc["forecast_recomputed"] is not True or doc["production_enabled"] is not False
             or doc["season"] != f"{year}-{(year+1)%100:02d}" or doc["start_gameweek"] != gw
             or doc["through_gameweek"] != 38 or instant(doc["deadline"]) != deadline
-            or not cutoff <= calculated <= now < deadline
-            or now-cutoff > timedelta(hours=8)):
+            or not cutoff <= calculated <= now < deadline):
         raise ValueError("Stale or mismatched master V3 research edition")
+    require_results_included(cutoff, fixtures)
     return validate_coverage(doc, bootstrap, fixtures, gw)
 
 
@@ -201,13 +203,7 @@ def canonical_view(raw, receipt, bootstrap, fixtures, gw, *, now=None):
             or m["through_gameweek"] != 38 or instant(m["target_deadline"]) != deadline
             or not cutoff <= now < deadline):
         raise ValueError("Canonical master forecast does not match the current FPL season, gameweek or deadline")
-    age = now - cutoff
-    if age > timedelta(hours=8):
-        raise ValueError(
-            f"Canonical GW{gw} player forecast is {age.total_seconds()/3600:.1f} hours old "
-            f"(8-hour limit; calculated {cutoff.astimezone(timezone.utc).isoformat()}). "
-            "Wait for a refreshed MY-FPL-DATA player forecast, then start a new Day 2 run."
-        )
+    require_results_included(cutoff, fixtures)
     roster = {p["player_id"]: (p["player_code"],p["team_id"]) for p in doc["roster"]}
     official = {p["id"]: (p["code"],p["team"]) for p in bootstrap["elements"]}
     if len(roster)!=len(doc["roster"]) or roster!=official:
