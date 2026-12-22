@@ -40,6 +40,8 @@ def planning(root, forecast, panel, official_bootstrap=None):
         card["support"] = evidence["players"][pid]
     from .research_stories import research_batch, episode_stories
     evidence["research_notes"] = research_batch(cards,profiles,data,manifest)
+    from .story_structure import order_within_sections
+    cards=order_within_sections(cards,profiles)
     scripts=episode_stories(cards,profiles)
     return manifest, data, evidence, cards, scripts
 

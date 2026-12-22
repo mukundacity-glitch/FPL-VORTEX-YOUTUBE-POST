@@ -6,7 +6,8 @@ from .card_episode import planning
 from .expert_panel import collect
 from .card_assets import stage
 from .card_audio import synthesize, sha
-from .broadcast_card import BroadcastCard
+from .story_takeaways import prepare_takeaways, speak_supplements
+from .story_structure import StoryCard, structure, editorial_cues, section_transitions
 from .private_preview import render, load_verified
 from .delivery_qa import verify_delivery
 
@@ -63,10 +64,51 @@ def execute(notebook,quality):
             else:
                 raise RuntimeError(f"Ryan could not fit card {i+1} within {limit} seconds without changing the voice")
         return results
-    receipts=asyncio.run(voices())
+    async def editorial_audio():
+        player_receipts=await voices()
+        takeaway_scenes=prepare_takeaways(cards,gw,manifest["season"])
+        opening,close=structure(cards,manifest,takeaway_scenes)
+        transitions=section_transitions(cards,manifest)
+        supplements=await speak_supplements(opening+transitions+takeaway_scenes+[close],root,synthesize)
+        return player_receipts,supplements,len(opening),len(transitions)
+    receipts,supplements,opening_count,transition_count=asyncio.run(editorial_audio())
     paths=[root/"MP3"/f"card-{i:02d}.mp3" for i in range(len(cards))]
     output=root/"MP4/FPL_VORTEX_DAY2_FINAL.mp4"
-    render(BroadcastCard(assets),cards,paths,output,receipts=receipts,outro_seconds=6)
+    # Only the editorial scene list changes. Keep the original renderer,
+    # native UHD, frame clock, audio encoder, output path and delivery QA.
+    intro=supplements[:opening_count]
+    transitions=supplements[opening_count:opening_count+transition_count]
+    payoff=supplements[opening_count+transition_count:]
+    switches={scene["section"]:(scene,path,receipt) for scene,path,receipt,_ in transitions}
+    for receipt in receipts:
+        receipt["cues"]=editorial_cues(receipt)
+    timeline=[(s,p,r) for s,p,r,_ in intro]
+    for scene,path,receipt in zip(cards,paths,receipts):
+        if scene["category"] in switches:
+            timeline.append(switches.pop(scene["category"]))
+        timeline.append((scene,path,receipt))
+    timeline.extend((s,p,r) for s,p,r,_ in payoff)
+    if switches:
+        raise ValueError("Missing section for editorial transition")
+    scenes,scene_paths,scene_receipts=map(list,zip(*timeline))
+    evidence["supplemental_scenes"]=[{**scene,"actual_narration":spoken,"audio":receipt}
+                                    for scene,_,receipt,spoken in supplements]
+    # Exact measured scene timings; the unchanged renderer rounds each narration
+    # plus its existing half-second tail to the existing 30fps sample clock.
+    import math
+    cursor=0
+    chapters=[]
+    for scene,receipt in zip(scenes,scene_receipts):
+        chapters.append({"start_seconds":cursor/30,"title":scene.get("heading",scene.get("display_name")),
+                         "verdict":scene.get("decision_verdict"),"narration_seconds":receipt["duration"]})
+        cursor+=math.ceil((receipt["duration"]+.5)*30)
+    evidence["editorial_timing"]={"relative_to":"Day 2 content, before original shared opening/outro mix","chapters":chapters}
+    evidence["editorial_review"]={"data_time":manifest.get("source_snapshot_at"),
+           "target_deadline":manifest.get("target_deadline"),
+           "volatile_items":[{"id":c["player"]["id"],"name":c["display_name"],"check":"availability, minutes, market price","before":manifest.get("target_deadline")} for c in cards
+                             if c["research_note"]["search_required"] or c["decision_verdict"]=="WATCH"],
+           "notes":"Unverified news discovery is not used as fact. Confirm lineup and prices before deadline. Existing publishing fields remain unchanged."}
+    render(StoryCard(assets),scenes,scene_paths,output,receipts=scene_receipts,outro_seconds=6)
     verify_delivery(output,(3840,2160,30))
     if quality=="DRAFT":
         # Existing optional draft mode remains functional; final is native UHD.
