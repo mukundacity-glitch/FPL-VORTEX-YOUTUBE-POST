@@ -27,14 +27,18 @@ class CanonicalFreshnessTests(unittest.TestCase):
         receipt = dict(metadata, schema_version=1, scope="verified_live_draft_no_consumer_activation",
                        source_sha256={}, engine_commit="a" * 40, run_id="123",
                        rows={key: 0 for key in self.tables}, forecast_sha256=sha256(raw).hexdigest())
-        return canonical_view(raw, receipt, self.bootstrap, [], 16, now=now)
+        return canonical_view(raw, receipt, self.bootstrap, getattr(self, "fixtures", []), 16, now=now)
 
-    def test_exactly_eight_hours_passes(self):
-        self.assertEqual(self.validate(self.cutoff + timedelta(hours=8))["start_gameweek"], 16)
+    def test_old_forecast_passes_when_every_finished_match_is_included(self):
+        self.fixtures = [{"id": 1, "event": 15, "team_h": 1, "team_a": 2, "finished": True,
+                          "kickoff_time": (self.cutoff - timedelta(hours=3)).isoformat()}]
+        self.assertEqual(self.validate(self.cutoff + timedelta(hours=40))["start_gameweek"], 16)
 
-    def test_expired_export_stops_with_actionable_message(self):
-        with self.assertRaisesRegex(ValueError, r"GW16.*8\.5 hours old.*8-hour limit.*refreshed"):
-            self.validate(self.cutoff + timedelta(hours=8, minutes=30))
+    def test_forecast_made_before_a_finished_match_stops(self):
+        self.fixtures = [{"id": 1, "event": 15, "team_h": 1, "team_a": 2, "finished": True,
+                          "kickoff_time": (self.cutoff - timedelta(hours=1)).isoformat()}]
+        with self.assertRaisesRegex(ValueError, r"before the latest finished match"):
+            self.validate(self.cutoff + timedelta(hours=1))
 
     def test_wrong_gameweek_is_not_reported_as_stale(self):
         with self.assertRaisesRegex(ValueError, "does not match the current FPL"):

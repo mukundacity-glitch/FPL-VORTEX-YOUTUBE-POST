@@ -9,10 +9,26 @@ from .voice import speak_delivery
 from .zero_stats import recent_line, qualitative_news, status_evidence, numeric
 from .decision_scripts import live_fields, last_three, sale_variants, hold_variants
 
+def withhold_late_flags(evidence, flagged):
+    """A player hurt after the forecast has stale xPts, so cannot be a Buy or Hold."""
+    withheld=[]
+    for pid in flagged:
+        calls=evidence["players"].get(pid,{})
+        for section in [s for s in calls if s.upper() in ("BUY","HOLD")]:
+            del calls[section]
+            withheld.append({"player_id":pid,"section":section})
+        if pid in evidence["players"] and not calls:
+            del evidence["players"][pid]
+    if withheld:
+        print("[DAY 2] Withheld from Buy/Hold, flagged after the forecast:",
+              ", ".join(f"{w['player_id']} ({w['section']})" for w in withheld))
+    return withheld
+
 def planning(root, forecast, panel, official_bootstrap=None):
     manifest, data = load_verified(root)
     gw = manifest["next_gameweek"]
     evidence = parse_panel(panel, data["bootstrap"], gw)
+    evidence["withheld"] = withhold_late_flags(evidence, manifest.get("late_flags", []))
     chosen = shortlist(evidence)
     profiles = build_player_evidence(root, manifest, [p for p,_ in chosen])
     cards = card_models(manifest,data,profiles,chosen)

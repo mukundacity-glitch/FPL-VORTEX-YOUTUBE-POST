@@ -7,14 +7,14 @@ import hashlib
 import io
 import json
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import time
 
 
 HUB = "mukundacity-glitch/MY-FPL-DATA"
 REPO = f"https://raw.githubusercontent.com/{HUB}/"
-MAX_AGE = 28800
+SETTINGS = Path(__file__).with_name("freshness.json")
 MAX_UNCOMPRESSED = 64 * 1024 * 1024
 SHA = re.compile(r"[a-f0-9]{40}\Z")
 
@@ -57,6 +57,17 @@ def _unique(rows, key, label):
     return set(values)
 
 
+def require_results_included(calculated, fixtures):
+    """A forecast of any age is current if it was calculated after every finished match."""
+    settle = timedelta(minutes=json.loads(SETTINGS.read_text())["match_settle_minutes"])
+    ends = [_timestamp(f["kickoff_time"]) + settle for f in fixtures
+            if (f.get("finished") or f.get("finished_provisional")) and f.get("kickoff_time")]
+    if ends and calculated < max(ends):
+        raise ValueError(
+            f"MY-FPL-DATA forecast was calculated {calculated.isoformat()}, before the latest finished match. "
+            "Refresh the MY-FPL-DATA forecast, then start a new Day 2 run.")
+
+
 def validate_archive(status, compressed, *, revision, now=None):
     """Return verified observed data. Never admit the embedded forecast."""
     if not SHA.fullmatch(revision):
@@ -67,8 +78,8 @@ def validate_archive(status, compressed, *, revision, now=None):
             raise DataError("Hub archive checksum mismatch")
         if status["schema_version"] != 1 or status["complete"] is not True:
             raise DataError("Hub archive schema unsupported or archive incomplete")
-        if not 0 <= (now - _timestamp(status["generated_at"])).total_seconds() <= MAX_AGE:
-            raise DataError("Hub archive is stale or future-dated (eight-hour limit)")
+        if _timestamp(status["generated_at"]) > now:
+            raise DataError("Hub archive is future-dated")
         with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as stream:
             payload = stream.read(MAX_UNCOMPRESSED + 1)
         if len(payload) > MAX_UNCOMPRESSED:
@@ -79,8 +90,8 @@ def validate_archive(status, compressed, *, revision, now=None):
                 or doc["source_commit"] != status["source_commit"]
                 or not SHA.fullmatch(doc["source_commit"])):
             raise DataError("Hub status and payload provenance do not match")
-        if not 0 <= (now - _timestamp(doc["source_snapshot_at"])).total_seconds() <= MAX_AGE:
-            raise DataError("Hub source snapshot is stale or future-dated")
+        if _timestamp(doc["source_snapshot_at"]) > now:
+            raise DataError("Hub source snapshot is future-dated")
         through, target = doc["through_gameweek"], doc["next_gameweek"]
         period = doc["period"]
         if (not 1 <= through < 38 or target != through + 1
@@ -135,6 +146,8 @@ def validate_archive(status, compressed, *, revision, now=None):
                 or period["fixture_count"] != len(completed)
                 or (pending and (period["provisional"] is not True or status["review_complete"]))):
             raise DataError("Hub observed fixture coverage is inconsistent")
+        if any(_timestamp(f["kickoff_time"]) <= now for f in doc["fixtures"] if f["id"] in pending):
+            raise DataError("A match kicked off after the hub update; its result is missing from MY-FPL-DATA")
         finished = sorted(e["id"] for e in events if e["finished"] and e["id"] <= through)
         if not finished or finished != list(range(1, max(finished) + 1)):
             raise DataError("Completed Gameweeks are not contiguous")
@@ -168,8 +181,14 @@ def load_repo(revision, fetch=get, now=None):
     return validate_archive(status, fetch(base + "latest.json.gz"), revision=revision, now=now)
 
 
-def run(out, revision, *, fetch=get, now=None):
+def run(out, revision, *, fetch=get, now=None, updates=None):
     data = load_repo(revision, fetch, now)
+    if updates is not None:
+        # Price, transfers and injury news come from the FPL API pulled in this run.
+        from .shared import late_flags, merge_live_updates
+        merged = merge_live_updates(data["bootstrap"], updates)
+        data["manifest"]["late_flags"] = late_flags(data["bootstrap"], merged)
+        data["bootstrap"] = merged
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     if (out / "model.json").exists():

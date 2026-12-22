@@ -37,17 +37,25 @@ class SourceBoundary(unittest.TestCase):
             receipt=shared.stage_run(root)
         api.assert_called_once_with("https://fantasy.premierleague.com/api/bootstrap-static/")
         p=json.loads((root/"bootstrap.json").read_text())["elements"][0]
-        self.assertEqual((p["now_cost"],p["selected_by_percent"],p["total_points"],p["minutes"]),(65,"20",60,900))
+        self.assertEqual((p["now_cost"],p["selected_by_percent"],p["total_points"],p["minutes"]),(99,"20",60,900))
         self.assertNotIn("ep_next",p)
         self.assertEqual((p["status"],p["chance_of_playing_next_round"],p["transfers_in_event"],p["transfers_out_event"]),("i",25,20,40))
         self.assertEqual(json.loads((root/"fixtures.json").read_text()),self.fixtures)
         self.assertEqual(receipt["fixtures"],"MY-FPL-DATA")
-        self.assertNotIn("now_cost",json.loads((root/"live_updates.json").read_text())[0])
+        self.assertNotIn("selected_by_percent",json.loads((root/"live_updates.json").read_text())[0])
         latest=deepcopy(self.archive);latest["bootstrap"]["elements"][0]["now_cost"]=66
         with patch.object(shared,"hub_archive",return_value=latest):
             shared.rebind_archive(root,"c"*40)
-        self.assertEqual(json.loads((root/"bootstrap.json").read_text())["elements"][0]["now_cost"],66)
+        self.assertEqual(json.loads((root/"bootstrap.json").read_text())["elements"][0]["now_cost"],99)
         self.assertEqual(json.loads((root/"bootstrap.json").read_text())["elements"][0]["status"],"i")
+
+    def test_late_injury_is_flagged_and_withheld_from_buy_and_hold(self):
+        from day2.card_episode import withhold_late_flags
+        flagged=shared.late_flags(self.boot,shared.merge_live_updates(self.boot,shared.live_updates(self.official)))
+        self.assertEqual(flagged,[7])
+        evidence={"players":{7:{"BUY":{},"HOLD":{},"SELL":{}},8:{"BUY":{}}}}
+        self.assertEqual(len(withhold_late_flags(evidence,flagged)),2)
+        self.assertEqual(evidence["players"],{7:{"SELL":{}},8:{"BUY":{}}})
 
     def test_identity_mismatch_rejected(self):
         self.official["elements"][0]["team"]=2
@@ -75,11 +83,11 @@ class SourceBoundary(unittest.TestCase):
         self.assertEqual(ratings[161,1]["projected_goals"],1.8)
         self.assertEqual(ratings[161,2]["source_name"],"MY-FPL-DATA")
 
-    def test_narration_ignores_live_forecast_and_price(self):
+    def test_narration_ignores_live_forecast(self):
         card={"player":self.boot["elements"][0],"next_projection":{"gameweek_expected_points":4.25},
               "last_three":{"total_points":9,"starts":3,"minutes":270},"upcoming":[],"next_five_xpts":20}
         update=live_fields(card,self.official["elements"][0])
-        self.assertNotIn("ep_next",update);self.assertNotIn("now_cost",update)
+        self.assertNotIn("ep_next",update);self.assertEqual(update["now_cost"],99)
         card["live_sell_fields"]={**update,"ep_next":99,"form":99,"cost_change_event":99,"yellow_cards":4}
         f=facts(card,{"last_appearances":[],"ownership_pct":20})
         self.assertEqual((f["ep_next"],f["form"],f["ownership"],f["status"]),(4.25,3,20,"i"))

@@ -9,6 +9,7 @@ import json
 import os
 import math
 
+from day2.data import require_results_included
 from . import availability, odds
 from .config import load
 from .feeds import Client, bootstrap as validate_bootstrap, fixtures as validate_fixtures
@@ -78,8 +79,9 @@ def canonical_ratings(output, cache, target_gw, validated_v3):
         raise ValueError("Canonical Day 2 team forecast is missing")
     source=doc["cutoff"]
     now=datetime.now(timezone.utc)
-    if not timedelta(0)<=now-instant(source)<=timedelta(hours=8):
-        raise ValueError("Canonical team forecast is stale")
+    if instant(source)>now:
+        raise ValueError("Canonical team forecast is future-dated")
+    require_results_included(instant(source),fixtures)
     future=[f for f in fixtures if f.get("event") is not None and f["event"]>=target_gw]
     if any(f.get("finished") for f in future):
         raise ValueError("Canonical future fixture is finished")

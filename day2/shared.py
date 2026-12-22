@@ -76,7 +76,9 @@ def get_json(url):
 # Only these live FPL player observations enter production content.
 LIVE_PLAYER_FIELDS = ("status", "news", "news_added", "chance_of_playing_this_round",
                       "chance_of_playing_next_round", "transfers_in_event", "transfers_out_event",
-                      "transfers_in", "transfers_out")
+                      "transfers_in", "transfers_out", "now_cost", "cost_change_event",
+                      "cost_change_start", "price_change_percent", "price_change_projections",
+                      "price_change_calibrating", "price_change_locked_until")
 HUB_ORIGIN = "https://github.com/mukundacity-glitch/MY-FPL-DATA"
 
 def hub_revision():
@@ -109,8 +111,16 @@ def merge_live_updates(bootstrap, updates):
             if k in update:
                 if k.startswith("transfers_") and (type(update[k]) is not int or update[k]<0):
                     raise ValueError("Invalid live transfer observation")
+                if k=="now_cost" and (type(update[k]) is not int or update[k]<=0):
+                    raise ValueError("Invalid live price observation")
                 p[k]=update[k]
     return merged
+
+def late_flags(before, after):
+    """Players whose availability worsened after the forecast was made."""
+    from .math_alignment import _status_factor
+    old=index(before["elements"],"id")
+    return sorted(p["id"] for p in after["elements"] if _status_factor(p)<_status_factor(old[p["id"]]))
 
 def rebind_archive(root,revision,now=None):
     """Reconcile the earlier runner snapshot with the exact checked-out hub revision."""
@@ -308,7 +318,7 @@ def stage_run(root):
         season, gw, deadline = edition(bootstrap, fixtures, now)
         receipt = {"season": season, "gameweek": gw, "deadline": deadline.isoformat(),
                    "captured_at": now.isoformat(), "design": DESIGN, "voice": VOICE,
-                   "observations": "MY-FPL-DATA; live FPL availability and transfers only",
+                   "observations": "MY-FPL-DATA; live FPL price, availability and transfers only",
                    "forecast": "Verified MY-FPL-DATA master V3 and team forecast",
                    "fixtures": "MY-FPL-DATA",
                    "hub_revision":revision,"hub_archive_sha256":archive["manifest"]["sha256"],
