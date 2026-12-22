@@ -44,3 +44,7 @@ These Cursor plugins assist the coding agent; they do **not** execute as GitHub 
 When Claude-BugHunter is installed and available, also use it automatically for code-fix requests as requested: review applicable security risks, investigate confirmed findings, fix appropriate issues, and verify them. Ask before security-sensitive changes. Never claim it ran when unavailable.
 
 Official marketplace: https://github.com/cursor/plugins
+
+## Handover
+
+Before any task, read HANDOVER.md. After any task, update it with what changed, what is verified and what is open.
