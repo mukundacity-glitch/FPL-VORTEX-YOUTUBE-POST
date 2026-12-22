@@ -6,6 +6,8 @@ from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 import json
+import os
+import math
 
 from . import availability, odds
 from .config import load
@@ -64,7 +66,72 @@ def inputs_for_forecast(model, client, boot, fixture_rows, inputs, now, config, 
     return base, counts, available, market, market_status
 
 
+def canonical_ratings(output, cache, target_gw, validated_v3):
+    """Stage the exact master team forecast in the existing FDR file contract."""
+    from day2.shared import frozen
+    from day2.ratings import canonical_team_projection
+    if validated_v3 is None:
+        raise ValueError("Canonical Day 2 team forecast requires the validated master edition")
+    boot, fixtures = frozen("bootstrap"), frozen("fixtures")
+    doc=validated_v3(boot,fixtures,target_gw)
+    if not doc or doc.get("schema")!="day2-canonical-master-v1":
+        raise ValueError("Canonical Day 2 team forecast is missing")
+    source=doc["cutoff"]
+    now=datetime.now(timezone.utc)
+    if not timedelta(0)<=now-instant(source)<=timedelta(hours=8):
+        raise ValueError("Canonical team forecast is stale")
+    future=[f for f in fixtures if f.get("event") is not None and f["event"]>=target_gw]
+    if any(f.get("finished") for f in future):
+        raise ValueError("Canonical future fixture is finished")
+    by_id={r["fixture_id"]:r for r in doc["tables"]["team_fixture"]}
+    if len(by_id)!=len(doc["tables"]["team_fixture"]):
+        raise ValueError("Duplicate canonical team projection")
+    pending={r["id"] for r in doc["tables"]["pending_fixtures"]}
+    if set(by_id)|pending != {f["id"] for f in future}|{f["id"] for f in fixtures if f.get("event") is None}:
+        raise ValueError("Canonical team fixture coverage mismatch")
+    if pending & {f["id"] for f in future}:
+        raise ValueError("Canonical FDR has incomplete assigned fixtures")
+    rows=[]
+    versions=set()
+    for f in future:
+        r=by_id[f["id"]];versions.add(r["model_version"])
+        if (r["gameweek"],r["home_team_id"],r["away_team_id"],instant(r["kickoff_time"]))!=(f["event"],f["team_h"],f["team_a"],instant(f["kickoff_time"])):
+            raise ValueError("Canonical team fixture identity changed")
+        if instant(r["forecast_timestamp"])!=instant(source):
+            raise ValueError("Canonical team forecast timestamp mismatch")
+        for side,other,team,opponent,venue in (("home","away",f["team_h"],f["team_a"],"H"),("away","home",f["team_a"],f["team_h"],"A")):
+            attack,defence,overall=(r[f"{k}_fdr_{side}"] for k in ("attack","defence","overall"))
+            if not all(type(v) in (int,float) and math.isfinite(v) and 1<=v<=5 for v in (attack,defence,overall)) or not math.isclose(overall,(attack+defence)/2,abs_tol=1e-10,rel_tol=0):
+                raise ValueError("Invalid canonical FDR")
+            rows.append(dict(fixture_id=f["id"],gameweek=f["event"],team_id=team,opponent_id=opponent,
+                venue=venue,kickoff=f["kickoff_time"],attack_fdr=attack,defence_fdr=defence,overall_fdr=overall,
+                projected_goals=r[f"model_lambda_{side}"],projected_goals_against=r[f"model_lambda_{other}"],
+                cs_probability=r[f"{side}_clean_sheet_probability"],win_probability=r[f"{side}_win_probability"],
+                draw_probability=r["draw_probability"],loss_probability=r[f"{other}_win_probability"],
+                model_version=r["model_version"],generated_at_utc=source,source_name="MY-FPL-DATA",
+                market_weight=0,availability_applied=False))
+    if versions!={doc.get("selected_team_fdr_model")} or None in versions or len(rows)!=2*len(future):
+        raise ValueError("Incomplete or mixed canonical FDR edition")
+    ratings={(r["fixture_id"],r["team_id"]):r for r in rows}
+    for f in future:
+        canonical_team_projection(dict(fixture_id=f["id"],home_team_id=f["team_h"],away_team_id=f["team_a"]),ratings)
+    version=versions.pop()
+    payload=dict(season=doc["season"],model_version=version,execution_mode="live",
+                 as_of_utc=source,generated_at_utc=source,prediction_as_of_utc=source,
+                 preview_gw=target_gw,selected_model="canonical_master",market_status="MY-FPL-DATA; no local forecast recomputation",
+                 master_run_id=doc["master_run_id"],forecast_sha256=doc["forecast_sha256"],rows=rows)
+    raw=json.dumps(payload,allow_nan=False,indent=2).encode()
+    output,cache=Path(output),Path(cache)
+    output.mkdir(parents=True,exist_ok=False);cache.mkdir(parents=True,exist_ok=True)
+    (output/"forecasts.json").write_bytes(raw)
+    (output/"manifest.json").write_text(json.dumps(dict(season=doc["season"],model_version=version,
+         sha256={"forecasts.json":sha256(raw).hexdigest()})))
+    print(f"[DAY 2 FDR] Verified MY-FPL-DATA team forecast: {len(rows)} rows, no local computation",flush=True)
+
+
 def generate(output, cache, target_gw, *, validated_v3=None):
+    if os.environ.get("VORTEX_DAY2_CANONICAL_REQUIRED")=="1":
+        return canonical_ratings(output,cache,target_gw,validated_v3)
     config = load()
     now = datetime.now(timezone.utc)
     output, cache = Path(output), Path(cache)

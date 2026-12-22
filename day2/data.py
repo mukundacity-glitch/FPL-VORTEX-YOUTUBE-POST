@@ -11,7 +11,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 import time
 
-import requests
 
 HUB = "mukundacity-glitch/MY-FPL-DATA"
 REPO = f"https://raw.githubusercontent.com/{HUB}/"
@@ -24,8 +23,10 @@ class DataError(RuntimeError):
     pass
 
 
-def get(url, session=requests, tries=5, sleep=time.sleep):
+def get(url, session=None, tries=5, sleep=time.sleep):
     """Retry only bounded transient failures."""
+    import requests
+    session = requests if session is None else session
     for attempt in range(tries):
         try:
             r = session.get(url, timeout=30, headers={"User-Agent": "FPL-Vortex-Day2"})

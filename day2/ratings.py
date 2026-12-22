@@ -25,6 +25,9 @@ def load_fixture_ratings(season, fixtures, gameweeks):
             or forecast["execution_mode"] != "live"):
         raise ValueError("FPL-FDR forecast does not match the live Day 1 season")
 
+    canonical=forecast.get("selected_model")=="canonical_master"
+    if canonical and (not forecast.get("master_run_id") or not forecast.get("forecast_sha256")):
+        raise ValueError("Missing canonical FDR provenance")
     rows = {}
     for row in forecast["rows"]:
         if row["gameweek"] not in gameweeks:
@@ -46,9 +49,12 @@ def load_fixture_ratings(season, fixtures, gameweeks):
                     or row["opponent_id"] != opponent or row["venue"] != venue
                     or row["kickoff"] != fixture["kickoff_time"]):
                 raise ValueError(f"FPL-FDR rating missing or schedule changed for {key}")
-            if any(row[name] not in (1, 2, 3, 4, 5) for name in ("attack_fdr", "defence_fdr")):
+            if canonical:
+                if row.get("source_name")!="MY-FPL-DATA" or not all(type(row[k]) in (int,float) and math.isfinite(row[k]) and 1<=row[k]<=5 for k in ("attack_fdr","defence_fdr","overall_fdr")):
+                    raise ValueError(f"Invalid canonical rating for {key}")
+            elif any(row[name] not in (1, 2, 3, 4, 5) for name in ("attack_fdr", "defence_fdr")):
                 raise ValueError(f"Invalid FPL-FDR rating for {key}")
-            if row["overall_fdr"] != (row["attack_fdr"] + row["defence_fdr"]) / 2:
+            if not math.isclose(row["overall_fdr"],(row["attack_fdr"] + row["defence_fdr"]) / 2,abs_tol=1e-10,rel_tol=0):
                 raise ValueError(f"Inconsistent overall FPL-FDR rating for {key}")
             ratings[key] = row
     return ratings
@@ -94,6 +100,6 @@ def canonical_team_projection(fixture_row, ratings):
                   away_win_probability=away["win_probability"])
     if home["model_version"] != away["model_version"] or home["generated_at_utc"] != away["generated_at_utc"]:
         raise ValueError(f"Mixed FPL-FDR editions for fixture {fid}")
-    result.update(model_version=home["model_version"], source_name="FPL-FDR",
+    result.update(model_version=home["model_version"], source_name="MY-FPL-DATA" if home.get("source_name")==away.get("source_name")=="MY-FPL-DATA" else "FPL-FDR",
                   source_timestamp=home["generated_at_utc"])
     return result

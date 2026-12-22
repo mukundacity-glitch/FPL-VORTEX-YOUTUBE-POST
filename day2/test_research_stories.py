@@ -10,8 +10,8 @@ class ResearchStoryTests(unittest.TestCase):
         self.c["next_projection"]["expected_minutes"]=89
         self.c["club_name"]="Test Club"
         self.c["upcoming"]=[{"gameweek":17+i,"matches":[{"opponent":"Test Opponent "+chr(65+i),"home":True,"fpl_fdr":2}]} for i in range(5)]
-        self.c["live_sell_fields"]["scout_risks"]=[]
-        self.c["live_sell_fields"]["yellow_cards"]=0
+        self.c["player"]["scout_risks"]=[]
+        self.c["player"]["yellow_cards"]=0
         self.p["last_appearance_totals"]["minutes"]=420
 
     def test_injury_reason_not_guessed(self):

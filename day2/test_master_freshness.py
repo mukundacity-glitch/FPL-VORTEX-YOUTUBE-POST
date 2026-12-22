@@ -29,12 +29,12 @@ class CanonicalFreshnessTests(unittest.TestCase):
                        rows={key: 0 for key in self.tables}, forecast_sha256=sha256(raw).hexdigest())
         return canonical_view(raw, receipt, self.bootstrap, [], 16, now=now)
 
-    def test_exactly_twelve_hours_passes(self):
-        self.assertEqual(self.validate(self.cutoff + timedelta(hours=12))["start_gameweek"], 16)
+    def test_exactly_eight_hours_passes(self):
+        self.assertEqual(self.validate(self.cutoff + timedelta(hours=8))["start_gameweek"], 16)
 
     def test_expired_export_stops_with_actionable_message(self):
-        with self.assertRaisesRegex(ValueError, r"GW16.*14\.5 hours old.*12-hour limit.*refreshed"):
-            self.validate(self.cutoff + timedelta(hours=14, minutes=30))
+        with self.assertRaisesRegex(ValueError, r"GW16.*8\.5 hours old.*8-hour limit.*refreshed"):
+            self.validate(self.cutoff + timedelta(hours=8, minutes=30))
 
     def test_wrong_gameweek_is_not_reported_as_stale(self):
         with self.assertRaisesRegex(ValueError, "does not match the current FPL"):

@@ -7,9 +7,9 @@ class DecisionTests(unittest.TestCase):
         self.f={"status":"a","chance":100,"news":"","avg_fdr":2.8,"form":5.0,"ep_next":5.0,
                 "last3_starts":3,"last3_minutes":270,"last5_starts":5,"last5_ga":3,"last5_xgi":3.5,
                 "yellow_risk":False,"cost_change":0,"price_percent":0,"ownership":15,"gw_points":5.1,"next5_xpts":25.0}
-        self.c={"category":"SELL","player":{"id":1,"code":2,"team":3,"status":"a"},"position_name":"Midfielder",
+        self.c={"category":"SELL","player":{"id":1,"code":2,"team":3,"status":"a","yellow_cards":4,"scout_risks":[{"property":"suspension_risk","notes":"next booking brings a suspension"}]},"position_name":"Midfielder",
                 "next_gameweek":17,"upcoming":[{"matches":[{"opponent":str(i),"home":True,"fpl_fdr":2}]} for i in range(5)],
-                "next_projection":{"gameweek_expected_points":5.1},"next_five_xpts":25,"last_three":{"starts":3,"minutes":270},
+                "next_projection":{"gameweek_expected_points":5.1},"next_five_xpts":25,"last_three":{"starts":3,"minutes":270,"total_points":15},
                 "live_sell_fields":{"status":"a","chance_of_playing_next_round":100,"form":"5.0","ep_next":"5.0","yellow_cards":4,
                 "scout_risks":[{"property":"suspension_risk","notes":"This player currently has 4 Premier League yellow cards and will face a 1-match suspension on receiving their next."}]}}
         self.p={"spoken_name":"Test Player","price_m":6.5,"ownership_pct":15,"squad_status":"a","availability_flag_pct":100,
@@ -39,7 +39,7 @@ class DecisionTests(unittest.TestCase):
 
     def test_actual_scout_shape_and_no_guesses(self):
         self.assertTrue(facts(self.c,self.p)["yellow_risk"])
-        self.c["live_sell_fields"]["scout_risks"]=[]
+        self.c["player"]["scout_risks"]=[]
         self.assertFalse(facts(self.c,self.p)["yellow_risk"])
         self.assertEqual(live_fields(self.c,{"id":1,"code":99,"team":3,"ep_next":8}),{})
         self.assertEqual(last_three({"history":{}},{"finished_gameweeks":[1,2,3]},1),{})

@@ -235,11 +235,11 @@ def _story(c, p, n, verdict, kind, used):
         call = "Free up the squad spot if you need a starter." if verdict == "SELL" else "Wait for a more secure role."
     elif kind == "fixtures":
         why = f"The schedule turns awkward for {name}."
-        proof = f"FPL projects {_n(f['ep_next'],1)} points next round." if _n(f["ep_next"],1) else (f"I project {xp} points." if xp else "")
+        proof = f"VORTEX projects {_n(f['ep_next'],1)} points next round." if _n(f["ep_next"],1) else (f"I project {xp} points." if xp else "")
         call = "Move on if you've got a stronger replacement." if verdict == "SELL" else "Wait for a better fixture."
     elif kind == "form":
         why = _choose(rng, [f"{name}'s recent output has dipped.", f"The points have dried up for {name}.", f"I'm concerned about {name}'s form."])
-        proof = f"FPL forecasts {_n(f['ep_next'],1)} {'point' if f['ep_next']==1 else 'points'} this round." if _n(f["ep_next"],1) else ""
+        proof = f"VORTEX forecasts {_n(f['ep_next'],1)} {'point' if f['ep_next']==1 else 'points'} this round." if _n(f["ep_next"],1) else ""
         call = "Sell if the alternative improves your lineup."
     elif kind == "overperformance":
         why = f"{name}'s returns have run ahead of his chances."

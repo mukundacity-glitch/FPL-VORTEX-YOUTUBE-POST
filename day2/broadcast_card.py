@@ -257,9 +257,10 @@ class BroadcastCard:
             supporting=f"NEXT {len(card['upcoming'])} GWs  {value_text(card['next_five_xpts'],1)} xPTS"
             if card.get("decision_kind") in ("form","fixtures","baseline"):
                 from .zero_stats import numeric
-                official=card.get("live_sell_fields",{})
-                form=numeric(official.get("form"));ep=numeric(official.get("ep_next"))
-                terms=[f"FPL FORM {value_text(form,1)}" for _ in [0] if form is not None]+[f"FPL EP {value_text(ep,1)}" for _ in [0] if ep is not None]
+                points=numeric(card.get("last_three",{}).get("total_points"))
+                form=points/3 if points is not None else None
+                ep=numeric(card["next_projection"].get("gameweek_expected_points"))
+                terms=[f"LAST 3 PPG {value_text(form,1)}" for _ in [0] if form is not None]+[f"VORTEX xPTS {value_text(ep,1)}" for _ in [0] if ep is not None]
                 if terms:supporting="  /  ".join(terms)
             self.text(d,(2780,1426),supporting,52,MUTED,max_width=943)
         else:
