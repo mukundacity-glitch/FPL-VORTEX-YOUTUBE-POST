@@ -28,3 +28,13 @@ Read this before any "fix Day 1" style request. Update it at the end of every ta
 ## Where things are
 - Workflow: .github/workflows/day-1.yml (video job runs from main)
 - Generated scripts and captions: owner's Google Drive, FPL_VORTEX folder
+
+## vortex_hub: reusable content data (selection only)
+- Forecasts come from MY-FPL-DATA; transfers, price, results and availability from the FPL API.
+- Settings in vortex_hub/*.json and vortex_hub/content/. Run: python3 -m vortex_hub.run day2_bsh
+- Output goes to ~/vortex-content, never into the repo. Never mention outside sources on screen.
+- Verified offline with fake feeds only. Not yet run against the live FPL API.
+- Not wired into any video or workflow.
+- Open: far fewer than 100 outside opinions are collected; top managers are last Gameweek's moves.
+- Next: owner approves names, then hero card animation, script, render.
+- Full goal, state and next steps: docs/DAY2_HANDOVER.md (read it for any "update Day 2" request)

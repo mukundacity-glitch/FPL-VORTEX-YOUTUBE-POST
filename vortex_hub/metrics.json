@@ -1,0 +1,14 @@
+{
+  "xg": {"label": "Expected goals", "text": "Expected goals this Gameweek: {value:.2f}."},
+  "xa": {"label": "Expected assists", "text": "Expected assists this Gameweek: {value:.2f}."},
+  "clean_sheet": {"label": "Clean sheet chance", "text": "Clean sheet chance this Gameweek: {value:.0%}."},
+  "gw_points": {"label": "Projected points", "text": "Projected points this Gameweek: {value:.1f}."},
+  "next5": {"label": "Next five", "text": "Projected points over the next five Gameweeks: {value:.1f}."},
+  "minutes": {"label": "Expected minutes", "text": "Expected minutes per match: {value:.0f}."},
+  "fixtures": {"label": "Fixtures", "text": "Next fixtures with Vortex difficulty: {value}."},
+  "net_transfers": {"label": "Net transfers", "text": "Net transfers this Gameweek: {value:+,}."},
+  "price_signal": {"label": "Price signal", "text": "{value}"},
+  "last_points": {"label": "Last Gameweek", "text": "Points in the last Gameweek: {value}."},
+  "form": {"label": "Form", "text": "FPL form: {value:.1f}."},
+  "ownership": {"label": "Ownership", "text": "Ownership: {value:.1f} percent."}
+}

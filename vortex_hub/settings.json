@@ -1,0 +1,20 @@
+{
+  "forecast_url": "https://raw.githubusercontent.com/mukundacity-glitch/MY-FPL-DATA/main/exports/topic3_current/",
+  "forecast_file": "current-predictions.json.gz",
+  "receipt_file": "receipt.json",
+  "fpl_url": "https://fantasy.premierleague.com/api/",
+  "positions": {
+    "1": "GK",
+    "2": "DEF",
+    "3": "MID",
+    "4": "FWD"
+  },
+  "output_dir": "~/vortex-content",
+  "fixtures_shown": 3,
+  "price": {
+    "strong_level": 3,
+    "rise": "FPL's price signal points to a rise.",
+    "fall": "FPL's price signal points to a fall.",
+    "none": "FPL shows no strong price move right now."
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "type": "ranking",
+  "limit": 10,
+  "sort_by": "xg",
+  "positions": ["DEF", "MID", "FWD"],
+  "checks": ["xg", "fixtures", "net_transfers", "price_signal", "ownership", "next5", "xa", "gw_points"],
+  "min_checks": 5,
+  "max_checks": 6
+}
