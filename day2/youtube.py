@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -465,12 +466,17 @@ def _insert_private_video(youtube, package: dict[str, Any]) -> str:
 
 
 def _confirm_private(youtube, video_id: str, *, channel_id: str | None = None, run_tag: str | None = None, expected_title: str | None = None) -> None:
-    response = youtube.videos().list(
-        part="snippet,status",
-        id=video_id,
-        fields="items(id,snippet(channelId,title,tags),status(privacyStatus,uploadStatus))",
-    ).execute(num_retries=5)
-    items = response.get("items") or []
+    # Only retry a missing readback after a known video ID. Never retry the insert here.
+    for delay in (2, 4, 8, None):
+        response = youtube.videos().list(
+            part="snippet,status",
+            id=video_id,
+            fields="items(id,snippet(channelId,title,tags),status(privacyStatus,uploadStatus))",
+        ).execute(num_retries=5)
+        items = response.get("items") or []
+        if items or delay is None:
+            break
+        time.sleep(delay)
     if len(items) != 1:
         raise RuntimeError("Could not verify the uploaded Day 2 YouTube video")
     item = items[0]
@@ -493,9 +499,48 @@ def _confirm_private(youtube, video_id: str, *, channel_id: str | None = None, r
         )
 
 
+_UPLOAD_STAGES = frozenset(("package", "oauth", "channel", "reconcile", "insert", "verify", "receipt"))
+_API_REASONS = frozenset((
+    "authError", "forbidden", "insufficientPermissions", "quotaExceeded",
+    "dailyLimitExceeded", "uploadLimitExceeded", "invalidTitle", "invalidTags",
+    "invalidDescription", "invalidCategoryId", "invalidPart", "videoNotFound",
+    "playlistNotFound", "youtubeSignupRequired", "backendError",
+))
+
+
+def _safe_upload_failure(stage: str, error: Exception) -> str:
+    """Public job summaries may contain static labels and allowlisted API codes only."""
+    message = "Day 2 private delivery stopped: " + (stage if stage in _UPLOAD_STAGES else "unknown")
+    status = getattr(getattr(error, "resp", None), "status", None)
+    if type(status) is int and 400 <= status <= 599:
+        message += f" (HTTP {status})"
+        try:
+            errors = json.loads(error.content).get("error", {}).get("errors", [])
+            reason = errors[0].get("reason") if errors else None
+        except (ValueError, AttributeError, TypeError, IndexError, KeyError):
+            reason = None
+        if isinstance(reason, str) and reason in _API_REASONS:
+            message += f" [{reason}]"
+    return message
+
+
+def _summarize_upload_failure(stage: str, error: Exception) -> None:
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        try:
+            with open(summary, "a", encoding="utf-8") as handle:
+                handle.write("### Day 2 YouTube delivery\n- " + _safe_upload_failure(stage, error) + "\n")
+        except OSError:
+            pass  # Never mask the original upload failure.
+
+
 def upload_private(output_root: Path) -> dict[str, Any]:
     output_root = output_root.resolve()
-    package = _validate_package(output_root)
+    try:
+        package = _validate_package(output_root)
+    except Exception as exc:
+        _summarize_upload_failure("package", exc)
+        raise
     report_path = output_root / "Data" / REPORT_NAME
     report: dict[str, Any] = {
         "version": "FPL-VORTEX-DAY2-YOUTUBE-PRIVATE-UPLOAD-V1",
@@ -506,17 +551,22 @@ def upload_private(output_root: Path) -> dict[str, Any]:
     }
     write_json_atomic(report_path, report)
 
+    stage = "oauth"
     try:
         youtube = _youtube_service()
+        stage = "channel"
         channel = _verify_channel(youtube)
         report["channel"] = {"id": channel["id"], "title": channel["title"]}
         report["status"] = "channel_verified"
         write_json_atomic(report_path, report)
 
+        stage = "reconcile"
         existing_id = _find_existing(youtube, channel, package)
         if existing_id is None and int(os.environ.get("GITHUB_RUN_ATTEMPT", "1")) > 1:
             raise RuntimeError("Retry could not reconcile the previous upload; refusing a blind insert")
+        stage = "insert"
         video_id = existing_id or _insert_private_video(youtube, package)
+        stage = "receipt"
         report.update(
             {
                 "status": "private_video_uploaded_verification_pending",
@@ -529,12 +579,14 @@ def upload_private(output_root: Path) -> dict[str, Any]:
         )
         write_json_atomic(report_path, report)
 
+        stage = "verify"
         _confirm_private(
             youtube, video_id,
             channel_id=channel["id"],
             run_tag=package.get("run_tag"),
             expected_title=package.get("metadata", {}).get("title") if package.get("run_tag") else None,
         )
+        stage = "receipt"
         report["status"] = "private_upload_complete"
         report["completed_at"] = utc_now()
         report["fresh_upload"] = existing_id is None
@@ -546,6 +598,7 @@ def upload_private(output_root: Path) -> dict[str, Any]:
         print("[DAY 2 YOUTUBE] Public/Unlisted/scheduled publishing: DISABLED")
         return report
     except Exception as exc:
+        _summarize_upload_failure(stage, exc)
         report["status"] = "failed"
         report["failed_at"] = utc_now()
         report["error"] = f"{type(exc).__name__}: {exc}"
