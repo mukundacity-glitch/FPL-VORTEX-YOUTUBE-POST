@@ -6,6 +6,21 @@ import re
 
 _STAGE = "runner-setup"
 _CELL = None
+CELL_FAILURES = (
+    ("Official FPL player ", " has no usable player code.", "missing-photo-code"),
+    ("Missing official Day 2 portrait for FPL ID ", "", "missing-portrait"),
+    ("Missing official Day 2 club crest for team code ", "", "missing-crest"),
+    ("Static PNG output must be true 4K ", "", "png-output-dimensions"),
+    ("PNG viewport is not exact 4K:", "", "png-viewport"),
+    ("PNG body does not fill the 4K canvas:", "", "png-body-dimensions"),
+    ("PNG body has a nonzero outer margin:", "", "png-margin"),
+    ("PNG canvas background is transparent", "", "png-background"),
+    ("Static source capture is ", "", "png-capture-dimensions"),
+    ("Static PNG contains transparent pixels", "", "png-opacity"),
+    ("Static PNG has a blank ", " instead of full-bleed artwork.", "png-blank-edge"),
+)
+CELL_FAILURE_CODES = frozenset(code for _, _, code in CELL_FAILURES)
+
 ALLOWED = {"runner-setup","notebook-prepare","shared-math","voice-preflight","notebook-cell","notebook-audit"}
 
 
@@ -34,6 +49,12 @@ def record_failure(error):
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,79}", kind):
             kind = "Exception"
         data = {"stage": _STAGE, "cell": _CELL, "error_type": kind}
+        if _STAGE == "notebook-cell" and type(error) is RuntimeError:
+            message = str(error)
+            for prefix, suffix, code in CELL_FAILURES:
+                if message.startswith(prefix) and message.endswith(suffix):
+                    data["failure_code"] = code
+                    break
         line = audit_location(error)
         if _STAGE == "notebook-audit" and line is not None:
             data["audit_line"] = line
@@ -55,6 +76,11 @@ def public_summary():
     if line is not None and (name != "notebook-audit" or type(line) is not int or not 1 <= line <= 10000):
         raise ValueError("Invalid audit location")
     suffix = f", audit_line={line}" if line is not None else ""
+    failure_code = data.get("failure_code")
+    if failure_code is not None:
+        if name != "notebook-cell" or not isinstance(failure_code, str) or failure_code not in CELL_FAILURE_CODES:
+            raise ValueError("Invalid notebook failure code")
+        suffix += f", failure_code={failure_code}"
     print(f"Day 2 failure: stage={name}, cell={cell}, error_type={kind}{suffix}")
 
 
