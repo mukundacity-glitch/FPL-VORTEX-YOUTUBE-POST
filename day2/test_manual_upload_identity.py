@@ -1,4 +1,7 @@
 """Regression: a fresh manual dispatch must never reuse another run's video."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -30,6 +33,35 @@ class ManualUploadIdentityTests(unittest.TestCase):
         self.assertIsNone(youtube._find_existing(client, {"uploads": "playlist"}, package))
         package["run_tag"] = "fplv-day2-run-123"
         self.assertEqual(youtube._find_existing(client, {"uploads": "playlist"}, package), "old")
+
+    def test_missing_readback_retries_without_inserting(self):
+        client = MagicMock()
+        client.videos().list().execute.side_effect = [
+            {"items": []},
+            {"items": [{"id": "video", "snippet": {"channelId": "channel", "title": "title",
+                "tags": ["fplv-day2-run-123"]}, "status": {"privacyStatus": "private", "uploadStatus": "uploaded"}}]},
+        ]
+        with patch.object(youtube.time, "sleep") as sleep:
+            youtube._confirm_private(client, "video", channel_id="channel",
+                                     run_tag="fplv-day2-run-123", expected_title="title")
+        sleep.assert_called_once_with(2)
+        client.videos().insert.assert_not_called()
+
+    def test_upload_diagnostic_does_not_expose_private_response(self):
+        error = RuntimeError("private-video-id")
+        error.resp = SimpleNamespace(status=403)
+        error.content = b'{"error":{"errors":[{"reason":"quotaExceeded","message":"secret"}]}}'
+        with TemporaryDirectory() as temp:
+            summary = Path(temp) / "summary"
+            with patch.dict("os.environ", {"GITHUB_STEP_SUMMARY": str(summary)}):
+                with patch.object(youtube, "_validate_package", side_effect=error):
+                    with self.assertRaises(RuntimeError):
+                        youtube.upload_private(Path(temp))
+            self.assertEqual(summary.read_text(),
+                "### Day 2 YouTube delivery\n- Day 2 private delivery stopped: package (HTTP 403) [quotaExceeded]\n")
+        error.content = b'{"error":{"errors":[{"reason":"private-video-id"}]}}'
+        self.assertEqual(youtube._safe_upload_failure("verify", error),
+                         "Day 2 private delivery stopped: verify (HTTP 403)")
 
     def test_remote_delivery_requires_matching_channel_run_title_and_status(self):
         client = MagicMock()
