@@ -24908,7 +24908,8 @@ if "00_intro" in SELECTED_SCENES:
     _vx_intro_fixtures = data["fixtures"].to_dict("records")
     _vx_intro_live_feature = _vx_intro_feature(
         data["bootstrap"], _vx_intro_fixtures, _vx_intro_player, _vx_hook_history,
-        review=int(REVIEW_GW), name_for=vx_narration_player, photo=_vx_intro_portrait(_vx_intro_player),
+        review=int(REVIEW_GW), next_gw=int(NEXT_GW), name_for=vx_narration_player,
+        photo=_vx_intro_portrait(_vx_intro_player),
         badge=team_meta_by_id.get((_vx_intro_player or {}).get("team"), {}).get("badge", ""),
     )
     if _vx_intro_live_feature and _vx_intro_player:
@@ -25982,12 +25983,16 @@ for key,(src_name,out_name) in SCENES.items():
                 for anchor in EXTENDED_PLAYER_CUES]
         if cues != sorted(set(cues)):
             raise RuntimeError("Player Hero cues must follow narration order")
+        bar_times = day1_player_hero.chart_times(words, cues, VX_PLAYER_HERO["players"])
         out.write_text(day1_player_hero.render(VX_PLAYER_HERO, cues, VX_PLAYER_HERO_ASSETS, vortex_logo_html,
-                                               hero_readouts=readout_cues(words, end=duration)),
+                                               bar_times=bar_times),
                        encoding="utf-8")
         manifest[key] = {"html": str(out), "audio": info["audio"], "duration": duration,
                          "canvas": [3840, 2160],
-                         "events": [{"sel": ".profile", "at": at, "dur": CARD_SETTLE_SECONDS} for at in cues],
+                         "events": [{"sel": ".profile", "at": at, "dur": CARD_SETTLE_SECONDS} for at in cues]
+                                   + [{"sel": f"#bar-{profile['player_id']}-{n}", "at": at, "dur": 0.5}
+                                      for profile, times in zip(VX_PLAYER_HERO["players"], bar_times)
+                                      for n, at in enumerate(times)],
                          "caption_cues": caption_cues(words)}
         continue
 
