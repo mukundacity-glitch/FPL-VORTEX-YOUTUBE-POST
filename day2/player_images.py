@@ -5,6 +5,7 @@ import base64
 import json
 import os
 import types
+from time import sleep
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +52,54 @@ def patch_player_images(payload: dict[str, Any]) -> None:
     cell["source"] = source.splitlines(keepends=True)
 
 
+
+def _install_day2_portrait_recovery(module: types.ModuleType) -> None:
+    """Keep the shared resolver's identity rules; recover official CDN transport failures."""
+    from requests import exceptions
+
+    official_urls = module.official_photo_urls
+    download_image = module._download_image
+    current = module.PL_PHOTO_BASE_CURRENT
+    legacy = module.PL_PHOTO_BASE_LEGACY
+    retryable_statuses = {408, 429, 500, 502, 503, 504}
+    retryable_errors = (
+        exceptions.ConnectionError, exceptions.Timeout,
+        exceptions.ChunkedEncodingError, exceptions.ContentDecodingError,
+    )
+
+    def urls(player, season=None):
+        candidates = official_urls(player, season)
+        code = module._player_code(player)
+        if candidates and code is not None:
+            candidates.append(f"{current}/110x140/{code}.png")
+        return candidates
+
+    def download(url):
+        if not url.startswith((current + "/", legacy + "/")):
+            return download_image(url)
+        for attempt in range(2):
+            try:
+                response = module._session.get(url, timeout=(4, 10))
+                if response.status_code == 200:
+                    mime = str(response.headers.get("content-type", "")).lower()
+                    if mime and not mime.startswith("image/"):
+                        return None
+                    payload = bytes(response.content)
+                    return payload if module._valid_image(payload) else None
+                if response.status_code not in retryable_statuses:
+                    return None
+            except retryable_errors:
+                pass
+            except exceptions.RequestException:
+                return None
+            if attempt == 0:
+                sleep(1)
+        return None
+
+    module.official_photo_urls = urls
+    module._download_image = download
+
+
 def install_player_images(namespace: dict[str, Any]) -> None:
     original = namespace.get("vx_player_visual")
     if original is None or getattr(original, "_day2_wc_fh_player_images", False):
@@ -60,6 +109,7 @@ def install_player_images(namespace: dict[str, Any]) -> None:
         raise RuntimeError("Day 2 WC/FH images require the existing live FPL bootstrap")
     module = types.ModuleType("vortex_day2_wc_fh_player_images")
     exec(WC_FH_IMAGE_SOURCE, module.__dict__)
+    _install_day2_portrait_recovery(module)
     work = Path(namespace["DATA_DIR"]) / "wc_fh_official_images"
     players = {int(player["id"]): player for player in bootstrap["elements"]}
     teams = {int(team["id"]): team for team in bootstrap["teams"]}
@@ -102,4 +152,4 @@ def install_player_images(namespace: dict[str, Any]) -> None:
     namespace["vx_player_visual"] = player_visual
     namespace["_day2_wc_fh_image_module"] = module
     namespace.get("_VXV_VISUAL_CACHE", {}).clear()
-    print("[DAY 2] Player images: exact WC/FH official four-endpoint resolver and identity/club-aware 24-hour cache")
+    print("[DAY 2] Player images: WC/FH identity-aware cache and Day 2 official portrait recovery")
