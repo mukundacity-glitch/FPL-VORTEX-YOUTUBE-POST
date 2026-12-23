@@ -21,6 +21,10 @@
 
 - 2026-12-23 (UTC), Claude, branch docs/agent-handoff: added this file and the HANDOVER.md
   line. The logo sample from the earlier chat is not in the repo. No code or workflow changed.
+- 2026-12-23 (UTC), Claude: opened PR #274. Read the latest WC_FH_source.ipynb backup on Drive
+  (dated 20 Dec; not confirmed to be the notebook the failed runs used). Cell 14 ValueError cause
+  NOT found; the workflow hides the message. Next: owner approves a diagnostic change that reports
+  the failing line number only. Nothing rendered, triggered or uploaded.
 
 ## Remaining
 - Get the owner's approval of the WC/FH style.
