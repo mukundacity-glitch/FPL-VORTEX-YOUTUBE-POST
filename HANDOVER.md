@@ -3,6 +3,7 @@
 Read this before any "fix Day 1" style request. Update it at the end of every task.
 
 ## Owner's rules
+- Follow AGENT_HANDOFF.md on every task.
 - No hard-coded names or numbers. Everything comes from live data.
 - Do not break production, workflows, schedules, secrets or uploads. Ask first.
 - Work on a branch, open a pull request, merge only when checks pass.
