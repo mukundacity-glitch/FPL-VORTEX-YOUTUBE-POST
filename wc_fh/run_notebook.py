@@ -427,6 +427,20 @@ def validate_delivery(manifest: dict[str, Any], controls: dict[str, Any]) -> Non
         raise RuntimeError("Rendered output does not match the selected chips and selection mode.")
 
 
+def error_location(error: BaseException) -> str:
+    """Return source names and line numbers only: safe for public logs (no message text)."""
+    frames = []
+    for frame in traceback.extract_tb(error.__traceback__):
+        name = Path(frame.filename).name
+        if frame.filename.startswith("<ipython-input") or "ipykernel_" in frame.filename:
+            name = "cell"
+        elif "site-packages" in frame.filename or not re.fullmatch(r"[A-Za-z0-9_]{1,40}\.py", name):
+            continue
+        if name != "interactiveshell.py" and frame.lineno:
+            frames.append(f"{name}:{frame.lineno}")
+    return "".join(f" {item}" for item in frames[-4:])
+
+
 def execute(notebook_path: Path, *, validate_only: bool = False) -> None:
     controls = request_controls()
     notebook_bytes = notebook_path.read_bytes()
@@ -460,7 +474,7 @@ def execute(notebook_path: Path, *, validate_only: bool = False) -> None:
                                     "RuntimeError", "ImportError", "ModuleNotFoundError", "HTTPError",
                                     "TimeoutError", "FileNotFoundError", "PermissionError", "OSError"}:
                     category = "Exception"
-                Path(diagnostic).write_text(f"Cell {label} {category}", encoding="ascii")
+                Path(diagnostic).write_text(f"Cell {label} {category}{error_location(error)}", encoding="ascii")
             (root / "runtime_error.txt").write_text("".join(traceback.format_exception(error)), encoding="utf-8")
             raise RuntimeError(f"WC- FH cell {label} failed") from error
     try:

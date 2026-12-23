@@ -25,6 +25,11 @@
   (dated 20 Dec; not confirmed to be the notebook the failed runs used). Cell 14 ValueError cause
   NOT found; the workflow hides the message. Next: owner approves a diagnostic change that reports
   the failing line number only. Nothing rendered, triggered or uploaded.
+- 2026-12-23 (UTC), Claude: owner approved "merge fix and proceed". PR #274 merged. Branch
+  fix/wcfh-safe-line-diagnostic reports file:line of a failed cell (no message text). 81 wc_fh tests
+  pass locally. Next: merge after checks, run WC-FH (Both/Auto), fix the reported line.
+- Style target: owner sent a reference video (another creator's). Use its layout ideas only, with
+  VORTEX branding and data.
 
 ## Remaining
 - Get the owner's approval of the WC/FH style.
