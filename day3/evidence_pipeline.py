@@ -121,8 +121,9 @@ def patch_omit_unverified_lineup_reads(source: str) -> str:
 
 def patch_evidence_pipeline(cell_index: int, source: str) -> str:
     if cell_index == 5:
-        source = replace_once(source, 'EXPECTED_REVIEW_GW = int(NEXT_GW) - 1 if int(NEXT_GW) > 1 else None',
-                              'EXPECTED_REVIEW_GW = max(data.get("review_ready_gws") or [], default=None)')
+        # The episode reviews the immediately preceding round, including a
+        # provisional review. review_ready_gws is the settled training sample.
+        # Keep the notebook's next_gw - 1 review identity check intact.
         source = replace_once(source, 'data = fetch_fpl_data()', textwrap.dedent('''
 
             from day3.live_evidence import save_snapshot

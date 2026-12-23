@@ -68,7 +68,8 @@ class EvidenceTests(unittest.TestCase):
         self.fixtures.append(dict(self.fixtures[1], id=3, event=3, started=False,
                                   team_h_score=None, team_a_score=None))
         self.bootstrap["elements"][0]["minutes"] = 115  # live season total, not settled
-        review_payload = {"elements": [{"id": 11, "stats": {"minutes": 25}}]}
+        self.events[1]["elements"][0]["stats"]["total_points"] = 7
+        review_payload = {"elements": [{"id": 11, "stats": {"minutes": 25, "total_points": 3}}]}
         payloads = {"/bootstrap-static/": self.bootstrap, "/fixtures/": self.fixtures,
                     "/event/1/live/": self.events[1], "/event/2/live/": review_payload}
         snap = capture_evidence(loader=payloads.__getitem__, allow_partial=True, max_wait_seconds=0)
@@ -76,6 +77,8 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(snap["provisional_fixture_ids"], [2])
         self.assertEqual(snap["history_gameweeks"], [1])
         self.assertEqual(snap["players"][11]["minutes"], 90)
+        self.assertEqual(snap["players"][11]["settled_points"], 7)
+        self.assertIsNone(snap["players"][22]["settled_points"])
         self.assertEqual(snap["_event_payloads"][2], review_payload)
         self.assertEqual(snap["fixtures"][1]["team_h_score"], 1)
         snap["video_scope"] = {"player_ids": [11], "decision_player_ids": [11],

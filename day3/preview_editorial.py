@@ -6,6 +6,17 @@ def _instant(value):
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
+def history_label(snapshot):
+    weeks = sorted(set(snapshot["history_gameweeks"]))
+    if not weeks:
+        return "No settled gameweeks"
+    if len(weeks) == 1:
+        return f"GW{weeks[0]} actuals"
+    if len(weeks) == weeks[-1] - weeks[0] + 1:
+        return f"GW{weeks[0]}–{weeks[-1]} actuals"
+    return f"{len(weeks)} settled rounds through GW{weeks[-1]}"
+
+
 def preview_intro(snapshot, agenda, team_name, player_name):
     """Open with a timely decision and keep the existing spoken agenda cues."""
     gameweek = snapshot["next_gw"]
@@ -15,12 +26,12 @@ def preview_intro(snapshot, agenda, team_name, player_name):
         event for event in bootstrap.get("events", [])
         if deadline <= _instant(event["deadline_time"]) < deadline + timedelta(days=14)
     ]
-    hook = "Spend a transfer or roll it?"
+    hook = f"Would you spend a transfer in Gameweek {gameweek}, or bank it?"
     if len(upcoming) >= 3:
         hook += f" There are {len(upcoming)} deadlines in two weeks from Gameweek {gameweek}."
         hook += " Buy for the next deadline too."
     else:
-        hook += f" Let's make that call for Gameweek {gameweek}."
+        hook += " Start with the player you'd take out and what you could gain."
 
     completed = {int(event["id"]) for event in bootstrap.get("events", [])
                  if event.get("finished") and event.get("data_checked")}
@@ -67,8 +78,8 @@ def preview_intro(snapshot, agenda, team_name, player_name):
 
     return " ".join(filter(None, (
         hook, "Welcome back to Fantasy Premier League Vortex.", recap,
-        "We have already covered last round's form and minutes.",
-        f"Now it is decision time. On the agenda: {agenda}.", late_news,
+        "We have already covered form and minutes. That gives us a baseline.",
+        f"Now it is decision time. We'll look at {agenda}.", late_news,
     )))
 
 
@@ -104,12 +115,15 @@ def transfer_player_line(record, name, club, fixture, evidence):
         return (f"{lead} His club play {fixture} next. I'd give him another week if your bench is covered "
                 "and you have a more urgent move elsewhere.")
     if action == "SELL":
-        return (f"{lead} We project {record['xpts']:.1f} points this week. Before you sell, "
-                "compare what the replacement gives you over the next few Gameweeks.")
-    if record["has_minutes"] and record["xmins"] < 60:
+        return (f"{lead} I've got him at {record['xpts']:.1f} points this week. If he's still in your eleven, "
+                "compare the replacement over the same run and take any hit off the gain.")
+    if not record["has_minutes"]:
+        return f"{lead} I'd wait on this one. We've got a points estimate but no verified minutes projection."
+    if record["xmins"] < 60:
         return (f"{lead} He plays {fixture}, and we project {record['xmins']:.0f} minutes. "
                 "I'd want a clearer route to a start before making that transfer.")
     if record["has_horizon"]:
         return (f"{lead} He plays {fixture} next, and we project {record['next_5_xpts']:.1f} points "
-                "across the next five Gameweeks. Compare that run with the player you'd sell.")
+                "across the next five Gameweeks. Compare that run with the player you'd sell. "
+                "If the upgrade is marginal and you have bench cover, you can bank the transfer.")
     return f"{lead} He plays {fixture} next. We project {record['xpts']:.1f} points this week."
