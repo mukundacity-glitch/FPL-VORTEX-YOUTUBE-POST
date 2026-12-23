@@ -392,7 +392,7 @@ def _find_existing(youtube, channel, package):
     matches = []
     expected = package["metadata"]["title"]
     run_tag = package.get("run_tag")
-    for _ in range(10):
+    for _ in range(100):  # 5,000 uploads, same cap as Day 1
         page = youtube.playlistItems().list(
             part="contentDetails", playlistId=channel["uploads"], maxResults=50,
             pageToken=cursor, fields="nextPageToken,items(contentDetails/videoId)",
@@ -513,7 +513,27 @@ _API_REASONS = frozenset((
     "dailyLimitExceeded", "uploadLimitExceeded", "invalidTitle", "invalidTags",
     "invalidDescription", "invalidCategoryId", "invalidPart", "videoNotFound",
     "playlistNotFound", "youtubeSignupRequired", "backendError",
+    "rateLimitExceeded", "userRateLimitExceeded", "uploadRateLimitExceeded",
 ))
+
+
+# Our own static messages -> public codes. Values from the message are never echoed.
+_LOCAL_REASONS = (
+    ("Missing required GitHub secret", "missing_secret"),
+    ("missing required OAuth scope", "missing_scope"),
+    ("YOUTUBE_CHANNEL_ID has an invalid format", "bad_channel_id"),
+    ("channel mismatch", "wrong_channel"),
+    ("exactly one YouTube channel", "channel_count"),
+    ("Cannot reconcile Day 2 upload history", "no_uploads_playlist"),
+    ("safe reconciliation limit", "history_limit"),
+    ("Multiple matching Day 2 videos", "duplicate_videos"),
+    ("Retry could not reconcile", "rerun_blocked_use_run_workflow"),
+    ("without a video ID", "no_video_id"),
+    ("Could not verify the uploaded", "readback_missing"),
+    ("not in an accepted upload state", "upload_rejected_or_failed"),
+    ("expected private", "not_private"),
+    ("title does not match", "title_mismatch"),
+)
 
 
 def _safe_upload_failure(stage: str, error: Exception) -> str:
@@ -529,10 +549,29 @@ def _safe_upload_failure(stage: str, error: Exception) -> str:
             reason = None
         if isinstance(reason, str) and reason in _API_REASONS:
             message += f" [{reason}]"
+    else:
+        name = type(error).__name__
+        if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,79}", name):
+            message += f" ({name})"
+        for code in ("invalid_grant", "invalid_client", "invalid_scope", "unauthorized_client"):
+            if code in str(error):
+                message += f" [{code}]"
+                break
+        else:
+            for text, code in _LOCAL_REASONS:
+                if text in str(error):
+                    message += f" [{code}]"
+                    break
     return message
 
 
 def _summarize_upload_failure(stage: str, error: Exception) -> None:
+    public = os.environ.get("DAY2_PUBLIC_ERROR_FILE")
+    if public:
+        try:
+            Path(public).write_text(_safe_upload_failure(stage, error) + "\n", encoding="utf-8")
+        except OSError:
+            pass  # Never mask the original upload failure.
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         try:
