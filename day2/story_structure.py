@@ -150,16 +150,16 @@ class StoryCard(TakeawayCard):
         self.text(d,(WIDTH//2,352+round((1-ease(time/.65))*80)),card["headline"],142,self.white,title=True,anchor="mt",max_width=3640)
         rows=card.get("rows",[])
         if rows:
-            count=len(rows); span=1350; left=(WIDTH-count*span)//2
+            count=len(rows); span=min(1350,(WIDTH-120)//count); left=(WIDTH-count*span)//2
             for i,row in enumerate(rows):
                 center=left+i*span+span//2
                 y=590+round((1-ease((time-i*.22)/.75))*130)
                 portrait=self.asset(row["portrait"],680,650)
                 im.paste(portrait,(center-portrait.width//2,y),portrait)
                 crest=self.asset(row["crest"],160,160)
-                im.paste(crest,(center-420,y+55),crest)
+                im.paste(crest,(center-min(420,span//2-10),y+55),crest)
                 color=TEAL if row["verdict"]=="BUY" else RED if row["verdict"]=="SELL" else self.gold
-                self.text(d,(center,y+700),row["name"].upper(),105,title=True,anchor="mt",max_width=1200)
+                self.text(d,(center,y+700),row["name"].upper(),105,title=True,anchor="mt",max_width=min(1200,span-60))
                 self.text(d,(center,y+820),row["verdict"],76,color,title=True,anchor="mt")
             dy=1530
         else:

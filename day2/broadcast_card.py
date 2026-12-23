@@ -305,14 +305,26 @@ class BroadcastCard:
                               ink,title=True,anchor="rt")
             self.text(d,(x+182,y+177),f"xPTS {value_text(week.get('xpts'),1)}",46,TEAL,anchor="mt")
 
+    def _fade(self, im, bounds, time, start, paint, length=.3):
+        """Paint a panel, easing it in instead of letting it pop onto the frame."""
+        if time >= start + length:
+            paint()
+            return
+        before = im.crop(bounds)
+        paint()
+        alpha = ease((time - start) / length)
+        im.paste(Image.blend(before, im.crop(bounds), alpha), bounds[:2])
+
     def draw(self, card, time, *, chart_time=None):
         im=self.base.copy()
         self._head(im, card)
         d=ImageDraw.Draw(im)
         self._portrait(im,d,card,time)
-        self._season(d,card,time)
-        self._chart(d,card,time if chart_time is None else chart_time)
-        self._market(d,card,time)
-        self._week(d,card,time)
-        self._fixtures(d,card,time)
+        self._fade(im,(1740,318,2691,1525),time,.25,lambda: self._season(d,card,time))
+        # The chart fades on the scene clock; its bars still follow chart_time.
+        self._fade(im,(2730,318,3775,1119),time,.37,
+                   lambda: self._chart(d,card,time if chart_time is None else chart_time))
+        self._fade(im,(2730,1154,3775,1525),time,.68,lambda: self._market(d,card,time))
+        self._fade(im,(67,1567,1681,1993),time,.48,lambda: self._week(d,card,time))
+        self._fade(im,(1740,1567,3775,1993),time,.80,lambda: self._fixtures(d,card,time))
         return im

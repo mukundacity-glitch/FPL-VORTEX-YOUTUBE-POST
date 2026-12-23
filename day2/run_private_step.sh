@@ -12,10 +12,17 @@ if (( $# == 0 )); then
   exit 2
 fi
 
+# Only allowlisted, sanitized text is ever written to this file.
+export DAY2_PUBLIC_ERROR_FILE="${RUNNER_TEMP:-/tmp}/day2-public-error-${stage}.txt"
+rm -f "$DAY2_PUBLIC_ERROR_FILE"
+
 if "$@" >/dev/null 2>&1; then
   printf '[DAY 2] %s: PASS\n' "$stage"
 else
   status=$?
   printf '::error title=Day 2 %s::Failed (exit code %s). Private output withheld.\n' "$stage" "$status"
+  if [[ -s "$DAY2_PUBLIC_ERROR_FILE" ]]; then
+    printf '::error title=Day 2 %s reason::%s\n' "$stage" "$(head -n1 "$DAY2_PUBLIC_ERROR_FILE")"
+  fi
   exit "$status"
 fi
