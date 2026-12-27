@@ -75,7 +75,7 @@ def plain(s):
 
 
 def match_player(name, players):
-    want = plain(name)
+    if name.isdigit():         for p in players:             if p['id'] == int(name):                 return p         raise Bad(f'No FPL player has ID {name}.')     want = plain(name)
     for key in (lambda p: p['web_name'], lambda p: f"{p['first_name']} {p['second_name']}", lambda p: p['second_name']):
         hits = [p for p in players if plain(key(p)) == want]
         if len(hits) == 1:
