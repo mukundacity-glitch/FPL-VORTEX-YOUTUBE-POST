@@ -39,3 +39,10 @@ Read this before any "fix Day 1" style request. Update it at the end of every ta
   (FPL API stood in by hub values). Not verified: a full run or video.
 - Open: the external expert panel still has its own 8-hour limit (day2/expert_panel.py) and can
   stop a run. The Kelleher forecast error still needs a fix in MY-FPL-DATA.
+
+## Day 2 pasted-script names (26 Dec 2026, branch fix/day2-name-matching)
+- day2/script_video.py now resolves misspellings, last names and initial + last name. Between equally
+  close names it takes the player at least 1% owned and 3x the next, and prints the choice in the log.
+  Otherwise it still stops and lists IDs. No player names are hard-coded.
+- Verified: local Day 2 tests (130 run, 1 skipped) with invented ownership figures.
+- Not verified: live FPL ownership, or a full video run. Check the log's "took ..." lines.

@@ -116,11 +116,19 @@ def name_score(typed, p):
     words = plain(typed).split()
     if words and all(w in plain(full).split() for w in words):
         score = max(score, .95)
+    first, last = plain(p['first_name']), plain(p['second_name']).split()
+    if len(words) > 1 and len(words[0]) == 1 and first.startswith(words[0]) and all(w in last for w in words[1:]):
+        score = max(score, .97)  # initial and last name: 'C Palmer'
     return score
 
 
+def owned(p):
+    return float(p.get('selected_by_percent') or 0)
+
+
 def match_player(typed, players, teams):
-    """Closest spelling, preferring the typed club. Stops instead of guessing between two players."""
+    """Closest spelling, preferring the typed club. Between equally close names, takes the clearly
+    more owned player; otherwise stops instead of guessing."""
     if typed.strip().isdigit():
         for p in players:
             if p['id'] == int(typed):
@@ -134,7 +142,14 @@ def match_player(typed, players, teams):
     found = ranked([p for p in players if p['team'] == club])
     if not found or found[0][0] < .75:
         found = ranked(players)
-    if found[0][0] < .75 or (len(found) > 1 and found[0][0] - found[1][0] < .04):
+    close = sorted((r[2] for r in found if r[0] >= .75 and found[0][0] - r[0] < .04), key=owned, reverse=True)
+    # Clearly ahead: at least 1% owned and three times the next player.
+    if len(close) > 1 and owned(close[0]) >= 1 and owned(close[0]) >= 3 * owned(close[1]):
+        short = {t['id']: t['short_name'] for t in teams}
+        others = ', '.join(f"{p['web_name']}-{short[p['team']]} ({owned(p)}%)" for p in close[1:])
+        print(f'"{typed}": took {close[0]["web_name"]}-{short[close[0]["team"]]} ({owned(close[0])}% owned) over {others}.', flush=True)
+        return close[0]
+    if len(close) != 1:
         short = {t['id']: t['short_name'] for t in teams}
         near = ', '.join(f"{p['web_name']}-{short[p['team']]} (ID {p['id']})" for _, _, p in found[:4])
         raise Bad(f'Not sure who "{typed}" is. Closest: {near}. Type one of these or its ID.')
