@@ -144,7 +144,7 @@ def validate_coverage(doc, bootstrap, fixtures, gw):
         number(row["expected_minutes"],"minutes",0,90)
         app = number(row["appearance_probability"],"appearance",0,1)
         number(row["start_probability"],"start",0,1)
-        number(row["sixty_minute_probability"],"60 minutes",0,app)
+        number(row["sixty_minute_probability"],"60 minutes",0,app+1e-12)  # float rounding, as Day 1
         groups[pid,fx[0]].append(row)
     week_index = {}
     for row in tables["player_gameweek"]:
@@ -172,7 +172,7 @@ def validate_coverage(doc, bootstrap, fixtures, gw):
     return doc
 
 
-def canonical_view(raw, receipt, bootstrap, fixtures, gw, *, now=None):
+def canonical_view(raw, receipt, bootstrap, fixtures, gw, *, now=None, picked=None):
     """Validate a master-produced draft; never relabel it as a local calculation."""
     now = now or datetime.now(timezone.utc)
     if len(raw) > MAX_FORECAST_BYTES or sha256(raw).hexdigest() != receipt["forecast_sha256"]:
@@ -206,8 +206,23 @@ def canonical_view(raw, receipt, bootstrap, fixtures, gw, *, now=None):
     require_results_included(cutoff, fixtures)
     roster = {p["player_id"]: (p["player_code"],p["team_id"]) for p in doc["roster"]}
     official = {p["id"]: (p["code"],p["team"]) for p in bootstrap["elements"]}
-    if len(roster)!=len(doc["roster"]) or roster!=official:
+    if len(roster)!=len(doc["roster"]):
         raise ValueError("Canonical master roster changed")
+    if roster!=official:
+        if picked is None:
+            raise ValueError("Canonical master roster changed")
+        # Pasted-script video: only the picked players must be unchanged. Everyone else
+        # who differs is left out, never estimated.
+        same = {pid for pid in roster if official.get(pid)==roster[pid]}
+        lost = sorted(set(picked)-same)
+        if lost:
+            names = {p["id"]: p.get("web_name", p["id"]) for p in bootstrap["elements"]}
+            raise ValueError("No current forecast for "+", ".join(str(names.get(i,i)) for i in lost))
+        print("Player list changed since the forecast; left out",len(set(roster)|set(official))-len(same),
+              "players, none of them picked.",flush=True)
+        bootstrap = {**bootstrap,"elements":[p for p in bootstrap["elements"] if p["id"] in same]}
+        tables = {name:(rows if name=="team_fixture" else [r for r in rows if int(r["player_id"]) in same])
+                  for name,rows in tables.items()}
     # These are presentation aliases only; numerical values remain untouched.
     view = dict(schema="day2-canonical-master-v1", season=m["season"],
                 start_gameweek=gw,through_gameweek=38,cutoff=m["calculated_at"],
