@@ -1,6 +1,7 @@
 """One-box script (names + 9 tagged sections) to narrated video. Data: official FPL + verified MY-FPL-DATA."""
 import argparse, asyncio, base64, gzip, html, json, os, re, subprocess, sys, unicodedata
 from concurrent.futures import ThreadPoolExecutor
+from difflib import SequenceMatcher
 from pathlib import Path
 
 GROUPS = {3: 'BUY', 5: 'SELL', 7: 'HOLD'}
@@ -23,6 +24,8 @@ def parse(text):
     if [int(m[1]) for m in heads] != list(range(1, 10)):
         raise Bad('Script needs sections ## 1. to ## 9. once each, in order.')
     top, names = text[:heads[0].start()], {}
+    # Add a missing comma: 'Rudoni-Coventry Tavernier-Bournemouth'.
+    top = re.sub(r'([-_][A-Za-z]+\.?)\s+(?=[^,\s:]+[-_])', r'\1, ', top)
     parts = re.split(r'(BUY|SELL|HOLD)\s*:', top)
     for key, value in zip(parts[1::2], parts[2::2]):
         names[key] = [n.strip() for n in value.split(',') if n.strip()]
@@ -70,20 +73,90 @@ def fill(said, values):
 
 
 def plain(s):
+    s = s.translate(str.maketrans({'ø': 'o', 'Ø': 'O', 'ł': 'l', 'đ': 'd', 'æ': 'ae', 'ß': 'ss', 'ı': 'i'}))
     s = unicodedata.normalize('NFKD', s).encode('ascii', 'ignore').decode().lower()
     return ' '.join(re.sub(r'[^a-z0-9]+', ' ', s).split())
 
 
-def match_player(name, players):
-    if name.isdigit():         for p in players:             if p['id'] == int(name):                 return p         raise Bad(f'No FPL player has ID {name}.')     want = plain(name)
-    for key in (lambda p: p['web_name'], lambda p: f"{p['first_name']} {p['second_name']}", lambda p: p['second_name']):
-        hits = [p for p in players if plain(key(p)) == want]
-        if len(hits) == 1:
-            return hits[0]
-        if hits:
-            break
-    near = [p['web_name'] for p in players if want and want in plain(f"{p['first_name']} {p['second_name']} {p['web_name']}")]
-    raise Bad(f'Name "{name}" is not a unique match. Use the FPL app name. Close: {", ".join(near[:6]) or "none"}')
+def squash(s):
+    return plain(s).replace(' ', '')
+
+
+def alike(a, b):
+    return SequenceMatcher(None, a, b).ratio()
+
+
+NICKNAMES = {'manu': 'Man Utd', 'manunited': 'Man Utd', 'manchesterunited': 'Man Utd', 'mancity': 'Man City',
+             'manchestercity': 'Man City', 'tottenham': 'Spurs', 'villa': 'Aston Villa', 'forest': "Nott'm Forest",
+             'nottingham': "Nott'm Forest"}
+
+
+def split_club(typed, teams):
+    """'RogersCjelsea' or 'Isak-Liverpool' -> (player text, club id or None)."""
+    clubs = {squash(t[k]): t['id'] for t in teams for k in ('name', 'short_name')}
+    by_name = {squash(t['name']): t['id'] for t in teams}
+    clubs.update({nick: by_name[squash(n)] for nick, n in NICKNAMES.items() if squash(n) in by_name})
+    text, best = squash(typed), None
+    for i in range(3, len(text) - 2):
+        tail = text[i:]
+        for alias, club in clubs.items():
+            score = alike(tail, alias)
+            if score >= (.8 if len(tail) > 3 else 1) and (not best or (score, len(tail)) > best[:2]):
+                best = (score, len(tail), club)
+    if not best:
+        return typed, None
+    letters = [i for i, c in enumerate(typed) if squash(c)]
+    return typed[:letters[-best[1]]].strip(' -_.,'), best[2]
+
+
+def name_score(typed, p):
+    want = squash(typed)
+    full = f"{p['first_name']} {p['second_name']}"
+    score = max(alike(want, squash(x)) for x in (p['web_name'], full, p['second_name']) if squash(x))
+    words = plain(typed).split()
+    if words and all(w in plain(full).split() for w in words):
+        score = max(score, .95)
+    return score
+
+
+def match_player(typed, players, teams):
+    """Closest spelling, preferring the typed club. Stops instead of guessing between two players."""
+    if typed.strip().isdigit():
+        for p in players:
+            if p['id'] == int(typed):
+                return p
+        raise Bad(f'No FPL player has ID {typed}.')
+    name, club = split_club(typed, teams)
+
+    def ranked(pool):
+        return sorted(((name_score(name, p), p['id'], p) for p in pool), key=lambda r: (-r[0], r[1]))
+
+    found = ranked([p for p in players if p['team'] == club])
+    if not found or found[0][0] < .75:
+        found = ranked(players)
+    if found[0][0] < .75 or (len(found) > 1 and found[0][0] - found[1][0] < .04):
+        short = {t['id']: t['short_name'] for t in teams}
+        near = ', '.join(f"{p['web_name']}-{short[p['team']]} (ID {p['id']})" for _, _, p in found[:4])
+        raise Bad(f'Not sure who "{typed}" is. Closest: {near}. Type one of these or its ID.')
+    return found[0][2]
+
+
+def match_all(names, players, teams):
+    """Match every name before failing, so one run shows all problems."""
+    short = {t['id']: t['short_name'] for t in teams}
+    picked, problems = {}, []
+    for key, typed_names in names.items():
+        picked[key] = []
+        for typed in typed_names:
+            try:
+                p = match_player(typed, players, teams)
+                picked[key].append(p)
+                print(f"{key}: {typed} -> {p['web_name']} ({short[p['team']]})", flush=True)
+            except Bad as exc:
+                problems.append(f'{key}: {exc}')
+    if problems:
+        raise Bad('\n'.join(problems))
+    return picked
 
 
 def player_values(p, row, history, rank):
@@ -209,7 +282,7 @@ def load_data(names, master, design, work):
     event = next((e for e in bootstrap['events'] if e['is_next']), None)
     if not event:
         raise Bad('No upcoming Gameweek in the FPL data.')
-    picked = {k: [match_player(n, bootstrap['elements']) for n in v] for k, v in names.items()}
+    picked = match_all(names, bootstrap['elements'], bootstrap['teams'])
     ids = [p['id'] for g in picked.values() for p in g]
     if len(ids) != len(set(ids)):
         raise Bad('The same player appears twice in BUY/SELL/HOLD.')
