@@ -28,9 +28,11 @@ def draw_master_card(row, *, profile, portrait, crest, logo, opponent_crests,
                      name_font, body_font, club_color, club_abbreviation, elapsed,
                      observed=None, bar_start=5., bar_duration=6.,
                      heatmap_start=11., heatmap_duration=6., comparison_price=None,
-                     fill_portrait=False, text_scale=1.):
+                     fill_portrait=False, text_scale=1., xpts_decimals=2):
     if not isfinite(text_scale) or not 1 <= text_scale <= 1.2:
         raise ValueError('Invalid player-card text scale')
+    if type(xpts_decimals) is not int or xpts_decimals not in (1, 2):
+        raise ValueError('Invalid expected-points precision')
     weeks = row['weeks']
     if not 1 <= len(weeks) <= 6 or len({w['gw'] for w in weeks}) != len(weeks):
         raise ValueError('Invalid verified horizon')
@@ -99,7 +101,7 @@ def draw_master_card(row, *, profile, portrait, crest, logo, opponent_crests,
     metric3 = ('Saves / 90', observed.get('saves_per90')) if position == 'GK' else (
         ('DEFCON / 90', observed.get('defensive_contribution_per90')) if position == 'DEF'
         else ('xG / 90',observed.get('expected_goals_per90')))
-    metrics = [('xPts / GW',row['avg_xpts'],2),
+    metrics = [('xPts / GW',row['avg_xpts'],xpts_decimals),
                (f'{len(weeks)}-GW xMins',row['total_xmins'],0),
                (metric3[0],metric3[1],2),
                ('Mins / appearance',observed.get('average_minutes'),0)]

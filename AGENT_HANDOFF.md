@@ -50,6 +50,16 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-27 (UTC), Codex, codex/day2-timing-refinements: both reviewers verified
+  the final hero-precision opt-in with no findings. Focused precision/presentation/
+  motion regressions and two shared hero tests pass; source values/fonts/defaults
+  unchanged. Full-clock preview proof remains valid. PR #282 is the release record;
+  next await all final-head checks, merge and remove branch. No production run.
+- 2026-12-27 (UTC), Codex, codex/day2-timing-refinements: final precision audit
+  found the hero average xPts still used two decimals. Added a script-only
+  xpts_decimals=1 opt-in; the shared default remains two. Regression checks the
+  actual drawn strings and preserves source value/default rendering. Next: focused
+  verification, final PR checks and merge. Owner still must wait for ready signal.
 - 2026-12-27 (UTC), Codex, codex/day2-timing-refinements: PR #282 is the release
   record. Full-clock 263.2-second preview is encoded and fully decoded: social
   at120/240s, separate thumb/bell at150s, subscribe at240s, one chapter sweep at

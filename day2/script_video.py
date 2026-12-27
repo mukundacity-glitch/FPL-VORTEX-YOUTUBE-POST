@@ -465,7 +465,7 @@ def render(display, sections, data, design, root, work, profile):
                             name_font=files[0], body_font=files[1], club_color=club_colour(data['clubs'][row['team_id']]),
                             club_abbreviation=data['clubs'][row['team_id']], elapsed=(i + 1) / fps + max(0, 4 - seconds),
                             observed=observed(p, data['history'][p['id']]), bar_start=1., bar_duration=1.5,
-                            heatmap_start=2., heatmap_duration=1.5, fill_portrait=True, text_scale=1.08)
+                            heatmap_start=2., heatmap_duration=1.5, fill_portrait=True, text_scale=1.08, xpts_decimals=1)
                         frames.append(Path(f'{stem}-{i:04d}.png'))
                         brand_card(image, root, f"{scene['key']} / {player_name(p)}", data['gw'], files[0]).save(frames[-1])
                 else:

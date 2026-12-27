@@ -1,5 +1,5 @@
 ## Day 2 timing refinements (27 Dec 2026, implementation verified)
-- xPts bar labels now have exactly one decimal; full-precision canonical values
+- xPts bar labels and script hero average now have exactly one decimal; full-precision canonical values
   and bar geometry remain unchanged. Existing player layouts and fonts retained.
 - A single right-to-left logo sweep marks major chapter changes only. The nine
   script sections coalesce into intro, buys, sells, holds and closing, with four
