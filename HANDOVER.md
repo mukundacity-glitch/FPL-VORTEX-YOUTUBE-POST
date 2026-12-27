@@ -1,6 +1,35 @@
+## Day 2 owner presentation refinements (27 Dec 2026, in progress)
+- Enlarged hero portrait within original structure; bigger card fonts; explanation
+  crest beside the portrait, name and five-week FDR/xPts beneath. Current owner 1.png.
+- Latest request supersedes continuous footer: four brief social-brand appearances
+  across sections, and a 150-second thumbs-up/click-to-subscribe reminder in reserved
+  lower-right lanes. Base slides/cards now keep that area clear.
+- Script-only logo welcome replaces old opening.mp4, with approved Ryan welcome
+  followed immediately by supplied hook. Two-second animated logo bridges use an
+  original Sound football instrumental; reminders use a quiet Sound click/whoosh.
+- Shared assembly defaults, automatic route, workflows and schedules untouched.
+  No production run/upload: owner will run. Focused media tests pass; complete
+  native preview, broader tests, dual review and PR/CI/merge are pending.
+
 # FPL VORTEX handover
 
 Read this before any "fix Day 1" style request. Update it at the end of every task.
+
+## Day 2 portrait sizing correction (27 Dec 2026)
+- Owner reviewed the delivered 17.9-minute Private video and wants the existing
+  hero layout retained, only its left portrait larger, and a prominent right-side
+  portrait/crest/name/five-week FDR/xPts panel throughout player explanations.
+- Actual uploaded forecast frame at 2:08 confirms the previous right panel exists
+  but the portrait is too small. Hero root cause: Pillow thumbnail never upscales
+  a 500px photograph into its 1230x1150 slot.
+- Script-only `fill_portrait=True` fits visible portrait bounds into that same slot.
+  The shared default remains False; pixel regression confirms every element outside
+  the photo slot is unchanged. Explanation panels now use 600x780 safe space with
+  larger portraits, explicit double-week fitting and left-column captions.
+- Local verification: 143 Day 2 tests, 2 existing hero renderer regressions, 15 real
+  player 4K stills, 98 Chromium layouts and a silent native 4K, 30fps, 120-frame
+  animated hero preview. Portrait remains enlarged through the original animation.
+  PR/merge still pending. Owner will perform the production run; do not dispatch.
 
 ## Day 2 script presentation and narration (27 Dec 2026)
 - Branch codex/day2-broadcast-narration: script route restores original 1.png / 2.png
@@ -25,7 +54,11 @@ Read this before any "fix Day 1" style request. Update it at the end of every ta
   feature branch deleted. Initial final run 52068467324 was stopped before upload after finding that
   the shared periodic CTA banner would cover footer handles. A script-only follow-up
   preserves the closing CTA and moves the duplicate banner beyond the programme.
-  Replacement final production and Private YouTube readback are pending.
+  Footer follow-up #279 merged after all checks; feature branch deleted.
+  Replacement final/4K run 52069857089 completed successfully: 99/99 scenes,
+  17.9-minute decoded programme, uploaded and verified Private by YouTube API at
+  09:54:53 UTC. Channel, title and run identity match. Fixture narration: 38.87s.
+  User will run subsequent scripts manually; no additional run started.
 
 ## Owner's rules
 - Follow AGENT_HANDOFF.md on every task.

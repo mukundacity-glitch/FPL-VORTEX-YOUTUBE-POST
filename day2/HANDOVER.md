@@ -20,8 +20,12 @@
 - Initial final/4K run 52068467324 passed live fixture audio at 38.87s, then was
   stopped before upload: the shared periodic subscribe banner would cover footer
   handles. A script-only follow-up moves that duplicate overlay beyond the programme;
-  the closing CTA and other routes keep their existing behaviour. Replacement final
-  rendering and Private/channel/title/run-identity API readback are pending.
+  the closing CTA and other routes keep their existing behaviour. Follow-up #279 merged after all checks; feature branch deleted. Replacement final/4K
+  run 52069857089 completed successfully: 99/99 scenes; final/4K 17.9-minute video
+  assembled and fully decoded; YouTube Private/channel/title/run-identity readback
+  passed at 09:54:53 UTC. User will run future scripts manually; no extra run started.
+  Follow-up CI passed 142 Day 2 tests, 9 editorial tests, required real delivery
+  integrations, 56 Chromium layouts, asset recovery, security scans and CodeQL.
 - For a future manual script run, populate `paste` and choose `render_profile=final`.
   Blank `paste` selects the existing automatic notebook, and script mode defaults
   to draft. Triggers, schedules, secrets, channel destination and Ryan voice unchanged.
@@ -64,3 +68,21 @@
 - Phase two: added editorial question, exact upcoming deadline, section transitions, four position takeaways when present, and a same-position CTA/decision payoff. An actual buy must satisfy the evidence gate, and a comparison never claims a watch player is a buy. Advisory price differences use list prices; the four-point-hit rule is displayed only globally or on relevant comparisons. The existing renderer receives only additional content scenes and the existing voice; original player card layout, output format, workflow, schedule, shared mixer and upload path remain unchanged. Original release contract continues to validate all 30 distinct player cards and their actual audio. Supplemental scene receipts and measured relative timing are persisted in the existing internal editorial sources record.
 - Phase-two safe QA: 116 passed, one browser-dependent skip, 35 subtests passed; native 4K supplemental frame inspection and an isolated four-scene synthetic-audio FFmpeg encode passed at 3840x2160 / 30fps (420 frames, 14 seconds, zero cadence discontinuities and zero join drift). This was not production or a real new Ryan/YouTube upload.
 - The owner will manually run Day 2 on main after safe merges and branch cleanup. Do not dispatch, rerun, cancel or publish a production run from this task. No title/description template, schedule, voice or external repository changes.
+
+## Owner reference and branding refinements (27 Dec 2026)
+
+The pasted-script route retains the original hero structure with an enlarged left
+portrait. Explanation slides keep a large right portrait, side crest, name and
+five-week coloured FDR/xPts. Reference-inspired evidence boards show only existing
+verified FPL/canonical observations, with actual Ryan word cues for highlights.
+The position label is horizontal at the top; only the main HTML title is slightly
+smaller. Current owner logo1.png replaces the prior logo.
+
+A short animated-logo/Ryan welcome replaces opening.mp4, followed by the supplied
+hook. Original two-second football music stings accompany logo transitions. Four
+brief social reminders use the footer-right lane; like/click-subscribe cues recur
+every150seconds in the lane immediately above it. Short sections are handled
+automatically. Base slides no longer display a continuous social footer.
+
+No schedule, workflow, automatic route, narrator transport or Private upload
+contract changed. Owner will run manually; this task does not dispatch or upload.

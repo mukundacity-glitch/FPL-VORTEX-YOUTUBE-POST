@@ -9,8 +9,8 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from day2.script_narration import fixture_commentary, fixture_ranking, player_name, polish, spoken
-from day2.script_presentation import branding, page, player_panel, brand_card
-from day2.script_video import slide, plan, upload, script_popup_interval
+from day2.script_presentation import branding, page, player_panel, brand_card, footer_artwork
+from day2.script_video import slide, plan, upload
 
 
 def schedule(pid, team, rating, *, blank=False, double=False):
@@ -88,15 +88,47 @@ class NarrationTests(unittest.TestCase):
 
 
 class PanelTests(unittest.TestCase):
-    def test_shared_periodic_cta_cannot_cover_script_social_footer(self):
-        from video_studio.media_packager import popup_starts
-        for clips in ([20.], [180.,220.], [120.] * 9):
-            opening, popup, transition = 12.4, 6.42, .5
-            body = sum(clips) + max(0,len(clips)-1) * transition
-            interval = script_popup_interval(clips,opening,popup,transition)
-            self.assertEqual(popup_starts(opening,body,popup,interval),[])
-        # The shared/default programme still retains its original two-minute CTA.
-        self.assertTrue(popup_starts(12.4,400.,6.42))
+    def test_footer_uses_current_repository_logo_without_touching_source_assets(self):
+        from PIL import Image
+        with TemporaryDirectory() as temp:
+            root=Path(temp)
+            Image.new('RGBA',(1728,576),'#12dbef').save(root/'1.png')
+            Image.new('RGBA',(2152,195),'#151729').save(root/'3.png')
+            before=(root/'3.png').read_bytes()
+            footer=footer_artwork(root)
+            self.assertEqual(footer.getpixel((200,100)),(18,219,239,255))
+            self.assertEqual(footer.getpixel((200,175)),(21,23,41,255))
+            self.assertEqual((root/'3.png').read_bytes(),before)
+
+    def test_larger_hero_portrait_preserves_everything_outside_photo_slot(self):
+        from PIL import Image, ImageDraw, ImageChops
+        from video_studio.master_player_card import draw_master_card
+        root=Path(__file__).resolve().parents[1]
+        with TemporaryDirectory() as temp:
+            temp=Path(temp); portrait=temp/'portrait.png';crest=temp/'crest.png'
+            im=Image.new('RGBA',(500,500)); ImageDraw.Draw(im).rectangle((210,280,290,480),fill='#ef19d1');im.save(portrait)
+            Image.new('RGBA',(100,100),'#f5e000').save(crest)
+            row=schedule(1,1,2.5)
+            for w in row['weeks']:
+                for f in w['fixtures']:f['opponent_club_code']=101
+            row.update(name='Example Player',price=6.4,avg_xpts=4.75,total_xmins=524,total_xpts=28.5)
+            kw=dict(profile='final',portrait=portrait,crest=crest,logo=crest,opponent_crests={101:crest},
+                    name_font=root/'day3/assets/fonts/BarlowCondensed-Bold.ttf',body_font=root/'day2/assets/Inter.ttf',
+                    club_color='#315a96',club_abbreviation='ABC',elapsed=20)
+            before=draw_master_card(row,**kw)
+            after=draw_master_card(row,fill_portrait=True,**kw)
+            difference=ImageChops.difference(before,after).getbbox()
+            self.assertIsNotNone(difference)
+            self.assertTrue(105 <= difference[0] < difference[2] <= 1335)
+            self.assertTrue(190 <= difference[1] < difference[3] <= 1340)
+            # The actual visible subject grows to fill the tall slot, rather than
+            # merely expanding an empty/transparent image element.
+            for image, minimum in ((before,150),(after,1000)):
+                mask=image.crop((105,190,1335,1340)).point(lambda x: x)
+                pixels=mask.load();ys=[]
+                for y in range(mask.height):
+                    if any(pixels[x,y]==(239,25,209) for x in range(mask.width)):ys.append(y)
+                self.assertGreater(max(ys)-min(ys),minimum)
 
     def test_double_and_blank_keep_each_fixture_xpts_below_colour_and_identity_is_checked(self):
         from PIL import Image
@@ -121,14 +153,14 @@ class PanelTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'identity mismatch'):
                 player_panel(p, row, a)
 
-    def test_all_html_pages_use_original_logo_league_and_full_footer(self):
+    def test_all_html_pages_keep_header_and_reserve_empty_footer_lane(self):
         root = Path(__file__).resolve().parents[1]
         brand = branding(root)
         text = page('Test analysis', '<div>Evidence</div>', 'Caption', ['', ''], brand, 20)
-        for key in ('logo', 'league', 'footer'):
+        for key in ('logo', 'league'):
             self.assertIn(brand[key], text)
-        self.assertIn('t.me/FPLVortexDailyBot', text)
-        self.assertIn('@FPLVORTEXM', text)
+        self.assertNotIn(brand['footer'], text)
+        self.assertIn('footer-safe-area', text)
         from PIL import Image
         with Image.open(io.BytesIO(base64.b64decode(brand['footer'].split(',')[1]))) as footer:
             self.assertGreater(footer.width / footer.height, 8)  # Near-transparent padding cannot shrink the handles.

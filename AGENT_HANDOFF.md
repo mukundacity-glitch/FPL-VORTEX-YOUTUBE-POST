@@ -11,6 +11,28 @@
    production workflows, schedules or uploads without the owner's approval.
 
 ## Planned
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: inspected owner
+  69.7-second reference recording. Adapt large comparison panels, fixture charts
+  and spoken-row highlighting to existing verified values and staged official
+  imagery. Preserve approved hero/right-player structure and nine-section script;
+  use measured Ryan word cues rather than invented timings or reference numbers.
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: owner now requests an
+  animated current-logo welcome replacing opening.mp4, then immediate existing hook;
+  original football transition stings; social branding only as four footer-right
+  popups; a thumbs-up/click-to-subscribe cue every 150 seconds above that footer.
+  Reserve safe lanes below all player/caption content, preserve Ryan and data,
+  keep shared packaging and all workflow triggers unchanged. No production run.
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: owner accepts enlarged
+  hero and adds: smaller footer, newest repository 1.png, explanation crest beside
+  the portrait (not above), and larger player-card text. Fetched/inspected new logo
+  from owner commit 2f0307a; preserve that file. Next: apply focused layout changes,
+  regenerate previews and verify before merge. No production run/upload.
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: owner reviewed uploaded
+  video and requires original hero-card structure retained, a larger left portrait,
+  and a clearly visible right portrait/crest/name/five-GW FDR/xPts through every
+  explanation. Uploaded forecast frame confirms existing panel is present but too
+  small; inspect image bounds and strengthen native-size preview/integration checks.
+  No new production run/upload: owner will run manually. Preserve schedules and voice.
 - 2026-12-27 (UTC), Codex, branch codex/day2-broadcast-narration: owner authorised
   Day 2 fixture commentary, original branding, persistent player panels, natural names,
   repetition cleanup, PR/merge/branch cleanup and final Private upload. Latest successful
@@ -21,6 +43,85 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: final reviewer verified
+  signed-axis and cue-specificity fixes independently; five board tests pass, no
+  further findings in fixes. Native local preview5/5scenes rendered with actual
+  Ryan/ownerlogo and highlights; final packaging/decoding ongoing. PR280
+  security/CodeQL/asset checks pass; editorial browser integration last pending.
+  No production workflow or upload dispatched. Next: all-green merge/cleanup.
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: ce9528b pushed; draft
+  PR280 opened. All155Day2 tests pass plus98layouts/2hero/9editorial. GitHub
+  dependency/secret scans already green; CodeQL/editorial/asset checks running.
+  Production jobs skipped as expected. Local final-render preview2/5scenes done.
+  Next: inspect encoded highlight/audio preview and complete realCI before merge.
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: final focused22 tests,
+  98 browser layouts,2 shared hero and9 editorial checks pass. All105 real-player
+  boards rendered at4K; signed-axis and cue-disambiguation review fixes covered.
+  Actual final-route spoken preview is rendering locally; no upload. Next: commit,
+  push, inspect realCI, merge and remove branches; owner runs final mode.
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: 153 Day 2 tests,
+  98 synthetic/double/blank layouts and 105 actual-player 4K explanation boards
+  pass. Dual review found signed negative bars and generic next-gameweek cue
+  ambiguity; added a signed zero axis and metric-specific cues. Owner confirmed
+  reference format, own logo, horizontal position label at top; only title font
+  reduced slightly (52 to48), body typography retained. Next: final focused/full
+  checks, real spoken preview, push/CI/merge. Production remains owner-run.
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: 20 focused board/motion/
+  presentation tests pass, including real variable frame holds/audio. Strengthened
+  layout gate caught the four-row no-history fallback exceeding its left panel;
+  compacted that fallback. Real 15-player forecast stills now include episode-peer
+  comparisons. Reviews found a short-section reminder edge case and old logo
+  fragment; both fixed, with click transient measured/aligned at 2.1 seconds.
+  Next: all-tag native stills/spoken preview, full suite and renewed review.
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: reference-inspired
+  evidence boards now use large metrics, actual recent-match points bars, next-six
+  FDR/xPts fixture charts and selected-episode peer comparisons. All values remain
+  sourced from existing canonical rows/FPL. Captured Ryan word cues drive highlights
+  and variable frame holds throughout speech. Prior 148 tests/98 layouts passed
+  before these board additions; now verifying new boards and spoken timing.
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: 20 focused tests pass,
+  including real FFmpeg alpha overlays, click/entry audio, length preservation,
+  replacement welcome, and assembly without old opening/popup assets. Fixed
+  FFmpeg duration syntax during local validation. Footer patch now stays inside
+  the neon rails; persistent footer removed. Next: actual Ryan/4K preview, full
+  regressions, dual Thermos review and GitHub checks. Owner still runs production.
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: implemented script-only
+  animated idents and transparent reminder lanes; removed persistent footer from
+  base slides/cards. Original Sound WAVs saved with private continuation files.
+  New assembly reuses shared primitives without changing shared defaults or
+  requiring old opening/popup clips. Next: timeline, alpha/audio and native previews.
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: integrated owner's new
+  1.png from main, reduced footer from 148px to 96px, placed explanation crest in
+  a separate side lane, increased card typography (opt-in 1.08 text scale plus
+  more card area), and reused current logo in footer brand slot. Source assets
+  remain intact. Next: final still inspection, regressions, review and PR checks.
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: 143 Day 2 tests and 2
+  existing hero renderer regressions pass. Expanded browser suite: 98 layouts,
+  including ordinary/double/blank weeks. Actual 15-player stills pass and the
+  main hero was rendered through all 120 frames of its original chart animation
+  with the enlarged left portrait. Both Thermos reviews found no material issue.
+  Next: push PR/CI/merge/branch cleanup; owner performs the next production run.
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: 10 focused tests pass,
+  including native 4K pixel comparison proving only the hero photo slot changes.
+  All 56 Chromium layouts pass with explicit portrait size/position, crest above,
+  name and five-week strip below, footer clearance and left-only captions. Next:
+  inspect real-player previews/encoded sample, broad regressions and review/PR.
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: inspected actual Private
+  upload at 2:08: right portrait panel exists but is undersized. Hero root cause:
+  PIL thumbnail never upscales 500px portraits into its 1230x1150 slot. Added an
+  opt-in fit of visible portrait bounds only; hero coordinates and other routes
+  unchanged. Enlarged explanation panel/portrait and kept caption in left column.
+  Next: native-pixel hero regression and encoded Buy/Hold/Sell preview verification.
+- 2026-12-27 (UTC), Codex, codex/day2-delivery-receipt: delivery COMPLETE.
+  Final/4K run 52069857089 succeeded; 99/99 scenes rendered, 17.9-minute media
+  assembled/decoded, and YouTube Private/channel/title/run identity verified at
+  09:54:53 UTC. Fixture narration 38.87s. User will run future scripts manually;
+  no additional run started. Both implementation PRs #278/#279 merged and branches
+  deleted. Next: merge this documentation receipt; no runtime changes.
+- 2026-12-27 (UTC), Codex, codex/day2-delivery-receipt: footer follow-up #279
+  merged as d5ee689dcda1c44e4d339c982af734f078d61c10 after all checks passed.
+  Feature branch removed locally/remotely. Replacement final/4K workflow run
+  52069857089 dispatched on main; rendering and Private readback still pending.
 - 2026-12-27 (UTC), Codex, codex/day2-footer-visibility: focused 12 tests,
   actionlint and diff check pass; both Thermos follow-up reviews report no findings.
   Initial run 52068467324 confirmed cancelled before assembly/upload. Next: push

@@ -35,17 +35,37 @@ def main():
         browser = pw.chromium.launch()
         for scale in (1,2):
             tab = browser.new_page(viewport=dict(width=1920,height=1080),device_scale_factor=scale)
-            for key in ('BUY','SELL','HOLD'):
-                for tag in tags:
-                    title, content = slide(tag, '', ctx, key, values, row)
-                    tab.set_content(page(title,content,'Forecast estimates for layout testing only.',fonts,brand,20,panel))
-                    tab.evaluate('document.fonts.ready')
-                    tab.evaluate('Promise.all(Array.from(document.images,i=>i.decode()))')
-                    check_layout(tab)
-                    tab.evaluate('document.getAnimations().forEach(a=>{a.pause();a.currentTime=2000})')
-                    assert tab.locator('.portrait').is_visible() and tab.locator('.crest').is_visible()
-                    assert tab.locator('.week').count()==5
-                    checks += 1
+            for fixture_row in (schedule(1,1,4.5), row):
+                panel=player_panel(p,fixture_row,assets)
+                for key in ('BUY','SELL','HOLD'):
+                    for tag in tags:
+                        title, content = slide(tag, '', ctx, key, values, fixture_row)
+                        tab.set_content(page(title,content,'Forecast estimates for layout testing only.',fonts,brand,20,panel))
+                        tab.evaluate('document.fonts.ready')
+                        tab.evaluate('Promise.all(Array.from(document.images,i=>i.decode()))')
+                        try:
+                            check_layout(tab)
+                        except ValueError as exc:
+                            raise ValueError(f"{tag}/{key}/scale{scale}: {exc}") from exc
+                        tab.evaluate('document.getAnimations().forEach(a=>{a.pause();a.currentTime=2000})')
+                        assert tab.locator('.portrait').is_visible() and tab.locator('.crest').is_visible()
+                        assert tab.locator('.week').count()==5
+                        geometry=tab.evaluate('''() => {
+                            const r=s=>document.querySelector(s).getBoundingClientRect().toJSON();
+                            return {portrait:r('.portrait'),panel:r('.player-panel'),crest:r('.crest'),
+                                    name:r('h2'),weeks:r('.five-weeks'),footer:r('.footer-safe-area'),caption:r('.caption')};
+                        }''')
+                        self_right=geometry['panel']
+                        assert self_right['x']>=1200 and self_right['bottom']<=geometry['footer']['y']
+                        assert geometry['portrait']['height']==(270 if fixture_row is row else 330)
+                        assert geometry['crest']['x']>=geometry['portrait']['right']
+                        assert geometry['crest']['y']>=geometry['portrait']['y']
+                        assert geometry['crest']['bottom']<=geometry['portrait']['bottom']
+                        assert geometry['portrait']['bottom']<=geometry['name']['y']+2
+                        assert geometry['name']['bottom']<=geometry['weeks']['y']
+                        assert geometry['caption']['right']<=self_right['x']
+                        assert geometry['footer']['height']==96
+                        checks += 1
             for tag in ('fdr_targets','fdr_avoids','board','deadline','agenda','section','subscribe'):
                 title,content=slide(tag,'',ctx,None,None,None)
                 tab.set_content(page(title,content,'Fixture schedules: five-week attacking difficulty.',fonts,brand,20))
@@ -55,7 +75,7 @@ def main():
                 checks += 1
             tab.close()
         browser.close()
-    print(f'{checks} script-route Chromium layouts passed: Buy/Sell/Hold, draft/final, doubles, blanks, original rails.')
+    print(f'{checks} script-route Chromium layouts passed: Buy/Sell/Hold, draft/final, ordinary/double/blank weeks, original rails.')
 
 
 if __name__ == '__main__':
