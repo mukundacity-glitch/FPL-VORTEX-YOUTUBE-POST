@@ -11,6 +11,13 @@
    production workflows, schedules or uploads without the owner's approval.
 
 ## Planned
+- 2026-12-27 (UTC), Codex, codex/day2-script-headings: investigate production
+  run52180846674. It stopped in parse() before data/render/upload, rejecting the
+  nine section markers. Workflow input says ##1..##9 without required dots, while
+  parser requires dots. Accept documented punctuation-free headings and retain
+  strict nine-section/order/version/tag validation. Actual pasted text is not in
+  GitHub logs/UI; requested it from owner for exact reproduction. No rerun/upload
+  authorized by this investigation; owner previously chose manual production.
 - 2026-12-27 (UTC), Codex, codex/day2-timing-refinements: owner reviewed preview.
   Fix xPts labels to one decimal; right-to-left logo sweep only between major
   chapters (not title/player sub-sections); social footer every 120s; separate
@@ -50,6 +57,18 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-27 (UTC), Codex, codex/day2-script-headings: both Thermos reviews
+  report no material findings; confirmed compatibility of documented bare headings
+  and preservation of strict ordered sections/versions/tags. Full suite completed;
+  exact user paste is still pending and cannot be recovered from GitHub API/UI.
+  Next: release this independent contract fix through CI; validate owner's actual
+  input before advising another production run. No production action taken.
+- 2026-12-27 (UTC), Codex, codex/day2-script-headings: six reader regressions
+  pass, including dotted/bare/parenthesised headings and mixed punctuation. Missing,
+  duplicate, out-of-order and two-digit markers remain rejected. Added safe detected
+  section numbers to the error. No render/upload began in the failed run. Actual
+  paste is still needed to establish this run's exact formatting mismatch.
+  Next: full suite, dual review and PR; do not rerun production blindly.
 - 2026-12-27 (UTC), Codex, codex/day2-timing-refinements: both reviewers verified
   the final hero-precision opt-in with no findings. Focused precision/presentation/
   motion regressions and two shared hero tests pass; source values/fonts/defaults

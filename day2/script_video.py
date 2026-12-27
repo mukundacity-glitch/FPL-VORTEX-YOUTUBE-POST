@@ -25,9 +25,12 @@ class Bad(Exception):
 def parse(text):
     """GitHub's input box removes newlines, so split on markers only."""
     text = text.replace('```', ' ')
-    heads = list(re.finditer(r'##\s*([1-9])\.', text))
-    if [int(m[1]) for m in heads] != list(range(1, 10)):
-        raise Bad('Script needs sections ## 1. to ## 9. once each, in order.')
+    heads = list(re.finditer(r'##\s*([1-9])(?!\d)[.)]?', text))
+    numbers = [int(m[1]) for m in heads]
+    if numbers != list(range(1, 10)):
+        found = ', '.join(map(str, numbers)) or 'none'
+        raise Bad('Script needs headings ## 1 through ## 9 once each, in order; punctuation after the number is optional. '
+                  f'Found: {found}. Nothing rendered or uploaded.')
     top, names = text[:heads[0].start()], {}
     # Add a missing comma: 'Rudoni-Coventry Tavernier-Bournemouth'.
     top = re.sub(r'([-_][A-Za-z]+\.?)\s+(?=[^,\s:]+[-_])', r'\1, ', top)

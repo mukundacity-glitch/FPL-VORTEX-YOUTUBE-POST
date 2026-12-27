@@ -28,6 +28,26 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(len(sections[2]['blocks']), 2)
         self.assertTrue(sections[2]['blocks'][0][-1]['doubt'])
 
+    def test_documented_unpunctuated_and_parenthesised_headings_keep_same_content(self):
+        import re
+        expected = parse(sample())
+        for punctuation in ('', ')'):
+            text = re.sub(r'(## \d)\.', lambda m: m[1] + punctuation, sample())
+            self.assertEqual(parse(text), expected)
+
+    def test_mixed_heading_punctuation_is_allowed_without_changing_script(self):
+        text = sample().replace('## 2.', '## 2').replace('## 5.', '## 5)')
+        self.assertEqual(parse(text), parse(sample()))
+
+    def test_missing_duplicate_out_of_order_and_two_digit_headings_still_fail(self):
+        variants = (sample().replace('## 3.', '## 10.'),
+                    sample().replace('## 3.', '## 2.'),
+                    sample().replace('## 2.', '## 0.').replace('## 3.', '## 2.').replace('## 0.', '## 3.'),
+                    sample() + '## 9. [show subscribe] Duplicate.', 'BUY: A SELL: B HOLD: C')
+        for text in variants:
+            with self.subTest(text=text[:80]), self.assertRaisesRegex(Bad, 'Found:'):
+                parse(text)
+
     def test_missing_version_and_unknown_blank(self):
         with self.assertRaises(Bad):
             parse(sample().replace('BUY: A, B', 'BUY: A, B, G'))

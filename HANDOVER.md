@@ -1,3 +1,17 @@
+## Day 2 script input failure (27 Dec 2026)
+- Production run52180846674 failed in parse() before data loading, speech,
+  graphics or upload. Log: nine section headings were not recognised in order.
+- Confirmed contract mismatch: workflow input describes ##1 through ##9 without
+  mandatory punctuation, but the reader required a full stop after each number.
+  Reader now accepts bare/dotted/parenthesised numbers while retaining all nine
+  ordered sections, player versions and allowed tags. Errors show detected
+  heading numbers only; no submitted narration is written to public diagnostics.
+- Exact failed paste is not exposed by GitHub run logs, API or UI. Owner has been
+  asked to supply it; this contract correction is not an exact reproduction of
+  that unavailable input. Do not promise a rerun is valid until its text is checked.
+- Six reader regressions and both reviews pass. No workflow, rendering, data,
+  schedule or publishing changes. Owner controls production; no rerun dispatched.
+
 ## Day 2 timing refinements (27 Dec 2026, implementation verified)
 - xPts bar labels and script hero average now have exactly one decimal; full-precision canonical values
   and bar geometry remain unchanged. Existing player layouts and fonts retained.

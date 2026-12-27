@@ -129,7 +129,9 @@ Open [Day 2 in Actions](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE
 select `main`, then choose the route before pressing **Run workflow**:
 
 - **Pasted script:** fill `paste` with your BUY/SELL/HOLD names and all nine tagged
-  sections. Select `render_profile: final` for 3840×2160 at 30fps; `draft` is the
+  sections. Section headings accept `## 1` or `## 1.` through `## 9` or `## 9.`;
+  all nine must appear once, in order. Select `render_profile: final` for 3840×2160
+  at 30fps; `draft` is the
   default 854×480 check at 10fps. This route uses the restored broadcast branding,
   persistent five-week player panels and measured fixture commentary.
 - **Automatic Day 2:** leave `paste` empty. This preserves the existing automatic
