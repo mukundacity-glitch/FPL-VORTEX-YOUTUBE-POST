@@ -68,3 +68,21 @@
 - Phase two: added editorial question, exact upcoming deadline, section transitions, four position takeaways when present, and a same-position CTA/decision payoff. An actual buy must satisfy the evidence gate, and a comparison never claims a watch player is a buy. Advisory price differences use list prices; the four-point-hit rule is displayed only globally or on relevant comparisons. The existing renderer receives only additional content scenes and the existing voice; original player card layout, output format, workflow, schedule, shared mixer and upload path remain unchanged. Original release contract continues to validate all 30 distinct player cards and their actual audio. Supplemental scene receipts and measured relative timing are persisted in the existing internal editorial sources record.
 - Phase-two safe QA: 116 passed, one browser-dependent skip, 35 subtests passed; native 4K supplemental frame inspection and an isolated four-scene synthetic-audio FFmpeg encode passed at 3840x2160 / 30fps (420 frames, 14 seconds, zero cadence discontinuities and zero join drift). This was not production or a real new Ryan/YouTube upload.
 - The owner will manually run Day 2 on main after safe merges and branch cleanup. Do not dispatch, rerun, cancel or publish a production run from this task. No title/description template, schedule, voice or external repository changes.
+
+## Owner reference and branding refinements (27 Dec 2026)
+
+The pasted-script route retains the original hero structure with an enlarged left
+portrait. Explanation slides keep a large right portrait, side crest, name and
+five-week coloured FDR/xPts. Reference-inspired evidence boards show only existing
+verified FPL/canonical observations, with actual Ryan word cues for highlights.
+The position label is horizontal at the top; only the main HTML title is slightly
+smaller. Current owner logo1.png replaces the prior logo.
+
+A short animated-logo/Ryan welcome replaces opening.mp4, followed by the supplied
+hook. Original two-second football music stings accompany logo transitions. Four
+brief social reminders use the footer-right lane; like/click-subscribe cues recur
+every150seconds in the lane immediately above it. Short sections are handled
+automatically. Base slides no longer display a continuous social footer.
+
+No schedule, workflow, automatic route, narrator transport or Private upload
+contract changed. Owner will run manually; this task does not dispatch or upload.

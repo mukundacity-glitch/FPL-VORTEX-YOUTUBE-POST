@@ -1,3 +1,16 @@
+## Day 2 owner presentation refinements (27 Dec 2026, in progress)
+- Enlarged hero portrait within original structure; bigger card fonts; explanation
+  crest beside the portrait, name and five-week FDR/xPts beneath. Current owner 1.png.
+- Latest request supersedes continuous footer: four brief social-brand appearances
+  across sections, and a 150-second thumbs-up/click-to-subscribe reminder in reserved
+  lower-right lanes. Base slides/cards now keep that area clear.
+- Script-only logo welcome replaces old opening.mp4, with approved Ryan welcome
+  followed immediately by supplied hook. Two-second animated logo bridges use an
+  original Sound football instrumental; reminders use a quiet Sound click/whoosh.
+- Shared assembly defaults, automatic route, workflows and schedules untouched.
+  No production run/upload: owner will run. Focused media tests pass; complete
+  native preview, broader tests, dual review and PR/CI/merge are pending.
+
 # FPL VORTEX handover
 
 Read this before any "fix Day 1" style request. Update it at the end of every task.

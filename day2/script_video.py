@@ -208,13 +208,14 @@ def observed(p, history):
             'average_minutes': sum(mins) / len(mins) if mins else None}
 
 
-def table(heads, rows):
+def table(heads, rows, *, cues=None):
     """rows: list of rows of (text, background or None)."""
     head = ''.join(f'<th>{html.escape(h)}</th>' for h in heads)
     body = ''
     for i, row in enumerate(rows):
         cells = ''.join(f'<td style="{f"background:{bg};color:" + ("#fff" if bg == "#da265c" else "#000") if bg else ""}">{html.escape(str(t))}</td>' for t, bg in row)
-        body += f'<tr style="animation-delay:{.15 + i * .05:.2f}s">{cells}</tr>'
+        attrs = f' data-focus="row{i}" data-cue="{html.escape(cues[i], quote=True)}"' if cues else ''
+        body += f'<tr{attrs} style="animation-delay:{.15 + i * .05:.2f}s">{cells}</tr>'
     return f'<table class="{"dense" if len(rows) > 10 else ""}"><tr>{head}</tr>{body}</table>'
 
 
@@ -239,7 +240,7 @@ def slide(tag, say, ctx, key, v, row):
                               fx[0]['fill'] if len(fx) == 1 else None))
             cells.extend([(f"{club['score']:.1f}", None), (club['reason'], None)])
             rows.append(cells)
-        content = table(['Rank / club'] + [f'GW{w["gw"]}' for w in selected[0]['weeks']] + ['Score', 'Why'], rows)
+        content = table(['Rank / club'] + [f'GW{w["gw"]}' for w in selected[0]['weeks']] + ['Score', 'Why'], rows, cues=[club['name'] for club in selected])
         content = content.replace('<table class="">', '<table class="fdr-table">')
         content += '<div class="fdr-guide">Attacking FDR · five-week mean · lower = easier · blank week = 5 · schedule targets, not player guarantees</div>'
         return ('Top five schedules to target' if tag == 'fdr_targets' else 'Three schedules to avoid buying into'), content
@@ -249,22 +250,23 @@ def slide(tag, say, ctx, key, v, row):
         n = ctx['names']
         rows = [[(n[k][i] if i < len(n[k]) else '', None) for k in ('BUY', 'SELL', 'HOLD')] for i in range(max(map(len, n.values())))]
         return 'Buy · Sell · Hold', table(['BUY', 'SELL', 'HOLD'], rows)
+    from day2.script_boards import metrics, recent_chart, fixture_chart, forecast_board
     if tag == 'stats':
-        return name, tiles([('total points', v['total_points']), ('owned by', f"{v['ownership']}%"), ('price', f"£{v['price']}m")])
+        return name, metrics('Season snapshot', [
+            ('points', 'Total FPL points', v['total_points'], 'total points|points tally|points so far|points'),
+            ('ownership', 'Selected by', f"{v['ownership']}%", 'owned|ownership|selected'),
+            ('price', 'Current price', f"£{v['price']}m", 'price|costs|million|pounds')])
     if tag == 'chart':
-        return f'{name} · recent form', tiles([('form, last 3 GWs', v['form']), ('starts, last 5', v['last5_starts']),
-                                               ('goals + assists, last 5', v['last5_ga']), ('expected G+A, last 5', v['last5_xgi'])])
+        return f'{name} · recent form', recent_chart(row, ctx, v)
     if tag == 'xgdc':
-        return f'{name} · xG & DefCon', tiles([('expected goals', v['xg']), ('expected assists', v['xa']), ('DefCon / 90', v['defcon90'])])
+        return f'{name} · xG & DefCon', metrics('Season underlying numbers', [
+            ('xg', 'Expected goals', v['xg'], 'expected goals|xg'),
+            ('xa', 'Expected assists', v['xa'], 'expected assists|xa'),
+            ('defcon', 'Defensive contributions / 90', v['defcon90'], 'defensive contribution|defensive contributions|defcon')])
     if tag in ('fixtures', 'xpts'):
-        cells = []
-        for w in row['weeks'][:6]:
-            for f in w['fixtures'] or [None]:
-                cells.append([(f"GW{w['gw']}", None), (f"{f['opponent']} ({f['venue']})" if f else 'Blank', None),
-                              (f['fdr_text'] if f else '-', f['fill'] if f else None), (f"{f['xpts'] if f else 0:.1f}", None)])
-        return f"{name} · {'next 6 xPts' if tag == 'xpts' else 'fixtures'}", table(['Gameweek', 'Opponent', 'FDR', 'xPts'], cells)
+        return f"{name} · {'next 6 xPts' if tag == 'xpts' else 'fixtures'}", fixture_chart(row, ctx, name)
     if tag == 'forecast':
-        return f'{name} · forecast', tiles([('minutes, next GW', v['next_mins']), ('xPts, next GW', v['next_xpts']), ('xPts, next 5', v['next5_xpts'])])
+        return f'{name} · forecast', forecast_board(row, ctx, key, v)
     if tag == 'verdict':
         return name or 'Verdict', f'<div class="big">{ {"BUY": "Buy", "SELL": "Sell", "HOLD": "Hold"}.get(key, "Verdict") }<br>{html.escape(name)}</div>'
     titles = {'deadline': (f"Gameweek {ctx['gw']}", f"Deadline<br>{ctx['deadline']}"), 'agenda': ('Today', '5 Buys<br>5 Sells<br>5 Holds'),
@@ -277,11 +279,14 @@ def slide(tag, say, ctx, key, v, row):
     return title, f'<div class="big">{big}</div>'
 
 
-def encode(frames, audio, out, fps, w, h, seconds):
+def encode(frames, audio, out, fps, w, h, seconds, *, frame_times=None):
     """frames: paths for the animation; the last one is held."""
     listing = out.with_suffix('.txt')
-    hold = max(1 / fps, seconds - (len(frames) - 1) / fps)
-    rows = [f"file '{f.name}'\nduration {1 / fps if i < len(frames) - 1 else hold:.6f}" for i, f in enumerate(frames)]
+    times = frame_times if frame_times is not None else [i / fps for i in range(len(frames))]
+    if len(times) != len(frames) or not times or times[0] != 0 or times[-1] >= seconds or any(b <= a for a,b in zip(times,times[1:])):
+        raise ValueError('Invalid narration frame clock')
+    edges = [*times, seconds]
+    rows = [f"file '{f.name}'\nduration {edges[i+1]-edges[i]:.8f}" for i, f in enumerate(frames)]
     listing.write_text('\n'.join(rows) + f"\nfile '{frames[-1].name}'\n")
     subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'concat', '-safe', '1', '-i', str(listing), '-i', str(audio),
                     '-vf', f'fps={fps},scale={w}:{h},setsar=1,format=yuv420p', '-af', 'aresample=48000,apad', '-t', f'{seconds:.6f}',
@@ -391,7 +396,9 @@ def render(display, sections, data, design, root, work, profile):
     from playwright.sync_api import sync_playwright
     from video_studio.episode_video import speech
     from video_studio.master_player_card import draw_master_card
-    from video_studio.media_packager import assemble, concatenate, probe, duration, TRANSITION_SECONDS
+    from video_studio.media_packager import concatenate, probe, duration
+    from day2.script_motion import WELCOME, logo_ident
+    from day2.script_packager import assemble_script
     from video_studio.narration_settings import narration_contract
     from video_studio.production_preflight import approved_font, checked_asset
     from video_studio.render_contract import render_profile
@@ -402,6 +409,10 @@ def render(display, sections, data, design, root, work, profile):
     voice = {'voice': lock['voice'], **lock['profiles']['standard']}
     files = [approved_font(design, 'barlowcondensed/BarlowCondensed-Bold.ttf'), approved_font(design, 'barlow/Barlow-SemiBold.ttf')]
     fonts = [base64.b64encode(f.read_bytes()).decode() for f in files]
+    welcome_audio = work / 'welcome.mp3'
+    asyncio.run(speech(WELCOME, voice, welcome_audio))
+    opening_ident = logo_ident(root, work, 'welcome', w, h, fps, narration=welcome_audio)
+    transition_ident = logo_ident(root, work, 'bridge', w, h, fps)
     brand = branding(root)
     panels = {p['id']: player_panel(p, data['rows'][p['id']], data['assets'])
               for group in data['picked'].values() for p in group}
@@ -421,10 +432,10 @@ def render(display, sections, data, design, root, work, profile):
                 for i, (scene, say) in enumerate(zip(fdr_scenes, lines)):
                     scene['say'] = say
                     audio = work / f'fixture-{i}.mp3'
-                    voices.submit(asyncio.run, speech(say, voice, audio)).result()
-                    fdr_audio[scene['tag']] = audio
+                    cues = voices.submit(asyncio.run, speech(say, voice, audio)).result()
+                    fdr_audio[scene['tag']] = (audio, cues)
                 # Include the last encoded frame, not only the fractional audio duration.
-                fdr_seconds = sum(ceil((duration(probe(p)) + .3) * fps) / fps for p in fdr_audio.values())
+                fdr_seconds = sum(ceil((duration(probe(p)) + .3) * fps) / fps for p, _ in fdr_audio.values())
                 if fdr_seconds <= 40:
                     break
             else:
@@ -436,11 +447,12 @@ def render(display, sections, data, design, root, work, profile):
                 stem = work / f'line-{done:03d}'
                 audio = stem.with_suffix('.mp3')
                 if scene['tag'] in fdr_audio:
-                    audio = fdr_audio[scene['tag']]
+                    audio, word_cues = fdr_audio[scene['tag']]
                 else:
-                    voices.submit(asyncio.run, speech(scene['say'], voice, audio)).result()
+                    word_cues = voices.submit(asyncio.run, speech(scene['say'], voice, audio)).result()
                 seconds = duration(probe(audio)) + .3
                 frames = []
+                frame_times = None
                 if scene['tag'] == 'card':
                     row, p = scene['row'], scene['p']
                     row = {**row, 'name': player_name(p)}
@@ -452,7 +464,7 @@ def render(display, sections, data, design, root, work, profile):
                             name_font=files[0], body_font=files[1], club_color=club_colour(data['clubs'][row['team_id']]),
                             club_abbreviation=data['clubs'][row['team_id']], elapsed=(i + 1) / fps + max(0, 4 - seconds),
                             observed=observed(p, data['history'][p['id']]), bar_start=1., bar_duration=1.5,
-                            heatmap_start=2., heatmap_duration=1.5, fill_portrait=True)
+                            heatmap_start=2., heatmap_duration=1.5, fill_portrait=True, text_scale=1.08)
                         frames.append(Path(f'{stem}-{i:04d}.png'))
                         brand_card(image, root, f"{scene['key']} / {player_name(p)}", data['gw'], files[0]).save(frames[-1])
                 else:
@@ -466,12 +478,16 @@ def render(display, sections, data, design, root, work, profile):
                     tab.evaluate('document.fonts.ready')
                     tab.evaluate('Promise.all(Array.from(document.images, i => i.decode()))')
                     check_layout(tab)
-                    for i in range(int(min(2, seconds) * fps)):
-                        tab.evaluate('t=>document.getAnimations().forEach(a=>{a.pause();a.currentTime=t})', 1000 * (i + 1) / fps)
+                    from day2.script_boards import narration_focus, frame_clock, apply_focus
+                    events = narration_focus(content, word_cues)
+                    frame_times = frame_clock(seconds, fps, events)
+                    for i, elapsed in enumerate(frame_times):
+                        tab.evaluate('t=>document.getAnimations().forEach(a=>{a.pause();a.currentTime=t})', 1000 * elapsed)
+                        apply_focus(tab, events, elapsed)
                         frames.append(Path(f'{stem}-{i:04d}.png'))
                         tab.screenshot(path=str(frames[-1]))
                 part = stem.with_suffix('.mp4')
-                encode(frames, audio, part, fps, w, h, seconds)
+                encode(frames, audio, part, fps, w, h, seconds, frame_times=frame_times)
                 parts.append(part)
                 done += 1
                 print(f'Scene {done}/{total} done', flush=True)
@@ -480,20 +496,10 @@ def render(display, sections, data, design, root, work, profile):
             clips.append(clip)
         browser.close()
     result = work / 'video.mp4'
-    # The closing subscribe scene already carries the CTA. The shared periodic
-    # banner sits on the footer; keep it beyond this script programme so original
-    # social artwork stays readable throughout. Other routes keep their mixer.
-    opening = duration(probe(root / 'opening.mp4'))
-    popup = duration(probe(root / 'popup.mp4'))
-    interval = script_popup_interval([duration(probe(p)) for p in clips], opening, popup, TRANSITION_SECONDS)
-    report = assemble(root, clips, result, w=w, h=h, fps=fps, interval=interval)
+    report = assemble_script(root, clips, result, opening=opening_ident, transition=transition_ident,
+                             font=files[0], w=w, h=h, fps=fps)
     print(f"Video ready: {report['duration_seconds'] / 60:.1f} minutes", flush=True)
     return result
-
-
-def script_popup_interval(clip_durations, opening, popup, transition):
-    """Schedule the shared duplicate banner after the entire narrated programme."""
-    return opening + sum(clip_durations) + len(clip_durations) * transition + popup
 
 
 def upload(path, gw):

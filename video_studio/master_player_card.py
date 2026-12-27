@@ -28,7 +28,9 @@ def draw_master_card(row, *, profile, portrait, crest, logo, opponent_crests,
                      name_font, body_font, club_color, club_abbreviation, elapsed,
                      observed=None, bar_start=5., bar_duration=6.,
                      heatmap_start=11., heatmap_duration=6., comparison_price=None,
-                     fill_portrait=False):
+                     fill_portrait=False, text_scale=1.):
+    if not isfinite(text_scale) or not 1 <= text_scale <= 1.2:
+        raise ValueError('Invalid player-card text scale')
     weeks = row['weeks']
     if not 1 <= len(weeks) <= 6 or len({w['gw'] for w in weeks}) != len(weeks):
         raise ValueError('Invalid verified horizon')
@@ -58,6 +60,7 @@ def draw_master_card(row, *, profile, portrait, crest, logo, opponent_crests,
         d.rounded_rectangle((X(b[0]), Y(b[1]), X(b[2]), Y(b[3])), radius=max(0,Y(radius)), fill=fill)
     def text(x, y, value, size, color=WHITE, bold=False, anchor='lt', limit=None):
         value = str(value)
+        size *= text_scale
         while True:
             font = ImageFont.truetype(str(name_font if bold else body_font), max(1,Y(size)))
             if not limit or d.textlength(value,font=font) <= X(limit):
