@@ -46,3 +46,11 @@ Read this before any "fix Day 1" style request. Update it at the end of every ta
   Otherwise it still stops and lists IDs. No player names are hard-coded.
 - Verified: local Day 2 tests (130 run, 1 skipped) with invented ownership figures.
 - Not verified: live FPL ownership, or a full video run. Check the log's "took ..." lines.
+
+## Day 2 pasted-script forecast gate (26 Dec 2026, branch fix/day2-script-roster)
+- day2/script_video.py now uses day2.master.canonical_view (any age once finished matches are in,
+  not Day 1's 12-hour limit). A player-list change stops it only if it touches a picked player;
+  changed players are left out. Automatic Day 2 stays strict.
+- day2/master.py: 60-minute probability check now allows float rounding (1e-12), as Day 1 does.
+- Verified: 131 Day 2 tests (1 skipped); offline rehearsal with the real saved forecast to a finished
+  480p file. FPL API lists, voice, browser slides and images were stand-ins; no upload.

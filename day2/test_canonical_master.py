@@ -72,6 +72,18 @@ class CanonicalMasterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "roster changed"):
             self.view()
 
+    def test_picked_players_only_need_to_be_unchanged(self):
+        def view(picked):
+            return master.canonical_view(self.raw, self.receipt, self.boot, self.fixtures, 37,
+                                         now=self.now, picked=picked)
+        first, second = (p["id"] for p in self.boot["elements"][:2])
+        self.boot["elements"][0]["team"] = 2
+        kept = {r["player_id"] for r in view([second])["tables"]["player_gameweek"]}
+        self.assertNotIn(first, kept)
+        self.assertIn(second, kept)
+        with self.assertRaisesRegex(ValueError, "No current forecast for"):
+            view([first])
+
     def test_espn_recovery_remains_exact_endpoint_only(self):
         from day2.model.fdr.live import espn_unavailable
         prefix = "Feed unavailable: site.api.espn.com/apis/site/v2/sports/soccer/eng.1/"

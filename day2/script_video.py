@@ -292,7 +292,8 @@ def load_data(names, master, design, work):
     from video_studio.canonical_bindings import bind_model
     from video_studio.episode_inputs import fetch
     from video_studio.official_assets import stage_assets
-    from vortex.day1_master_xpts import canonical_view, verify_master_checkout
+    from day2.master import canonical_view
+    from vortex.day1_master_xpts import verify_master_checkout
     bootstrap, fixtures = fetch('bootstrap-static/'), fetch('fixtures/')
     event = next((e for e in bootstrap['events'] if e['is_next']), None)
     if not event:
@@ -306,10 +307,12 @@ def load_data(names, master, design, work):
     with gzip.open(master / 'current-predictions.json.gz', 'rb') as f:
         raw = f.read()
     try:
-        view = canonical_view(raw, receipt, bootstrap, fixtures, event['id'])
+        view = canonical_view(raw, receipt, bootstrap, fixtures, event['id'], picked=ids)
     except ValueError as exc:
         raise Bad(f'Forecast not usable ({exc}). Run the MY-FPL-DATA forecast, then retry.') from None
-    bound = bind_model({'target_gameweek': event['id'], 'scene_routes': []}, bootstrap, fixtures, view, receipt)['next6_xpts']
+    forecast = {r['player_id'] for r in view['tables']['player_gameweek']}
+    covered = {**bootstrap, 'elements': [p for p in bootstrap['elements'] if p['id'] in forecast]}
+    bound = bind_model({'target_gameweek': event['id'], 'scene_routes': []}, covered, fixtures, view, receipt)['next6_xpts']
     rows = {r['player_id']: r for r in bound['rows'] + bound['unranked_rows']}
     clubs = {t['short_name']: t['name'] for t in bootstrap['teams']}
     for row in rows.values():

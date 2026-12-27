@@ -15,6 +15,9 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-27 (UTC), Claude, branch fix/day2-script-roster: pasted-script video should stop on a
+  player-list change only if it touches a picked player, and follow the Day 2 any-age rule. Done, 131 tests run (1 skipped), offline render rehearsal ok.
+  Next: pull request, checks, owner approves merge.
 - 2026-12-27 (UTC), Claude, branch fix/day2-name-matching: owner asked the pasted-script name reader
   to resolve misspellings, last names and initials itself (day2/script_video.py). Code and tests done; 130 Day 2 tests run, 1 skipped.
   Next: pull request, checks, owner approves merge.
