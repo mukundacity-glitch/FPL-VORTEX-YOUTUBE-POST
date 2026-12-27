@@ -31,8 +31,19 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(content.count('2.4 xPts'),6)  # Two fixtures plus four ordinary weeks.
         self.assertIn('BLANK',content)
         self.assertIn('4.8',content)
-        self.assertIn('0</strong>',content)
+        self.assertIn('0.0</strong>',content)
         self.assertNotIn('nan',content)
+
+    def test_expected_points_labels_use_exactly_one_decimal_without_changing_model_data(self):
+        import copy,re
+        row=schedule(1,1,2.5)
+        values=[4.123456789,3.9999999,0.,-1.23456789,5.,7.654321]
+        for week,value in zip(row['weeks'],values):week['xpts']=value
+        original=copy.deepcopy(row)
+        content=fixture_chart(row,{},'Example Player')
+        labels=re.findall(r'class="chart-value">([^<]+)',content)
+        self.assertEqual(labels,['4.1','4.0','0.0','-1.2','5.0','7.7'])
+        self.assertEqual(row,original)
 
     def test_negative_points_have_signed_bars_and_valid_positive_css_heights(self):
         from day2.script_boards import point_bar

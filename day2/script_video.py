@@ -9,6 +9,7 @@ from day2.script_narration import fixture_ranking, fixture_commentary, player_na
 from day2.script_presentation import page, branding, player_panel, brand_card, check_layout
 
 GROUPS = {3: 'BUY', 5: 'SELL', 7: 'HOLD'}
+CHAPTERS = {1:'intro',2:'buy',3:'buy',4:'sell',5:'sell',6:'hold',7:'hold',8:'closing',9:'closing'}
 TAGS = {'deadline', 'agenda', 'fdr', 'section', 'card', 'stats', 'chart', 'fixtures', 'xgdc',
         'xpts', 'forecast', 'verdict', 'board', 'subscribe'}
 PLAYER_KEYS = {'rank', 'name', 'position', 'price', 'total_points', 'ownership', 'form', 'last5_starts',
@@ -497,7 +498,8 @@ def render(display, sections, data, design, root, work, profile):
         browser.close()
     result = work / 'video.mp4'
     report = assemble_script(root, clips, result, opening=opening_ident, transition=transition_ident,
-                             font=files[0], w=w, h=h, fps=fps)
+                             font=files[0], w=w, h=h, fps=fps,
+                             chapters=[CHAPTERS[s['number']] for s in sections])
     print(f"Video ready: {report['duration_seconds'] / 60:.1f} minutes", flush=True)
     return result
 

@@ -11,6 +11,13 @@
    production workflows, schedules or uploads without the owner's approval.
 
 ## Planned
+- 2026-12-27 (UTC), Codex, codex/day2-timing-refinements: owner reviewed preview.
+  Fix xPts labels to one decimal; right-to-left logo sweep only between major
+  chapters (not title/player sub-sections); social footer every 120s; separate
+  thumbs-up/bell reminder every 150s and mouse-click subscribe every 240s.
+  Replace final ident with logo and THANK YOU FOR WATCHING beneath. Preserve all
+  player layouts/fonts, measured narration, workflows and manual/private upload.
+  Generate only requested new SFX with Sound. Owner runs production; no dispatch.
 - 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: inspected owner
   69.7-second reference recording. Adapt large comparison panels, fixture charts
   and spoken-row highlighting to existing verified values and staged official
@@ -43,6 +50,33 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-27 (UTC), Codex, codex/day2-timing-refinements: all 157 Day 2 tests and
+  98 Chromium layouts pass. Both reviews have no material source findings. Real
+  FFmpeg coverage confirms separate icon/subscribe/silent-footer lanes, chapter
+  coalescing, exact decimal labels and no early cues in short programmes. Native
+  sweep/outro and a full-clock real-clock timing proof are rendering. Next: inspect
+  encoded proof, push PR, require green CI, merge and clean branch. Owner runs.
+- 2026-12-27 (UTC), Codex, codex/day2-timing-refinements: focused real FFmpeg
+  test covers separate engagement/subscribe/social clips and chapter-aware assembly.
+  Updated README and both handovers to supersede early/four-appearance rules.
+  Full suite and98layouts running; next produce a real-clock timing proof and
+  native 4Kdecimal/sweep/outro previews, then final CI/merge and branch cleanup.
+- 2026-12-27 (UTC), Codex, codex/day2-timing-refinements: both Thermos reviews
+  report no material source findings; independent checks confirm four major chapter
+  bridges and separate120/150/240-second clocks. Updated stale motion tests to current
+  kinds/timings and added decimal/clock/collision regressions and SFX provenance.
+  Next: complete real FFmpeg tests, real-interval preview and full regressions.
+- 2026-12-27 (UTC), Codex, codex/day2-timing-refinements: chapter labels now
+  coalesce title/player sections; only real chapter changes get a 1.2s right-to-left
+  logo pass. Footer follows120s, engagement150s, subscribe every 240 seconds from actual opening
+  clock, with no forced early appearances. Separate sound actions align to measured
+  transient peaks. Full-page owner-logo/thank-you outro replaces prior ending.
+  Next: updated timeline/media/decimal tests and real interval preview proof.
+- 2026-12-27 (UTC), Codex, codex/day2-timing-refinements: confirmed decimal root
+  cause is general-format xPts bar labels; label rounding now presentation-only.
+  New Sound thumb/bell effects saved with matching private continuations. Stitch
+  still requires authentication, so actual renderer/layout checks are used.
+  Next: replace chapter/reminder timing and animations, then encoded validation.
 - 2026-12-27 (UTC), Codex, codex/day2-presentation-receipt: presentation
   delivery COMPLETE. PR #280 merged as 384e04b after every GitHub check passed.
   Feature and earlier delivery-receipt branches removed locally/remotely. Local

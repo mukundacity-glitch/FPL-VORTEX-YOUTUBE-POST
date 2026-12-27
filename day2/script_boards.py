@@ -28,12 +28,13 @@ def crest(ctx, club_code):
     return f'<img class="fixture-crest" src="{image_uri(checked_asset(record))}" alt="">' if record else ''
 
 
-def point_bar(value, values):
+def point_bar(value, values, *, decimals=None):
     high=max(0.,max(values));low=min(0.,min(values));span=max(1.,high-low)
     baseline=-low/span*100
     height=abs(value)/span*100
     bottom=baseline if value>=0 else baseline-height
-    return (f'<div class="bar-track"><strong class="chart-value">{value:g}</strong><div class="plot-area">'
+    label = f'{value:.1f}' if decimals == 1 else f'{value:g}'
+    return (f'<div class="bar-track"><strong class="chart-value">{label}</strong><div class="plot-area">'
         f'<div class="zero-line" style="bottom:{baseline:.2f}%"></div>'
         f'<div class="forecast-bar{" negative" if value<0 else ""}" style="height:{height:.2f}%;bottom:{bottom:.2f}%"></div></div></div>')
 
@@ -51,7 +52,7 @@ def fixture_chart(row, ctx, name):
         if not fx:games='<div class="chart-fixture chart-blank"><b>BLANK</b><span>No fixture · 0.0 xPts</span></div>'
         aliases='|'.join([f'gameweek {week["gw"]}',f'GW{week["gw"]}']+[f.get('name',f['opponent']) for f in fx])
         columns.append(f'<div class="forecast-column" {focus("gw"+str(week["gw"]),aliases)}>'
-            f'<label>GW{week["gw"]}</label>{point_bar(week["xpts"],points)}{games}</div>')
+            f'<label>GW{week["gw"]}</label>{point_bar(week["xpts"],points,decimals=1)}{games}</div>')
     return (f'<div class="evidence-board"><div class="evidence-title">{esc(name)} · next six gameweeks</div>'
         f'<div class="fixture-chart">{"".join(columns)}</div><div class="evidence-note">Expected points are estimates · H home / A away · lower FDR = easier</div></div>')
 
@@ -83,8 +84,8 @@ def recent_chart(row, ctx, values):
 
 def forecast_board(row, ctx, key, values):
     items=[('next_mins','Minutes · next gameweek',values['next_mins'],'minutes'),
-           ('next_xpts','xPts · next gameweek',values['next_xpts'],'expected points|projected points|point projection|point estimate|points next gameweek|points for the next'),
-           ('next5_xpts','xPts · next five gameweeks',values['next5_xpts'],'next five|five gameweeks|five weeks')]
+           ('next_xpts','xPts · next gameweek',f"{float(values['next_xpts']):.1f}",'expected points|projected points|point projection|point estimate|points next gameweek|points for the next'),
+           ('next5_xpts','xPts · next five gameweeks',f"{float(values['next5_xpts']):.1f}",'next five|five gameweeks|five weeks')]
     head=metrics('Forecast · estimates',items,note='Canonical forecast · no guarantee of returns')
     peers=ctx.get('picked',{}).get(key,[])
     if not peers:return head
