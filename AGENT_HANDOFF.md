@@ -43,6 +43,16 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-27 (UTC), Codex, codex/day2-presentation-receipt: presentation
+  delivery COMPLETE. PR #280 merged as 384e04b after every GitHub check passed.
+  Feature and earlier delivery-receipt branches removed locally/remotely. Local
+  final renderer produced and decoded a 70.57-second 4K/30fps preview with actual
+  Ryan, current owner logo, signed charts, spoken highlights, four footer reminders
+  and original football stings. All 155 Day 2 tests, 98 browser layouts, 105 real
+  player 4K boards, two shared hero and nine editorial checks pass. Review fixes
+  independently verified. Owner can run main with the pasted script and
+  render_profile=final. No production run/upload dispatched. This final receipt
+  changes documentation only; no open implementation work.
 - 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: final reviewer verified
   signed-axis and cue-specificity fixes independently; five board tests pass, no
   further findings in fixes. Native local preview5/5scenes rendered with actual
