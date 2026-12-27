@@ -140,7 +140,7 @@ def validate_coverage(doc, bootstrap, fixtures, gw):
         number(row["expected_minutes"],"minutes",0,90)
         app = number(row["appearance_probability"],"appearance",0,1)
         number(row["start_probability"],"start",0,1)
-        number(row["sixty_minute_probability"],"60 minutes",0,app)
+        number(row["sixty_minute_probability"],"60 minutes",0,app+1e-12)
         groups[pid,fx[0]].append(row)
     week_index = {}
     for row in tables["player_gameweek"]:
