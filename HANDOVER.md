@@ -1,15 +1,25 @@
 ## Day 2 owner presentation refinements (27 Dec 2026, delivered)
-- Enlarged hero portrait within original structure; bigger card fonts; explanation
-  crest beside the portrait, name and five-week FDR/xPts beneath. Current owner 1.png.
-- Latest request supersedes continuous footer: four brief social-brand appearances
-  across sections, and a 150-second thumbs-up/click-to-subscribe reminder in reserved
-  lower-right lanes. Base slides/cards now keep that area clear.
-- Script-only logo welcome replaces old opening.mp4, with approved Ryan welcome
-  followed immediately by supplied hook. Two-second animated logo bridges use an
-  original Sound football instrumental; reminders use a quiet Sound click/whoosh.
-- Shared assembly defaults, automatic route, workflows and schedules untouched.
-  No production run/upload: owner will run. Focused media tests pass; complete
-  native preview, broader tests, dual review and PR/CI/merge are pending.
+- Enlarged hero portrait within the approved structure, with bigger card fonts.
+  Explanation slides keep a large right portrait, side crest, name and five-week
+  coloured FDR/xPts strip. The current owner logo is repository 1.png.
+- Reference-inspired evidence boards use existing verified data. Actual Ryan word
+  timings drive stat and club highlights. Position labels stay horizontal at the
+  top; the main HTML title is slightly smaller, with other content sizes retained.
+- Social branding appears briefly in four sections. A thumbs-up/click-subscribe
+  reminder appears every 150 seconds in a separate reserved lower-right lane.
+  Both disappear after their short animation; the continuous footer is removed.
+- An animated current-logo welcome replaces opening.mp4, followed by the supplied
+  hook. Two-second logo transitions use an original Sound football instrumental;
+  reminders use a quiet Sound click/whoosh. The original outro is retained.
+- PR #280 merged as 384e04b after all GitHub checks passed. Feature and earlier
+  delivery-receipt branches are removed locally/remotely. Verified locally:
+  155 Day 2 tests, 98 browser layouts, 105 real-player 4K explanation boards,
+  two shared hero regressions and nine editorial tests. A 70.57-second 4K/30fps
+  preview with actual Ryan was rendered and fully decoded; review fixes passed.
+- Ready on main with the pasted script and render_profile=final. The owner runs
+  production manually. No production run or upload was dispatched by this task.
+  Shared defaults, automatic route, workflows, schedules and Private safeguards
+  remain unchanged. No implementation work remains open.
 
 # FPL VORTEX handover
 
