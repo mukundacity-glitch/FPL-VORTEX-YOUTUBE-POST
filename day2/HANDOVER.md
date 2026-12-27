@@ -81,8 +81,19 @@ smaller. Current owner logo1.png replaces the prior logo.
 A short animated-logo/Ryan welcome replaces opening.mp4, followed by the supplied
 hook. Original two-second football music stings accompany logo transitions. Four
 brief social reminders use the footer-right lane; like/click-subscribe cues recur
-every150seconds in the lane immediately above it. Short sections are handled
+every 150 secondseconds in the lane immediately above it. Short sections are handled
 automatically. Base slides no longer display a continuous social footer.
 
 No schedule, workflow, automatic route, narrator transport or Private upload
 contract changed. Owner will run manually; this task does not dispatch or upload.
+
+## Clock and transition correction (27 Dec 2026)
+- Supersedes the prior four-appearance footer/combined CTA: footer every 120 seconds, separate
+  icon-only thumbs-up/bell every 150 seconds, and subscribe/mouse-click240s on the full-video clock.
+  Short previews do not force early reminders. Same-lane collisions or real chapter
+  transitions defer a cue instead of covering content or another cue.
+- Section groups:1intro,2/3buys,4/5sells,6/7holds,8/9closing. Only group changes
+  have a 1.2-second right-to-left logo sweep. The closing full page shows the current logo
+  above THANK YOU FOR WATCHING. Expected-points labels use exactly one decimal.
+- All source calculations, player layouts, fonts, workflows and private upload
+  contracts remain. Owner will run production; no dispatch from this task.

@@ -158,16 +158,20 @@ The automatic Day 2 route generates its existing media locally using the shared
 Creative Claw score and [`FPL-SHORTS-1`](https://github.com/mukundacity-glitch/FPL-SHORTS-1)
 artwork. The pasted-script route uses the current repository `1.png` for an animated
 logo welcome with Ryan saying “Welcome to FPL VORTEX”, then starts the supplied hook.
-It uses two-second logo transitions with original football broadcast stings. Social
-branding appears briefly at the footer right in four sections; a thumbs-up and
-mouse-click subscribe reminder appears every 150 seconds above it, moving past a
-section transition when necessary. Both use reserved space below the data and short,
-quiet sound cues. Explanation slides use large evidence panels, recent actual-points bars, fixture
+A single 1.2-second right-to-left logo sweep with an original football sting marks
+major chapter changes: intro, buys, sells, holds and closing. Title/player
+sub-sections within a chapter stay continuous. The social footer appears every
+120 seconds. Separate icon-only thumbs-up/bell reminders appear every 150 seconds
+with a soft tap and bell ting; mouse-click subscribe reminders appear every
+240 seconds. Timers use the actual full-video clock and never force early cues
+into short videos. Reminders move later when needed to clear logo transitions or
+another reminder in the same lane. The footer and icon lanes remain below the data. Explanation slides use large
+evidence panels, recent actual-points bars, fixture
 charts and episode-selection comparison tables alongside the persistent player
 portrait. Stat and club highlights follow Ryan word-boundary timings; unmatched
 phrases leave all data visible. The position label stays horizontal at the top.
-The original outro, background mix and Private-upload safeguards
-remain. No workflow media is fetched from Google Drive.
+The full-page closing screen places THANK YOU FOR WATCHING beneath the current
+owner logo. The original background mix and Private-upload safeguards remain. No workflow media is fetched from Google Drive.
 
 ### GitHub secrets
 

@@ -1,3 +1,23 @@
+## Day 2 timing refinements (27 Dec 2026, implementation verified)
+- xPts bar labels and script hero average now have exactly one decimal; full-precision canonical values
+  and bar geometry remain unchanged. Existing player layouts and fonts retained.
+- A single right-to-left logo sweep marks major chapter changes only. The nine
+  script sections coalesce into intro, buys, sells, holds and closing, with four
+  bridges. Title/player sub-sections within those chapters have no extra bridge.
+- Full-video clocks: social footer every 120 seconds; separate thumbs-up/bell every 150 seconds;
+  mouse-click subscribe every 240 seconds. No forced early cues in short previews. Cues move later only to
+  clear chapter windows or another icon cue in the same reserved lane.
+- New original Sound tap/bell effects align to icon actions. Full-page owner logo
+  closes with THANK YOU FOR WATCHING beneath. Old combined CTA is removed.
+- No workflow, schedule, voice transport, automatic route or publishing change.
+  Owner runs production manually; no run/upload dispatched. All 157 Day 2 tests and
+  98 browser layouts pass. Both Thermos reviews report no material findings; real
+  FFmpeg integration tests and one-decimal source-preservation tests pass. Native
+  and full-clock timing proof fully decoded:263.2seconds, with footer120/240s,
+  thumb/bell150s and subscribe240s, followed by one sweep and thank-you ending.
+  PR #282 is the release record; its checks and merge state give the current
+  delivery status. Production is owner-run; no dispatch or upload from this task.
+
 ## Day 2 owner presentation refinements (27 Dec 2026, delivered)
 - Enlarged hero portrait within the approved structure, with bigger card fonts.
   Explanation slides keep a large right portrait, side crest, name and five-week

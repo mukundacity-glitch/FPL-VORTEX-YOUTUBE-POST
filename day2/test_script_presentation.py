@@ -100,6 +100,31 @@ class PanelTests(unittest.TestCase):
             self.assertEqual(footer.getpixel((200,175)),(21,23,41,255))
             self.assertEqual((root/'3.png').read_bytes(),before)
 
+    def test_script_hero_average_xpts_is_one_decimal_and_shared_default_is_preserved(self):
+        from PIL import Image, ImageDraw
+        from video_studio.master_player_card import draw_master_card
+        root=Path(__file__).resolve().parents[1]
+        with TemporaryDirectory() as temp:
+            temp=Path(temp);asset=temp/'asset.png'
+            Image.new('RGBA',(100,100),'#f5e000').save(asset)
+            row=schedule(1,1,2.5)
+            for week in row['weeks']:
+                for fixture in week['fixtures']:fixture['opponent_club_code']=101
+            row.update(name='Example Player',price=6.4,avg_xpts=4.75,total_xmins=524,total_xpts=28.5)
+            kw=dict(profile='draft',portrait=asset,crest=asset,logo=asset,opponent_crests={101:asset},
+                    name_font=root/'day3/assets/fonts/BarlowCondensed-Bold.ttf',body_font=root/'day2/assets/Inter.ttf',
+                    club_color='#315a96',club_abbreviation='ABC',elapsed=20)
+            original_text=ImageDraw.ImageDraw.text
+            with patch.object(ImageDraw.ImageDraw,'text',autospec=True,side_effect=original_text) as drawn:
+                draw_master_card(row,**kw)
+                self.assertIn('4.75',[call.args[2] for call in drawn.call_args_list])
+                drawn.reset_mock()
+                draw_master_card(row,xpts_decimals=1,**kw)
+                labels=[call.args[2] for call in drawn.call_args_list]
+                self.assertIn('4.8',labels)
+                self.assertNotIn('4.75',labels)
+            self.assertEqual(row['avg_xpts'],4.75)
+
     def test_larger_hero_portrait_preserves_everything_outside_photo_slot(self):
         from PIL import Image, ImageDraw, ImageChops
         from video_studio.master_player_card import draw_master_card
