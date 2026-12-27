@@ -1,4 +1,4 @@
-name: Day 2
+name: Buy Hold Sell
 
 on:
   workflow_dispatch:
@@ -364,7 +364,7 @@ jobs:
           } >> "${GITHUB_STEP_SUMMARY}"
 
   asset-recovery:
-    name: Day 2 asset recovery
+    name: Buy Hold Sell asset recovery
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -389,7 +389,7 @@ jobs:
           bash day2/restore_logo.sh
 
   day2-editorial:
-    name: Day 2 editorial contracts
+    name: Buy Hold Sell editorial contracts
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -469,7 +469,7 @@ jobs:
           PY
 
   script-video:
-    name: Day 2 from pasted script
+    name: Buy Hold Sell from pasted script
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.paste != ''
     concurrency:
       group: fpl-vortex-day-2
