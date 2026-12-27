@@ -50,6 +50,13 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-27 (UTC), Codex, codex/day2-timing-refinements: PR #282 is the release
+  record. Full-clock 263.2-second preview is encoded and fully decoded: social
+  at120/240s, separate thumb/bell at150s, subscribe at240s, one chapter sweep at
+  256s followed by the full thank-you page. Native4Kdecimal/sweep/outro verified.
+  All157Day2 tests,98browser layouts and5shared-media tests pass. Both reviews
+  have no material findings. Runtime/workflow/private-upload contracts unchanged.
+  Next: require green PR checks, merge and remove branch; owner runs production.
 - 2026-12-27 (UTC), Codex, codex/day2-timing-refinements: all 157 Day 2 tests and
   98 Chromium layouts pass. Both reviews have no material source findings. Real
   FFmpeg coverage confirms separate icon/subscribe/silent-footer lanes, chapter

@@ -1,4 +1,4 @@
-## Day 2 timing refinements (27 Dec 2026, verification in progress)
+## Day 2 timing refinements (27 Dec 2026, implementation verified)
 - xPts bar labels now have exactly one decimal; full-precision canonical values
   and bar geometry remain unchanged. Existing player layouts and fonts retained.
 - A single right-to-left logo sweep marks major chapter changes only. The nine
@@ -13,7 +13,10 @@
   Owner runs production manually; no run/upload dispatched. All 157 Day 2 tests and
   98 browser layouts pass. Both Thermos reviews report no material findings; real
   FFmpeg integration tests and one-decimal source-preservation tests pass. Native
-  and full-clock timing previews are rendering. PR/CI/merge still pending.
+  and full-clock timing proof fully decoded:263.2seconds, with footer120/240s,
+  thumb/bell150s and subscribe240s, followed by one sweep and thank-you ending.
+  PR #282 is the release record; its checks and merge state give the current
+  delivery status. Production is owner-run; no dispatch or upload from this task.
 
 ## Day 2 owner presentation refinements (27 Dec 2026, delivered)
 - Enlarged hero portrait within the approved structure, with bigger card fonts.
