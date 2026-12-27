@@ -43,6 +43,17 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: final reviewer verified
+  signed-axis and cue-specificity fixes independently; five board tests pass, no
+  further findings in fixes. Native local preview5/5scenes rendered with actual
+  Ryan/ownerlogo and highlights; final packaging/decoding ongoing. PR280
+  security/CodeQL/asset checks pass; editorial browser integration last pending.
+  No production workflow or upload dispatched. Next: all-green merge/cleanup.
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: ce9528b pushed; draft
+  PR280 opened. All155Day2 tests pass plus98layouts/2hero/9editorial. GitHub
+  dependency/secret scans already green; CodeQL/editorial/asset checks running.
+  Production jobs skipped as expected. Local final-render preview2/5scenes done.
+  Next: inspect encoded highlight/audio preview and complete realCI before merge.
 - 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: final focused22 tests,
   98 browser layouts,2 shared hero and9 editorial checks pass. All105 real-player
   boards rendered at4K; signed-axis and cue-disambiguation review fixes covered.
