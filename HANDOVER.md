@@ -25,7 +25,11 @@ Read this before any "fix Day 1" style request. Update it at the end of every ta
   feature branch deleted. Initial final run 52068467324 was stopped before upload after finding that
   the shared periodic CTA banner would cover footer handles. A script-only follow-up
   preserves the closing CTA and moves the duplicate banner beyond the programme.
-  Replacement final production and Private YouTube readback are pending.
+  Footer follow-up #279 merged after all checks; feature branch deleted.
+  Replacement final/4K run 52069857089 completed successfully: 99/99 scenes,
+  17.9-minute decoded programme, uploaded and verified Private by YouTube API at
+  09:54:53 UTC. Channel, title and run identity match. Fixture narration: 38.87s.
+  User will run subsequent scripts manually; no additional run started.
 
 ## Owner's rules
 - Follow AGENT_HANDOFF.md on every task.

@@ -20,8 +20,12 @@
 - Initial final/4K run 52068467324 passed live fixture audio at 38.87s, then was
   stopped before upload: the shared periodic subscribe banner would cover footer
   handles. A script-only follow-up moves that duplicate overlay beyond the programme;
-  the closing CTA and other routes keep their existing behaviour. Replacement final
-  rendering and Private/channel/title/run-identity API readback are pending.
+  the closing CTA and other routes keep their existing behaviour. Follow-up #279 merged after all checks; feature branch deleted. Replacement final/4K
+  run 52069857089 completed successfully: 99/99 scenes; final/4K 17.9-minute video
+  assembled and fully decoded; YouTube Private/channel/title/run-identity readback
+  passed at 09:54:53 UTC. User will run future scripts manually; no extra run started.
+  Follow-up CI passed 142 Day 2 tests, 9 editorial tests, required real delivery
+  integrations, 56 Chromium layouts, asset recovery, security scans and CodeQL.
 - For a future manual script run, populate `paste` and choose `render_profile=final`.
   Blank `paste` selects the existing automatic notebook, and script mode defaults
   to draft. Triggers, schedules, secrets, channel destination and Ryan voice unchanged.

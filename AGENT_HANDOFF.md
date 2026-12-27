@@ -21,6 +21,16 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-27 (UTC), Codex, codex/day2-delivery-receipt: delivery COMPLETE.
+  Final/4K run 52069857089 succeeded; 99/99 scenes rendered, 17.9-minute media
+  assembled/decoded, and YouTube Private/channel/title/run identity verified at
+  09:54:53 UTC. Fixture narration 38.87s. User will run future scripts manually;
+  no additional run started. Both implementation PRs #278/#279 merged and branches
+  deleted. Next: merge this documentation receipt; no runtime changes.
+- 2026-12-27 (UTC), Codex, codex/day2-delivery-receipt: footer follow-up #279
+  merged as d5ee689dcda1c44e4d339c982af734f078d61c10 after all checks passed.
+  Feature branch removed locally/remotely. Replacement final/4K workflow run
+  52069857089 dispatched on main; rendering and Private readback still pending.
 - 2026-12-27 (UTC), Codex, codex/day2-footer-visibility: focused 12 tests,
   actionlint and diff check pass; both Thermos follow-up reviews report no findings.
   Initial run 52068467324 confirmed cancelled before assembly/upload. Next: push
