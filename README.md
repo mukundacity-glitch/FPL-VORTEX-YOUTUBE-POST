@@ -126,18 +126,31 @@ No Day 2 input or file is required for Day 1.
 ### Run Day 2 manually
 
 Open [Day 2 in Actions](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-2.yml),
-select `main`, and choose **Run workflow**. A successful production run uploads
-a private YouTube video with subscriber notifications and automatic publishing
-disabled.
+select `main`, then choose the route before pressing **Run workflow**:
+
+- **Pasted script:** fill `paste` with your BUY/SELL/HOLD names and all nine tagged
+  sections. Select `render_profile: final` for 3840×2160 at 30fps; `draft` is the
+  default 854×480 check at 10fps. This route uses the restored broadcast branding,
+  persistent five-week player panels and measured fixture commentary.
+- **Automatic Day 2:** leave `paste` empty. This preserves the existing automatic
+  notebook pipeline and its final-quality setting; the script profile does not
+  change that route.
+
+A successful production run uploads a private YouTube video with subscriber
+notifications and automatic publishing disabled. The script route also verifies
+the uploaded video's channel, title, run identity and Private visibility by API.
 
 ### Edit Day 2 metadata and assets
 
-Edit `day2/metadata.json` for the default:
+For the **automatic route**, edit `day2/metadata.json` for the default:
 
 - video date
 - topic/title template
 - description/summary
 - hashtags/tags
+
+The pasted-script route constructs its gameweek title in `day2/script_video.py`;
+it does not read the automatic-route metadata configuration.
 
 Edit `day2/config.json` only when the Day 2 Colab file or output location changes.
 

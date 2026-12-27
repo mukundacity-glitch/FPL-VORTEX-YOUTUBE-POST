@@ -1,5 +1,31 @@
 # FPL VORTEX Day 2 handover
 
+## Current pasted-script route (27 Dec 2026; PR #278)
+- The owner explicitly authorised merge, branch cleanup, a final-mode rerun and a
+  Private YouTube upload for this task. Older task-specific "manual only" notes
+  below are historical and do not supersede that authorisation.
+- The successful run 52051366923 used `day2.script_video`, a separate route accepting
+  one to five owner-selected players per BUY/SELL/HOLD group and nine tagged sections.
+  The historical 30-expert-player release contract below belongs to automatic Day 2.
+- PR #278 restored original header/footer artwork, persistent portrait/crest/name/
+  five-GW FDR/per-fixture xPts, dynamic spoken identities and varied stock wording.
+  Fixture commentary ranks five attacking schedules to target and three to avoid;
+  generated Ryan audio, including frame holds, must fit 40 seconds.
+- Inputs come from the current official FPL roster/observations and verified
+  MY-FPL-DATA forecast. No forecast freshness or expert release gate was relaxed.
+  CI proves a fresh insufficient expert panel is rejected; other errors still fail.
+- Local QA: 141 Day 2 tests, 9 editorial tests, 56 Chromium layouts, actual 15-player
+  4K panel checks and actionlint. All GitHub checks passed before merging #278 as
+  2e3fdc43d306250895d7633134beef561c85a054. Feature branch deleted.
+- Initial final/4K run 52068467324 passed live fixture audio at 38.87s, then was
+  stopped before upload: the shared periodic subscribe banner would cover footer
+  handles. A script-only follow-up moves that duplicate overlay beyond the programme;
+  the closing CTA and other routes keep their existing behaviour. Replacement final
+  rendering and Private/channel/title/run-identity API readback are pending.
+- For a future manual script run, populate `paste` and choose `render_profile=final`.
+  Blank `paste` selects the existing automatic notebook, and script mode defaults
+  to draft. Triggers, schedules, secrets, channel destination and Ryan voice unchanged.
+
 ## Locked owner rules (22 Dec 2026)
 1. Expert-led editorial research, aim for 100 active experts and choose highest available tier 100/80/70/60/50/40/30. Keep accurate provenance and uncertainty; never invent votes. Weekly-transfer advice, not chip-specific picks.
 2. Confirm 10 BUY, 10 SELL and 10 HOLD distinct player identities; all statistical inputs and forecasts from the verified MY-FPL-DATA edition. Display last five completed appearances, use full available historical sample for forecasts, show next five GWs.
