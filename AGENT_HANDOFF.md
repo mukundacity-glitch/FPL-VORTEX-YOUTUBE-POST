@@ -43,6 +43,16 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-27 (UTC), Codex, codex/day2-presentation-receipt: presentation
+  delivery COMPLETE. PR280 merged as384e04bc969860a02be2e0f50737a09ba3bc21c7
+  after every GitHub check passed. Feature and earlier delivery-receipt branches
+  removed locally/remotely. Local final renderer produced/decoded a70.57s4K30fps
+  preview with actual Ryan, current ownerlogo, signed charts, spoken highlights,
+  four footer reminders and original football stings.155Day2 tests,98browser
+  layouts,105real-player4Kboards,2sharedhero and9editorial checks pass. Final
+  review fixes independently verified. Owner can run main with pasted script and
+  render_profile=final. No production run/upload dispatched. This final receipt
+  changes documentation only; no open implementation work.
 - 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: final reviewer verified
   signed-axis and cue-specificity fixes independently; five board tests pass, no
   further findings in fixes. Native local preview5/5scenes rendered with actual

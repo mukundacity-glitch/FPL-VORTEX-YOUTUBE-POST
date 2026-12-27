@@ -1,4 +1,4 @@
-## Day 2 owner presentation refinements (27 Dec 2026, in progress)
+## Day 2 owner presentation refinements (27 Dec 2026, delivered)
 - Enlarged hero portrait within original structure; bigger card fonts; explanation
   crest beside the portrait, name and five-week FDR/xPts beneath. Current owner 1.png.
 - Latest request supersedes continuous footer: four brief social-brand appearances
