@@ -1,8 +1,41 @@
 import unittest
 from datetime import datetime, timezone
 from day2.expert_panel import parse_panel, shortlist, tier, SECTIONS
+from unittest.mock import patch
 
 class ExpertPanelTests(unittest.TestCase):
+    def test_live_collector_uses_current_roster_without_historical_archive_dependency(self):
+        from day2 import verify_expert_live
+        boot={'events':[{'id':18,'is_next':True,'finished':False}]}
+        ev={'reported_experts':54}
+        with patch.object(verify_expert_live,'fetch',return_value=boot) as fetch, \
+             patch.object(verify_expert_live,'collect',return_value={}), \
+             patch.object(verify_expert_live,'parse_panel',return_value=ev) as parse, \
+             patch.object(verify_expert_live,'shortlist',return_value=[(i,'BUY') for i in range(30)]):
+            verify_expert_live.main()
+            fetch.assert_called_once_with('bootstrap-static/')
+            parse.assert_called_once_with({},boot,18)
+        boot['events'][0]['finished']=True
+        with patch.object(verify_expert_live,'fetch',return_value=boot):
+            with self.assertRaisesRegex(ValueError,'unresolved'):
+                verify_expert_live.main()
+
+    def test_live_collector_proves_negative_release_guard_without_masking_other_failures(self):
+        from day2 import verify_expert_live
+        boot={'events':[{'id':18,'is_next':True,'finished':False}]}
+        panel={s:{'count':'Calls from 12 experts'} for s in SECTIONS}
+        with patch.object(verify_expert_live,'fetch',return_value=boot), \
+             patch.object(verify_expert_live,'collect',return_value=panel), \
+             patch.object(verify_expert_live,'parse_panel',side_effect=ValueError('Under 30 current reported experts; no release')), \
+             patch.object(verify_expert_live,'shortlist') as shortlist:
+            verify_expert_live.main()
+            shortlist.assert_not_called()
+        with patch.object(verify_expert_live,'fetch',return_value=boot), \
+             patch.object(verify_expert_live,'collect',return_value=panel), \
+             patch.object(verify_expert_live,'parse_panel',side_effect=ValueError('Expert panel belongs to a different Gameweek')):
+            with self.assertRaisesRegex(ValueError,'different Gameweek'):
+                verify_expert_live.main()
+
     def make(self, n=54):
         now=datetime(2026,12,22,tzinfo=timezone.utc)
         boot={"teams":[{"id":1,"short_name":"AAA"}],"element_types":[{"id":1,"singular_name_short":"MID"}],"elements":[]}

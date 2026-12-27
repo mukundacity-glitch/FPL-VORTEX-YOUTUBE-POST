@@ -11,10 +11,41 @@
    production workflows, schedules or uploads without the owner's approval.
 
 ## Planned
+- 2026-12-27 (UTC), Codex, branch codex/day2-broadcast-narration: owner authorised
+  Day 2 fixture commentary, original branding, persistent player panels, natural names,
+  repetition cleanup, PR/merge/branch cleanup and final Private upload. Latest successful
+  run 52051366923 uses day2.script_video. Preserve automatic/manual triggers and schedules.
+  Verified: inspected workflow, renderer, voice profile and prior run. Next: isolated fixes,
+  real browser/audio checks, CI and Private delivery. Stitch authentication unavailable.
 - Apply the new VORTEX graphics to the WC/FH video (wc_fh/).
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-27 (UTC), Codex, codex/day2-broadcast-narration: final validation PASS:
+  141 Day 2 tests, 9 editorial tests, 56 Chromium layouts and actionlint. Thermos
+  correctness/quality reviews resolved; added canonical ampersand club-name regression.
+  Real 4K panels and original full-size footer inspected. Next: push draft PR, require
+  green GitHub checks, merge, delete feature branch and run final Private delivery.
+- 2026-12-27 (UTC), Codex, codex/day2-broadcast-narration: live master + official
+  observations verified GW18; all 15 actual player panels and both FDR boards pass
+  native 4K. Ryan fixture commentary measured 38.784s. Restored footer's visible
+  artwork bounds (near-transparent padding had shrunk handles). Added readback of
+  Private/channel/title/run identity with existing uploader verifier. 139 Day 2 tests
+  passed before final upload regression was added; focused 12 tests pass. CI-only
+  expert check now validates live roster and proves insufficient panel blocks release;
+  all other failures propagate. Next: complete CI, merge and final Private run using
+  recovered prior selections and newly varied nine-section narration.
+- 2026-12-27 (UTC), Codex, codex/day2-broadcast-narration: 136 Day 2 tests and 9
+  editorial tests pass with resolved macOS TMPDIR; 56 real Chromium layouts pass at
+  draft/final scales. Refreshed read-only master checkout for live preflight.
+  Thermos review caught canonical club-name double expansion; fixed with idempotency
+  regression. Compact fixture fallback now retains reasons. Next: live images/audio,
+  final review and CI. Existing runtime triggers, schedules and credentials unchanged.
+- 2026-12-27 (UTC), Codex, codex/day2-broadcast-narration: added script-only spoken
+  identities, five-GW schedule ranking, original branding rails and persistent portrait/
+  crest/FDR/xPts panel. Integrated renderer and measured 40s fixture narration gate.
+  Verified: original parser/name-matching tests pass (3). Next: regression/browser/audio
+  validation and review before PR. Automatic renderer and schedule files untouched.
 - 2026-12-27 (UTC), Claude, branch fix/day2-script-roster: pasted-script video should stop on a
   player-list change only if it touches a picked player, and follow the Day 2 any-age rule. Done, 131 tests run (1 skipped), offline render rehearsal ok.
   Next: pull request, checks, owner approves merge.

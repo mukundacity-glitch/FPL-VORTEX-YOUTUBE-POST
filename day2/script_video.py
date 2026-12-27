@@ -2,7 +2,11 @@
 import argparse, asyncio, base64, gzip, html, json, os, re, subprocess, sys, unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
+from math import ceil
 from pathlib import Path
+
+from day2.script_narration import fixture_ranking, fixture_commentary, player_name, polish, spoken
+from day2.script_presentation import page, branding, player_panel, brand_card, check_layout
 
 GROUPS = {3: 'BUY', 5: 'SELL', 7: 'HOLD'}
 TAGS = {'deadline', 'agenda', 'fdr', 'section', 'card', 'stats', 'chart', 'fixtures', 'xgdc',
@@ -183,7 +187,7 @@ def player_values(p, row, history, rank):
     spoken = ', '.join(f"{f['name']} {'at home' if f['venue'] == 'H' else 'away'}" for f in fixtures)
     one = lambda v: f'{v:.1f}'
     return {
-        'rank': rank, 'name': p['web_name'], 'position': POSITIONS[p['element_type']],
+        'rank': rank, 'name': player_name(p), 'position': POSITIONS[p['element_type']],
         'price': one(p['now_cost'] / 10), 'total_points': p['total_points'], 'ownership': p['selected_by_percent'],
         'form': one(sum(h['total_points'] for h in history if h['round'] in rounds) / max(1, len(rounds))),
         'last5_starts': sum(h['starts'] for h in last5),
@@ -209,7 +213,7 @@ def table(heads, rows):
     head = ''.join(f'<th>{html.escape(h)}</th>' for h in heads)
     body = ''
     for i, row in enumerate(rows):
-        cells = ''.join(f'<td style="{f"background:{bg};color:#000" if bg else ""}">{html.escape(str(t))}</td>' for t, bg in row)
+        cells = ''.join(f'<td style="{f"background:{bg};color:" + ("#fff" if bg == "#da265c" else "#000") if bg else ""}">{html.escape(str(t))}</td>' for t, bg in row)
         body += f'<tr style="animation-delay:{.15 + i * .05:.2f}s">{cells}</tr>'
     return f'<table class="{"dense" if len(rows) > 10 else ""}"><tr>{head}</tr>{body}</table>'
 
@@ -220,27 +224,25 @@ def tiles(items):
         for i, (k, v) in enumerate(items)) + '</div>'
 
 
-def page(title, content, caption, fonts):
-    return f'''<!doctype html><meta charset="utf-8"><style>
-@font-face{{font-family:H;src:url(data:font/ttf;base64,{fonts[0]})}}@font-face{{font-family:B;src:url(data:font/ttf;base64,{fonts[1]})}}
-*{{margin:0;box-sizing:border-box}}body{{width:1920px;height:1080px;overflow:hidden;color:#fff;font-family:B;
-background:radial-gradient(circle at 20% 0,#14305f,#070D1F 60%);padding:56px 90px}}
-h1{{font:88px H;text-transform:uppercase;border-left:14px solid #F5C542;padding-left:28px;animation:in .6s both}}
-main{{height:700px;display:flex;align-items:center;justify-content:center;margin-top:24px}}
-p{{position:absolute;left:90px;right:90px;bottom:44px;font-size:36px;line-height:1.3;color:#CBD5E1;text-align:center;animation:up .5s .3s both}}
-table{{width:100%;border-collapse:separate;border-spacing:5px;font-size:36px;text-align:center}}
-th{{font:34px H;color:#F5C542;padding:6px}}td{{background:#0B1B3A;padding:13px;border-radius:9px}}
-.dense{{font-size:21px;border-spacing:3px}}.dense td{{padding:2px}}.dense th{{font-size:24px;padding:0}}tr{{animation:in .45s both}}
-.tiles{{display:flex;gap:32px;width:100%}}.tile{{flex:1;background:#0B1B3A;border-radius:28px;border-top:8px solid #F5C542;
-padding:70px 20px;text-align:center;animation:pop .6s both}}.tile b{{display:block;font:130px H;color:#22C55E}}.tile span{{font-size:36px;color:#CBD5E1}}
-.big{{font:104px/1.1 H;text-align:center;text-transform:uppercase;animation:pop .7s .1s both}}
-@keyframes in{{from{{opacity:0;transform:translateX(-60px)}}}}@keyframes up{{from{{opacity:0;transform:translateY(30px)}}}}
-@keyframes pop{{from{{opacity:0;transform:scale(.8)}}}}</style><h1>{html.escape(title)}</h1><main>{content}</main><p>{html.escape(caption)}</p>'''
-
-
 def slide(tag, say, ctx, key, v, row):
     """Return (title, content) for one HTML scene."""
     name = v['name'] if v else ''
+    if tag in ('fdr_targets', 'fdr_avoids'):
+        ranked = ctx['fixture_ranking']
+        selected = ranked[:5] if tag == 'fdr_targets' else list(reversed(ranked[-3:]))
+        rows = []
+        for i, club in enumerate(selected, 1):
+            cells = [(f"{i}. {club['name']}", None)]
+            for week in club['weeks']:
+                fx = week['fixtures']
+                cells.append((' + '.join(f"{f['opponent']} {f['venue']} · {f['fdr_text']}" for f in fx) or 'BLANK',
+                              fx[0]['fill'] if len(fx) == 1 else None))
+            cells.extend([(f"{club['score']:.1f}", None), (club['reason'], None)])
+            rows.append(cells)
+        content = table(['Rank / club'] + [f'GW{w["gw"]}' for w in selected[0]['weeks']] + ['Score', 'Why'], rows)
+        content = content.replace('<table class="">', '<table class="fdr-table">')
+        content += '<div class="fdr-guide">Attacking FDR · five-week mean · lower = easier · blank week = 5 · schedule targets, not player guarantees</div>'
+        return ('Top five schedules to target' if tag == 'fdr_targets' else 'Three schedules to avoid buying into'), content
     if tag == 'fdr':
         return 'Fixture ticker', table(['Team'] + [f'GW{w}' for w in ctx['weeks']], ctx['ticker'])
     if tag == 'board':
@@ -334,19 +336,21 @@ def load_data(names, master, design, work):
             cells.append((' + '.join(f"{f['opponent']}({f['venue']}) {f['fdr_text']}" for f in fx) or 'Blank',
                           fx[0]['fill'] if len(fx) == 1 else None))
         ticker.append(cells)
-    return {'gw': event['id'], 'deadline': event['deadline_time'][:16].replace('T', ' ') + ' UTC', 'weeks': bound['weeks'][:6],
+    return {'roster': bootstrap, 'fixture_ranking': fixture_ranking(rows, bootstrap['teams']), 'gw': event['id'], 'deadline': event['deadline_time'][:16].replace('T', ' ') + ' UTC', 'weeks': bound['weeks'][:6],
             'ticker': ticker, 'picked': picked, 'rows': rows, 'history': history, 'assets': assets,
             'clubs': {t['id']: t['short_name'] for t in bootstrap['teams']}}
 
 
 def plan(names, sections, data):
     """Fill every line before any voice or rendering, so errors fail in seconds."""
-    display = {k: [p['web_name'] for p in v] for k, v in data['picked'].items()}
+    display = {k: [player_name(p) for p in v] for k, v in data['picked'].items()}
     common = {'gw': data['gw']}
     for key in ('BUY', 'HOLD', 'SELL'):
         for i, n in enumerate(display[key], 1):
             common[f'{key.lower()}_{i}'] = n
     out = []
+    fdr_added = False
+    wording_index = 0
     for section in sections:
         scenes = []
         key = GROUPS.get(section['number'])
@@ -365,13 +369,25 @@ def plan(names, sections, data):
                 else:
                     block = [x for x in block if not x['doubt']]
             for line in block:
-                scenes.append({'tag': line['tag'], 'say': fill(line['say'], values), 'key': key, 'v': v, 'row': row, 'p': p})
-        out.append({'number': section['number'], 'scenes': scenes})
+                if line['tag'] == 'fdr':
+                    if not fdr_added:
+                        for tag, say in zip(('fdr_targets', 'fdr_avoids'), fixture_commentary(data['fixture_ranking'])):
+                            scenes.append({'tag': tag, 'say': say, 'key': None, 'v': None, 'row': None, 'p': None})
+                        fdr_added = True
+                    continue
+                say = polish(fill(line['say'], values), wording_index)
+                say = spoken(say, data['roster'])
+                scenes.append({'tag': line['tag'], 'say': say, 'key': key, 'v': v, 'row': row, 'p': p})
+            wording_index += 1
+        if scenes:
+            out.append({'number': section['number'], 'scenes': scenes})
+    if not fdr_added:
+        for tag, say in zip(('fdr_targets', 'fdr_avoids'), fixture_commentary(data['fixture_ranking'])):
+            out[0]['scenes'].append({'tag': tag, 'say': say, 'key': None, 'v': None, 'row': None, 'p': None})
     return display, out
 
 
 def render(display, sections, data, design, root, work, profile):
-    from PIL import Image
     from playwright.sync_api import sync_playwright
     from video_studio.episode_video import speech
     from video_studio.master_player_card import draw_master_card
@@ -386,6 +402,9 @@ def render(display, sections, data, design, root, work, profile):
     voice = {'voice': lock['voice'], **lock['profiles']['standard']}
     files = [approved_font(design, 'barlowcondensed/BarlowCondensed-Bold.ttf'), approved_font(design, 'barlow/Barlow-SemiBold.ttf')]
     fonts = [base64.b64encode(f.read_bytes()).decode() for f in files]
+    brand = branding(root)
+    panels = {p['id']: player_panel(p, data['rows'][p['id']], data['assets'])
+              for group in data['picked'].values() for p in group}
     clips = []
     total = sum(len(s['scenes']) for s in sections)
     done = 0
@@ -393,16 +412,38 @@ def render(display, sections, data, design, root, work, profile):
     with ThreadPoolExecutor(1) as voices, sync_playwright() as pw:
         browser = pw.chromium.launch()
         tab = browser.new_page(viewport={'width': 1920, 'height': 1080}, device_scale_factor=2 if profile == 'final' else 1)
+        # Synthesize the fixture pair first and measure both clips together. No guessed WPM gate.
+        fdr_scenes = [s for section in sections for s in section['scenes'] if s['tag'].startswith('fdr_')]
+        fdr_audio = {}
+        if fdr_scenes:
+            for compact in (False, True):
+                lines = fixture_commentary(data['fixture_ranking'], compact=compact)
+                for i, (scene, say) in enumerate(zip(fdr_scenes, lines)):
+                    scene['say'] = say
+                    audio = work / f'fixture-{i}.mp3'
+                    voices.submit(asyncio.run, speech(say, voice, audio)).result()
+                    fdr_audio[scene['tag']] = audio
+                # Include the last encoded frame, not only the fractional audio duration.
+                fdr_seconds = sum(ceil((duration(probe(p)) + .3) * fps) / fps for p in fdr_audio.values())
+                if fdr_seconds <= 40:
+                    break
+            else:
+                raise Bad('Fixture commentary exceeds 40 seconds; no video uploaded.')
+            print(f'Five targets / three avoids narration: {fdr_seconds:.2f}s (maximum 40s)', flush=True)
         for section in sections:
             parts = []
             for scene in section['scenes']:
                 stem = work / f'line-{done:03d}'
                 audio = stem.with_suffix('.mp3')
-                voices.submit(asyncio.run, speech(scene['say'], voice, audio)).result()
+                if scene['tag'] in fdr_audio:
+                    audio = fdr_audio[scene['tag']]
+                else:
+                    voices.submit(asyncio.run, speech(scene['say'], voice, audio)).result()
                 seconds = duration(probe(audio)) + .3
                 frames = []
                 if scene['tag'] == 'card':
                     row, p = scene['row'], scene['p']
+                    row = {**row, 'name': player_name(p)}
                     asset = data['assets']['players'][p['id']]
                     for i in range(int(min(4, seconds) * fps)):
                         image = draw_master_card(
@@ -413,12 +454,17 @@ def render(display, sections, data, design, root, work, profile):
                             observed=observed(p, data['history'][p['id']]), bar_start=1., bar_duration=1.5,
                             heatmap_start=2., heatmap_duration=1.5)
                         frames.append(Path(f'{stem}-{i:04d}.png'))
-                        image.save(frames[-1])
+                        brand_card(image, root, f"{scene['key']} / {player_name(p)}", data['gw'], files[0]).save(frames[-1])
                 else:
                     ctx = {**data, 'names': display, 'section': section['number']}
                     title, content = slide(scene['tag'], scene['say'], ctx, scene['key'], scene['v'], scene['row'])
-                    tab.set_content(page(title, content, scene['say'], fonts))
+                    panel = panels[scene['p']['id']] if scene['p'] else ''
+                    # Full narration drives audio; a concise excerpt keeps the lower third readable.
+                    caption = scene['say'] if len(scene['say']) <= 180 else scene['say'][:177].rsplit(' ', 1)[0] + '…'
+                    tab.set_content(page(title, content, caption, fonts, brand, data['gw'], panel))
                     tab.evaluate('document.fonts.ready')
+                    tab.evaluate('Promise.all(Array.from(document.images, i => i.decode()))')
+                    check_layout(tab)
                     for i in range(int(min(2, seconds) * fps)):
                         tab.evaluate('t=>document.getAnimations().forEach(a=>{a.pause();a.currentTime=t})', 1000 * (i + 1) / fps)
                         frames.append(Path(f'{stem}-{i:04d}.png'))
@@ -443,6 +489,7 @@ def upload(path, gw):
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
     from googleapiclient.http import MediaFileUpload
+    from day2.youtube import _confirm_private
     env = os.environ
     creds = Credentials(None, refresh_token=env['YOUTUBE_OAUTH_REFRESH_TOKEN'], token_uri='https://oauth2.googleapis.com/token',
                         client_id=env['YOUTUBE_OAUTH_CLIENT_ID'], client_secret=env['YOUTUBE_OAUTH_CLIENT_SECRET'])
@@ -450,15 +497,25 @@ def upload(path, gw):
     mine = youtube.channels().list(part='id', mine=True).execute().get('items', [])
     if [c['id'] for c in mine] != [env['YOUTUBE_CHANNEL_ID']]:
         raise Bad('YouTube login does not match YOUTUBE_CHANNEL_ID. Nothing uploaded.')
+    title = f'FPL GW{gw}: Who to Buy, Sell and Hold | FPL VORTEX'
+    run_tag = 'fplv-day2-run-' + env['GITHUB_RUN_ID']
     request = youtube.videos().insert(
         part='snippet,status',
-        body={'snippet': {'title': f'FPL GW{gw}: Who to Buy, Sell and Hold | FPL VORTEX', 'categoryId': '17'},
+        notifySubscribers=False,
+        body={'snippet': {'title': title, 'categoryId': '17', 'tags': [run_tag]},
               'status': {'privacyStatus': 'private', 'selfDeclaredMadeForKids': False, 'containsSyntheticMedia': True}},
         media_body=MediaFileUpload(str(path), chunksize=8 * 1024 * 1024, resumable=True))
     response = None
     while response is None:
         response = request.next_chunk(num_retries=3)[1]
-    print('Uploaded as PRIVATE. Check it in YouTube Studio.')
+    if not response.get('id'):
+        raise Bad('YouTube did not return a video identity; Private delivery unverified.')
+    _confirm_private(youtube, response['id'], channel_id=env['YOUTUBE_CHANNEL_ID'],
+                     run_tag=run_tag, expected_title=title)
+    if env.get('GITHUB_STEP_SUMMARY'):
+        with open(env['GITHUB_STEP_SUMMARY'], 'a') as summary:
+            summary.write('### Day 2 script delivery\n- Private video, channel, title and run identity verified through the YouTube API.\n')
+    print('Uploaded and verified as PRIVATE. Check it in YouTube Studio.')
 
 
 def main():

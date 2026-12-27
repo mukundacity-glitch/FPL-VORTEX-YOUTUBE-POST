@@ -2,6 +2,27 @@
 
 Read this before any "fix Day 1" style request. Update it at the end of every task.
 
+## Day 2 script presentation and narration (27 Dec 2026)
+- Branch codex/day2-broadcast-narration: script route restores original 1.png / 2.png
+  header logos and full 3.png footer on every HTML/player-card slide. Player analysis
+  retains the checked portrait/crest, readable natural name, five-GW coloured FDR and
+  per-fixture xPts. Blank/double weeks are explicit; every rendered HTML slide checks bounds.
+- Five-week attacking schedules rank five targets and three avoids from verified
+  canonical fixtures. Ryan audio is measured and must fit 40s, including scene holds;
+  compact fallback retains reasons. Current live preflight: GW18, 38.784s.
+- Roster-derived first name + web surname expands initials; full club aliases are
+  idempotent. Stock phrasing varies without changing values or recommendations.
+- Added API readback for script uploads: Private visibility, channel, title and run
+  identity must match; subscriber notifications disabled. Existing automatic upload,
+  schedules, triggers, secrets and channel destination are unchanged.
+- PR checks add 56 Chromium layouts across draft/final and all decision groups.
+  CI expert-collector proof uses the live official roster instead of an expired
+  historical archive; low expert count is tested as a rejected release. Production
+  expert thresholds and forecast freshness gates are unchanged.
+- Verified locally: live master/official observations, 15 real 4K player panels, two
+  fixture boards, 141 Day 2 tests, 9 editorial tests, 56 Chromium layouts and actionlint.
+  Independent Thermos reviews resolved. PR/final production pending.
+
 ## Owner's rules
 - Follow AGENT_HANDOFF.md on every task.
 - No hard-coded names or numbers. Everything comes from live data.
