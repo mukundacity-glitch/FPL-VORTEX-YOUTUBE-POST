@@ -88,6 +88,36 @@ class NarrationTests(unittest.TestCase):
 
 
 class PanelTests(unittest.TestCase):
+    def test_larger_hero_portrait_preserves_everything_outside_photo_slot(self):
+        from PIL import Image, ImageDraw, ImageChops
+        from video_studio.master_player_card import draw_master_card
+        root=Path(__file__).resolve().parents[1]
+        with TemporaryDirectory() as temp:
+            temp=Path(temp); portrait=temp/'portrait.png';crest=temp/'crest.png'
+            im=Image.new('RGBA',(500,500)); ImageDraw.Draw(im).rectangle((210,280,290,480),fill='#ef19d1');im.save(portrait)
+            Image.new('RGBA',(100,100),'#f5e000').save(crest)
+            row=schedule(1,1,2.5)
+            for w in row['weeks']:
+                for f in w['fixtures']:f['opponent_club_code']=101
+            row.update(name='Example Player',price=6.4,avg_xpts=4.75,total_xmins=524,total_xpts=28.5)
+            kw=dict(profile='final',portrait=portrait,crest=crest,logo=crest,opponent_crests={101:crest},
+                    name_font=root/'day3/assets/fonts/BarlowCondensed-Bold.ttf',body_font=root/'day2/assets/Inter.ttf',
+                    club_color='#315a96',club_abbreviation='ABC',elapsed=20)
+            before=draw_master_card(row,**kw)
+            after=draw_master_card(row,fill_portrait=True,**kw)
+            difference=ImageChops.difference(before,after).getbbox()
+            self.assertIsNotNone(difference)
+            self.assertTrue(105 <= difference[0] < difference[2] <= 1335)
+            self.assertTrue(190 <= difference[1] < difference[3] <= 1340)
+            # The actual visible subject grows to fill the tall slot, rather than
+            # merely expanding an empty/transparent image element.
+            for image, minimum in ((before,150),(after,1000)):
+                mask=image.crop((105,190,1335,1340)).point(lambda x: x)
+                pixels=mask.load();ys=[]
+                for y in range(mask.height):
+                    if any(pixels[x,y]==(239,25,209) for x in range(mask.width)):ys.append(y)
+                self.assertGreater(max(ys)-min(ys),minimum)
+
     def test_shared_periodic_cta_cannot_cover_script_social_footer(self):
         from video_studio.media_packager import popup_starts
         for clips in ([20.], [180.,220.], [120.] * 9):

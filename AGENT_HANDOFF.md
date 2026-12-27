@@ -11,6 +11,12 @@
    production workflows, schedules or uploads without the owner's approval.
 
 ## Planned
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: owner reviewed uploaded
+  video and requires original hero-card structure retained, a larger left portrait,
+  and a clearly visible right portrait/crest/name/five-GW FDR/xPts through every
+  explanation. Uploaded forecast frame confirms existing panel is present but too
+  small; inspect image bounds and strengthen native-size preview/integration checks.
+  No new production run/upload: owner will run manually. Preserve schedules and voice.
 - 2026-12-27 (UTC), Codex, branch codex/day2-broadcast-narration: owner authorised
   Day 2 fixture commentary, original branding, persistent player panels, natural names,
   repetition cleanup, PR/merge/branch cleanup and final Private upload. Latest successful
@@ -21,6 +27,23 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: 143 Day 2 tests and 2
+  existing hero renderer regressions pass. Expanded browser suite: 98 layouts,
+  including ordinary/double/blank weeks. Actual 15-player stills pass and the
+  main hero was rendered through all 120 frames of its original chart animation
+  with the enlarged left portrait. Both Thermos reviews found no material issue.
+  Next: push PR/CI/merge/branch cleanup; owner performs the next production run.
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: 10 focused tests pass,
+  including native 4K pixel comparison proving only the hero photo slot changes.
+  All 56 Chromium layouts pass with explicit portrait size/position, crest above,
+  name and five-week strip below, footer clearance and left-only captions. Next:
+  inspect real-player previews/encoded sample, broad regressions and review/PR.
+- 2026-12-27 (UTC), Codex, codex/day2-portrait-layout: inspected actual Private
+  upload at 2:08: right portrait panel exists but is undersized. Hero root cause:
+  PIL thumbnail never upscales 500px portraits into its 1230x1150 slot. Added an
+  opt-in fit of visible portrait bounds only; hero coordinates and other routes
+  unchanged. Enlarged explanation panel/portrait and kept caption in left column.
+  Next: native-pixel hero regression and encoded Buy/Hold/Sell preview verification.
 - 2026-12-27 (UTC), Codex, codex/day2-delivery-receipt: delivery COMPLETE.
   Final/4K run 52069857089 succeeded; 99/99 scenes rendered, 17.9-minute media
   assembled/decoded, and YouTube Private/channel/title/run identity verified at

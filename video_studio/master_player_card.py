@@ -4,7 +4,7 @@ The renderer accepts only staged data and assets; no network or model calculatio
 """
 from math import isfinite
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 from video_studio.player_board import fdr_style, value_text
 from video_studio.render_contract import render_profile
 
@@ -27,7 +27,8 @@ def reveal_progress(elapsed, start, duration, count):
 def draw_master_card(row, *, profile, portrait, crest, logo, opponent_crests,
                      name_font, body_font, club_color, club_abbreviation, elapsed,
                      observed=None, bar_start=5., bar_duration=6.,
-                     heatmap_start=11., heatmap_duration=6., comparison_price=None):
+                     heatmap_start=11., heatmap_duration=6., comparison_price=None,
+                     fill_portrait=False):
     weeks = row['weeks']
     if not 1 <= len(weeks) <= 6 or len({w['gw'] for w in weeks}) != len(weeks):
         raise ValueError('Invalid verified horizon')
@@ -65,17 +66,23 @@ def draw_master_card(row, *, profile, portrait, crest, logo, opponent_crests,
             if size < 24:
                 raise ValueError('Text does not fit player board')
         d.text((X(x),Y(y)), value, font=font, fill=color, anchor=anchor)
-    def asset(path, bounds):
+    def asset(path, bounds, *, fill=False):
         x,y,x2,y2 = bounds
         with Image.open(path) as source:
             image = source.convert('RGBA')
-        image.thumbnail((X(x2-x),Y(y2-y)),Image.Resampling.LANCZOS)
+        if fill:
+            box=image.getchannel('A').point(lambda value:255 if value>8 else 0).getbbox()
+            if not box:
+                raise ValueError('Official portrait has no visible image')
+            image=ImageOps.contain(image.crop(box),(X(x2-x),Y(y2-y)),Image.Resampling.LANCZOS)
+        else:
+            image.thumbnail((X(x2-x),Y(y2-y)),Image.Resampling.LANCZOS)
         canvas.paste(image,(X(x)+(X(x2-x)-image.width)//2,Y(y)+(Y(y2-y)-image.height)//2),image)
     asset(logo,(85,40,580,145))
     text(3750,75,f"GW{weeks[0]['gw']} ANALYSIS",62,MUTED,anchor='rt')
     rect((90,175,1350,1720),PANEL)
     rect((90,175,1350,1350),club_color)
-    asset(portrait,(105,190,1335,1340))
+    asset(portrait,(105,190,1335,1340),fill=fill_portrait)
     # The bright crest is above the portrait and stays within its bounds.
     rect((1100,195,1325,420),WHITE,28)
     asset(crest,(1110,205,1315,410))

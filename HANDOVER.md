@@ -2,6 +2,22 @@
 
 Read this before any "fix Day 1" style request. Update it at the end of every task.
 
+## Day 2 portrait sizing correction (27 Dec 2026)
+- Owner reviewed the delivered 17.9-minute Private video and wants the existing
+  hero layout retained, only its left portrait larger, and a prominent right-side
+  portrait/crest/name/five-week FDR/xPts panel throughout player explanations.
+- Actual uploaded forecast frame at 2:08 confirms the previous right panel exists
+  but the portrait is too small. Hero root cause: Pillow thumbnail never upscales
+  a 500px photograph into its 1230x1150 slot.
+- Script-only `fill_portrait=True` fits visible portrait bounds into that same slot.
+  The shared default remains False; pixel regression confirms every element outside
+  the photo slot is unchanged. Explanation panels now use 600x780 safe space with
+  larger portraits, explicit double-week fitting and left-column captions.
+- Local verification: 143 Day 2 tests, 2 existing hero renderer regressions, 15 real
+  player 4K stills, 98 Chromium layouts and a silent native 4K, 30fps, 120-frame
+  animated hero preview. Portrait remains enlarged through the original animation.
+  PR/merge still pending. Owner will perform the production run; do not dispatch.
+
 ## Day 2 script presentation and narration (27 Dec 2026)
 - Branch codex/day2-broadcast-narration: script route restores original 1.png / 2.png
   header logos and full 3.png footer on every HTML/player-card slide. Player analysis

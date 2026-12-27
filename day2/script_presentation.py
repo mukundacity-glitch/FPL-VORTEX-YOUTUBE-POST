@@ -50,7 +50,7 @@ def player_panel(player, row, assets):
     if (asset['player_id'], asset['player_code'], asset['team_id'], asset['club_code']) != (
             row['player_id'], row['player_code'], row['team_id'], row['club_code']):
         raise ValueError('Persistent player panel identity mismatch')
-    portrait = image_uri(checked_asset(asset['portrait']))
+    portrait = image_uri(checked_asset(asset['portrait']), trim=True)
     crest = image_uri(checked_asset(asset['crest']))
     weeks = ''
     for w in row['weeks'][:5]:
@@ -63,7 +63,8 @@ def player_panel(player, row, assets):
         if not fixtures:
             fixtures = '<div class="fixture blank"><b>BLANK</b><span>—</span><strong>0.0 xPts</strong></div>'
         weeks += f'<div class="week"><label>GW{w["gw"]}</label>{fixtures}</div>'
-    return (f'<aside class="player-panel" data-player-id="{player["id"]}">'
+    double = any(len(w['fixtures']) > 1 for w in row['weeks'][:5])
+    return (f'<aside class="player-panel{" double-week" if double else ""}" data-player-id="{player["id"]}">'
             f'<div class="identity"><img class="crest" src="{crest}" alt="Club crest">'
             f'<img class="portrait" src="{portrait}" alt="{html.escape(player_name(player), quote=True)}"></div>'
             f'<h2>{html.escape(player_name(player))}</h2><div class="panel-label">NEXT FIVE GAMEWEEKS · ESTIMATES</div>'
@@ -81,10 +82,11 @@ h1{font:52px/1 H;text-transform:uppercase;white-space:nowrap}small{font:24px H;c
 .brand-footer{position:absolute;left:36px;right:36px;top:928px;height:148px;display:flex;align-items:center;justify-content:center}
 .brand-footer img{width:100%;height:100%;object-fit:contain}
 main{position:absolute;left:55px;right:55px;top:146px;height:690px;display:flex;align-items:center;justify-content:center;gap:30px}
-.analysis{flex:1;min-width:0}.with-player .analysis{align-self:center}.player-panel{width:540px;flex:none;height:690px;background:#13263b;
+.analysis{flex:1;min-width:0}.with-player{height:780px}.with-player .analysis{align-self:flex-start;height:690px;display:flex;align-items:center;justify-content:center}.player-panel{width:600px;flex:none;height:780px;background:#13263b;
 border:2px solid #39566a;border-radius:20px;padding:12px 16px;text-align:center}
-.identity{height:280px;position:relative;background:radial-gradient(ellipse,#315574,#112238 70%);border-radius:14px;overflow:hidden}
-.portrait{position:absolute;width:100%;height:205px;bottom:0;left:0;object-fit:contain;object-position:center bottom}
+.identity{height:410px;position:relative;background:radial-gradient(ellipse,#315574,#112238 70%);border-radius:14px;overflow:hidden}
+.portrait{position:absolute;width:100%;height:330px;bottom:0;left:0;object-fit:contain;object-position:center bottom}
+.double-week .identity{height:350px}.double-week .portrait{height:270px}
 .crest{position:absolute;top:4px;left:calc(50% - 37px);width:74px;height:74px;object-fit:contain;z-index:1}
 h2{font:44px/1.1 H;margin:10px 0;white-space:nowrap}.panel-label{font:21px H;color:#f4ce81;margin-bottom:8px}
 .five-weeks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}.week{min-width:0;display:flex;flex-direction:column;gap:4px}
@@ -92,6 +94,7 @@ h2{font:44px/1.1 H;margin:10px 0;white-space:nowrap}.panel-label{font:21px H;col
 .fixture b{font:22px H;white-space:nowrap}.fixture span{font:18px B}.fixture strong{font:21px H}.blank{background:#29394e;color:#d8dee9}
 .panel-key{font:18px B;color:#CBD5E1;margin-top:8px}.caption{position:absolute;left:65px;right:65px;top:845px;height:77px;
 font:27px/1.25 B;color:#CBD5E1;text-align:center;display:flex;align-items:center;justify-content:center}
+.caption--player{right:690px;font-size:25px}
 table{width:100%;border-collapse:separate;border-spacing:5px;font-size:29px;text-align:center;table-layout:fixed}
 th{font:27px H;color:#F5C542;padding:6px}td{background:#0B1B3A;padding:12px 5px;border-radius:8px;overflow-wrap:anywhere}
 .with-player table{font-size:25px}.with-player th{font-size:24px}.dense{font-size:21px;border-spacing:3px}.dense td{padding:2px}.dense th{font-size:24px}
@@ -110,7 +113,7 @@ def page(title, content, caption, fonts, brand, gw, panel=''):
     return (f'<!doctype html><html><meta charset="utf-8"><style>{font_css}{CSS}</style><body>'
             f'{rails(brand, title, gw)}<main class="{"with-player" if panel else ""}">'
             f'<section class="analysis">{content}</section>{panel}</main>'
-            f'<div class="caption">{html.escape(caption)}</div></body></html>')
+            f'<div class="caption{" caption--player" if panel else ""}">{html.escape(caption)}</div></body></html>')
 
 
 def check_layout(tab):

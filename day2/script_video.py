@@ -452,7 +452,7 @@ def render(display, sections, data, design, root, work, profile):
                             name_font=files[0], body_font=files[1], club_color=club_colour(data['clubs'][row['team_id']]),
                             club_abbreviation=data['clubs'][row['team_id']], elapsed=(i + 1) / fps + max(0, 4 - seconds),
                             observed=observed(p, data['history'][p['id']]), bar_start=1., bar_duration=1.5,
-                            heatmap_start=2., heatmap_duration=1.5)
+                            heatmap_start=2., heatmap_duration=1.5, fill_portrait=True)
                         frames.append(Path(f'{stem}-{i:04d}.png'))
                         brand_card(image, root, f"{scene['key']} / {player_name(p)}", data['gw'], files[0]).save(frames[-1])
                 else:
@@ -460,7 +460,8 @@ def render(display, sections, data, design, root, work, profile):
                     title, content = slide(scene['tag'], scene['say'], ctx, scene['key'], scene['v'], scene['row'])
                     panel = panels[scene['p']['id']] if scene['p'] else ''
                     # Full narration drives audio; a concise excerpt keeps the lower third readable.
-                    caption = scene['say'] if len(scene['say']) <= 180 else scene['say'][:177].rsplit(' ', 1)[0] + '…'
+                    limit = 140 if panel else 180
+                    caption = scene['say'] if len(scene['say']) <= limit else scene['say'][:limit-3].rsplit(' ', 1)[0] + '…'
                     tab.set_content(page(title, content, caption, fonts, brand, data['gw'], panel))
                     tab.evaluate('document.fonts.ready')
                     tab.evaluate('Promise.all(Array.from(document.images, i => i.decode()))')
