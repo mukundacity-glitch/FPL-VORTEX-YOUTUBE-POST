@@ -391,7 +391,7 @@ def render(display, sections, data, design, root, work, profile):
     from playwright.sync_api import sync_playwright
     from video_studio.episode_video import speech
     from video_studio.master_player_card import draw_master_card
-    from video_studio.media_packager import assemble, concatenate, probe, duration
+    from video_studio.media_packager import assemble, concatenate, probe, duration, TRANSITION_SECONDS
     from video_studio.narration_settings import narration_contract
     from video_studio.production_preflight import approved_font, checked_asset
     from video_studio.render_contract import render_profile
@@ -479,9 +479,20 @@ def render(display, sections, data, design, root, work, profile):
             clips.append(clip)
         browser.close()
     result = work / 'video.mp4'
-    report = assemble(root, clips, result, w=w, h=h, fps=fps)
+    # The closing subscribe scene already carries the CTA. The shared periodic
+    # banner sits on the footer; keep it beyond this script programme so original
+    # social artwork stays readable throughout. Other routes keep their mixer.
+    opening = duration(probe(root / 'opening.mp4'))
+    popup = duration(probe(root / 'popup.mp4'))
+    interval = script_popup_interval([duration(probe(p)) for p in clips], opening, popup, TRANSITION_SECONDS)
+    report = assemble(root, clips, result, w=w, h=h, fps=fps, interval=interval)
     print(f"Video ready: {report['duration_seconds'] / 60:.1f} minutes", flush=True)
     return result
+
+
+def script_popup_interval(clip_durations, opening, popup, transition):
+    """Schedule the shared duplicate banner after the entire narrated programme."""
+    return opening + sum(clip_durations) + len(clip_durations) * transition + popup
 
 
 def upload(path, gw):

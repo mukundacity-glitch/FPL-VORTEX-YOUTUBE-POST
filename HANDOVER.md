@@ -21,7 +21,11 @@ Read this before any "fix Day 1" style request. Update it at the end of every ta
   expert thresholds and forecast freshness gates are unchanged.
 - Verified locally: live master/official observations, 15 real 4K player panels, two
   fixture boards, 141 Day 2 tests, 9 editorial tests, 56 Chromium layouts and actionlint.
-  Independent Thermos reviews resolved. PR/final production pending.
+  Independent Thermos reviews resolved. PR #278 merged after all GitHub checks passed;
+  feature branch deleted. Initial final run 52068467324 was stopped before upload after finding that
+  the shared periodic CTA banner would cover footer handles. A script-only follow-up
+  preserves the closing CTA and moves the duplicate banner beyond the programme.
+  Replacement final production and Private YouTube readback are pending.
 
 ## Owner's rules
 - Follow AGENT_HANDOFF.md on every task.

@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 
 from day2.script_narration import fixture_commentary, fixture_ranking, player_name, polish, spoken
 from day2.script_presentation import branding, page, player_panel, brand_card
-from day2.script_video import slide, plan, upload
+from day2.script_video import slide, plan, upload, script_popup_interval
 
 
 def schedule(pid, team, rating, *, blank=False, double=False):
@@ -88,6 +88,16 @@ class NarrationTests(unittest.TestCase):
 
 
 class PanelTests(unittest.TestCase):
+    def test_shared_periodic_cta_cannot_cover_script_social_footer(self):
+        from video_studio.media_packager import popup_starts
+        for clips in ([20.], [180.,220.], [120.] * 9):
+            opening, popup, transition = 12.4, 6.42, .5
+            body = sum(clips) + max(0,len(clips)-1) * transition
+            interval = script_popup_interval(clips,opening,popup,transition)
+            self.assertEqual(popup_starts(opening,body,popup,interval),[])
+        # The shared/default programme still retains its original two-minute CTA.
+        self.assertTrue(popup_starts(12.4,400.,6.42))
+
     def test_double_and_blank_keep_each_fixture_xpts_below_colour_and_identity_is_checked(self):
         from PIL import Image
         with TemporaryDirectory() as tmp:

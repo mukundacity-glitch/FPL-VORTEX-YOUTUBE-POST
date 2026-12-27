@@ -21,6 +21,21 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-27 (UTC), Codex, codex/day2-footer-visibility: focused 12 tests,
+  actionlint and diff check pass; both Thermos follow-up reviews report no findings.
+  Initial run 52068467324 confirmed cancelled before assembly/upload. Next: push
+  footer follow-up, pass GitHub checks, merge and dispatch replacement final run.
+- 2026-12-27 (UTC), Codex, codex/day2-footer-visibility: stopped run
+  52068467324 before upload after inspecting the shared periodic popup: its lower
+  placement would cover restored footer handles. Script-only assembly now schedules
+  that duplicate banner beyond the programme; closing CTA and other routes unchanged.
+  Updated README and Day 2 handover to distinguish pasted/final from blank/automatic.
+  Next: focused regression, PR checks, merge and replacement final Private run.
+- 2026-12-27 (UTC), Codex, codex/day2-delivery-receipt: PR #278 merged as
+  2e3fdc43d306250895d7633134beef561c85a054 after every GitHub check passed.
+  Feature branch removed locally/remotely. Final script workflow run 52068467324
+  dispatched with render_profile=final, original last-run selections and revised
+  narration. Next: verify completed 4K assembly and Private YouTube API readback.
 - 2026-12-27 (UTC), Codex, codex/day2-broadcast-narration: final validation PASS:
   141 Day 2 tests, 9 editorial tests, 56 Chromium layouts and actionlint. Thermos
   correctness/quality reviews resolved; added canonical ampersand club-name regression.
