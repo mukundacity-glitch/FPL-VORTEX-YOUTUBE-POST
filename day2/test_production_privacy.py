@@ -87,7 +87,7 @@ class Day2PrivacyTests(unittest.TestCase):
     def test_public_run_has_status_summary_but_no_private_artifacts_or_raw_logs(self):
         source = WORKFLOW.read_text(encoding="utf-8")
         dispatch = source.split("  workflow_dispatch:\n", 1)[1].split("  pull_request:", 1)[0]
-        self.assertFalse(dispatch.strip())
+        self.assertEqual(re.findall(r"(?m)^      (\w+):$", dispatch), ["paste", "render_profile"])
         self.assertIn("DAY2_QUALITY: final", source)
         self.assertEqual(source.count("uses: actions/upload-artifact"), 1)
         self.assertRegex(

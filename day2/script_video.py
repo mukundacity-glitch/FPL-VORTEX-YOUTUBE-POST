@@ -1,0 +1,392 @@
+"""One-box script (names + 9 tagged sections) to narrated video. Data: official FPL + verified MY-FPL-DATA."""
+import argparse, asyncio, base64, gzip, html, json, os, re, subprocess, sys, unicodedata
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+GROUPS = {3: 'BUY', 5: 'SELL', 7: 'HOLD'}
+TAGS = {'deadline', 'agenda', 'fdr', 'section', 'card', 'stats', 'chart', 'fixtures', 'xgdc',
+        'xpts', 'forecast', 'verdict', 'board', 'subscribe'}
+PLAYER_KEYS = {'rank', 'name', 'position', 'price', 'total_points', 'ownership', 'form', 'last5_starts',
+               'last5_ga', 'last5_xgi', 'fixtures', 'avg_fdr', 'xg', 'xa', 'defcon90',
+               'next_mins', 'next_xpts', 'next5_xpts', 'next6_xpts'}
+POSITIONS = {1: 'goalkeeper', 2: 'defender', 3: 'midfielder', 4: 'forward'}
+
+
+class Bad(Exception):
+    pass
+
+
+def parse(text):
+    """GitHub's input box removes newlines, so split on markers only."""
+    text = text.replace('```', ' ')
+    heads = list(re.finditer(r'##\s*([1-9])\.', text))
+    if [int(m[1]) for m in heads] != list(range(1, 10)):
+        raise Bad('Script needs sections ## 1. to ## 9. once each, in order.')
+    top, names = text[:heads[0].start()], {}
+    parts = re.split(r'(BUY|SELL|HOLD)\s*:', top)
+    for key, value in zip(parts[1::2], parts[2::2]):
+        names[key] = [n.strip() for n in value.split(',') if n.strip()]
+    for key in ('BUY', 'SELL', 'HOLD'):
+        if not 1 <= len(names.get(key, [])) <= 5 or 'name' in [n.lower() for n in names[key]]:
+            raise Bad(f'Put 1 to 5 real names on the {key}: line, above ## 1.')
+
+    def lines(body):
+        found = re.split(r'(IF DOUBT\s*:\s*)?\[show\s+([a-z0-9]+)\]', body)
+        out = []
+        for doubt, tag, said in zip(found[1::3], found[2::3], found[3::3]):
+            said = ' '.join(said.split())
+            if tag not in TAGS or not said or '<' in said:
+                raise Bad(f'Bad, empty or unfilled line: [show {tag}]')
+            out.append({'tag': tag, 'say': said, 'doubt': bool(doubt)})
+        return out
+
+    sections = []
+    for i, head in enumerate(heads, 1):
+        body = text[head.end():heads[i].start() if i < 9 else len(text)]
+        if i in GROUPS:
+            key = GROUPS[i]
+            versions = re.split(r'VERSION\s*([1-5])', body)
+            numbers = [int(v) for v in versions[1::2]]
+            if numbers != list(range(1, len(names[key]) + 1)):
+                raise Bad(f'Section {i} needs one VERSION per {key} name ({len(names[key])}).')
+            blocks = [lines(v) for v in versions[2::2]]
+        else:
+            blocks = [lines(body)]
+        if not all(blocks):
+            raise Bad(f'Section {i} has no [show ...] lines.')
+        sections.append({'number': i, 'blocks': blocks})
+    return names, sections
+
+
+def fill(said, values):
+    def swap(m):
+        if m[1] not in values:
+            raise Bad(f'Unknown or unavailable placeholder: {{{m[1]}}}')
+        return str(values[m[1]])
+    out = re.sub(r'\{(\w+)\}', swap, said)
+    if '{' in out or '}' in out:
+        raise Bad('Broken curly bracket in script.')
+    return out
+
+
+def plain(s):
+    s = unicodedata.normalize('NFKD', s).encode('ascii', 'ignore').decode().lower()
+    return ' '.join(re.sub(r'[^a-z0-9]+', ' ', s).split())
+
+
+def match_player(name, players):
+    want = plain(name)
+    for key in (lambda p: p['web_name'], lambda p: f"{p['first_name']} {p['second_name']}", lambda p: p['second_name']):
+        hits = [p for p in players if plain(key(p)) == want]
+        if len(hits) == 1:
+            return hits[0]
+        if hits:
+            break
+    near = [p['web_name'] for p in players if want and want in plain(f"{p['first_name']} {p['second_name']} {p['web_name']}")]
+    raise Bad(f'Name "{name}" is not a unique match. Use the FPL app name. Close: {", ".join(near[:6]) or "none"}')
+
+
+def player_values(p, row, history, rank):
+    """history: finished-gameweek entries from element-summary."""
+    rounds = sorted({h['round'] for h in history})[-3:]
+    last5 = sorted(history, key=lambda h: h['kickoff_time'])[-5:]
+    weeks = row['weeks']
+    fixtures = [f for w in weeks[:5] for f in w['fixtures']]
+    spoken = ', '.join(f"{f['name']} {'at home' if f['venue'] == 'H' else 'away'}" for f in fixtures)
+    one = lambda v: f'{v:.1f}'
+    return {
+        'rank': rank, 'name': p['web_name'], 'position': POSITIONS[p['element_type']],
+        'price': one(p['now_cost'] / 10), 'total_points': p['total_points'], 'ownership': p['selected_by_percent'],
+        'form': one(sum(h['total_points'] for h in history if h['round'] in rounds) / max(1, len(rounds))),
+        'last5_starts': sum(h['starts'] for h in last5),
+        'last5_ga': sum(h['goals_scored'] + h['assists'] for h in last5),
+        'last5_xgi': f"{sum(float(h['expected_goal_involvements']) for h in last5):.2f}",
+        'xg': p['expected_goals'], 'xa': p['expected_assists'], 'defcon90': p['defensive_contribution_per_90'],
+        'fixtures': spoken or 'no confirmed matches', 'avg_fdr': one(sum(f['fdr'] for f in fixtures) / len(fixtures)) if fixtures else 'unknown',
+        'next_mins': round(weeks[0]['xmins']), 'next_xpts': one(weeks[0]['xpts']),
+        'next5_xpts': one(sum(w['xpts'] for w in weeks[:5])), 'next6_xpts': one(sum(w['xpts'] for w in weeks[:6])),
+    }
+
+
+def observed(p, history):
+    mins = [h['minutes'] for h in history if h['minutes'] > 0]
+    return {'player_id': p['id'], 'saves_per90': p.get('saves_per_90'),
+            'defensive_contribution_per90': float(p['defensive_contribution_per_90']),
+            'expected_goals_per90': float(p['expected_goals_per_90']),
+            'average_minutes': sum(mins) / len(mins) if mins else None}
+
+
+def table(heads, rows):
+    """rows: list of rows of (text, background or None)."""
+    head = ''.join(f'<th>{html.escape(h)}</th>' for h in heads)
+    body = ''
+    for i, row in enumerate(rows):
+        cells = ''.join(f'<td style="{f"background:{bg};color:#000" if bg else ""}">{html.escape(str(t))}</td>' for t, bg in row)
+        body += f'<tr style="animation-delay:{.15 + i * .05:.2f}s">{cells}</tr>'
+    return f'<table class="{"dense" if len(rows) > 10 else ""}"><tr>{head}</tr>{body}</table>'
+
+
+def tiles(items):
+    return '<div class="tiles">' + ''.join(
+        f'<div class="tile" style="animation-delay:{.15 + i * .18:.2f}s"><b>{html.escape(str(v))}</b><span>{html.escape(k)}</span></div>'
+        for i, (k, v) in enumerate(items)) + '</div>'
+
+
+def page(title, content, caption, fonts):
+    return f'''<!doctype html><meta charset="utf-8"><style>
+@font-face{{font-family:H;src:url(data:font/ttf;base64,{fonts[0]})}}@font-face{{font-family:B;src:url(data:font/ttf;base64,{fonts[1]})}}
+*{{margin:0;box-sizing:border-box}}body{{width:1920px;height:1080px;overflow:hidden;color:#fff;font-family:B;
+background:radial-gradient(circle at 20% 0,#14305f,#070D1F 60%);padding:56px 90px}}
+h1{{font:88px H;text-transform:uppercase;border-left:14px solid #F5C542;padding-left:28px;animation:in .6s both}}
+main{{height:700px;display:flex;align-items:center;justify-content:center;margin-top:24px}}
+p{{position:absolute;left:90px;right:90px;bottom:44px;font-size:36px;line-height:1.3;color:#CBD5E1;text-align:center;animation:up .5s .3s both}}
+table{{width:100%;border-collapse:separate;border-spacing:5px;font-size:36px;text-align:center}}
+th{{font:34px H;color:#F5C542;padding:6px}}td{{background:#0B1B3A;padding:13px;border-radius:9px}}
+.dense{{font-size:21px;border-spacing:3px}}.dense td{{padding:2px}}.dense th{{font-size:24px;padding:0}}tr{{animation:in .45s both}}
+.tiles{{display:flex;gap:32px;width:100%}}.tile{{flex:1;background:#0B1B3A;border-radius:28px;border-top:8px solid #F5C542;
+padding:70px 20px;text-align:center;animation:pop .6s both}}.tile b{{display:block;font:130px H;color:#22C55E}}.tile span{{font-size:36px;color:#CBD5E1}}
+.big{{font:104px/1.1 H;text-align:center;text-transform:uppercase;animation:pop .7s .1s both}}
+@keyframes in{{from{{opacity:0;transform:translateX(-60px)}}}}@keyframes up{{from{{opacity:0;transform:translateY(30px)}}}}
+@keyframes pop{{from{{opacity:0;transform:scale(.8)}}}}</style><h1>{html.escape(title)}</h1><main>{content}</main><p>{html.escape(caption)}</p>'''
+
+
+def slide(tag, say, ctx, key, v, row):
+    """Return (title, content) for one HTML scene."""
+    name = v['name'] if v else ''
+    if tag == 'fdr':
+        return 'Fixture ticker', table(['Team'] + [f'GW{w}' for w in ctx['weeks']], ctx['ticker'])
+    if tag == 'board':
+        n = ctx['names']
+        rows = [[(n[k][i] if i < len(n[k]) else '', None) for k in ('BUY', 'SELL', 'HOLD')] for i in range(max(map(len, n.values())))]
+        return 'Buy · Sell · Hold', table(['BUY', 'SELL', 'HOLD'], rows)
+    if tag == 'stats':
+        return name, tiles([('total points', v['total_points']), ('owned by', f"{v['ownership']}%"), ('price', f"£{v['price']}m")])
+    if tag == 'chart':
+        return f'{name} · recent form', tiles([('form, last 3 GWs', v['form']), ('starts, last 5', v['last5_starts']),
+                                               ('goals + assists, last 5', v['last5_ga']), ('expected G+A, last 5', v['last5_xgi'])])
+    if tag == 'xgdc':
+        return f'{name} · xG & DefCon', tiles([('expected goals', v['xg']), ('expected assists', v['xa']), ('DefCon / 90', v['defcon90'])])
+    if tag in ('fixtures', 'xpts'):
+        cells = []
+        for w in row['weeks'][:6]:
+            for f in w['fixtures'] or [None]:
+                cells.append([(f"GW{w['gw']}", None), (f"{f['opponent']} ({f['venue']})" if f else 'Blank', None),
+                              (f['fdr_text'] if f else '-', f['fill'] if f else None), (f"{f['xpts'] if f else 0:.1f}", None)])
+        return f"{name} · {'next 6 xPts' if tag == 'xpts' else 'fixtures'}", table(['Gameweek', 'Opponent', 'FDR', 'xPts'], cells)
+    if tag == 'forecast':
+        return f'{name} · forecast', tiles([('minutes, next GW', v['next_mins']), ('xPts, next GW', v['next_xpts']), ('xPts, next 5', v['next5_xpts'])])
+    if tag == 'verdict':
+        return name or 'Verdict', f'<div class="big">{ {"BUY": "Buy", "SELL": "Sell", "HOLD": "Hold"}.get(key, "Verdict") }<br>{html.escape(name)}</div>'
+    titles = {'deadline': (f"Gameweek {ctx['gw']}", f"Deadline<br>{ctx['deadline']}"), 'agenda': ('Today', '5 Buys<br>5 Sells<br>5 Holds'),
+              'section': ('FPL VORTEX', {2: 'Buys', 4: 'Sells', 6: 'Holds'}.get(ctx['section'], 'FPL VORTEX')),
+              'subscribe': ('FPL VORTEX', 'Like · Share<br>Subscribe')}
+    title, big = titles[tag]
+    if tag == 'agenda':
+        n = ctx['names']
+        big = f"{len(n['BUY'])} Buys<br>{len(n['SELL'])} Sells<br>{len(n['HOLD'])} Holds"
+    return title, f'<div class="big">{big}</div>'
+
+
+def encode(frames, audio, out, fps, w, h, seconds):
+    """frames: paths for the animation; the last one is held."""
+    listing = out.with_suffix('.txt')
+    hold = max(1 / fps, seconds - (len(frames) - 1) / fps)
+    rows = [f"file '{f.name}'\nduration {1 / fps if i < len(frames) - 1 else hold:.6f}" for i, f in enumerate(frames)]
+    listing.write_text('\n'.join(rows) + f"\nfile '{frames[-1].name}'\n")
+    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'concat', '-safe', '1', '-i', str(listing), '-i', str(audio),
+                    '-vf', f'fps={fps},scale={w}:{h},setsar=1,format=yuv420p', '-af', 'aresample=48000,apad', '-t', f'{seconds:.6f}',
+                    '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-c:a', 'aac', '-ar', '48000', '-ac', '2', str(out)], check=True)
+    for f in [*frames, listing]:
+        f.unlink()
+
+
+def load_data(names, master, design, work):
+    from video_studio.canonical_bindings import bind_model
+    from video_studio.episode_inputs import fetch
+    from video_studio.official_assets import stage_assets
+    from vortex.day1_master_xpts import canonical_view, verify_master_checkout
+    bootstrap, fixtures = fetch('bootstrap-static/'), fetch('fixtures/')
+    event = next((e for e in bootstrap['events'] if e['is_next']), None)
+    if not event:
+        raise Bad('No upcoming Gameweek in the FPL data.')
+    picked = {k: [match_player(n, bootstrap['elements']) for n in v] for k, v in names.items()}
+    ids = [p['id'] for g in picked.values() for p in g]
+    if len(ids) != len(set(ids)):
+        raise Bad('The same player appears twice in BUY/SELL/HOLD.')
+    receipt = json.loads((master / 'receipt.json').read_bytes())
+    verify_master_checkout(master, receipt)
+    with gzip.open(master / 'current-predictions.json.gz', 'rb') as f:
+        raw = f.read()
+    try:
+        view = canonical_view(raw, receipt, bootstrap, fixtures, event['id'])
+    except ValueError as exc:
+        raise Bad(f'Forecast not usable ({exc}). Run the MY-FPL-DATA forecast, then retry.') from None
+    bound = bind_model({'target_gameweek': event['id'], 'scene_routes': []}, bootstrap, fixtures, view, receipt)['next6_xpts']
+    rows = {r['player_id']: r for r in bound['rows'] + bound['unranked_rows']}
+    clubs = {t['short_name']: t['name'] for t in bootstrap['teams']}
+    for row in rows.values():
+        for week in row['weeks']:
+            for f in week['fixtures']:
+                f['name'] = clubs[f['opponent']]
+    if len(bound['weeks']) < 6:
+        raise Bad('Fewer than six verified Gameweeks in the forecast.')
+    done = {e['id'] for e in bootstrap['events'] if e['finished']}
+    history = {pid: [h for h in fetch(f'element-summary/{pid}/')['history'] if h['round'] in done] for pid in ids}
+    assets = stage_assets([rows[i] for i in ids], bootstrap, work / 'assets')
+    # Ticker: each club's own attacking FDR, taken from one of its players' forecast fixtures.
+    ticker = []
+    for team in sorted(bootstrap['teams'], key=lambda t: t['name']):
+        row = next(r for r in rows.values() if r['team_id'] == team['id'] and r['position'] >= 3)
+        cells = [(team['short_name'], None)]
+        for w in row['weeks'][:6]:
+            fx = w['fixtures']
+            cells.append((' + '.join(f"{f['opponent']}({f['venue']}) {f['fdr_text']}" for f in fx) or 'Blank',
+                          fx[0]['fill'] if len(fx) == 1 else None))
+        ticker.append(cells)
+    return {'gw': event['id'], 'deadline': event['deadline_time'][:16].replace('T', ' ') + ' UTC', 'weeks': bound['weeks'][:6],
+            'ticker': ticker, 'picked': picked, 'rows': rows, 'history': history, 'assets': assets,
+            'clubs': {t['id']: t['short_name'] for t in bootstrap['teams']}}
+
+
+def plan(names, sections, data):
+    """Fill every line before any voice or rendering, so errors fail in seconds."""
+    display = {k: [p['web_name'] for p in v] for k, v in data['picked'].items()}
+    common = {'gw': data['gw']}
+    for key in ('BUY', 'HOLD', 'SELL'):
+        for i, n in enumerate(display[key], 1):
+            common[f'{key.lower()}_{i}'] = n
+    out = []
+    for section in sections:
+        scenes = []
+        key = GROUPS.get(section['number'])
+        for index, block in enumerate(section['blocks']):
+            v = row = p = None
+            values = dict(common)
+            if key:
+                p = data['picked'][key][index]
+                row = data['rows'][p['id']]
+                v = player_values(p, row, data['history'][p['id']], index + 1)
+                values.update(v)
+                chance = p.get('chance_of_playing_next_round')
+                doubt = p.get('status') != 'a' or chance not in (None, 100)
+                if doubt and any(x['doubt'] for x in block):
+                    block = [x for x in block if x['doubt'] or x['tag'] != 'verdict']
+                else:
+                    block = [x for x in block if not x['doubt']]
+            for line in block:
+                scenes.append({'tag': line['tag'], 'say': fill(line['say'], values), 'key': key, 'v': v, 'row': row, 'p': p})
+        out.append({'number': section['number'], 'scenes': scenes})
+    return display, out
+
+
+def render(display, sections, data, design, root, work, profile):
+    from PIL import Image
+    from playwright.sync_api import sync_playwright
+    from video_studio.episode_video import speech
+    from video_studio.master_player_card import draw_master_card
+    from video_studio.media_packager import assemble, concatenate, probe, duration
+    from video_studio.narration_settings import narration_contract
+    from video_studio.production_preflight import approved_font, checked_asset
+    from video_studio.render_contract import render_profile
+    from vortex.day1_club_palette import club_colour
+    spec = render_profile(profile)
+    w, h, fps = spec['width'], spec['height'], spec['fps']
+    lock = narration_contract()
+    voice = {'voice': lock['voice'], **lock['profiles']['standard']}
+    files = [approved_font(design, 'barlowcondensed/BarlowCondensed-Bold.ttf'), approved_font(design, 'barlow/Barlow-SemiBold.ttf')]
+    fonts = [base64.b64encode(f.read_bytes()).decode() for f in files]
+    clips = []
+    total = sum(len(s['scenes']) for s in sections)
+    done = 0
+    # Playwright's sync API owns this thread's event loop, so Ryan runs on another.
+    with ThreadPoolExecutor(1) as voices, sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        tab = browser.new_page(viewport={'width': 1920, 'height': 1080}, device_scale_factor=2 if profile == 'final' else 1)
+        for section in sections:
+            parts = []
+            for scene in section['scenes']:
+                stem = work / f'line-{done:03d}'
+                audio = stem.with_suffix('.mp3')
+                voices.submit(asyncio.run, speech(scene['say'], voice, audio)).result()
+                seconds = duration(probe(audio)) + .3
+                frames = []
+                if scene['tag'] == 'card':
+                    row, p = scene['row'], scene['p']
+                    asset = data['assets']['players'][p['id']]
+                    for i in range(int(min(4, seconds) * fps)):
+                        image = draw_master_card(
+                            row, profile=profile, portrait=checked_asset(asset['portrait']), crest=checked_asset(asset['crest']),
+                            logo=root / '1.png', opponent_crests={k: checked_asset(v) for k, v in data['assets']['crests'].items()},
+                            name_font=files[0], body_font=files[1], club_color=club_colour(data['clubs'][row['team_id']]),
+                            club_abbreviation=data['clubs'][row['team_id']], elapsed=(i + 1) / fps + max(0, 4 - seconds),
+                            observed=observed(p, data['history'][p['id']]), bar_start=1., bar_duration=1.5,
+                            heatmap_start=2., heatmap_duration=1.5)
+                        frames.append(Path(f'{stem}-{i:04d}.png'))
+                        image.save(frames[-1])
+                else:
+                    ctx = {**data, 'names': display, 'section': section['number']}
+                    title, content = slide(scene['tag'], scene['say'], ctx, scene['key'], scene['v'], scene['row'])
+                    tab.set_content(page(title, content, scene['say'], fonts))
+                    tab.evaluate('document.fonts.ready')
+                    for i in range(int(min(2, seconds) * fps)):
+                        tab.evaluate('t=>document.getAnimations().forEach(a=>{a.pause();a.currentTime=t})', 1000 * (i + 1) / fps)
+                        frames.append(Path(f'{stem}-{i:04d}.png'))
+                        tab.screenshot(path=str(frames[-1]))
+                part = stem.with_suffix('.mp4')
+                encode(frames, audio, part, fps, w, h, seconds)
+                parts.append(part)
+                done += 1
+                print(f'Scene {done}/{total} done', flush=True)
+            clip = work / f'section-{section["number"]}.mp4'
+            concatenate(parts, clip, fps)
+            clips.append(clip)
+        browser.close()
+    result = work / 'video.mp4'
+    report = assemble(root, clips, result, w=w, h=h, fps=fps)
+    print(f"Video ready: {report['duration_seconds'] / 60:.1f} minutes", flush=True)
+    return result
+
+
+def upload(path, gw):
+    """Private YouTube upload; the repo is public, so no video goes to Actions artifacts."""
+    from google.oauth2.credentials import Credentials
+    from googleapiclient.discovery import build
+    from googleapiclient.http import MediaFileUpload
+    env = os.environ
+    creds = Credentials(None, refresh_token=env['YOUTUBE_OAUTH_REFRESH_TOKEN'], token_uri='https://oauth2.googleapis.com/token',
+                        client_id=env['YOUTUBE_OAUTH_CLIENT_ID'], client_secret=env['YOUTUBE_OAUTH_CLIENT_SECRET'])
+    youtube = build('youtube', 'v3', credentials=creds, cache_discovery=False)
+    mine = youtube.channels().list(part='id', mine=True).execute().get('items', [])
+    if [c['id'] for c in mine] != [env['YOUTUBE_CHANNEL_ID']]:
+        raise Bad('YouTube login does not match YOUTUBE_CHANNEL_ID. Nothing uploaded.')
+    request = youtube.videos().insert(
+        part='snippet,status',
+        body={'snippet': {'title': f'FPL GW{gw}: Who to Buy, Sell and Hold | FPL VORTEX', 'categoryId': '17'},
+              'status': {'privacyStatus': 'private', 'selfDeclaredMadeForKids': False, 'containsSyntheticMedia': True}},
+        media_body=MediaFileUpload(str(path), chunksize=8 * 1024 * 1024, resumable=True))
+    response = None
+    while response is None:
+        response = request.next_chunk(num_retries=3)[1]
+    print('Uploaded as PRIVATE. Check it in YouTube Studio.')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('master', 'design', 'work', 'root'):
+        parser.add_argument('--' + name, type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_bytes())['inputs']
+        names, sections = parse(event['paste'])
+        args.work.mkdir(parents=True)
+        data = load_data(names, args.master, args.design, args.work)
+        display, ready = plan(names, sections, data)
+        print('Script, names and data checked.', flush=True)
+        video = render(display, ready, data, args.design, args.root, args.work, event.get('render_profile') or 'draft')
+        upload(video, data['gw'])
+    except Bad as exc:
+        sys.exit(str(exc))
+
+
+if __name__ == '__main__':
+    main()
