@@ -72,9 +72,11 @@ def player_panel(player, row, assets):
     for w in row['weeks'][:5]:
         fixtures = ''
         for f in w['fixtures']:
+            from day2.script_boards import crest as opponent_crest
+            badge = opponent_crest({'assets': assets}, f.get('opponent_club_code'))
             style = fdr_style(f['fdr'])
             fixtures += (f'<div class="fixture" style="background:{style["fill"]};color:{style["foreground"]}">'
-                         f'<b>{html.escape(f["opponent"])} {f["venue"]}</b><span>FDR {style["fdr_text"]}</span>'
+                         f'<b>{badge}{html.escape(f["opponent"])} {f["venue"]}</b><span>FDR {style["fdr_text"]}</span>'
                          f'<strong>{f["xpts"]:.1f} xPts</strong></div>')
         if not fixtures:
             fixtures = '<div class="fixture blank"><b>BLANK</b><span>—</span><strong>0.0 xPts</strong></div>'
@@ -141,6 +143,17 @@ tr.speaking{outline:0}tr.speaking td{box-shadow:inset 0 4px #d5a93b,inset 0 -4px
 .peer-table th{font:22px H;color:#52647a;padding:3px}.peer-table td{background:#e6edf6;color:#10253a;padding:4px 9px;border-radius:3px}.peer-table td:first-child{text-align:left}
 .peer-table .selected-player td{background:#fff0bd;color:#10253a}.peer-table th:first-child{width:45%}
 @keyframes grow{from{transform:scaleY(0)}}
+.decision,.together{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:90px;font:260px/1 H;animation:decision-pop 1s both}
+.together{font-size:175px;animation:pop .38s both}
+@keyframes decision-pop{0%,100%{opacity:0;transform:scale(.65)}22%{opacity:1;transform:scale(1.08)}35%,80%{opacity:1;transform:scale(1)}}
+.decisions td{font:48px/1.08 H}.decisions th{font:58px H}
+.decisions th:first-child{color:#43ed94}.decisions th:last-child{color:#ff5366}.decisions th:nth-child(2){color:#ffda44}
+.fdr-table th,.fdr-table td{font:34px/1.07 H;padding:7px 3px}
+.fdr-table th:first-child{width:330px}.fdr-table th:nth-last-child(2){width:100px}
+.fdr-table td div{display:flex;align-items:center;justify-content:center;gap:5px}
+.fdr-table .fixture-crest{width:34px;height:34px;flex:none}
+.fixture .fixture-crest{height:23px;width:23px;vertical-align:middle;margin-right:3px}
+.with-player .peer-table,.with-player .peer-table th{font:31px/1 H}
 @keyframes in{from{opacity:0;transform:translateX(-40px)}}@keyframes pop{from{opacity:0;transform:scale(.9)}}
 '''
 
