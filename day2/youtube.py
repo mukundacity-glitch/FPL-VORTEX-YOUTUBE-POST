@@ -482,7 +482,22 @@ def _confirm_private(youtube, video_id: str, *, channel_id: str | None = None, r
             fields="items(id,snippet(channelId,title,tags),status(privacyStatus,uploadStatus))",
         ).execute(num_retries=5)
         items = response.get("items") or []
-        if items or delay is None:
+        # The video can be visible before its tags propagate. Retry only
+        # incomplete metadata for the same private upload, never another insert.
+        pending = not items
+        if len(items) == 1 and run_tag:
+            candidate = items[0]
+            metadata = candidate.get("snippet") or {}
+            state = candidate.get("status") or {}
+            pending = (
+                candidate.get("id") == video_id
+                and (not channel_id or metadata.get("channelId") == channel_id)
+                and (not expected_title or metadata.get("title") == expected_title)
+                and state.get("privacyStatus") == YOUTUBE_PRIVACY_STATUS
+                and state.get("uploadStatus") in ("uploaded", "processed")
+                and not metadata.get("tags")
+            )
+        if not pending or delay is None:
             break
         time.sleep(delay)
     if len(items) != 1:

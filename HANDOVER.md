@@ -1,3 +1,6 @@
+## Buy Hold Sell private verification
+Applied only the tag propagation fix and tests from PR 286. Six identity tests passed. Prior upload returned an ID but its tags were unverified. Check final dispatch separately.
+
 ## Notebook input repair
 The first combined run delivered FDR. NEXT6_XPTS and CHIP_STRATEGY need the missing FotMob 5795577 player and shot ledger. The combined notebook job records a separate local input revision when both ledgers are absent. Local checks verified 31 player lines, 15 shots, both team totals and idempotence.
 

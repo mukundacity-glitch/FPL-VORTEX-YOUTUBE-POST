@@ -47,6 +47,19 @@ class ManualUploadIdentityTests(unittest.TestCase):
         sleep.assert_called_once_with(2)
         client.videos().insert.assert_not_called()
 
+    @patch.object(youtube.time, "sleep")
+    def test_tags_arrive_after_private_video(self, sleep):
+        client = MagicMock()
+        item = {"id": "video", "status": {"privacyStatus": "private", "uploadStatus": "uploaded"}}
+        snippet = {"channelId": "channel", "title": "title"}
+        client.videos().list().execute.side_effect = [
+            {"items": [dict(item, snippet=snippet)]},
+            {"items": [dict(item, snippet=dict(snippet, tags=["run"]))]},
+        ]
+        youtube._confirm_private(client, "video", channel_id="channel", run_tag="run", expected_title="title")
+        sleep.assert_called_once_with(2)
+        client.videos().insert.assert_not_called()
+
     def test_upload_diagnostic_does_not_expose_private_response(self):
         error = RuntimeError("private-video-id")
         error.resp = SimpleNamespace(status=403)
@@ -63,7 +76,8 @@ class ManualUploadIdentityTests(unittest.TestCase):
         self.assertEqual(youtube._safe_upload_failure("verify", error),
                          "Day 2 private delivery stopped: verify (HTTP 403)")
 
-    def test_remote_delivery_requires_matching_channel_run_title_and_status(self):
+    @patch.object(youtube.time, "sleep")
+    def test_remote_delivery_requires_matching_channel_run_title_and_status(self, sleep):
         client = MagicMock()
         item = {"id": "video", "snippet": {"channelId": "channel", "title": "title",
                 "tags": ["fplv-day2-run-123"]}, "status": {"privacyStatus": "private",
@@ -73,7 +87,7 @@ class ManualUploadIdentityTests(unittest.TestCase):
             youtube._confirm_private(client, "video", channel_id="channel",
                                      run_tag="fplv-day2-run-123", expected_title="title")
         verify()
-        for key, value in (("channelId", "other"), ("title", "old"), ("tags", [])):
+        for key, value in (("channelId", "other"), ("title", "old"), ("tags", []), ("tags", ["other"])):
             with self.subTest(key=key), patch.dict(item["snippet"], {key: value}):
                 with self.assertRaises(RuntimeError):
                     verify()
