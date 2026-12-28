@@ -1,3 +1,16 @@
+## Legacy Drive report cleanup (28 Dec 2026, completed)
+- Owner explicitly requested safe removal of superseded FPL_xG_Mix reports.
+  Moved 57 retired report/status files and their nine now-empty report folders
+  to recoverable Google Drive Trash. Nothing was permanently deleted.
+- Final live FPL_xG_Mix inventory contains only 1.png, 2.png, _assets and the
+  separate VORTEX independent math-source snapshot. Keep this parent folder:
+  these original assets/backups were not part of the numbered presentation pack.
+- All 40 files in FDR-XG -DEFCON-DATA remain present with the same IDs, names,
+  sizes and modification times. No code, workflow, schedule or credentials changed.
+- Drive connector handled file trash; browser handled empty folders (connector
+  rejects folder trash). UI confirmed nine folders moved to Trash; connector
+  confirmed the four retained source items afterward. Cleanup is complete.
+
 ## Combined FDR/xG/DEFCON pack (28 Dec 2026, delivered)
 - PR #288 merged as b5821eb after all final-head tests, security and CodeQL passed.
   FDR-XG -DEFCON-DATA is the only workflow for this pack; XG-DEFCON was removed.
