@@ -94,6 +94,8 @@ def patch(source):
             raise ValueError("Deadline changed during projection")
         future_ids = {r["fixture_id"] for r in raw_fdr}
         self.fdr = FDRStore(''')
+    change('self.fdr = FDRStore([f for f in self.fixtures if f["id"] in future_ids], self.teams, raw_fdr, reason)',
+           'self.fdr = FDRStore([f for f in self.fixtures if f["id"] in future_ids], self.teams, raw_fdr, reason)\n        self.fdr.target_gw = self.target')
     change('VORTEX DAY-3 GitHub Phase 1–4', 'VORTEX local FPL-FDR')
     change('a = attack_fdr(m["model_lambda_" + side]) if m else None', 'a = m["attack_fdr_" + side]')
     change('d = defence_fdr(cs) if m else None', 'd = m["defence_fdr_" + side]')

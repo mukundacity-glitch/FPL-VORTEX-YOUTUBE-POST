@@ -42,6 +42,10 @@ def collect(model: ModuleType, client, boot: dict, fixtures: list[dict], root: P
         # This is observed collection completion, not invented historical xG availability.
         observed = datetime.now(timezone.utc).isoformat()
         manifest = json.loads((root/'fpl_core_refresh_report.json').read_text())
+        from fpl_fdr.core_supplement import supplement
+        core = supplement(core, manifest)
+        if 'supplement' in manifest:
+            (root/'fpl_core_refresh_report.json').write_text(json.dumps(manifest, indent=2))
         receipt = Snapshots(root/'source-history').record('core_inputs',manifest,
                      'https://github.com/olbauday/FPL-Core-Insights',observed,observed,
                      availability_evidence='verified_collection_complete')

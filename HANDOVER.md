@@ -1,3 +1,6 @@
+## WC/FH and independent FDR video inputs
+Use verified Palace supplement in local calculations. Hero cards exclude started, pending and pre-target fixtures, and still reject missing future ratings. 81 WC/FH tests passed.
+
 ## Buy Hold Sell private verification
 Applied only the tag propagation fix and tests from PR 286. Six identity tests passed. Prior upload returned an ID but its tags were unverified. Check final dispatch separately.
 

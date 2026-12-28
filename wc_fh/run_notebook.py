@@ -307,6 +307,16 @@ def prepare_cells(notebook: dict[str, Any], controls: dict[str, Any]) -> list[tu
         if label == "2":
             from .v3.binding import patch
             source = patch(source)
+        if label == "4":
+            # Only scheduled, pre-kickoff fixtures in the optimizer horizon have ratings.
+            old = "if f.get('finished') or tid not in (f['team_h'],f['team_a']):continue"
+            new = ("if f.get('finished') or f.get('started') or not f.get('kickoff_time') "
+                   "or (f.get('event') or 0) < fdr.target_gw or tid not in (f['team_h'],f['team_a']):continue")
+            line = next(line for line in source.splitlines() if line.startswith("_VX_MODULE_SOURCE = "))
+            module = ast.literal_eval(line.split("=",1)[1].strip())
+            if module.count(old) != 1:
+                raise ValueError("Unrecognized hero fixture selection")
+            source = source.replace(line, "_VX_MODULE_SOURCE = " + repr(module.replace(old, new)))
         if label == "7":
             from .notebook_assets import patch_artwork
             source = patch_artwork(source)

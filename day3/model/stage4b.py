@@ -95,7 +95,9 @@ def run(*, history_cache, revision=None, capture=capture_observations,
     src = capture()["official"]
     root, manifest = acquire_history(history_cache, season=src["day3_bps"]["season"],
                                     settled=src["history_gws"], revision=revision)
-    result = prepare(src, root, manifest)
+    from report_observations import observations
+    with observations(root, manifest) as (verified, evidence):
+        result = prepare(src, verified, evidence)
     cutoff = instant(src["cutoff"])
     end = now()
     if not cutoff <= end < instant(src["deadline"]) or end-cutoff > timedelta(minutes=30):
