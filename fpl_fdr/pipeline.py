@@ -246,7 +246,30 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     inputs.mkdir(exist_ok=True)
     model = module(client, inputs, config['source'])
     stage('Verify VORTEX source and match coverage')
-    base, raw = collect(model, client, boot, fixture_rows, inputs, now, offline_core)
+    try:
+        base, raw = collect(model, client, boot, fixture_rows, inputs, now, offline_core)
+    except RuntimeError as exc:
+        if snapshot or not str(exc).startswith("Current-season coverage gaps:"):
+            raise
+        stage("Archive incomplete. Checking independent bookmaker coverage before stopping")
+        (output/'fdr_coverage_report.json').write_bytes((inputs/'fdr_coverage_report.json').read_bytes())
+        from .market_coverage import recover
+        from .market_board import build
+        try:
+            quotes, status = odds.collect(client, boot, fixture_rows, now, config['market'], model._vx_norm_team_name)
+        except RuntimeError:
+            quotes, status = {}, "No live market feed"
+            for error in client.errors:
+                if error.startswith("market_odds:"):
+                    print(error, flush=True)
+        observed = datetime.now(timezone.utc)
+        recovered, diagnostics = recover(client.feeds.get('market_odds'), boot['teams'], fixture_rows,
+                                         observed, config['market'], model._vx_norm_team_name)
+        board = build(boot['teams'], boot['events'], fixture_rows, {**recovered, **quotes}, observed, config)
+        stage(f"Market GW{board['gameweek']}: {board['covered']}/{len(board['matches'])} fixtures. {status}")
+        (output/'market_intelligence.json').write_text(json.dumps(board, indent=2))
+        (output/'market_coverage.json').write_text(json.dumps(diagnostics, indent=2))
+        raise
     training = matches(model.PHASE1_FPL_CORE_ROOT, model, boot)
     replay_dir = inputs/'replay'
     stage('Replay the single selected incumbent without future matches')

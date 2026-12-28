@@ -26,6 +26,20 @@ class TransportTests(unittest.TestCase):
                 c.request("https://example.org/odds",params={"apiKey":"secret"})
                 self.assertEqual(get.call_args.kwargs["headers"],{})
 
+    def test_odds_error_only_discloses_known_codes(self):
+        with TemporaryDirectory() as tmp:
+            c = self.client(tmp)
+            response = Mock(status_code=401)
+            response.raise_for_status.side_effect = requests.HTTPError("secret")
+            for code in ("OUT_OF_USAGE_CREDITS", "INVALID_KEY", "secret"):
+                response.json.return_value = {"error_code": code, "message": "secret"}
+                with patch.object(c.session, "get", return_value=response):
+                    with self.assertRaisesRegex(RuntimeError, "HTTP 401") as failure:
+                        c.request("https://api.the-odds-api.com/v4/odds", params={"apiKey":"secret"})
+                    self.assertNotIn("secret", str(failure.exception))
+                    if code != "secret":
+                        self.assertIn(code, str(failure.exception))
+
     def test_403_exposes_status_but_not_query_secret(self):
         with TemporaryDirectory() as tmp:
             c=self.client(tmp)

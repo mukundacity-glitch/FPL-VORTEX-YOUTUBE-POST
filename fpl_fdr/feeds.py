@@ -111,6 +111,13 @@ class Client:
             except (requests.RequestException, ValueError) as exc:
                 status = response.status_code if response is not None else None
                 detail = f"HTTP {status}" if status is not None and status >= 400 else type(exc).__name__
+                if parsed.hostname == "api.the-odds-api.com" and status in (401, 403, 429):
+                    try:
+                        code = response.json().get("error_code")
+                    except (ValueError, AttributeError):
+                        code = None
+                    if code in ("OUT_OF_USAGE_CREDITS", "INVALID_KEY", "MISSING_KEY", "EXCEEDED_FREQ_LIMIT"):
+                        detail += f" {code}"
                 permanent = status is not None and 400 <= status < 500 and status != 429
                 if permanent or attempt + 1 == self.config["attempts"] or delay > 60:
                     raise RuntimeError(f"Feed unavailable: {safe}; {detail} (attempt {attempt+1})") from None

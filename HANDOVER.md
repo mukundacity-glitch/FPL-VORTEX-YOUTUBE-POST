@@ -1,3 +1,6 @@
+## GW17 archive gap
+Run 52283528105 stopped at missing Palace–Arsenal statistics. Save independent market diagnostics on coverage failure, retaining the forecast block. Log only allowlisted provider error codes.
+
 ## FPL-FDR market coverage
 - Run 52234868984 stopped at 0/10 GW18 quotes. Withhold both standalone market files on incomplete coverage and leave previous copies untouched. Dashboard coverage and missing values remain explicit. The remaining boards, workbook and state refresh normally.
 - Check the Actions warning, market_coverage.json and withheld_files before using market graphics. Full coverage automatically restores delivery. Provider availability remains unverified.
