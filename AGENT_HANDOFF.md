@@ -11,6 +11,14 @@
    production workflows, schedules or uploads without the owner's approval.
 
 ## Planned
+- 2026-12-28 (UTC), Codex, codex/day2-reuse-saved-script: owner explicitly
+  requests highest live ownership for ambiguous matching names and persistent
+  Day2 script reuse until a new paste. Reuse existing Studio secret-save token
+  with separate DAY2_SAVED_SCRIPT secret; no public plaintext script or cache.
+  Add explicit script/automatic mode so blank script input reuses saved text.
+  Validate before replacement, preserve exact/club/ID identity and freshness,
+  keep existing Private-only delivery and no production run. Review workflow
+  changes separately through PR/CI before release.
 - 2026-12-28 (UTC), Codex, codex/day2-script-headings: owner requests flexible
   Day 2 player-name input. Latest production run52202454830 resolved all15 names
   then rejected a forecast predating the latest finished match; prior run52200136241
@@ -70,6 +78,50 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-28 (UTC), Codex, codex/day2-reuse-saved-script: final code passes
+  all184Day2/9editorial/32focused tests,actionlint and both Thermos reviews.
+  Compatibility passes show no new blocker. README accurately separates pre-save
+  formatting/placeholder checks from later player/data validation. This branch
+  release PR/final-head checks are authoritative for delivery; owner first paste
+  exercises real Day2 save. No production dispatch or real Day2 secret overwrite.
+- 2026-12-28 (UTC), Codex, codex/day2-reuse-saved-script: helper CLI has
+  noninteractive --output and runnable --help example per CLI-for-Agents. Final
+  reviews are checking placeholder preservation and stale-queue rejection; no
+  production/real Day2 secret writes. Full tests and release checks determine
+  readiness, not source inspection alone. Next: final review/test receipt and PR.
+- 2026-12-28 (UTC), Codex, codex/day2-reuse-saved-script:32focused tests
+  pass after both review fixes: section-aware placeholders are checked before
+  replacement, and queued blank runs compare secret-update/run-create metadata
+  and stop rather than stage stale saved text. No raw script/token diagnostics.
+  Next: final184tests, compatibility checks and renewed independent reviews.
+- 2026-12-28 (UTC), Codex, codex/day2-reuse-saved-script: section-aware
+  placeholder validation now rejects unavailable/broken placeholders before
+  secret replacement;29focused tests pass. Add fail-closed queue snapshot check
+  using secret updated_at and workflow created_at metadata via existing token,
+  so a queued blank run cannot silently use an older saved revision.
+- 2026-12-28 (UTC), Codex, codex/day2-reuse-saved-script:180Day2 tests,
+ 9editorial tests and actionlint pass; live Bruno selects the higher-owned official
+  identity. Existing Studio production logs prove the same token saved its own
+  script successfully previously. Review found structural parsing alone permits
+  impossible placeholders to replace saved text; add offline context validation
+  before saving. Queue-time snapshot limitation is documented; reviewing guard.
+- 2026-12-28 (UTC), Codex, codex/day2-reuse-saved-script: README now describes
+  first save/blank reuse/new replacement, explicit automatic mode,48KBlimit and
+  queue-time GitHub secret snapshots. Fullsuite and independent Thermos reviews
+  running. Existing Studio save token exists; actual new Day2 secret write awaits
+  owner first paste (no production dispatch/test secret overwrite performed).
+- 2026-12-28 (UTC), Codex, codex/day2-reuse-saved-script:28focused matcher/
+  persistence/privacy tests and actionlint pass. Lifecycle proof covers first
+  paste, blank reuse, replacement and reuse; malformed/oversized/save-failed
+  inputs never stage rendering input. Temporary script is0600 and always cleaned
+  by workflow; save token stays in selection step only. Next: reviews and fullsuite.
+- 2026-12-28 (UTC), Codex, codex/day2-reuse-saved-script: owner confirmed
+  blank=reuse and new paste=replace. Added private secret selection/staging
+  using existing Studio save token with a separate DAY2_SAVED_SCRIPT; no
+  permission escalation, public state branch or script artifact. Script mode
+  defaults to reuse; original automatic mode remains explicit. Highest live
+  ownership now resolves comparable names without minimum/ratio gates.
+  actionlint and helper startup pass. Next: persistence/privacy/route tests.
 - 2026-12-28 (UTC), Codex, codex/day2-script-headings: final implementation
   review/test record is complete:172Day2/9editorial tests,actionlint,75live
   name variants and both Thermos reviews pass. PR283 is the release record;

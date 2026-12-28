@@ -154,8 +154,7 @@ def owned(p):
 
 
 def match_player(typed, players, teams):
-    """Closest spelling, preferring the typed club. Between equally close names, takes the clearly
-    more owned player; otherwise stops instead of guessing."""
+    """Respect explicit identity; choose highest live ownership between comparable names."""
     if typed.strip().isdigit():
         for p in players:
             if p['id'] == int(typed):
@@ -178,8 +177,7 @@ def match_player(typed, players, teams):
     close = sorted((p for (tier, similarity), _, p in found if tier == best[0] and
                     (tier > 0 or (similarity >= .75 and best[1] - similarity < .04))),
                    key=owned, reverse=True)
-    # Clearly ahead: at least 1% owned and three times the next player.
-    if len(close) > 1 and owned(close[0]) >= 1 and owned(close[0]) >= 3 * owned(close[1]):
+    if len(close) > 1:
         short = {t['id']: t['short_name'] for t in teams}
         others = ', '.join(f"{p['web_name']}-{short[p['team']]} ({owned(p)}%)" for p in close[1:])
         print(f'"{typed}": took {close[0]["web_name"]}-{short[close[0]["team"]]} ({owned(close[0])}% owned) over {others}.', flush=True)
@@ -572,10 +570,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('master', 'design', 'work', 'root'):
         parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--script-file', type=Path, help='Validated private script staged by day2.saved_script')
     args = parser.parse_args()
     try:
         event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_bytes())['inputs']
-        names, sections = parse(event['paste'])
+        text = args.script_file.read_text(encoding='utf-8') if args.script_file else event['paste']
+        names, sections = parse(text)
         args.work.mkdir(parents=True)
         data = load_data(names, args.master, args.design, args.work)
         display, ready = plan(names, sections, data)
