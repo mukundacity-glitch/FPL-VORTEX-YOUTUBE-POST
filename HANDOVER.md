@@ -1,3 +1,36 @@
+## Day 2 flexible player-name input (28 Dec 2026)
+- Latest production run52202454830 matched all15names and then correctly stopped
+  because the forecast predates the latest finished match. Run52200136241 also
+  matched its names but repeated players across SELL/HOLD. Refresh MY-FPL-DATA
+  before production; duplicates remain rejected. No production run dispatched.
+- Script names now support accents/case/spacing, full names in either order,
+  surnames, joined/dotted/multiple initials and club prefix/suffix labels. Lists
+  accept commas, semicolons, pipes or newlines and case-insensitive BUY/SELL/HOLD.
+- Exact names/initials/token evidence rank above fuzzy guesses. Raw spelling gaps
+  remain intact before existing ownership tie-breaking. Explicit club constraints
+  stay strict; unresolved ambiguity still lists candidates/IDs. Removed unsafe
+  missing-comma guessing that split hyphenated full names with club labels.
+- Validation:21focused reader/expert tests,9editorial tests, actionlint and live
+  expert proof (38experts/30identities) pass. Live691-player roster accepts all15
+  logged spellings plus75format variants. Both Thermos reviews pass after fixes.
+  All172Day2 tests pass with a canonical TMPDIR on Mac; GitHub CI is pending.
+- Existing PR283 also contains the documented heading correction and live expert
+  caption repair needed for its CI. Workflows/schedules/rendering/upload unchanged.
+
+## Day 2 live expert reader compatibility (27 Dec 2026)
+- PR #283 also exposed an independent live-source CI failure. CrowdFPL now exposes
+  expert/firm/conditional counts in row text instead of the former aria-labels.
+  The old extractor returned zero rows despite35 reported experts.
+- Collector now supports both explicit formats, waits for loaded/expanded rows,
+  rejects contradictory captions and preserves identity, freshness, support sums
+  and all30-candidate release requirements. Live proof:35 experts and30 distinct
+  current identities. Existing Linux ownership layout checks passed before that
+  source error; local Mac fallback-font fixture clips names and is not claimed green.
+- A saved complete script from the previous successful video was recovered privately
+  and checked on current main and candidate readers. It preserves5/5/5 selections
+  and plans99scenes against saved episode data. No current failed input is inferred
+  from it; changed selections/narration still require the owner's actual paste.
+
 ## Day 2 script input failure (27 Dec 2026)
 - Production run52180846674 failed in parse() before data loading, speech,
   graphics or upload. Log: nine section headings were not recognised in order.

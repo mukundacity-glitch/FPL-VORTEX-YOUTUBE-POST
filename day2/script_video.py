@@ -32,11 +32,10 @@ def parse(text):
         raise Bad('Script needs headings ## 1 through ## 9 once each, in order; punctuation after the number is optional. '
                   f'Found: {found}. Nothing rendered or uploaded.')
     top, names = text[:heads[0].start()], {}
-    # Add a missing comma: 'Rudoni-Coventry Tavernier-Bournemouth'.
-    top = re.sub(r'([-_][A-Za-z]+\.?)\s+(?=[^,\s:]+[-_])', r'\1, ', top)
-    parts = re.split(r'(BUY|SELL|HOLD)\s*:', top)
+    parts = re.split(r'(BUY|SELL|HOLD)\s*:', top, flags=re.IGNORECASE)
     for key, value in zip(parts[1::2], parts[2::2]):
-        names[key] = [n.strip() for n in value.split(',') if n.strip()]
+        names[key.upper()] = [n.strip().strip('•* \t') for n in re.split(r'[,;|\n\r]+', value)
+                              if n.strip().strip('•* \t')]
     for key in ('BUY', 'SELL', 'HOLD'):
         if not 1 <= len(names.get(key, [])) <= 5 or 'name' in [n.lower() for n in names[key]]:
             raise Bad(f'Put 1 to 5 real names on the {key}: line, above ## 1.')
@@ -81,7 +80,7 @@ def fill(said, values):
 
 
 def plain(s):
-    s = s.translate(str.maketrans({'ø': 'o', 'Ø': 'O', 'ł': 'l', 'đ': 'd', 'æ': 'ae', 'ß': 'ss', 'ı': 'i'}))
+    s = s.casefold().translate(str.maketrans({'ø': 'o', 'ł': 'l', 'đ': 'd', 'æ': 'ae', 'œ': 'oe', 'ı': 'i', 'ð': 'd', 'þ': 'th'}))
     s = unicodedata.normalize('NFKD', s).encode('ascii', 'ignore').decode().lower()
     return ' '.join(re.sub(r'[^a-z0-9]+', ' ', s).split())
 
@@ -104,6 +103,16 @@ def split_club(typed, teams):
     clubs = {squash(t[k]): t['id'] for t in teams for k in ('name', 'short_name')}
     by_name = {squash(t['name']): t['id'] for t in teams}
     clubs.update({nick: by_name[squash(n)] for nick, n in NICKNAMES.items() if squash(n) in by_name})
+    # Prefer whole club labels, at either end, before trying joined/typo suffixes.
+    chunks = list(re.finditer(r'[^\W_]+', typed, flags=re.UNICODE))
+    for start in range(1, len(chunks)):
+        tail = typed[chunks[start].start():]
+        if squash(tail) in clubs:
+            return typed[:chunks[start].start()].strip(' -_.,:()[]/–—'), clubs[squash(tail)]
+    for end in range(len(chunks) - 1, 0, -1):
+        prefix = typed[:chunks[end].start()]
+        if squash(prefix) in clubs:
+            return typed[chunks[end].start():].strip(' -_.,:()[]/–—'), clubs[squash(prefix)]
     text, best = squash(typed), None
     for i in range(3, len(text) - 2):
         tail = text[i:]
@@ -113,21 +122,31 @@ def split_club(typed, teams):
                 best = (score, len(tail), club)
     if not best:
         return typed, None
-    letters = [i for i, c in enumerate(typed) if squash(c)]
-    return typed[:letters[-best[1]]].strip(' -_.,'), best[2]
+    # Normalisation can expand one character into several letters (e.g. æ).
+    letters = [i for i, c in enumerate(typed) for _ in squash(c)]
+    return typed[:letters[-best[1]]].strip(' -_.,:()[]/–—'), best[2]
 
 
 def name_score(typed, p):
+    """Rank identity evidence first, then retain the actual spelling distance."""
     want = squash(typed)
+    if not want:
+        return (0, 0)
     full = f"{p['first_name']} {p['second_name']}"
-    score = max(alike(want, squash(x)) for x in (p['web_name'], full, p['second_name']) if squash(x))
+    aliases = [x for x in (p['web_name'], full, p['second_name']) if squash(x)]
+    if any(want == squash(x) for x in aliases):
+        return (3, 1)
     words = plain(typed).split()
+    first, last = plain(p['first_name']).split(), plain(p['second_name']).split()
+    if sorted(words) == sorted(plain(full).split()):
+        return (3, 1)  # Surname followed by first name.
+    if first and last:
+        initials = {first[0][0], ''.join(w[0] for w in first)}
+        if any(want == initial + ''.join(last) for initial in initials):
+            return (2, 1)  # C. Palmer, CPalmer, or multiple first initials.
     if words and all(w in plain(full).split() for w in words):
-        score = max(score, .95)
-    first, last = plain(p['first_name']), plain(p['second_name']).split()
-    if len(words) > 1 and len(words[0]) == 1 and first.startswith(words[0]) and all(w in last for w in words[1:]):
-        score = max(score, .97)  # initial and last name: 'C Palmer'
-    return score
+        return (1, 1)
+    return (0, max(alike(want, squash(x)) for x in aliases))
 
 
 def owned(p):
@@ -142,15 +161,23 @@ def match_player(typed, players, teams):
             if p['id'] == int(typed):
                 return p
         raise Bad(f'No FPL player has ID {typed}.')
-    name, club = split_club(typed, teams)
-
     def ranked(pool):
-        return sorted(((name_score(name, p), p['id'], p) for p in pool), key=lambda r: (-r[0], r[1]))
+        return sorted(((name_score(name, p), p['id'], p) for p in pool),
+                      key=lambda r: (-r[0][0], -r[0][1], r[1]))
 
-    found = ranked([p for p in players if p['team'] == club])
-    if not found or found[0][0] < .75:
-        found = ranked(players)
-    close = sorted((r[2] for r in found if r[0] >= .75 and found[0][0] - r[0] < .04), key=owned, reverse=True)
+    # An exact roster name must not be shortened by an inferred club suffix.
+    name = typed
+    found = ranked(players)
+    if not found or found[0][0][0] == 0:
+        name, club = split_club(typed, teams)
+        if club is not None:
+            found = ranked([p for p in players if p['team'] == club])
+        else:
+            found = ranked(players)
+    best = found[0][0] if found else (0, 0)
+    close = sorted((p for (tier, similarity), _, p in found if tier == best[0] and
+                    (tier > 0 or (similarity >= .75 and best[1] - similarity < .04))),
+                   key=owned, reverse=True)
     # Clearly ahead: at least 1% owned and three times the next player.
     if len(close) > 1 and owned(close[0]) >= 1 and owned(close[0]) >= 3 * owned(close[1]):
         short = {t['id']: t['short_name'] for t in teams}

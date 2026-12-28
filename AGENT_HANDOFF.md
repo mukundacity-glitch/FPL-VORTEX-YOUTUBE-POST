@@ -11,6 +11,19 @@
    production workflows, schedules or uploads without the owner's approval.
 
 ## Planned
+- 2026-12-28 (UTC), Codex, codex/day2-script-headings: owner requests flexible
+  Day 2 player-name input. Latest production run52202454830 resolved all15 names
+  then rejected a forecast predating the latest finished match; prior run52200136241
+  repeated players across SELL/HOLD. Improve Unicode/initial/reordered names,
+  club prefix/suffix handling and list separators; preserve duplicate/freshness
+  guards. Continue PR283 including its existing expert-source CI repair; preserve
+  uncommitted work. Validate tests/reviews and actual CI; no production dispatch.
+- 2026-12-27 (UTC), Codex, codex/day2-script-headings: PR #283 live expert check
+  failed with fewer than30 identities. Reproduced collector returning zero rows
+  despite35 experts. Actual source now puts support counts in row text instead of
+  aria-label; transfers-only UI reload also has a temporary empty state. Update
+  intake for both explicit count forms and wait for loaded rows/expansion. Keep
+  identity, freshness, support-sum and30-player production guards unchanged.
 - 2026-12-27 (UTC), Codex, codex/day2-script-headings: investigate production
   run52180846674. It stopped in parse() before data/render/upload, rejecting the
   nine section markers. Workflow input says ##1..##9 without required dots, while
@@ -57,6 +70,53 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-28 (UTC), Codex, codex/day2-script-headings: all172Day2 tests pass
+  on final code, including actual media integrations (test uploads mocked). Nine
+  editorial checks/actionlint pass. Canonical TMPDIR avoids existing Mac path
+  alias assertion. Next: push implementation and require actual GitHub checks.
+- 2026-12-28 (UTC), Codex, codex/day2-script-headings: live expert caption repair
+  committed separately from the name fix. Both review passes are clear; final
+  handover receipt documents latest production root causes and accepted forms.
+  Next: final172tests, push updated PR283 and inspect every attached GitHub check.
+- 2026-12-28 (UTC), Codex, codex/day2-script-headings: both Thermos reviewers
+  verified the raw-distance/evidence-tier correction with no remaining findings;
+  all21focused reader/expert tests pass. Removed unsafe missing-comma guessing
+  that split hyphenated full names with club labels; new regression passes.
+  Final broad checks/CI remain. Actual latest production stop is forecast freshness.
+- 2026-12-28 (UTC), Codex, codex/day2-script-headings:75live format variants
+  preserve all15selected IDs; live expert repair proves38experts/30identities.
+  Full170tests found one Mac temporary-path symlink mismatch; retry uses canonical
+  TMPDIR without product changes. Quality review found fuzzy-score clipping can
+  let ownership beat a clearer spelling. Next: separate evidence tiers from raw
+  spelling distances and add regression before final tests/CI.
+- 2026-12-28 (UTC), Codex, codex/day2-script-headings: latest15 submitted
+  name spellings all bind successfully to the live691-player official roster.
+  Nine editorial regressions and actionlint pass; full suite on prepared runtime
+  running. Independent Thermos bug/quality and compatibility-scan reviews active.
+  README documents accepted formats and retained duplicate/freshness failures.
+- 2026-12-28 (UTC), Codex, codex/day2-script-headings:13reader tests pass
+  including exact-vs-popular identity, initial/club formats, Unicode and list
+  separators;6expert tests hit missing numpy under system Python. Located the
+  existing /tmp/vortex-day2-venv for full checks. No product failure inferred
+  from missing local packages. Next: run prepared runtime and external reviews.
+- 2026-12-28 (UTC), Codex, codex/day2-script-headings: initial matcher changes
+  pass6existing reader tests. Exact names/tokens/initials outrank spelling guesses;
+  Unicode casefolding and club prefixes/suffixes retain roster-derived identity.
+  Lists accept comma/semicolon/pipe/newline and case-insensitive decision labels.
+  Next: adversarial identity regressions, live roster proof, full suite and review.
+- 2026-12-27 (UTC), Codex, codex/day2-script-headings: live expert proof passes
+  again with35 experts and30 distinct current identities after caption-format fix.
+  All163Day2 tests pass. Unchanged local ownership layout fixture clips fallback
+  fonts on Mac; actual Linux CI had passed both layouts before the expert reader
+  failure. Thresholds remain strict; dual addendum review in progress. Recovered
+  prior full script privately and validated both readers (15players/99scenes with
+  saved data), without substituting it for the unknown failed input. Next: CI/merge.
+- 2026-12-27 (UTC), Codex, codex/day2-script-headings: source inspection confirms
+  transfers-only rows load after a temporary empty screen; support captions now
+  contain the explicit expert/firm/conditional counts in text. Collector accepts
+  both aria/text forms, waits for rows and expansion, and rejects conflicting or
+  invalid counts. Twelve focused parser/intake tests pass. Thirty-player, identity,
+  freshness and aggregate-sum guards remain unchanged. Live proof running.
 - 2026-12-27 (UTC), Codex, codex/day2-script-headings: both Thermos reviews
   report no material findings; confirmed compatibility of documented bare headings
   and preservation of strict ordered sections/versions/tags. Full suite completed;
