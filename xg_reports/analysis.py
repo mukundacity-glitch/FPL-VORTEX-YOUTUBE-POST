@@ -327,7 +327,7 @@ def generate(n,output,edition):
     now=datetime.now(timezone.utc)
     boot=n.fpl_bootstrap(); fixtures=n.fpl_fixtures()
     doc,receipt=load_edition(edition,boot,fixtures,now)
-    from club_observations import verified_venue_xg
+    from xg_reports.club_observations import verified_venue_xg
     try:
         club_xg=verified_venue_xg(edition.parent/"club-observations.json",fixtures,
                                    doc["metadata"]["season"],doc["metadata"]["start_gameweek"],now)

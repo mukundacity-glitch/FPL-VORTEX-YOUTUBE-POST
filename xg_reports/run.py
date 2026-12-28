@@ -10,6 +10,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 SOURCE = Path(__file__).resolve().parent / "source" / "FINAL_XG-8 POST.ipynb"
 SOURCE_HASH = "5661657b4f5d23837485b92398ee7d92d6d7dfaa077d0fa26ec18630926eb89b"
 CELLS = (3, 5, 7, 9)
@@ -75,7 +77,7 @@ def validate_report(path, size):
         raise ValueError("Missing report metadata")
 
 def main(output, edition=None):
-    from analysis import generate
+    from xg_reports.analysis import generate
     output=output.resolve()
     edition=edition.resolve() if edition else None
     output.mkdir(parents=True,exist_ok=True)
@@ -87,11 +89,12 @@ def main(output, edition=None):
         n=load_notebook()
         if tuple(n.REPORT_NAMES)!=REPORTS:
             raise ValueError("Unexpected report inventory")
-        from archive_history import install
+        from xg_reports.archive_history import install
         install(n)
-        if edition is None:
-            from match_ledger import install as install_ledger
-            install_ledger(n)
+        from xg_reports.match_ledger import install as install_ledger
+        install_ledger(n)
+        from xg_reports.data_export import install as install_export
+        install_export(n)
         results=n.run_all(force=True)
         if not isinstance(results,dict):
             raise RuntimeError("Original notebook returned no current results")
@@ -121,7 +124,7 @@ def main(output, edition=None):
         os.chdir(old)
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser()
+    p=argparse.ArgumentParser(description=__doc__, epilog="Examples: python xg_reports/run.py notebook --output xg-output; python xg_reports/run.py generate --output xg-output --edition current-edition")
     p.add_argument("command",choices=["gate","generate","notebook"])
     p.add_argument("--output",type=Path)
     p.add_argument("--edition",type=Path)

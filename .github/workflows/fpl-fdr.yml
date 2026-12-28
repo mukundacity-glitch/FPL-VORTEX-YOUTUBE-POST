@@ -34,12 +34,17 @@ jobs:
           python-version: '3.11'
           cache: pip
           cache-dependency-path: fpl_fdr/requirements.txt
-      - run: python -m pip install -r fpl_fdr/requirements.txt
+      - run: python -m pip install -r fpl_fdr/requirements.txt -r xg_reports/requirements.txt
       - run: python -m playwright install --with-deps chromium
       - run: python -m unittest discover -s fpl_fdr/tests -v
         env:
           FPL_FDR_TEST_BROWSER: '1'
-      - run: python -m compileall -q fpl_fdr
+      - run: python -m unittest discover -s xg_reports/tests -v
+      - name: Execute original notebook and render all three analysis boards
+        env:
+          XG_RENDER_SMOKE: '1'
+        run: python -m unittest discover -s xg_reports/tests -p 'test_render*.py' -v
+      - run: python -m compileall -q fpl_fdr xg_reports
       - name: Verify live official FPL and original source coverage without publishing
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         run: |
@@ -73,7 +78,7 @@ jobs:
     needs: tests
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 120
     permissions:
       contents: read
       issues: write
@@ -92,9 +97,9 @@ jobs:
             fpl-fdr-v1-${{ runner.os }}-
       - name: Install Python and browser dependencies
         run: |
-          python -m pip install -r fpl_fdr/requirements.txt
+          python -m pip install -r fpl_fdr/requirements.txt -r xg_reports/requirements.txt
           python -m playwright install --with-deps chromium
-      - name: Backtest, generate and deliver FDR-XG -DEFCON-DATA
+      - name: Backtest and stage FDR boards with existing Drive evidence
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           GOOGLE_DRIVE_OAUTH_JSON: ${{ secrets.GOOGLE_DRIVE_OAUTH_JSON }}
@@ -103,7 +108,47 @@ jobs:
           GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
           FPL_FDR_FOLDER_ID: ${{ vars.FPL_FDR_FOLDER_ID }}
           FPL_FDR_SCHEDULE_URL: ${{ vars.FPL_FDR_SCHEDULE_URL }}
-        run: python -m fpl_fdr --output fdr-output --cache .fdr-cache --publish
+        run: python -m fpl_fdr --output fdr-output --cache .fdr-cache --publish --defer-delivery
+      - name: Read current canonical forecast consumer (read only)
+        uses: actions/checkout@v4
+        with:
+          repository: mukundacity-glitch/MY-FPL-DATA
+          ref: main
+          token: ${{ secrets.FPL_DATA_READ_TOKEN }}
+          path: _forecast_consumer
+          persist-credentials: false
+          sparse-checkout: consumer
+      - name: Download and validate current forecast edition
+        env:
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
+        run: python -m xg_reports.current_edition --consumer _forecast_consumer/consumer --output "$RUNNER_TEMP/current-edition"
+      - name: Read fresh observed club xG
+        env:
+          FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}
+        run: python xg_reports/club_observations.py --catalog _forecast_consumer/consumer/consumer.json --output "$RUNNER_TEMP/club-observations.json"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/xg-output/_assets
+          key: xg-analytics-cache-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: xg-analytics-cache-v1-${{ runner.os }}-
+      - name: Generate eight notebook reports and all three analysis boards
+        env:
+          FOTMOB_API_KEY: ${{ secrets.FOTMOB_API_KEY }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          BIGBALLS_API_KEY: ${{ secrets.BIGBALLS_API_KEY }}
+          PLAYER_ELO_API_KEY: ${{ secrets.PLAYER_ELO_API_KEY }}
+          OPTA_FORECAST_URL: ${{ vars.OPTA_FORECAST_URL }}
+        run: python xg_reports/run.py generate --output "$RUNNER_TEMP/xg-output" --edition "$RUNNER_TEMP/current-edition"
+      - name: Assemble and verify complete numbered pack before Drive replacement
+        run: python -m fpl_fdr.combined --fdr-output fdr-output --reports "$RUNNER_TEMP/xg-output" --output fdr-output/pack
+      - name: Replace stable files and verify Drive delivery
+        env:
+          GOOGLE_DRIVE_OAUTH_JSON: ${{ secrets.GOOGLE_DRIVE_OAUTH_JSON }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
+          FPL_FDR_FOLDER_ID: ${{ vars.FPL_FDR_FOLDER_ID }}
+        run: python -m fpl_fdr.combined --fdr-output fdr-output --reports "$RUNNER_TEMP/xg-output" --output fdr-output/pack --publish
       - name: Write run summary
         if: always()
         run: |
@@ -128,48 +173,19 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: FDR-XG -DEFCON-DATA-${{ github.run_id }}-${{ github.run_attempt }}
-          path: fdr-output/
+          path: |
+            fdr-output/
+            ${{ runner.temp }}/xg-output/*/*.png
+            ${{ runner.temp }}/xg-output/*/*.txt
+            ${{ runner.temp }}/xg-output/*/*.json
+            ${{ runner.temp }}/xg-output/*/*.csv
+            ${{ runner.temp }}/xg-output/*.json
+            !${{ runner.temp }}/xg-output/_assets/**
           if-no-files-found: warn
           retention-days: 30
-  notebook:
-    needs: tests
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-          cache: pip
-          cache-dependency-path: xg_reports/requirements.txt
-      - run: python -m pip install -r xg_reports/requirements.txt
-      - run: python -m unittest discover -s xg_reports/tests -v
-      - uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/xg-output/_assets
-          key: xg-analytics-cache-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: xg-analytics-cache-v1-${{ runner.os }}-
-      - name: Generate all eight notebook reports
-        env:
-          FOTMOB_API_KEY: ${{ secrets.FOTMOB_API_KEY }}
-          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
-          BIGBALLS_API_KEY: ${{ secrets.BIGBALLS_API_KEY }}
-          PLAYER_ELO_API_KEY: ${{ secrets.PLAYER_ELO_API_KEY }}
-        run: python xg_reports/run.py notebook --output "$RUNNER_TEMP/xg-output"
-      - name: Upload and verify numbered xG and DEFCON pairs
-        env:
-          GOOGLE_DRIVE_OAUTH_JSON: ${{ secrets.GOOGLE_DRIVE_OAUTH_JSON }}
-          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
-          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
-          GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
-          FPL_FDR_FOLDER_ID: ${{ vars.FPL_FDR_FOLDER_ID }}
-        run: python -m fpl_fdr.combined "$RUNNER_TEMP/xg-output"
   notify:
-    needs: [tests, refresh, notebook]
-    if: always() && github.event_name != 'pull_request' && (needs.tests.result == 'failure' || needs.refresh.result == 'failure' || needs.notebook.result == 'failure')
+    needs: [tests, refresh]
+    if: always() && github.event_name != 'pull_request' && (needs.tests.result == 'failure' || needs.refresh.result == 'failure')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

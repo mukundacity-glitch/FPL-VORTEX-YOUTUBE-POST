@@ -193,7 +193,7 @@ def single_forecast_archive(fixture_rows, events, ledger_updates, recorded_at, f
     return single_forecasts
 
 
-def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: bool = False, config_path: Path | None = None) -> dict:
+def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: bool = False, defer_delivery: bool = False, config_path: Path | None = None) -> dict:
     """Preserve old Drive exports on failure; only publish after complete local verification."""
     started = time.monotonic()
     config = load(config_path)
@@ -506,7 +506,7 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
                       'feeds_stale':[name for name,f in client.feeds.items() if f.stale], 'errors':client.errors, 'warnings':warnings,
                       'selected_model':report['selected'], 'forward_promotion_passed':False, 'archive':archive_receipt, 'backtest_fixtures':len(baseline), 'market_fixtures':len(market), 'market_board_covered':board['covered'], 'market_board_scheduled':len(board['matches']), 'market_board_one_x_two_only':board['one_x_two_only'], 'supplemental_events':len(supplement.get('events',[])), 'schedule_status':schedule_status, 'competition_sources':supplement.get('source_status',{}), 'wall_seconds':round(time.monotonic()-started,2)}
     (output/'run_summary.json').write_text(json.dumps(summary_report,indent=2))
-    if drive:
+    if drive and not defer_delivery:
         stage('Upload and verify dedicated Google Drive outputs')
         next_events = [e['id'] for e in boot['events'] if deadlines[e['id']] > now]
         gw = min(next_events) if next_events else max(events)

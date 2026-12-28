@@ -11,6 +11,12 @@
    production workflows, schedules or uploads without the owner's approval.
 
 ## Planned
+- 2026-12-28 (UTC), Codex, codex/combined-analytics-pack: owner authorizes
+  consolidating all XG-DEFCON reports into FDR-XG -DEFCON-DATA, retiring the
+  standalone workflow, stable numbered PNG/TXT outputs and one complete Excel
+  workbook/offline tabbed HTML. Preserve existing data validators and match-ledger
+  completion. Assemble full local batch before public-folder writes; review/CI
+  before merge. Unrelated worktrees untouched.
 - 2026-12-28 (UTC), Codex, codex/day2-current-failure: owner redirected from
   paused WC/FH to latest Buy Hold Sell failure52211393537. Confirmed script
   saved privately and all15names resolved; unchanged forecast freshness guard
@@ -85,6 +91,55 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-28 (UTC), Codex, codex/combined-analytics-pack: renewed bug/security
+  and quality reviews report no remaining material findings. Both independently
+  verified16actual FDR/notebook posts at277/280. Actual canonical download passed
+  its unchanged validators, and full3board generation now runs with that edition.
+  Compatibility scanner58heuristic; startup92/validation94/docs88, no new blocker.
+  Docs fixes applied; next actual19board assembly and PR/final-head CI.
+- 2026-12-28 (UTC), Codex, codex/combined-analytics-pack: actual upstream
+  artifact52241900646 includes scenarios.json, while its main consumer rejects
+  all root extras. Added narrowly named unused-sidecar compatibility before the
+  unchanged canonical extractor/forecast/metric validators; ZIP original size,
+  duplicate and symlink guards apply even to ignored extras. Tests cover exact
+  filtering, retained unknown paths, byte-identical core inputs and size guards.
+  Real consumer proof and renewed dual reviews in progress; no Drive writes.
+- 2026-12-28 (UTC), Codex, codex/combined-analytics-pack:164FDRtests
+  including browser checks and14XGtests including real3board smoke pass.
+  Actual canonical consumer currently rejects its upstream forecast artifact
+  as Unexpected artifact path. Investigating exact artifact members before any
+  production change; no validator bypass, merge or Drive presentation write.
+  Updated combined output/setup docs; structured extra report data capture added.
+- 2026-12-28 (UTC), Codex, codex/combined-analytics-pack:6whole-pack
+  regressions pass, including actual offline Chromium click-through19tabs,
+  keyboard navigation, last-report download/share,40files, repeated stable IDs,
+  formula preservation, literal CSV cells and rejected incomplete/mismatched
+  inputs. All8original notebook reports render against live data successfully.
+  New exact-data capture tests and all-suites/live canonical check in progress.
+- 2026-12-28 (UTC), Codex, codex/combined-analytics-pack: all8actual FDR
+  posts now277characters/280weighted. Reviews found workbook gaps: added captures
+  of original Game State dataframe and exact Opponent Exploit displayed cells
+  (no formula/source-notebook edits), and include full FDR payload including
+  market data. Provisional Team Stats qualifier restored; HTML no longer parses
+  the large image payload11times. Next regression suite and real19board build.
+- 2026-12-28 (UTC), Codex, codex/combined-analytics-pack: combined workflow
+  stages all nineteen boards in one job and inherits canonical consumer/club-xG
+  intake plus analysis smoke checks; standalone workflow removed locally only.
+  Original notebook tests pass. Review found initial post candidates too short;
+  expanded whole-sentence options; actual FDR post verification running.
+  Next: complete pack, failure-case regressions and browser/workbook checks.
+- 2026-12-28 (UTC), Codex, codex/combined-analytics-pack: added evidence-led
+  post composer, original-workbook extension and complete dashboard extension;
+  nineteen-pair assembler and single Drive publisher stage all files first.
+  Existing FDR tables/formula parts are preserved. Posts require both 277-280
+  codepoints and <=280 X-weighted units. Not yet tested; next exercise real data
+  and regression failure cases, then workflow consolidation and independent review.
+- 2026-12-28 (UTC), Codex, codex/combined-analytics-pack: confirmed 8 FDR
+  plus 8 notebook plus 3 missing target boards (19 total). Staging delivery flag
+  retains Drive state/evidence behavior; report runner now preserves match ledger
+  completion for both entry routes. Existing source notebook bytes unchanged.
+  Stitch lacks authentication; Github connector lacks link context, CLI works.
+  Next: complete pack, strict posts, local and CI proof before release.
 - 2026-12-28 (UTC), Codex, codex/day2-current-failure: real metrics-publication
   proof reproduces archive staleness and verifies all15IDs/6weeks through actual
   provenance/canonical/binding checks. Both Thermos reviews clear;190Day2 plus
