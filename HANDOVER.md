@@ -1,3 +1,19 @@
+## Obsolete annual presentation cleanup (28 Dec 2026, completed)
+- Owner asked whether all changes were pushed/merged, whether output files are
+  replaced in place, and to delete the 2026 folder if unused. PRs #288–291 were
+  verified merged, and production run 52333433050 completed successfully.
+- Old 2026 folder contained only 18 legacy FDR presentation files: eight PNG/TXT
+  pairs and old workbook/HTML. It contained no state.json, raw archives or assets.
+  Moved the folder and its old files to recoverable Trash; nothing was purged.
+- Live output root now contains exactly 40 current presentation files plus the
+  required FORECAST-EVIDENCE folder. All 40 IDs/names/sizes/modification times
+  are unchanged. State-2026-27.json is present under FORECAST-EVIDENCE/INTERNAL.
+- Current combined workflow publishes stable root filenames and updates existing
+  Drive IDs on each successful refresh. It does not create new dated presentation
+  folders. Internal evidence/accuracy archives are separate and must be retained.
+  The annual-folder reader is only a migration fallback and finds no state in the
+  removed folder. No application code, workflow, schedule or credentials changed.
+
 ## Original-source archive and old parent removal (28 Dec 2026, completed)
 - Owner requested moving all remaining originals and deleting FPL_xG_Mix.
   The old empty parent is now in recoverable Trash. Its former instruction to
