@@ -86,6 +86,7 @@ class MarketComparisonTests(TestCase):
         self.assertIn("+0.30", markup)
         self.assertIn("−0.40", markup)
         self.assertIn("1/1 matches", markup)
+        self.assertNotIn("Example closing consensus", markup)
         self.assertNotIn("market-delta", markup.split("Most likely scorelines", 1)[1])
         data["last_market"].update(source=None, covered=0, deltas={})
         pending = page(data, TEAMS, {"badges": {}}, load()["presentation"], capture=True)

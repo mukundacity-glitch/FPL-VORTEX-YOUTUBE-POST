@@ -117,7 +117,7 @@ def fixture_cell(row: dict, mode: str, config: dict, schedule: bool = False, kin
         text = 'REST ?' if days is None else f'{days:.2f}d · ' + ('ALL CLUB' if row['rest_basis']=='all club competitions' else 'PL / KNOWN')
         content += f'<small class="{"risk" if row.get("short_rest") else "rest"}">{text}' + (' · &lt;3d RISK' if row.get('short_rest') else '') + '</small>'
         for event in row.get('schedule_events',[]):
-            tip = f"{event['type']}: {event.get('opponent','window')} · {event['start_utc']} · {event['source']}"
+            tip = f"{event['type']}: {event.get('opponent','window')} · {event['start_utc']}"
             content += f'<small class="event" data-type="{event["type"]}" title="{html.escape(tip,quote=True)}">{html.escape(event["type"])} {event["start_utc"][8:10]}/{event["start_utc"][5:7]} {html.escape(event.get("opponent", ""))} {html.escape(event.get("venue",""))}</small>'
     return f'<button class="fixture {colour}{" played" if row.get("finished") else ""}" data-tip="{html.escape(tooltip,quote=True)}" aria-label="{html.escape(tooltip,quote=True)}">{content}</button>'
 
@@ -408,7 +408,7 @@ def calendar_table(payload, weeks, assets, config, kind, mode):
                             code = ''.join(c for c in opponent.upper() if c.isalnum())[:3] or 'TBC'
                         venue = r.get('venue')
                         provenance = ' · previously listed kickoff; result not verified' if r.get('retained_listing') else ''
-                        tip = html.escape(f'{k} · {opponent or "TBC"} · {r["start_utc"]} · {r["source"]}{provenance}',quote=True)
+                        tip = html.escape(f'{k} · {opponent or "TBC"} · {r["start_utc"]}{provenance}',quote=True)
                         matchup = html.escape(code + (f' [{venue}]' if venue in ('H','A','N') else ''))
                         if kind == 'calendar':
                             matchup = html.escape(code + (f'[{venue}]' if venue in ('H','A','N') else ''))

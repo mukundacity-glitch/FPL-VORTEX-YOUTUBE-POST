@@ -113,7 +113,7 @@ def caption(data, config):
     else:
         parts.append("No verified pre-match odds yet.")
     if data.get("source") == "Solio Analytics":
-        coverage += " Solio Analytics https://fpl.solioanalytics.com"
+        coverage += " Market-based projections."
     parts.append(coverage)
     tail = f"Follow @FPLVORTEX for the weekly market read. {MARKET_HASHTAGS}"
     last = data.get("last_market") or {}
@@ -163,7 +163,7 @@ def page(data, teams, assets, config, *, capture=False):
     last_note = ""
     if last:
         last_note = (f'<br>{week_label} xG vs pre-match market · + above · − below · '
-                     f'{last["covered"]}/{last["expected"]} matches · {e(last["source"])}')
+                     f'{last["covered"]}/{last["expected"]} matches')
     elif report and report.get("gameweek"):
         last_note = f'<br>GW{report["gameweek"]} xG comparison pending · {report["covered"]}/{report["expected"]} matches verified'
 
@@ -193,7 +193,7 @@ def page(data, teams, assets, config, *, capture=False):
     for g in data["matches"]:
         v=g["estimate"]
         score=f'{v["score"][0]}–{v["score"][1]}' if v else "—"
-        tip=f'MODAL SCORE PROBABILITY {v["score_probability"]:.1%} · {v["method"]}' if v else "NO VALID FRESH MARKET"
+        tip=f'MODAL SCORE PROBABILITY {v["score_probability"]:.1%}' if v else "NO VALID FRESH MARKET"
         scores.append(f'<tr data-market-match="{g["fixture_id"]}"><th>{club(g["home"])}</th><td title="{e(tip)}">{score}</td><th>{club(g["away"])}</th></tr>')
     gw=f'GW{data["gameweek"]}' if data["gameweek"] else "SEASON COMPLETE"
     quote=data["quote_as_of"] or "UNAVAILABLE"
@@ -205,8 +205,8 @@ def page(data, teams, assets, config, *, capture=False):
     label = "market only"
     note = f'DE-VIGGED 1X2 + AVAILABLE TOTALS · {data.get("one_x_two_only",0)} FIXTURES 1X2 ONLY · CS % = PER-FIXTURE PROBABILITY · GOALS SUMMED IN DGW · — = NO VALID QUOTE / NO FIXTURE · MODAL SCORE NOT GUARANTEED<br>OLDEST ACCEPTED QUOTE: {e(quote)} · NO VORTEX MODEL BLEND'
     if data.get("source") == "Solio Analytics":
-        label = "Solio Analytics"
-        note = (f'SOLIO ANALYTICS · fpl.solioanalytics.com · {instant(data["generated_at"]):%d %b %H:%M UTC}'
+        label = "projections"
+        note = (f'MARKET-BASED PROJECTIONS · {instant(data["generated_at"]):%d %b %H:%M UTC}'
                 '<br>Team projections · Opponent goals against fill missing teams · Poisson clean sheets and scores')
         if data.get("movement"):
             note += '<br>Projected goals change since ' + e(data["movement"])

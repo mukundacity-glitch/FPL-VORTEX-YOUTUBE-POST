@@ -1,3 +1,6 @@
+## FDR presentation
+Keep provider identifiers in internal evidence only. Remove them from the slide, caption, calendar tooltips and Excel export. Preserve projection labels, timestamps and calculations. Check Actions for delivery.
+
 ## GW18 FDR refresh
 - Keep the original eight PNGs. Slide 05 uses a complete, labelled Solio Analytics edition if bookmaker coverage fails. Solio projections stay out of the forecast model. Only compare older same-fixture Solio values. Source https://fpl.solioanalytics.com/api/data/latest.json with optional latest.md comparison.
 - For the incomplete GW17 1–1 only, fill missing fields from the original FotMob report on a separate copy and record provenance. Original downloaded CSV stays unchanged.

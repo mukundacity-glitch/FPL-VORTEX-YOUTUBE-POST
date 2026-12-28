@@ -27,6 +27,11 @@ class SolioTest(unittest.TestCase):
         self.assertEqual(self.board["covered"],0)
         self.assertAlmostEqual(b["rows"][1]["cs"],math.exp(-1.6))
         self.assertIsNone(b["quote_as_of"])
+        from fpl_fdr.market_board import page, caption
+        self.assertEqual(b["source"], "Solio Analytics")
+        for text in (caption(b, {}), page(b, self.boot["teams"], {"badges": {}}, {})):
+            self.assertNotIn("solio", text.lower())
+            self.assertIn("projections", text.lower())
         md = """- Generated: 2026-12-28T06:00:00Z
 - Gameweek 18 deadline: 2026-12-29T18:00:00Z
 | # | Team | Fixtures | Proj. G For | Proj. G Against |

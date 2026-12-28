@@ -114,7 +114,7 @@ def export(payload: dict, output: Path, config: dict, assets: dict) -> Path:
             sheet += '<drawing r:id="rId1"/>'
         sheets.append(sheet + '</worksheet>')
         drawings.append(draw)
-    source_headers = ['season','fixture_id','gameweek','team_id','team','opponent','attack_fdr','defence_fdr','overall_fdr','projected_goals','cs_probability','as_of_utc','source','model_version','status','market_weight','finished','actual_goals_for','actual_goals_against','rest_days','rest_basis','market_as_of_utc','venue']
+    source_headers = ['season','fixture_id','gameweek','team_id','team','opponent','attack_fdr','defence_fdr','overall_fdr','projected_goals','cs_probability','as_of_utc','model_version','status','market_weight','finished','actual_goals_for','actual_goals_against','rest_days','rest_basis','market_as_of_utc','venue']
     raw_tables = [[source_headers] + [[r.get(k) for k in source_headers] for r in payload['rows']]]
     cal_headers = ['gameweek','team','fixtures_in_gw','gw_type','reason_code','reason_detail','first_detected_utc','last_confirmed_utc','schedule_confidence']
     raw_tables += [[cal_headers] + [[r.get(k) for k in cal_headers] for r in payload['calendar']]]
