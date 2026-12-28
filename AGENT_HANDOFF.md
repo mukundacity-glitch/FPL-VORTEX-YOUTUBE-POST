@@ -91,6 +91,19 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-28 (UTC), Codex, codex/combined-pack-delivery: delivered. PR288
+  merged b5821eb; main production52333433050 succeeded. Actual downloaded
+  artifact receipt independently verifies40unique files/checksums,19numbered
+  PNG/TXT pairs,19HTMLtabs,29workbook sheets, all19posts277/280, and reuse of
+  all18previously recorded Drive IDs in the same existing output folder. Opta
+  explicitly unavailable; no substitute. Final docs record evidence; no further
+  implementation, production dispatch or social/video publication pending.
+- 2026-12-28 (UTC), Codex, codex/combined-pack-delivery: PR288 merged
+  asb5821eb after all final-head checks passed; standalone XG-DEFCON is absent
+  from active workflows. Automatic production52333433050 passed tests,FDR
+  backtest/generation and canonical consumer; rendering all11analytics boards.
+  This isolated documentation branch will record actual Drive receipt verification
+  after the production run. No additional run dispatched or source math changed.
 - 2026-12-28 (UTC), Codex, codex/combined-analytics-pack: actual19board
   assembly passes; all40files present, all19posts277/280. Real HTML19tabs/share
   captions/native images pass desktop/mobile Chromium with zero page errors;
