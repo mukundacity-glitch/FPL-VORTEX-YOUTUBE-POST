@@ -11,6 +11,12 @@
    production workflows, schedules or uploads without the owner's approval.
 
 ## Planned
+- 2026-12-28 (UTC), Codex, codex/legacy-source-archive: owner requests
+  moving all remaining originals out and deleting FPL_xG_Mix. Checked source
+  snapshot69JSONL files; active notebook embeds engine revisiond4cce5e and
+  never reads the Drive document ID. Archive1.png,2.png,_assets and snapshot
+  in a dedicated backup folder outside the40-file production output, preserving
+  IDs/content. Verify moves, then empty-parent recoverable Trash via browser.
 - 2026-12-28 (UTC), Codex, codex/legacy-report-cleanup: owner authorizes
   safe removal of retired Drive reports after combined-pack delivery. Verified
   FPL_xG_Mix contains nine generated report folders (55 files), two obsolete
@@ -98,6 +104,22 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-28 (UTC), Codex, codex/legacy-source-archive: completed. All4
+  originals moved to backup folder1__xWvcOO7pfqs1iU9MuTd2jd7fzLErQl. Original
+  IDs, sizes, modified times, PNG hashes and effective owner/anyone-reader access
+  verified. Re-established the same inherited link-reader access on backup parent
+  after moving from old shared parent. Old emptyFPL_xG_Mix is now in recoverable
+  Trash; UItoast and root listing verify removal. All40production files remain.
+  Snapshot is historical backup:50runtime hashes match embedded source;19extra
+  baseline/tests are not consumed. No workflow/code change or production run.
+- 2026-12-28 (UTC), Codex, codex/legacy-source-archive: moved all4remaining
+  Drive items to FPL VORTEX - Original Source Backup, keeping IDs/content.
+  Parent-inherited public-read sharing dropped on move; restore only the same
+  original anyone-reader permission on these previously public objects and verify.
+  Compared69snapshot source records to embedded engine manifest: all50runtime
+  source hashes match;19extra baseline/test files are historical and not consumed
+  by current workflow. No Drive snapshot ID reference exists in executed cells.
+  Source-parent empty readback and move verification precede parent Trash.
 - 2026-12-28 (UTC), Codex, codex/legacy-report-cleanup: owner-requested
   Drive cleanup completed with recoverable Trash.57retired files removed via
   connector;9verified-empty report folders removed through Drive UI because

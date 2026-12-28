@@ -1,3 +1,21 @@
+## Original-source archive and old parent removal (28 Dec 2026, completed)
+- Owner requested moving all remaining originals and deleting FPL_xG_Mix.
+  The old empty parent is now in recoverable Trash. Its former instruction to
+  keep the parent below is superseded by this completed archive step.
+- All four original items (1.png, 2.png, _assets, independent math-source snapshot)
+  are now in FPL VORTEX - Original Source Backup:
+  https://drive.google.com/drive/folders/1__xWvcOO7pfqs1iU9MuTd2jd7fzLErQl
+  IDs, sizes, modification times and PNG content hashes are unchanged. Original
+  owner and non-discoverable anyone-with-link reader access is preserved through
+  the new backup parent; no new recipients or write access were introduced.
+- The d4cce5e Drive document is not used by the active workflow. Its 69 JSONL
+  source records include all 50 embedded runtime files, with every Git blob hash
+  matching, plus 19 historical studio baseline/test files. The executed notebook
+  does not reference the Drive document ID. Retained only as a source/test backup.
+- Readback confirms four items in the backup, the old folder absent from My Drive,
+  and all 40 presentation files still present in FDR-XG -DEFCON-DATA. No workflow,
+  schedule, forecast math, credentials or production output changed.
+
 ## Legacy Drive report cleanup (28 Dec 2026, completed)
 - Owner explicitly requested safe removal of superseded FPL_xG_Mix reports.
   Moved 57 retired report/status files and their nine now-empty report folders
