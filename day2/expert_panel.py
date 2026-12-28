@@ -7,6 +7,7 @@ SOURCE = "https://crowdfpl.com/experts/"
 SECTIONS = ("BUY", "SELL", "HOLD")
 TIERS = (100, 80, 70, 60, 50, 40, 30)
 MAX_AGE = 28800
+SUPPORT_PATTERN = r"(?<!\d)(\d+) experts?, (\d+) firm, (\d+) conditional(?!\w)"
 
 
 def tier(count):
@@ -30,9 +31,16 @@ def collect():
             for category in SECTIONS:
                 page.get_by_role("tab", name=category.title(), exact=True).click()
                 page.get_by_role("button", name="Calls for Transfers only").wait_for()
+                rows = page.get_by_role("button", name=re.compile(SUPPORT_PATTERN))
+                rows.first.wait_for(timeout=30000)
                 show = page.get_by_role("button", name=re.compile(r"Show \d+ more players"))
                 if show.count():
+                    before = rows.count()
                     show.click()
+                    page.wait_for_function(r"""before => [...document.querySelectorAll('main button')].filter(b=>
+                      /\d+ experts?, \d+ firm, \d+ conditional/.test(b.innerText.replace(/\s+/g,' ')) ||
+                      [...b.querySelectorAll('[aria-label]')].some(n=>/\d+ firm, \d+ conditional/.test(n.getAttribute('aria-label')))
+                    ).length > before""", arg=before, timeout=30000)
                 result[category] = page.evaluate("""() => ({
                   heading: document.querySelector('main h1')?.innerText,
                   time: document.querySelector('main time')?.getAttribute('datetime'),
@@ -40,7 +48,8 @@ def collect():
                   rows: [...document.querySelectorAll('main button')].map(b=>({
                     text:b.innerText,
                     labels:[...b.querySelectorAll('[aria-label]')].map(x=>x.getAttribute('aria-label'))
-                  })).filter(r=>r.labels.some(x=>/\\d+ firm, \\d+ conditional/.test(x)))
+                  })).filter(r=>r.labels.some(x=>/\\d+ firm, \\d+ conditional/.test(x)) ||
+                    /\\d+ experts?, \\d+ firm, \\d+ conditional/.test(r.text.replace(/\\s+/g,' ')))
                 })""")
             return result
         finally:
@@ -69,10 +78,12 @@ def parse_panel(panel, boot, gw, *, now=None):
         for raw in section["rows"]:
             text = raw["text"].splitlines()
             key = next((re.fullmatch(r"([A-Z]{3}) · ([A-Z]{3}) · £[\d.]+m", r) for r in text if " · " in r), None)
-            support = next((m for label in raw["labels"] if (m := re.fullmatch(r"(\d+) experts?, (\d+) firm, (\d+) conditional", label))), None)
-            if not key or not support:
+            support = {m.groups() for label in raw["labels"]
+                       if (m := re.fullmatch(SUPPORT_PATTERN, label))}
+            support.update(m.groups() for m in re.finditer(SUPPORT_PATTERN, ' '.join(raw['text'].split())))
+            if not key or len(support) != 1:
                 raise ValueError("Changed expert row schema")
-            total, firm, conditional = map(int, support.groups())
+            total, firm, conditional = map(int, support.pop())
             if total != firm + conditional or not 1 <= total <= n:
                 raise ValueError("Invalid aggregate expert counts")
             ids = identities.get((text[0].casefold(), key[1], key[2]), [])

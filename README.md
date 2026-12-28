@@ -129,9 +129,19 @@ Open [Day 2 in Actions](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE
 select `main`, then choose the route before pressing **Run workflow**:
 
 - **Pasted script:** fill `paste` with your BUY/SELL/HOLD names and all nine tagged
-  sections. Select `render_profile: final` for 3840×2160 at 30fps; `draft` is the
+  sections. Section headings accept `## 1` or `## 1.` through `## 9` or `## 9.`;
+  all nine must appear once, in order. Select `render_profile: final` for 3840×2160
+  at 30fps; `draft` is the
   default 854×480 check at 10fps. This route uses the restored broadcast branding,
   persistent five-week player panels and measured fixture commentary.
+  Names accept full names, surnames, initials, accents, case/spacing changes and
+  close misspellings. Add a club before or after the name (`CHE: Palmer`,
+  `Palmer (CHE)`) or use the FPL player ID to distinguish shared names. Exact
+  names and initials take priority over approximate spelling and ownership.
+  Separate names with commas, semicolons, pipes or newlines; BUY/SELL/HOLD labels
+  accept any letter case. Keep 1–5 names per group and one VERSION per name.
+  Unresolved ambiguity, duplicate players and forecasts missing finished matches
+  still stop the run before rendering; refresh MY-FPL-DATA when freshness fails.
 - **Automatic Day 2:** leave `paste` empty. This preserves the existing automatic
   notebook pipeline and its final-quality setting; the script profile does not
   change that route.

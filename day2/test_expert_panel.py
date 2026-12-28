@@ -57,6 +57,26 @@ class ExpertPanelTests(unittest.TestCase):
         self.assertEqual(len(set(p for p,_ in chosen)),30)
         self.assertEqual([s for _,s in chosen],["BUY"]*10+["SELL"]*10+["HOLD"]*10)
 
+    def test_visible_support_caption_and_legacy_aria_bind_the_same_thirty_players(self):
+        now,boot,panel=self.make()
+        expected=shortlist(parse_panel(panel,boot,17,now=now))
+        for section in panel.values():
+            for row in section['rows']:
+                row['text']+='\n, 3 experts, 1 firm, 2 conditional'
+                row['labels']=['FPL: 75% chance of playing']
+        self.assertEqual(shortlist(parse_panel(panel,boot,17,now=now)),expected)
+
+    def test_conflicting_or_invalid_visible_support_counts_are_rejected(self):
+        now,boot,panel=self.make()
+        row=panel['BUY']['rows'][0]
+        row['text']+='\n, 4 experts, 2 firm, 2 conditional'
+        with self.assertRaisesRegex(ValueError,'Changed expert row schema'):
+            parse_panel(panel,boot,17,now=now)
+        row['labels']=[]
+        row['text']=row['text'].replace('4 experts, 2 firm, 2 conditional','4 experts, 1 firm, 2 conditional')
+        with self.assertRaisesRegex(ValueError,'Invalid aggregate expert counts'):
+            parse_panel(panel,boot,17,now=now)
+
     def test_no_fake_or_old_results(self):
         now,boot,panel=self.make(29)
         with self.assertRaises(ValueError):parse_panel(panel,boot,17,now=now)
