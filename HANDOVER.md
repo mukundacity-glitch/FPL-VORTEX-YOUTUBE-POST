@@ -1,60 +1,32 @@
-## Combined FDR/xG/DEFCON pack (28 Dec 2026, PR #288)
-- Owner asks for one workflow: FDR-XG -DEFCON-DATA, all 19 numbered PNG/TXT pairs,
-  one complete workbook and one offline tabbed HTML in the existing Drive root;
-  retire standalone XG-DEFCON and replace stable files every run.
-- Work is isolated in fpl-youtube-analytics-pack / codex/combined-analytics-pack.
-  Original notebook bytes, forecasting math, schedule, OAuth grants and report
-  freshness/coverage checks retained. FDR evidence/state reads remain active while
-  presentation delivery is deferred until the entire pack validates.
-- Existing FDR interactive controls/formulas retained; workbook adds all report
-  inputs, player CSVs, exact Game State data and Opponent Exploit cells/inputs.
-  Posts are 277 characters / 280 X-weighted units with a separate count line.
-- Local proof: 164 FDR tests and 18 XG tests pass, including real browser tabs,
-  keyboard/share/download and rendering all three analysis boards; actionlint passes.
-- Actual canonical main consumer rejects its own artifact's scenarios.json. A
-  local compatibility adapter drops only exact unused exported sidecars after
-  original archive-wide size/duplicate/symlink checks; canonical hash, provenance,
-  metric/freshness validation remains unchanged. Real download now passes.
-- Full live generation and assembly pass: 19 PNGs/posts, 40 presentation files.
-  Actual offline Chromium clicks/shares every tab with zero page errors on desktop
-  and mobile; original 8K and new portrait images retained. Workbook opens in
-  openpyxl with all 29 sheets and preserved incumbent formulas/data. Every real
-  post is 277 characters / 280 weighted units. Both final reviews clear.
-- PR #288 final-head checks/merge and real Drive production delivery remain the
-  release gates; no Drive presentation writes or workflow merge yet.
-
-## Day 3 review and GW17 input handling
-Preserve the original previous-round guard for provisional episodes, leaving the training history separate. Supplement the runner copy of GW17 after successful source refresh. Nine focused tests passed.
-
-## WC/FH and independent FDR video inputs
-Use verified Palace supplement in local calculations. Hero cards exclude started, pending and pre-target fixtures, and still reject missing future ratings. 81 WC/FH tests passed.
-
-## Buy Hold Sell private verification
-Applied only the tag propagation fix and tests from PR 286. Six identity tests passed. Prior upload returned an ID but its tags were unverified. Check final dispatch separately.
-
-## Notebook input repair
-The first combined run delivered FDR. NEXT6_XPTS and CHIP_STRATEGY need the missing FotMob 5795577 player and shot ledger. The combined notebook job records a separate local input revision when both ledgers are absent. Local checks verified 31 player lines, 15 shots, both team totals and idempotence.
-
-## FDR-XG -DEFCON-DATA
-- The shared workflow runs eight FDR slides and the eight original notebook reports. The linked Drive notebook matched all 16 stored cell sources. Keep the reviewed repository notebook without Drive execution outputs.
-- Publish numbered PNG/TXT pairs and workbook/dashboard at the renamed Drive root. Preserve internal forecast history and old exports. The standalone xG workflow remains separate.
-- Market heading uses one uppercase line. Offline FDR, combined naming and xG tests passed. Check Actions and Drive for live delivery.
-
-## FDR presentation
-Keep provider identifiers in internal evidence only. Remove them from the slide, caption, calendar tooltips and Excel export. Preserve projection labels, timestamps and calculations. Check Actions for delivery.
-
-## GW18 FDR refresh
-- Keep the original eight PNGs. Slide 05 uses a complete, labelled Solio Analytics edition if bookmaker coverage fails. Solio projections stay out of the forecast model. Only compare older same-fixture Solio values. Source https://fpl.solioanalytics.com/api/data/latest.json with optional latest.md comparison.
-- For the incomplete GW17 1–1 only, fill missing fields from the original FotMob report on a separate copy and record provenance. Original downloaded CSV stays unchanged.
-- Local suite passed (two browser skips). Chromium checked all 20 teams and 10 matches on slide 05. Verify production Drive delivery in Actions.
-
-## GW17 archive gap
-Run 52283528105 stopped at missing Palace–Arsenal statistics. Save independent market diagnostics on coverage failure, retaining the forecast block. Log only allowlisted provider error codes.
-
-## FPL-FDR market coverage
-- Run 52234868984 stopped at 0/10 GW18 quotes. Withhold both standalone market files on incomplete coverage and leave previous copies untouched. Dashboard coverage and missing values remain explicit. The remaining boards, workbook and state refresh normally.
-- Check the Actions warning, market_coverage.json and withheld_files before using market graphics. Full coverage automatically restores delivery. Provider availability remains unverified.
-- Local unittest suite passed with browser tests skipped. See Actions for live verification.
+## Combined FDR/xG/DEFCON pack (28 Dec 2026, delivered)
+- PR #288 merged as b5821eb after all final-head tests, security and CodeQL passed.
+  FDR-XG -DEFCON-DATA is the only workflow for this pack; XG-DEFCON was removed.
+  Existing 12-hour schedule/manual trigger, data checks, source notebook bytes,
+  math, match-ledger completion and OAuth grants retained.
+- Production 52333433050 completed successfully. Existing Drive folder:
+  https://drive.google.com/drive/folders/1c_rjEIu6PPNquTLtcyVkXH-vuglDnXM_
+  It now has 19 stable numbered PNG/TXT pairs, one complete workbook and one
+  offline HTML page with 19 tabs. No X/YouTube publication is involved.
+- Downloaded the actual production artifact and independently checked its
+  delivered receipt: 40 unique files/IDs, all local bytes match the Drive-readback
+  checksums, all 18 previously recorded presentation IDs reused in the same folder.
+  All 19 posts have 277 Unicode characters/280 X-weighted units; separate count
+  lines are excluded from HTML sharing. PNG verification and HTML inventory pass.
+  Actual production workbook opens with 29 sheets. Local desktop/mobile Chromium
+  exercised every tab/share caption with zero page errors; 80 original workbook
+  worksheet/style/drawing/media parts remain byte-identical.
+- Workbook includes complete FDR data, player CSVs, Game State percentages,
+  Opponent Exploit displayed values/inputs and all three extra analyses. Opta is
+  explicitly unavailable until a verified current feed exists; no substitution.
+- Canonical consumer compatibility drops only documented unused scenario/odds
+  sidecars after archive-wide duplicate/size/symlink guards. Unchanged canonical
+  forecast/receipt/metric/provenance/freshness checks pass on real data. Original
+  main consumer otherwise rejects its own scenario sidecar. No forecast fallback.
+- Verified: 164 FDR tests including Chromium, 18 XG tests including rendering all
+  three boards, actionlint, dual Thermos reviews and real main production delivery.
+  Drive batches remain non-atomic; internal receipt marks uploading then delivered
+  only after all files verify. Retrying updates the same stable names and IDs.
+- No implementation or delivery work remains. Unrelated worktrees were untouched.
 
 ## Day 2 forecast export reader repair (28 Dec 2026)
 - Run52211393537 saved the owner script and matched15names, then rejected the
