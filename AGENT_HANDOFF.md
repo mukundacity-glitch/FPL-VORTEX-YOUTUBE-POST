@@ -11,6 +11,13 @@
    production workflows, schedules or uploads without the owner's approval.
 
 ## Planned
+- 2026-12-28 (UTC), Codex, codex/obsolete-year-folder-cleanup: owner asks
+  for pushed/merged confirmation, stable replacement confirmation and deletion
+  of2026Drive folder if obsolete. Verified PR288-291merged and production
+  52333433050success. Annual folder has only18old PNG/TXT/XLSX/HTML exports,
+  no state or raw archives. Current state-2026-27.json exists under
+  FORECAST-EVIDENCE/INTERNAL; current workflow writes40stable files at root.
+  Move annual folder to recoverable Trash; preserve40files and evidence folder.
 - 2026-12-28 (UTC), Codex, codex/legacy-source-archive: owner requests
   moving all remaining originals out and deleting FPL_xG_Mix. Checked source
   snapshot69JSONL files; active notebook embeds engine revisiond4cce5e and
@@ -104,6 +111,13 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-28 (UTC), Codex, codex/obsolete-year-folder-cleanup: completed.
+  Old2026folder and its18obsolete presentation files moved to recoverable Trash
+  via Drive UI. Connector readback verifies exactly40unchanged current files
+  plus FORECAST-EVIDENCE, with current internal state preserved. Active workflow
+  overwrites those40stable root filenames/IDs on successful refresh; no annual
+  presentation folder is created. PR288-291merged; production52333433050passed.
+  No code/workflow changes or new production run. Audit plan/result saved locally.
 - 2026-12-28 (UTC), Codex, codex/legacy-source-archive: completed. All4
   originals moved to backup folder1__xWvcOO7pfqs1iU9MuTd2jd7fzLErQl. Original
   IDs, sizes, modified times, PNG hashes and effective owner/anyone-reader access
