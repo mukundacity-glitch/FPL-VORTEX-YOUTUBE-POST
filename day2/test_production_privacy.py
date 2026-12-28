@@ -87,7 +87,7 @@ class Day2PrivacyTests(unittest.TestCase):
     def test_public_run_has_status_summary_but_no_private_artifacts_or_raw_logs(self):
         source = WORKFLOW.read_text(encoding="utf-8")
         dispatch = source.split("  workflow_dispatch:\n", 1)[1].split("  pull_request:", 1)[0]
-        self.assertEqual(re.findall(r"(?m)^      (\w+):$", dispatch), ["paste", "render_profile"])
+        self.assertEqual(re.findall(r"(?m)^      (\w+):$", dispatch), ["mode", "paste", "render_profile"])
         self.assertIn("DAY2_QUALITY: final", source)
         self.assertEqual(source.count("uses: actions/upload-artifact"), 1)
         self.assertRegex(
@@ -114,6 +114,23 @@ class Day2PrivacyTests(unittest.TestCase):
                          {"notebook", "media", "metadata", "youtube", "youtube_verify"})
         self.assertNotIn("DAY2_OUTPUT_ROOT", summary)
         self.assertNotIn("RUNNER_TEMP", summary)
+
+    def test_saved_script_routes_and_credentials_stay_private_and_main_only(self):
+        source = WORKFLOW.read_text(encoding='utf-8')
+        script = source.split('  script-video:', 1)[1]
+        self.assertIn("github.ref == 'refs/heads/main' && inputs.mode != 'automatic'", script)
+        self.assertIn("github.ref == 'refs/heads/main' && inputs.mode == 'automatic'", source)
+        self.assertIn('default: script', source)
+        self.assertIn('contents: read', source)
+        self.assertNotIn('contents: write', source)
+        selection = script.split('Save new Day 2 script privately', 1)[1].split('      - name: Install', 1)[0]
+        self.assertIn('secrets.DAY2_SAVED_SCRIPT', selection)
+        self.assertIn('secrets.STUDIO_SCRIPT_SAVE_TOKEN', selection)
+        self.assertNotIn('STUDIO_SCRIPT_SAVE_TOKEN', script.split('      - name: Install', 1)[1])
+        self.assertIn('--script-file "$RUNNER_TEMP/day2-script-input.txt"', script)
+        cleanup = script.split('Remove runner copy of private script', 1)[1]
+        self.assertIn('if: always()', cleanup)
+        self.assertIn('rm -f "$RUNNER_TEMP/day2-script-input.txt"', cleanup)
 
 
 if __name__ == "__main__":

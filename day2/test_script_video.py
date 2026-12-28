@@ -63,8 +63,7 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(pick('Palmer-Ipswich'), 2)  # typed club beats ownership
         self.assertEqual(pick('Gomez-BHA'), 3)
         self.assertEqual(pick('J Gomez'), 4)
-        with self.assertRaises(Bad):
-            pick('Gomez')  # neither clearly ahead
+        self.assertEqual(pick('Gomez'), 3)  # highest live ownership, even a narrow lead
         with self.assertRaises(Bad):
             pick('Zzzz')
 
@@ -108,11 +107,21 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(match_player('BMFernandes', players, TEAMS)['id'], 5)
         self.assertEqual(match_player('A.Palmer', PLAYERS, TEAMS)['id'], 2)
 
-    def test_wrong_explicit_club_unknown_and_ambiguous_input_fail_with_choices(self):
-        for typed in ('Gomez-CHE', 'Gomez', '!!!', '', '999999', 'NotARealPlayer'):
+    def test_wrong_explicit_club_and_unknown_input_fail_with_choices(self):
+        for typed in ('Gomez-CHE', '!!!', '', '999999', 'NotARealPlayer'):
             with self.subTest(typed=typed), self.assertRaises(Bad):
                 match_player(typed, PLAYERS, TEAMS)
         self.assertEqual(match_player(' 2 ', PLAYERS, TEAMS)['id'], 2)
+
+    def test_shared_first_name_uses_current_ownership_without_minimum_or_ratio(self):
+        players = [player(5, 1, 'Bruno', 'Alves', '.2'), player(6, 2, 'Bruno', 'Silva', '.3')]
+        self.assertEqual(match_player('Bruno', players, TEAMS)['id'], 6)
+        players[0]['selected_by_percent'] = '.4'
+        self.assertEqual(match_player('Bruno', players, TEAMS)['id'], 5)
+        self.assertEqual(match_player('Bruno (IPS)', players, TEAMS)['id'], 6)
+        players[1]['selected_by_percent'] = '.4'
+        # Equal ownership retains closest spelling, then stable FPL ID order.
+        self.assertEqual(match_player('Bruno', players[::-1], TEAMS)['id'], 5)
 
     def test_list_formats_preserve_multiword_names_and_version_counts(self):
         body = sample()[sample().index('## 1.'):]

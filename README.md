@@ -128,8 +128,10 @@ No Day 2 input or file is required for Day 1.
 Open [Day 2 in Actions](https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/workflows/day-2.yml),
 select `main`, then choose the route before pressing **Run workflow**:
 
-- **Pasted script:** fill `paste` with your BUY/SELL/HOLD names and all nine tagged
-  sections. Section headings accept `## 1` or `## 1.` through `## 9` or `## 9.`;
+- **Script (default mode):** paste your BUY/SELL/HOLD names and all nine tagged
+  sections once. A valid new paste replaces the private saved Day 2 script;
+  leave `paste` blank on later runs to reuse it. If nothing has been saved yet,
+  the run asks for the first paste. Section headings accept `## 1` or `## 1.` through `## 9` or `## 9.`;
   all nine must appear once, in order. Select `render_profile: final` for 3840×2160
   at 30fps; `draft` is the
   default 854×480 check at 10fps. This route uses the restored broadcast branding,
@@ -138,13 +140,29 @@ select `main`, then choose the route before pressing **Run workflow**:
   close misspellings. Add a club before or after the name (`CHE: Palmer`,
   `Palmer (CHE)`) or use the FPL player ID to distinguish shared names. Exact
   names and initials take priority over approximate spelling and ownership.
+  Between comparable name matches, the player with the highest current official
+  FPL ownership is selected and logged, without a minimum ownership or ratio.
   Separate names with commas, semicolons, pipes or newlines; BUY/SELL/HOLD labels
   accept any letter case. Keep 1–5 names per group and one VERSION per name.
-  Unresolved ambiguity, duplicate players and forecasts missing finished matches
+  Unknown names, duplicate players and forecasts missing finished matches
   still stop the run before rendering; refresh MY-FPL-DATA when freshness fails.
-- **Automatic Day 2:** leave `paste` empty. This preserves the existing automatic
+- **Automatic Day 2:** explicitly select `mode: automatic`. This preserves the existing automatic
   notebook pipeline and its final-quality setting; the script profile does not
-  change that route.
+  change that route. The automatic mode does not read or replace the saved script.
+
+The saved text uses the separate `DAY2_SAVED_SCRIPT` repository Actions secret,
+through the existing `STUDIO_SCRIPT_SAVE_TOKEN`; Manual Studio's saved script is
+unchanged. Scripts must fit GitHub's 48 KB secret limit. Validation and private
+saving happen before forecast/render work, so an outdated forecast does not lose
+the new script. Formatting or placeholder errors leave the previous saved script
+intact; player and data checks follow. Save errors stop the run. Plaintext is staged only on the runner and removed at
+the end; no script is committed or uploaded as an artifact. GitHub captures saved
+secrets when a run is queued. If the saved script changes while a blank run waits,
+that run stops and asks for a new run to load the latest revision. Start the next
+reuse run after the new-script save has completed.
+
+Reader and saved-script checks run locally without credentials or uploads:
+`python -m unittest day2.test_script_video day2.test_saved_script -v`.
 
 A successful production run uploads a private YouTube video with subscriber
 notifications and automatic publishing disabled. The script route also verifies

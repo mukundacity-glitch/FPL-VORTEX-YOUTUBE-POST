@@ -1,3 +1,27 @@
+## Day 2 saved script and ownership preference (28 Dec 2026)
+- Owner explicitly confirmed: paste a complete script once; blank reuses the last
+  privately saved script; a new paste replaces it. Default mode is script; choose
+  mode=automatic explicitly for the original automatic notebook pipeline.
+- day2.saved_script stores DAY2_SAVED_SCRIPT through the existing Studio save
+  token. Manual Studio's separate script stays untouched. No new credential or
+  permission escalation; no public transcript artifact or committed script.
+- Formatting and section-aware placeholders validate before replacement. New
+  script saves before forecast/render work, so stale forecast errors do not lose
+  it. Blank runs check secret-update/run-create metadata and reject stale queued
+  snapshots. Plaintext staging is0600; workflow cleanup runs even after failures.
+- Comparable name matches now take highest current official FPL ownership with
+  no minimum/ratio gate. Exact names/initials, club restrictions and IDs still
+  constrain identity; equal ownership uses spelling then stable ID order. Live
+  Bruno proof chose the higher-owned current official identity, with no named
+  player rules. Duplicate and finished-match forecast guards remain enforced.
+- Verified:184Day2 tests,9editorial tests,32focused tests,actionlint/diff checks,
+  Python3.11startup without site packages, and both final Thermos reviews pass.
+  Compatibility scanner ran; no new startup/validation/docs blocker. Existing
+  Studio production logs prove its token saved privately previously. New Day2
+  secret writes/reuse await owner's first paste; no production run was dispatched.
+- This branch's release PR and final-head GitHub checks are authoritative for
+  merge status. Owner refreshes MY-FPL-DATA before video production as needed.
+
 ## Day 2 flexible player-name input (28 Dec 2026)
 - Latest production run52202454830 matched all15names and then correctly stopped
   because the forecast predates the latest finished match. Run52200136241 also
