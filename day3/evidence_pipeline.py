@@ -121,8 +121,7 @@ def patch_omit_unverified_lineup_reads(source: str) -> str:
 
 def patch_evidence_pipeline(cell_index: int, source: str) -> str:
     if cell_index == 5:
-        source = replace_once(source, 'EXPECTED_REVIEW_GW = int(NEXT_GW) - 1 if int(NEXT_GW) > 1 else None',
-                              'EXPECTED_REVIEW_GW = max(data.get("review_ready_gws") or [], default=None)')
+        # Review the preceding round even when settled training history ends earlier.
         source = replace_once(source, 'data = fetch_fpl_data()', textwrap.dedent('''
 
             from day3.live_evidence import save_snapshot
@@ -137,6 +136,7 @@ def patch_evidence_pipeline(cell_index: int, source: str) -> str:
     if cell_index == 6:
         source = patch_phase1_archive_refresh(patch_optional_lineup_refresh(source))
         source += '\nif failed_retained or failed_missing:\n    raise RuntimeError("Current-season source refresh failed; stale files may not feed narration")\n'
+        source += "\nif 17 in GAMEWEEKS:\n    from report_observations import day3_match_inputs\n    day3_match_inputs(DRIVE_ROOT)\n"
     if cell_index == 29:
         source = replace_once(source, "fetch_entry_transfers(_review_entry_id)", "DAY3_REVIEW_TRANSFERS")
     if cell_index == 18:

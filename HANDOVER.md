@@ -1,3 +1,6 @@
+## Day 3 review and GW17 input handling
+Preserve the original previous-round guard for provisional episodes, leaving the training history separate. Supplement the runner copy of GW17 after successful source refresh. Nine focused tests passed.
+
 ## WC/FH and independent FDR video inputs
 Use verified Palace supplement in local calculations. Hero cards exclude started, pending and pre-target fixtures, and still reject missing future ratings. 81 WC/FH tests passed.
 
