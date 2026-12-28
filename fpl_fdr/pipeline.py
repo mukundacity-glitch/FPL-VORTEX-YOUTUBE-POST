@@ -451,6 +451,11 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     # Keep the original valid 2.5-market estimates where available.
     board = build_market_board(boot['teams'],boot['events'],fixture_rows,
         market_only,recorded_at if not snapshot else now,config)
+    if not snapshot:
+        from .solio import fallback
+        market_diagnostics["bookmaker_covered"] = board["covered"]
+        board = fallback(board, client, boot, fixture_rows, datetime.now(timezone.utc))
+        market_diagnostics["source"] = board.get("source", "bookmakers")
     from .market_comparison import compare as compare_last_market
     board['last_market'] = compare_last_market(
         boot['teams'], boot['events'], fixture_rows, training,

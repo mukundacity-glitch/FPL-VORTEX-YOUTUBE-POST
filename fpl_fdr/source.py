@@ -38,10 +38,23 @@ def module(client, root: Path, config: dict) -> ModuleType:
 def collect(model: ModuleType, client, boot: dict, fixtures: list[dict], root: Path, now: datetime, offline_core: Path | None = None):
     """Return baseline projections plus raw evidence; all current completed matches must reconcile."""
     core = offline_core or model.refresh_fpl_core(boot, fixtures, root, now, client)
+    from .core_supplement import supplement
+    extra = {}
+    if offline_core is None:
+        core = supplement(core, extra)
+    else:
+        saved = offline_core.parents[1]/"fpl_core_refresh_report.json"
+        if saved.is_file() and "supplement" in (prior := json.loads(saved.read_text())):
+            core = supplement(core, extra)
+            if extra.get("supplement") != prior["supplement"]:
+                raise ValueError("Saved match supplement differs from receipt")
     if offline_core is None:
         # This is observed collection completion, not invented historical xG availability.
         observed = datetime.now(timezone.utc).isoformat()
         manifest = json.loads((root/'fpl_core_refresh_report.json').read_text())
+        if extra:
+            manifest.update(extra)
+            (root/'fpl_core_refresh_report.json').write_text(json.dumps(manifest,indent=2))
         receipt = Snapshots(root/'source-history').record('core_inputs',manifest,
                      'https://github.com/olbauday/FPL-Core-Insights',observed,observed,
                      availability_evidence='verified_collection_complete')

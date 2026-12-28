@@ -112,6 +112,8 @@ def caption(data, config):
             parts.append(f"{leader['code']} lead with {leader['goals']:.2f} projected goals. {cs_leader['code']} top clean-sheet odds ({cs_leader['cs']:.0%}).")
     else:
         parts.append("No verified pre-match odds yet.")
+    if data.get("source") == "Solio Analytics":
+        coverage += " Solio Analytics https://fpl.solioanalytics.com"
     parts.append(coverage)
     tail = f"Follow @FPLVORTEX for the weekly market read. {MARKET_HASHTAGS}"
     last = data.get("last_market") or {}
@@ -200,4 +202,12 @@ def page(data, teams, assets, config, *, capture=False):
     css=Path(__file__).with_name("style.css").read_text()
     brand = '<div class="market-brand-strip" aria-hidden="true"></div>' if bg else ''
     footer = '<div class="market-brand-footer" aria-hidden="true"></div>' if bg else ''
-    return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{TITLE}</title><style>{css}</style></head><body class="{"capture" if capture else ""}"><main class="market-board market-portrait"{style}>{brand}<header><div><div class="market-kicker">FPL VORTEX / MARKET INTELLIGENCE</div><h1>{TITLE}</h1></div><p>{gw} · {data["covered"]}/{len(data["matches"])} fixtures · market only</p></header><div class="market-grid">{block(data["rows"])}<section class="market-block market-score-block"><h2>Most likely scorelines</h2><table><thead><tr><th>Home</th><th>Score</th><th>Away</th></tr></thead><tbody>{"".join(scores)}</tbody></table></section></div><div class="market-note">DE-VIGGED 1X2 + AVAILABLE TOTALS · {data.get("one_x_two_only",0)} FIXTURES 1X2 ONLY · CS % = PER-FIXTURE PROBABILITY · GOALS SUMMED IN DGW · — = NO VALID QUOTE / NO FIXTURE · MODAL SCORE NOT GUARANTEED<br>OLDEST ACCEPTED QUOTE: {e(quote)} · NO VORTEX MODEL BLEND{last_note}</div>{footer}</main></body></html>'
+    label = "market only"
+    note = f'DE-VIGGED 1X2 + AVAILABLE TOTALS · {data.get("one_x_two_only",0)} FIXTURES 1X2 ONLY · CS % = PER-FIXTURE PROBABILITY · GOALS SUMMED IN DGW · — = NO VALID QUOTE / NO FIXTURE · MODAL SCORE NOT GUARANTEED<br>OLDEST ACCEPTED QUOTE: {e(quote)} · NO VORTEX MODEL BLEND'
+    if data.get("source") == "Solio Analytics":
+        label = "Solio Analytics"
+        note = (f'SOLIO ANALYTICS · fpl.solioanalytics.com · {instant(data["generated_at"]):%d %b %H:%M UTC}'
+                '<br>Team projections · Opponent goals against fill missing teams · Poisson clean sheets and scores')
+        if data.get("movement"):
+            note += '<br>Projected goals change since ' + e(data["movement"])
+    return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{TITLE}</title><style>{css}</style></head><body class="{"capture" if capture else ""}"><main class="market-board market-portrait"{style}>{brand}<header><div><div class="market-kicker">FPL VORTEX / MARKET INTELLIGENCE</div><h1>{TITLE}</h1></div><p>{gw} · {data["covered"]}/{len(data["matches"])} fixtures · {label}</p></header><div class="market-grid">{block(data["rows"])}<section class="market-block market-score-block"><h2>Most likely scorelines</h2><table><thead><tr><th>Home</th><th>Score</th><th>Away</th></tr></thead><tbody>{"".join(scores)}</tbody></table></section></div><div class="market-note">{note}{last_note}</div>{footer}</main></body></html>'
