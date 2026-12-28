@@ -11,6 +11,13 @@
    production workflows, schedules or uploads without the owner's approval.
 
 ## Planned
+- 2026-12-28 (UTC), Codex, codex/legacy-report-cleanup: owner authorizes
+  safe removal of retired Drive reports after combined-pack delivery. Verified
+  FPL_xG_Mix contains nine generated report folders (55 files), two obsolete
+  status files, original1.png/2.png, _assets and a separate math-source snapshot.
+  Keep the four source/asset items and the parent folder; move only retired reports
+  and statuses to recoverable Trash. Live combined folder has all40expected files.
+  No production workflow/code changes. Next: trash/readback and cleanup receipt.
 - 2026-12-28 (UTC), Codex, codex/combined-analytics-pack: owner authorizes
   consolidating all XG-DEFCON reports into FDR-XG -DEFCON-DATA, retiring the
   standalone workflow, stable numbered PNG/TXT outputs and one complete Excel
@@ -91,6 +98,13 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-28 (UTC), Codex, codex/legacy-report-cleanup: owner-requested
+  Drive cleanup completed with recoverable Trash.57retired files removed via
+  connector;9verified-empty report folders removed through Drive UI because
+  connector rejects folders. Final live parent listing contains only1.png,2.png,
+  _assets and independent math-source snapshot; keep FPL_xG_Mix itself. All40
+  combined files retain prior IDs, names, sizes and modification times. No
+  production source/workflow changes. Local cleanup plan/result records exact IDs.
 - 2026-12-28 (UTC), Codex, codex/combined-pack-delivery: delivered. PR288
   merged b5821eb; main production52333433050 succeeded. Actual downloaded
   artifact receipt independently verifies40unique files/checksums,19numbered
