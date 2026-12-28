@@ -89,6 +89,9 @@ def main(output, edition=None):
             raise ValueError("Unexpected report inventory")
         from archive_history import install
         install(n)
+        if edition is None:
+            from match_ledger import install as install_ledger
+            install_ledger(n)
         results=n.run_all(force=True)
         if not isinstance(results,dict):
             raise RuntimeError("Original notebook returned no current results")

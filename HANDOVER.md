@@ -1,3 +1,6 @@
+## Notebook input repair
+The first combined run delivered FDR. NEXT6_XPTS and CHIP_STRATEGY need the missing FotMob 5795577 player and shot ledger. The combined notebook job records a separate local input revision when both ledgers are absent. Local checks verified 31 player lines, 15 shots, both team totals and idempotence.
+
 ## FDR-XG -DEFCON-DATA
 - The shared workflow runs eight FDR slides and the eight original notebook reports. The linked Drive notebook matched all 16 stored cell sources. Keep the reviewed repository notebook without Drive execution outputs.
 - Publish numbered PNG/TXT pairs and workbook/dashboard at the renamed Drive root. Preserve internal forecast history and old exports. The standalone xG workflow remains separate.
