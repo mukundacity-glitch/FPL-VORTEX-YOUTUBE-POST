@@ -70,6 +70,15 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-28 (UTC), Codex, codex/day2-script-headings: final implementation
+  review/test record is complete:172Day2/9editorial tests,actionlint,75live
+  name variants and both Thermos reviews pass. PR283 is the release record;
+  its final-head checks/merge state give authoritative delivery status. No
+  production dispatch/upload; owner must refresh stale MY-FPL-DATA first.
+- 2026-12-28 (UTC), Codex, codex/day2-script-headings: implementation2011919
+  pushed to existing PR283 with corrected title/body. All172local tests pass;
+  actual GitHub editorial/asset/security/CodeQL checks are running. Production
+  jobs remain skipped. Next: inspect final check set and record release result.
 - 2026-12-28 (UTC), Codex, codex/day2-script-headings: all172Day2 tests pass
   on final code, including actual media integrations (test uploads mocked). Nine
   editorial checks/actionlint pass. Canonical TMPDIR avoids existing Mac path

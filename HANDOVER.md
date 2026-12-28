@@ -13,7 +13,8 @@
 - Validation:21focused reader/expert tests,9editorial tests, actionlint and live
   expert proof (38experts/30identities) pass. Live691-player roster accepts all15
   logged spellings plus75format variants. Both Thermos reviews pass after fixes.
-  All172Day2 tests pass with a canonical TMPDIR on Mac; GitHub CI is pending.
+  All172Day2 tests pass with a canonical TMPDIR on Mac. PR283 is the release
+  record; its final-head GitHub checks and merge state are authoritative.
 - Existing PR283 also contains the documented heading correction and live expert
   caption repair needed for its CI. Workflows/schedules/rendering/upload unchanged.
 
