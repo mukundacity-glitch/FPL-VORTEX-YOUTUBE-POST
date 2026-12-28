@@ -237,12 +237,33 @@ def observed(p, history):
             'average_minutes': sum(mins) / len(mins) if mins else None}
 
 
-def table(heads, rows, *, cues=None):
-    """rows: list of rows of (text, background or None)."""
+DECISIONS = {'BUY': '#43ed94', 'HOLD': '#ffda44', 'SELL': '#ff5366'}
+
+
+def decision_labels(keys):
+    return ''.join(f'<b style="color:{DECISIONS[k]}">{k}</b>' for k in keys)
+
+
+def decision_intro(key, seconds):
+    seconds = max(1.05, seconds)
+    content = f'<div class="decision" style="animation-duration:{seconds}s">{decision_labels([key])}</div>'
+    if key == 'SELL':
+        content += f'<div class="together" style="animation-delay:{seconds}s">{decision_labels(DECISIONS)}</div>'
+        seconds += 1.6
+    return content, seconds
+
+
+def table(heads, rows, *, cues=None, badges=None):
+    """Escape cell text before adding trusted badge images by row, column and fixture."""
+    def cell(text, i, j):
+        lines = str(text).split(' + ') if badges else [str(text)]
+        return ''.join(f'<div>{(badges or {}).get((i,j,k), "")}{html.escape(line)}</div>'
+                       for k, line in enumerate(lines))
+
     head = ''.join(f'<th>{html.escape(h)}</th>' for h in heads)
     body = ''
     for i, row in enumerate(rows):
-        cells = ''.join(f'<td style="{f"background:{bg};color:" + ("#fff" if bg == "#da265c" else "#000") if bg else ""}">{html.escape(str(t))}</td>' for t, bg in row)
+        cells = ''.join(f'<td style="{f"background:{bg};color:" + ("#fff" if bg == "#da265c" else "#000") if bg else ""}">{cell(t,i,j)}</td>' for j,(t,bg) in enumerate(row))
         attrs = f' data-focus="row{i}" data-cue="{html.escape(cues[i], quote=True)}"' if cues else ''
         body += f'<tr{attrs} style="animation-delay:{.15 + i * .05:.2f}s">{cells}</tr>'
     return f'<table class="{"dense" if len(rows) > 10 else ""}"><tr>{head}</tr>{body}</table>'
@@ -260,16 +281,22 @@ def slide(tag, say, ctx, key, v, row):
     if tag in ('fdr_targets', 'fdr_avoids'):
         ranked = ctx['fixture_ranking']
         selected = ranked[:5] if tag == 'fdr_targets' else list(reversed(ranked[-3:]))
+        from day2.script_boards import crest
+        codes = {t['id']: t['code'] for t in ctx.get('roster', {}).get('teams', [])}
+        badges = {}
         rows = []
         for i, club in enumerate(selected, 1):
             cells = [(f"{i}. {club['name']}", None)]
-            for week in club['weeks']:
+            badges[i-1,0,0] = crest(ctx, codes.get(club['team_id']))
+            for j, week in enumerate(club['weeks'], 1):
                 fx = week['fixtures']
+                for k, fixture in enumerate(fx):
+                    badges[i-1,j,k] = crest(ctx, fixture.get('opponent_club_code'))
                 cells.append((' + '.join(f"{f['opponent']} {f['venue']} · {f['fdr_text']}" for f in fx) or 'BLANK',
                               fx[0]['fill'] if len(fx) == 1 else None))
             cells.extend([(f"{club['score']:.1f}", None), (club['reason'], None)])
             rows.append(cells)
-        content = table(['Rank / club'] + [f'GW{w["gw"]}' for w in selected[0]['weeks']] + ['Score', 'Why'], rows, cues=[club['name'] for club in selected])
+        content = table(['Rank / club'] + [f'GW{w["gw"]}' for w in selected[0]['weeks']] + ['Score', 'Why'], rows, badges=badges, cues=[club['name'] for club in selected])
         content = content.replace('<table class="">', '<table class="fdr-table">')
         content += '<div class="fdr-guide">Attacking FDR · five-week mean · lower = easier · blank week = 5 · schedule targets, not player guarantees</div>'
         return ('Top five schedules to target' if tag == 'fdr_targets' else 'Three schedules to avoid buying into'), content
@@ -277,8 +304,8 @@ def slide(tag, say, ctx, key, v, row):
         return 'Fixture ticker', table(['Team'] + [f'GW{w}' for w in ctx['weeks']], ctx['ticker'])
     if tag == 'board':
         n = ctx['names']
-        rows = [[(n[k][i] if i < len(n[k]) else '', None) for k in ('BUY', 'SELL', 'HOLD')] for i in range(max(map(len, n.values())))]
-        return 'Buy · Sell · Hold', table(['BUY', 'SELL', 'HOLD'], rows)
+        rows = [[(n[k][i] if i < len(n[k]) else '', None) for k in DECISIONS] for i in range(max(map(len, n.values())))]
+        return 'Buy · Hold · Sell', table(list(DECISIONS), rows).replace('<table class="">', '<table class="decisions">')
     from day2.script_boards import metrics, recent_chart, fixture_chart, forecast_board
     if tag == 'stats':
         return name, metrics('Season snapshot', [
@@ -367,7 +394,7 @@ def load_data(names, master, design, work):
         raise Bad('Fewer than six verified Gameweeks in the forecast.')
     done = {e['id'] for e in bootstrap['events'] if e['finished']}
     history = {pid: [h for h in fetch(f'element-summary/{pid}/')['history'] if h['round'] in done] for pid in ids}
-    assets = stage_assets([rows[i] for i in ids], bootstrap, work / 'assets')
+    assets = stage_assets([rows[i] for i in ids], bootstrap, work / 'assets', report_teams=[t['id'] for t in bootstrap['teams']])
     # Ticker: each club's own attacking FDR, taken from one of its players' forecast fixtures.
     ticker = []
     for team in sorted(bootstrap['teams'], key=lambda t: t['name']):
@@ -453,6 +480,10 @@ def render(display, sections, data, design, root, work, profile):
     brand = branding(root)
     panels = {p['id']: player_panel(p, data['rows'][p['id']], data['assets'])
               for group in data['picked'].values() for p in group}
+    # Separate speech clips anchor each pop to Ryan, including short utterances.
+    intro = [dict(tag='decision', key=k, say=k.capitalize()+'.', p=None, row=None, v=None)
+             for k in DECISIONS]
+    sections = [{**sections[0], 'scenes': intro + sections[0]['scenes']}, *sections[1:]]
     clips = []
     total = sum(len(s['scenes']) for s in sections)
     done = 0
@@ -506,11 +537,15 @@ def render(display, sections, data, design, root, work, profile):
                         brand_card(image, root, f"{scene['key']} / {player_name(p)}", data['gw'], files[0]).save(frames[-1])
                 else:
                     ctx = {**data, 'names': display, 'section': section['number']}
-                    title, content = slide(scene['tag'], scene['say'], ctx, scene['key'], scene['v'], scene['row'])
+                    if scene['tag'] == 'decision':
+                        title = 'Transfer decisions'
+                        content, seconds = decision_intro(scene['key'], seconds)
+                    else:
+                        title, content = slide(scene['tag'], scene['say'], ctx, scene['key'], scene['v'], scene['row'])
                     panel = panels[scene['p']['id']] if scene['p'] else ''
                     # Full narration drives audio; a concise excerpt keeps the lower third readable.
                     limit = 140 if panel else 180
-                    caption = scene['say'] if len(scene['say']) <= limit else scene['say'][:limit-3].rsplit(' ', 1)[0] + '…'
+                    caption = '' if scene['tag'] == 'decision' else scene['say'] if len(scene['say']) <= limit else scene['say'][:limit-3].rsplit(' ', 1)[0] + '…'
                     tab.set_content(page(title, content, caption, fonts, brand, data['gw'], panel))
                     tab.evaluate('document.fonts.ready')
                     tab.evaluate('Promise.all(Array.from(document.images, i => i.decode()))')
@@ -518,6 +553,8 @@ def render(display, sections, data, design, root, work, profile):
                     from day2.script_boards import narration_focus, frame_clock, apply_focus
                     events = narration_focus(content, word_cues)
                     frame_times = frame_clock(seconds, fps, events)
+                    if scene['tag'] == 'decision':
+                        frame_times = [i/fps for i in range(ceil(seconds*fps))]
                     for i, elapsed in enumerate(frame_times):
                         tab.evaluate('t=>document.getAnimations().forEach(a=>{a.pause();a.currentTime=t})', 1000 * elapsed)
                         apply_focus(tab, events, elapsed)

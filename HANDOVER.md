@@ -1,3 +1,14 @@
+## Day 2 script delivery and presentation (28 Dec 2026)
+- Run 52213793935 finished rendering 105 scenes and received a YouTube ID.
+  The run tag was absent or different at verification. Check Studio before
+  dispatching again because a private copy may already exist.
+- Retry missing tags on the same private video only. A conflicting tag,
+  wrong identity, wrong channel, wrong title or unsafe status still fails.
+- Script videos add Ryan's BUY, HOLD and SELL intro, stage all club badges
+  and enlarge the fixture, forecast and summary tables.
+- 43 focused tests passed locally with mocked YouTube delivery. See PR checks
+  for browser and full suite results. Live delivery remains unverified.
+
 ## Day 2 forecast export reader repair (28 Dec 2026)
 - Run52211393537 saved the owner script and matched15names, then rejected the
   old27Dec13:26archive. Owner refresh52211351848 had independently published
