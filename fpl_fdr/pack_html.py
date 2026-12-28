@@ -34,7 +34,8 @@ def build(source, boards):
         before = before.replace(needle, needle+f'{b["number"]}. ', 1)
     css = ('.analytics-report{max-width:1100px;margin:24px auto;padding:20px;color:#f3f8ff}'
            '.analytics-report img{display:block;max-width:100%;height:auto;margin:auto;max-height:85vh;object-fit:contain}'
-           '.analytics-report pre{white-space:pre-wrap;font:inherit;line-height:1.6}'
+           '.analytics-report pre{white-space:pre-wrap;font:inherit;line-height:1.6;text-transform:none}'
+           '.analytics-report p{text-transform:none}'
            '.dashboard-tabs{flex-wrap:wrap}.analytics-report h1{font-size:1.4rem}')
     before = before.replace('</style>', css+'</style>', 1)
     # One embedded PNG per report. The gallery loads from the same sharing payload.

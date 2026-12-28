@@ -91,6 +91,17 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-28 (UTC), Codex, codex/combined-analytics-pack: actual19board
+  assembly passes; all40files present, all19posts277/280. Real HTML19tabs/share
+  captions/native images pass desktop/mobile Chromium with zero page errors;
+  screenshots inspected. Actual workbook opens with29sheets and original formula
+  parts preserved. Small CSS fix keeps post sentence case. Final PR288 CI pending;
+  production merge/Drive verification remains. No presentation writes performed.
+- 2026-12-28 (UTC), Codex, codex/combined-analytics-pack: PR288 opened
+  from9f39009; real final-head security/CodeQL/FDRchecks running. Full fresh live
+  notebook generation plus all3canonical-edition boards completed locally; exact
+  extra data exports exist. Real complete workbook/HTML assembly running against
+  successful FDR run52296538491 and this fresh report set. No Drive writes yet.
 - 2026-12-28 (UTC), Codex, codex/combined-analytics-pack: renewed bug/security
   and quality reviews report no remaining material findings. Both independently
   verified16actual FDR/notebook posts at277/280. Actual canonical download passed
