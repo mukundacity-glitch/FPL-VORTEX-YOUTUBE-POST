@@ -1,3 +1,5 @@
+> Production now uses one combined FDR-XG -DEFCON-DATA workflow and a 19-board pack. See [the complete output/delivery contract](../xg_reports/README.md). Install both `fpl_fdr/requirements.txt` and `xg_reports/requirements.txt` for combined generation. The existing FDR engine and local commands below remain supported.
+
 # FPL-FDR
 
 Separate Python workflow for VORTEX fixture research and export. Existing WC/FH,

@@ -1,3 +1,28 @@
+## Combined FDR/xG/DEFCON pack (28 Dec 2026, PR #288)
+- Owner asks for one workflow: FDR-XG -DEFCON-DATA, all 19 numbered PNG/TXT pairs,
+  one complete workbook and one offline tabbed HTML in the existing Drive root;
+  retire standalone XG-DEFCON and replace stable files every run.
+- Work is isolated in fpl-youtube-analytics-pack / codex/combined-analytics-pack.
+  Original notebook bytes, forecasting math, schedule, OAuth grants and report
+  freshness/coverage checks retained. FDR evidence/state reads remain active while
+  presentation delivery is deferred until the entire pack validates.
+- Existing FDR interactive controls/formulas retained; workbook adds all report
+  inputs, player CSVs, exact Game State data and Opponent Exploit cells/inputs.
+  Posts are 277 characters / 280 X-weighted units with a separate count line.
+- Local proof: 164 FDR tests and 18 XG tests pass, including real browser tabs,
+  keyboard/share/download and rendering all three analysis boards; actionlint passes.
+- Actual canonical main consumer rejects its own artifact's scenarios.json. A
+  local compatibility adapter drops only exact unused exported sidecars after
+  original archive-wide size/duplicate/symlink checks; canonical hash, provenance,
+  metric/freshness validation remains unchanged. Real download now passes.
+- Full live generation and assembly pass: 19 PNGs/posts, 40 presentation files.
+  Actual offline Chromium clicks/shares every tab with zero page errors on desktop
+  and mobile; original 8K and new portrait images retained. Workbook opens in
+  openpyxl with all 29 sheets and preserved incumbent formulas/data. Every real
+  post is 277 characters / 280 weighted units. Both final reviews clear.
+- PR #288 final-head checks/merge and real Drive production delivery remain the
+  release gates; no Drive presentation writes or workflow merge yet.
+
 ## Day 3 review and GW17 input handling
 Preserve the original previous-round guard for provisional episodes, leaving the training history separate. Supplement the runner copy of GW17 after successful source refresh. Nine focused tests passed.
 

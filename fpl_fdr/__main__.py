@@ -15,9 +15,12 @@ def main() -> int:
     parser.add_argument('--snapshot',type=Path,help='Read-only saved official/verified-archive replay, without odds requests')
     parser.add_argument('--config',type=Path)
     parser.add_argument('--publish',action='store_true',help='Upload verified files to the dedicated FPL-FDR Drive folder')
+    parser.add_argument('--defer-delivery', action='store_true', help='Preserve Drive evidence/state reads but stage presentation files for the combined pack')
     args = parser.parse_args()
+    if args.defer_delivery and not args.publish:
+        parser.error('--defer-delivery requires --publish')
     try:
-        result = run(args.output,args.cache,snapshot=args.snapshot,publish=args.publish,config_path=args.config)
+        result = run(args.output,args.cache,snapshot=args.snapshot,publish=args.publish,defer_delivery=args.defer_delivery,config_path=args.config)
         print(json.dumps(result,indent=2))
         return 0
     except Exception as error:
