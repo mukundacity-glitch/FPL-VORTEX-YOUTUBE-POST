@@ -1,3 +1,8 @@
+## FPL-FDR market coverage
+- Run 52234868984 stopped at 0/10 GW18 quotes. Withhold both standalone market files on incomplete coverage and leave previous copies untouched. Dashboard coverage and missing values remain explicit. The remaining boards, workbook and state refresh normally.
+- Check the Actions warning, market_coverage.json and withheld_files before using market graphics. Full coverage automatically restores delivery. Provider availability remains unverified.
+- Local unittest suite passed with browser tests skipped. See Actions for live verification.
+
 ## Day 2 forecast export reader repair (28 Dec 2026)
 - Run52211393537 saved the owner script and matched15names, then rejected the
   old27Dec13:26archive. Owner refresh52211351848 had independently published

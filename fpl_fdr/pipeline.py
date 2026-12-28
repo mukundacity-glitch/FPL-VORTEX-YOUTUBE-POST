@@ -444,8 +444,13 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
     print(f"FPL-FDR: Market GW{board['gameweek']}: {board['covered']}/{len(board['matches'])} fixtures; "
           f"{board['one_x_two_only']} 1X2-only; missing IDs {missing}",flush=True)
     if publish and missing:
-        raise RuntimeError(f"Market GW{board['gameweek']} incomplete: {board['covered']}/{len(board['matches'])}; "
-                           f"missing fixture IDs {missing}. Previous delivery retained; see market_coverage.json")
+        warning = (f"Market GW{board['gameweek']} incomplete: {board['covered']}/{len(board['matches'])}. "
+                   "Standalone market image and caption withheld. See market_coverage.json")
+        warnings.append(warning)
+        print(f"::warning::{warning}", flush=True)
+        for error in client.errors:
+            if error.startswith("market_odds:"):
+                print(error, flush=True)
     (output/'forecasts.json').write_text(json.dumps(payload,indent=2))
     stage('Generate Excel, HTML, images and captions')
     assets = load_assets(client, cache/'assets', boot['teams'], config['presentation'])

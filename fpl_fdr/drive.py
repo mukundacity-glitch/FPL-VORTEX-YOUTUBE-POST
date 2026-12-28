@@ -204,6 +204,12 @@ class Drive:
         if combined_caption:
             from .dashboard import DASHBOARD_NAME
             allowed.update({DASHBOARD_NAME, "FPL-FDR.xlsx"})
+        # Keep prior market files in place without claiming they were refreshed.
+        held = set()
+        if combined_caption and summary_report.get('market_board_covered', 0) < summary_report.get('market_board_scheduled', 0):
+            from .market_board import SLUG
+            held = {SLUG + suffix for suffix in suffixes}
+            summary_report['withheld_files'] = sorted(held)
         if not all((output / name).is_file() and (output / name).stat().st_size for name in allowed):
             raise ValueError('Incomplete FPL-FDR presentation set')
         obsolete = list({(item['id'],item['name']):item for item in prior.get('files', [])}.values())
@@ -211,7 +217,7 @@ class Drive:
             obsolete.append({'id':legacy['id'], 'name':'publication.json'})
         obsolete = [item for item in obsolete if item['name'] not in allowed]
         # Verify every new display file and the engine handoff before moving any old file.
-        receipts = [self.upload(target, output / name) for name in sorted(allowed)]
+        receipts = [self.upload(target, output / name) for name in sorted(allowed - held)]
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / f'state-{season}.json'
             path.write_bytes(state_path.read_bytes())
@@ -219,6 +225,8 @@ class Drive:
             result = {'folder_id':target, 'year':self.year, 'season':season, 'files':receipts,
                       'delivery_contract':'elite-dashboard-v4' if combined_caption else 'original-boards-v2' if stems is not None else 'planning-v1', 'internal_state':state_receipt}
             if combined_caption:
+                if held:
+                    result['withheld_files'] = sorted(held)
                 result['cleanup_pending'] = obsolete
             path = Path(temp) / f'publication-{self.year}.json'
             path.write_text(json.dumps(result, indent=2))

@@ -78,5 +78,17 @@ class DisplayWindowTests(unittest.TestCase):
             self.assertEqual(result["delivery_contract"],"elite-dashboard-v4")
 
 
+            for covered in (0, 9, 10):
+                with self.subTest(covered=covered):
+                    d.upload.reset_mock()
+                    report = dict(market_board_scheduled=10, market_board_covered=covered)
+                    result = d.publish_planning(out, "2026-27", state, summary_report=report,
+                                                stems=STEMS, combined_caption=True)
+                    held = {"05-market-intelligence.png", "05-market-intelligence-caption.txt"} if covered < 10 else set()
+                    self.assertEqual(set(report.get("withheld_files", [])), held)
+                    self.assertEqual({item["name"] for item in result["files"]}, set(annual) - held)
+                    self.assertFalse(d.files.update.called)
+
+
 if __name__=="__main__":
     unittest.main()
