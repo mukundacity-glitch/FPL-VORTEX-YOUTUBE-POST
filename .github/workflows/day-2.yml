@@ -512,6 +512,7 @@ jobs:
           path: .studio-master-data
           sparse-checkout: |
             exports/topic3_current
+            exports/metrics_current
             design_system/premium_4k
           fetch-depth: 50
           persist-credentials: false

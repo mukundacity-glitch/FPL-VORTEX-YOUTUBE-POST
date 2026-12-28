@@ -1,3 +1,21 @@
+## Day 2 forecast export reader repair (28 Dec 2026)
+- Run52211393537 saved the owner script and matched15names, then rejected the
+  old27Dec13:26archive. Owner refresh52211351848 had independently published
+  verified metrics calculated28Dec02:42; the script checkout/reader omitted that
+  path while automatic Day2 already preferred it.
+- Script checkout now includes metrics_current; script_forecast uses the same
+  preference and returns the validated view with its matching receipt. All Git
+  provenance/hash/roster/coverage/finished-match guards remain; invalid metrics
+  never fall back to the archive. No math, names, saving, rendering or upload change.
+- Real proof at metrics publicationa38ef79 reproduces the old archive rejection
+  and passes new reader plus actual binding for all15IDs across6weeks, without
+  mocked source/provenance/data. Refresh52211351848 finished successfully.
+- All190Day2 tests,9editorial tests,38focused tests,actionlint/diff and both
+  Thermos reviews pass. Release PR final-head checks/merge state are authoritative.
+  No video was dispatched. Owner can reuse saved script on the next main run.
+- WC/FH remains paused, with uncommitted work preserved in the original worktree;
+  this repair uses fpl-youtube-day2-repair on codex/day2-current-failure.
+
 ## Day 2 saved script and ownership preference (28 Dec 2026)
 - Owner explicitly confirmed: paste a complete script once; blank reuses the last
   privately saved script; a new paste replaces it. Default mode is script; choose

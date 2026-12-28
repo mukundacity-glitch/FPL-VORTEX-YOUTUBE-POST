@@ -11,6 +11,13 @@
    production workflows, schedules or uploads without the owner's approval.
 
 ## Planned
+- 2026-12-28 (UTC), Codex, codex/day2-current-failure: owner redirected from
+  paused WC/FH to latest Buy Hold Sell failure52211393537. Confirmed script
+  saved privately and all15names resolved; unchanged forecast freshness guard
+  rejected the27Dec13:26edition. Owner already started FPL Data refresh
+  52211351848, still running. Monitor it without duplicate dispatch, verify new
+  published forecast through Day2 consumer; fix genuine upstream error if found.
+  No code/freshness bypass and no video run. WC/FH changes isolated in oldworktree.
 - 2026-12-28 (UTC), Codex, codex/day2-reuse-saved-script: owner explicitly
   requests highest live ownership for ambiguous matching names and persistent
   Day2 script reuse until a new paste. Reuse existing Studio secret-save token
@@ -78,6 +85,28 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-28 (UTC), Codex, codex/day2-current-failure: real metrics-publication
+  proof reproduces archive staleness and verifies all15IDs/6weeks through actual
+  provenance/canonical/binding checks. Both Thermos reviews clear;190Day2 plus
+ 9editorial tests pass. Owner refresh completed. Release PR/final-head CI gives
+  delivery state; no video run, no FPL Data code changes, WC/FH remains paused.
+- 2026-12-28 (UTC), Codex, codex/day2-current-failure:38focused regressions
+  pass, including real canonical validation, metrics preference while archive is
+  unusable, legacy export compatibility, and refusal of corrupt/stale/untrusted
+  metrics without fallback. actionlint/diff pass. Read-only sparse FPL Data clone
+  is staging for actual Git-provenance/15player consumer proof; source repo untouched.
+- 2026-12-28 (UTC), Codex, codex/day2-current-failure: script checkout now
+  includes metrics_current and script_forecast selects it exactly as automatic
+  Day2 does, returning the same validated view+receipt to binding. Selected
+  archive remains compatibility path when metrics are absent. No invalid-source
+  fallback or relaxed validators. Next: regression cases and real export proof.
+- 2026-12-28 (UTC), Codex, codex/day2-current-failure: owner refresh52211351848
+  has published metrics_current calculated28Dec02:42 while topic3_current still
+  has27Dec13:26and evaluation completes independently. Script reader/checkout
+  omit metrics_current, unlike automatic Day2 stage_master. Align script with
+  the existing approved verified export preference; retain all provenance,hash,
+  roster,coverage and finished-match guards. Validate real current export before
+  release. No FPL Data code changes or duplicate refresh/video dispatch.
 - 2026-12-28 (UTC), Codex, codex/day2-reuse-saved-script: final code passes
   all184Day2/9editorial/32focused tests,actionlint and both Thermos reviews.
   Compatibility passes show no new blocker. README accurately separates pre-save

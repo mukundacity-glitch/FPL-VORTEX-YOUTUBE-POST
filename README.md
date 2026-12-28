@@ -161,6 +161,12 @@ secrets when a run is queued. If the saved script changes while a blank run wait
 that run stops and asks for a new run to load the latest revision. Start the next
 reuse run after the new-script save has completed.
 
+Both Day 2 routes prefer the verified FPL Data metrics export when available.
+This lets the script use a freshly published forecast while separate historical
+evaluation finishes. Git provenance, checksum, player identity, fixture coverage
+and finished-match freshness checks remain mandatory; invalid metrics are not
+bypassed with an older archive.
+
 Reader and saved-script checks run locally without credentials or uploads:
 `python -m unittest day2.test_script_video day2.test_saved_script -v`.
 
