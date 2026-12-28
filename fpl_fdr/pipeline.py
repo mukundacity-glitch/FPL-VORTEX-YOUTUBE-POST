@@ -510,7 +510,8 @@ def run(output: Path, cache: Path, *, snapshot: Path | None = None, publish: boo
         stage('Upload and verify dedicated Google Drive outputs')
         next_events = [e['id'] for e in boot['events'] if deadlines[e['id']] > now]
         gw = min(next_events) if next_events else max(events)
-        drive.publish_planning(output, season, output/'state.json', summary_report=summary_report, stems=STEMS, combined_caption=True)
+        from .combined import fdr
+        fdr(drive, output, season, output/'state.json', summary_report)
     if not snapshot:
         state_path.write_text(json.dumps(new_state,indent=2))
     return summary_report

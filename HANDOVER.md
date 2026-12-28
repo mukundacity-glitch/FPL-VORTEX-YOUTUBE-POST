@@ -1,3 +1,8 @@
+## FDR-XG -DEFCON-DATA
+- The shared workflow runs eight FDR slides and the eight original notebook reports. The linked Drive notebook matched all 16 stored cell sources. Keep the reviewed repository notebook without Drive execution outputs.
+- Publish numbered PNG/TXT pairs and workbook/dashboard at the renamed Drive root. Preserve internal forecast history and old exports. The standalone xG workflow remains separate.
+- Market heading uses one uppercase line. Offline FDR, combined naming and xG tests passed. Check Actions and Drive for live delivery.
+
 ## FDR presentation
 Keep provider identifiers in internal evidence only. Remove them from the slide, caption, calendar tooltips and Excel export. Preserve projection labels, timestamps and calculations. Check Actions for delivery.
 

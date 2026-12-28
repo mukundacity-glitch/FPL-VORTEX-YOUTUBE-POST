@@ -10,7 +10,7 @@ from .schedule import instant
 SLUG = "05-market-intelligence"
 MARKET_CANVAS = (2160, 3840)
 MARKET_HASHTAGS = "#FPL #FantasyPremierLeague #FPLVortex"
-TITLE = "Market edge: goals & clean sheets"
+TITLE = "MARKET EDGE: GOALS & CLEAN SHEETS"
 
 
 def infer(quote, probability, market):

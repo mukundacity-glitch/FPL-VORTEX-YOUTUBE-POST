@@ -169,7 +169,7 @@
     }
   },
   "drive": {
-    "root_name": "FPL-FDR",
+    "root_name": "FDR-XG -DEFCON-DATA",
     "timezone": "America/New_York",
     "folder_pattern": "{year}",
     "replace_current_files": true

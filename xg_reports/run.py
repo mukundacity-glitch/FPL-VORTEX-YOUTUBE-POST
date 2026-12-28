@@ -74,10 +74,10 @@ def validate_report(path, size):
     if not isinstance(meta,dict):
         raise ValueError("Missing report metadata")
 
-def main(output, edition):
+def main(output, edition=None):
     from analysis import generate
     output=output.resolve()
-    edition=edition.resolve()
+    edition=edition.resolve() if edition else None
     output.mkdir(parents=True,exist_ok=True)
     old=Path.cwd()
     argv=sys.argv[:]
@@ -97,6 +97,8 @@ def main(output, edition):
             raise RuntimeError("Original reports not current: "+", ".join(failures))
         for name in REPORTS:
             validate_report(output/name, n.OUTPUT_SIZE)
+        if edition is None:
+            return
         generate(n, output, edition)
         for i in range(1,4):
             from PIL import Image
@@ -117,11 +119,14 @@ def main(output, edition):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
-    p.add_argument("command",choices=["gate","generate"])
+    p.add_argument("command",choices=["gate","generate","notebook"])
     p.add_argument("--output",type=Path)
     p.add_argument("--edition",type=Path)
     a=p.parse_args()
-    if a.command=="gate":
+    if a.command=="notebook":
+        if not a.output: p.error("notebook requires --output")
+        main(a.output)
+    elif a.command=="gate":
         gate()
     else:
         if a.output is None or a.edition is None:

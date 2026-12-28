@@ -662,13 +662,15 @@ body:not(.capture) .pl-six .rolling-grid{min-width:calc(240px + var(--rolling-we
   width:2160px;height:3840px;padding:40px 56px 42px;gap:22px;
   --market-font:64px;--market-num:66px;--market-label:35px
 }
-.capture .market-portrait header h1{font-size:77px}
+.market-portrait header{flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.market-portrait header h1{white-space:nowrap;text-transform:uppercase;font-size:min(3.85vw,76px);max-width:none}
+.capture .market-portrait header h1{font-size:76px;max-width:none}
 .capture .market-portrait .market-block thead th{height:81px}
 .capture .market-portrait .market-grid{flex:1}
 .capture .market-portrait .market-block h2{padding:.62em .54em}
 .capture .market-portrait .market-club-main,.capture .market-portrait .market-opponent{min-height:0}
 @media(max-width:740px){
   body:not(.capture) .market-portrait .market-grid{grid-template-columns:1fr;gap:10px}
-  body:not(.capture) .market-portrait header{align-items:flex-start;flex-direction:column}
+  body:not(.capture) .market-portrait header{align-items:center}
   body:not(.capture) .market-portrait .market-club-main img{width:.95em;height:.95em}
 }

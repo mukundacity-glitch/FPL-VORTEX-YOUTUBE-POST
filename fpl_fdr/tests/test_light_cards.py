@@ -207,8 +207,8 @@ class LightCards(unittest.TestCase):
                     row=market_panel.locator(f'[data-market-team="{tid}"]')
                     self.assertEqual(row.locator(f'[data-opponent="{opponent}"] img').count(),1)
                     self.assertEqual(row.locator('.market-club-main img').count(),1)
-                self.assertEqual(market_panel.locator('h1').inner_text(),'Market edge: goals & clean sheets')
-                self.assertEqual(market_panel.locator('h1').evaluate('e=>getComputedStyle(e).textTransform'),'none')
+                self.assertEqual(market_panel.locator('h1').inner_text(),'MARKET EDGE: GOALS & CLEAN SHEETS')
+                self.assertEqual(market_panel.locator('h1').evaluate('e=>getComputedStyle(e).textTransform'),'uppercase')
                 from fpl_fdr.market_board import page as market_page
                 market_capture=browser.new_page(viewport={'width':2160,'height':3840})
                 market_capture.set_content(market_page(payload['market_intelligence'],teams,assets,config,capture=True))
@@ -220,6 +220,8 @@ class LightCards(unittest.TestCase):
                 self.assertEqual(market_capture.locator('.market-team-block').count(),1)
                 self.assertEqual(market_capture.locator('[data-market-team]').count(),20)
                 self.assertEqual(market_capture.locator('[data-market-match]').count(),10)
+                self.assertTrue(market_capture.locator("h1").evaluate(
+                    "e=>e.clientHeight<=parseFloat(getComputedStyle(e).lineHeight)+1 && e.getBoundingClientRect().right<=innerWidth"))
                 left = market_capture.locator('.market-team-block').bounding_box()
                 right = market_capture.locator('.market-score-block').bounding_box()
                 self.assertAlmostEqual(left["width"]/(left["width"]+right["width"]),.70,places=2)
