@@ -1,3 +1,26 @@
+## WC/FH shared-check failure repair (29 Dec 2026)
+- Latest manual run 52301498433 stopped in Cell 6 before forecasts, rendering or
+  uploads: AttributeError at smoke.py:72, contracts.py:43 and visuals.py:348.
+  A recent hero-card filter required fdr.target_gw, although the existing shared
+  card interface accepts canonical records without that optional property.
+- Reproduced the exact error by executing prepared Cells 1–6. The runner now
+  reads the optional property safely. Real optimizer models still supply and
+  enforce target_gw; started, unscheduled, finished and pre-target filtering is
+  unchanged. Original missing/invalid canonical-rating errors remain mandatory.
+  No notebook, forecast math, selection, visual layout, workflow, credentials or
+  Private upload contract changed. Paused card-window work remains untouched in
+  the original fpl-youtube checkout.
+- New test_notebook_smoke.py executes actual prepared Cells 1–6 in an isolated
+  process with network/external commands blocked and checks all seven shared
+  smoke results. It also checks exact positional ratings, real target filtering
+  and invalid/missing rating rejection. All 85 WC/FH tests pass locally, all 18
+  cells compile, and both independent scoped code reviews report no findings.
+- Workflow syntax validation passes. Full actionlint reports the pre-existing
+  SC2155 checkpoint export warning in unchanged wc-fh.yml; no suppression added.
+  Compatibility scan/startup/validation/docs passes found no scoped blocker.
+  PR final-head CI/merge and any subsequent live validation remain authoritative.
+  No new video render/upload has been started by this repair.
+
 ## FDR-XG stale-source recovery (29 Dec 2026, delivered)
 - Scheduled run 52397160302 attempt 1 rejected the 28 Dec 06:45 UTC forecast
   at 22:24 UTC because it exceeded the existing 12-hour analysis limit. Tests

@@ -59,6 +59,14 @@ python -m unittest discover -s wc_fh -p 'test_*.py' -v
 python -m wc_fh.run_notebook /path/to/current-notebook.ipynb --validate-only
 ```
 
+`--validate-only` prepares and compiles the notebook cells; it does not execute
+their checks. The test suite also executes the actual prepared Cells 1–6 in an
+isolated process, with network calls and external commands blocked, including
+all seven shared interface checks. The shared player-card adapter accepts a
+model containing canonical `records` without an optional `target_gw` attribute.
+Production models still enforce their target-week filter, and missing or invalid
+canonical fixture ratings still stop the run.
+
 ## Original notebook and media recovery
 
 The original notebook, forecast logic, personal-budget optimizers, scene structure, and output paths are preserved. If the shared outro is absent, WC-FH rebuilds it at 4K from the pinned approved artwork and existing Creative Claw audio. Missing branding slots are cropped from the same artwork. Existing valid branding and other original media are preserved. The music bed runs at 3% gain, and the narration keeps the original timed scene cues.
