@@ -1,4 +1,4 @@
-## WC/FH shared-check failure repair (29 Dec 2026)
+## WC/FH shared-check failure repair (29 Dec 2026, merged)
 - Latest manual run 52301498433 stopped in Cell 6 before forecasts, rendering or
   uploads: AttributeError at smoke.py:72, contracts.py:43 and visuals.py:348.
   A recent hero-card filter required fdr.target_gw, although the existing shared
@@ -10,6 +10,12 @@
   No notebook, forecast math, selection, visual layout, workflow, credentials or
   Private upload contract changed. Paused card-window work remains untouched in
   the original fpl-youtube checkout.
+- PR #294 merged as 0d8a763 after every final-head check passed, including all
+  85 tests on production Python 3.12 and live forecasts (CI run 52421001854).
+  Live CI generated 14,511 player-fixture rows and 420 team-fixture ratings.
+  Actual prepared normalizers give identical values for the 691-player official
+  roster and all 3,455 displayed fixture rows before/after the fix; historical
+  statistic extensions are outside that focused comparison.
 - New test_notebook_smoke.py executes actual prepared Cells 1–6 in an isolated
   process with network/external commands blocked and checks all seven shared
   smoke results. It also checks exact positional ratings, real target filtering
@@ -18,8 +24,15 @@
 - Workflow syntax validation passes. Full actionlint reports the pre-existing
   SC2155 checkpoint export warning in unchanged wc-fh.yml; no suppression added.
   Compatibility scan/startup/validation/docs passes found no scoped blocker.
-  PR final-head CI/merge and any subsequent live validation remain authoritative.
   No new video render/upload has been started by this repair.
+- Additional main picker-only run 52421640775 (Both / Auto / Refresh player
+  picker) is queued with zero jobs as of 29 Dec 01:09 UTC; do not claim it or a
+  full video rerun succeeded. No other active run or environment approval blocks
+  it. Ordinary cancellation says completed, force-cancel returns HTTP409/not yet
+  queued, while CLI and connected provider still show queued. No cancellation
+  succeeded and no duplicate run was created. This is an external dispatch
+  limitation after successful code/CI verification; monitor its real status:
+  https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/runs/52421640775
 
 ## FDR-XG stale-source recovery (29 Dec 2026, delivered)
 - Scheduled run 52397160302 attempt 1 rejected the 28 Dec 06:45 UTC forecast
