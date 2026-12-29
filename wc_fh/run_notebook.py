@@ -308,10 +308,11 @@ def prepare_cells(notebook: dict[str, Any], controls: dict[str, Any]) -> list[tu
             from .v3.binding import patch
             source = patch(source)
         if label == "4":
-            # Only scheduled, pre-kickoff fixtures in the optimizer horizon have ratings.
+            # The shared card adapter accepts record-only models; target_gw is optional.
+            # Missing canonical ratings still fail in the original normalizer below.
             old = "if f.get('finished') or tid not in (f['team_h'],f['team_a']):continue"
             new = ("if f.get('finished') or f.get('started') or not f.get('kickoff_time') "
-                   "or (f.get('event') or 0) < fdr.target_gw or tid not in (f['team_h'],f['team_a']):continue")
+                   "or (f.get('event') or 0) < getattr(fdr,'target_gw',0) or tid not in (f['team_h'],f['team_a']):continue")
             line = next(line for line in source.splitlines() if line.startswith("_VX_MODULE_SOURCE = "))
             module = ast.literal_eval(line.split("=",1)[1].strip())
             if module.count(old) != 1:

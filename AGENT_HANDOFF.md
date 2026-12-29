@@ -11,6 +11,14 @@
    production workflows, schedules or uploads without the owner's approval.
 
 ## Planned
+- 2026-12-29 (UTC), Codex, codex/wc-fh-runtime-repair: owner requests fix
+  for latest WC/FH failure 52301498433. Exact failure is Cell 6 AttributeError
+  through smoke.py:72, contracts.py:43 and vortex_wildcard_visuals.py:348.
+  Existing Cell 4 patch accesses fdr.target_gw; investigate against the embedded
+  smoke and real forecast contracts before editing. Preserve unrelated paused
+  card-window work in the original fpl-youtube checkout. Keep source notebook,
+  forecast math, selection, visuals, schedules, secrets and Private delivery.
+  Reproduce, apply focused fix, test/review and release through a checked PR.
 - 2026-12-29 (UTC), Codex, codex/fdr-fresh-forecast-recovery: owner requests
   recovery of FDR-XG failure 52397160302. Confirmed source forecast calculated
   06:45 UTC was over 15 hours old at 22:24 UTC; unchanged 12-hour analysis gate
@@ -118,6 +126,22 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-29 (UTC), Codex, codex/wc-fh-runtime-repair: reproduced latest
+  Cell 6 AttributeError exactly by executing prepared Cells 1–6. Production's
+  new start-week filter required target_gw, while the shared card adapter and
+  smoke accept record-only models. Made only that optional property access safe
+  in run_notebook.py; unchanged canonical-rating errors still reject missing data.
+  Added test_notebook_smoke.py: actual prepared Cells 1–6 run offline in a child
+  process, plus exact attack/defence, pre-target/started/pending and invalid-rating
+  cases. All four new tests pass; both independent reviews report no findings.
+  Notebook SHA-256 unchanged: d4f52f1987e6c80b9983b5a951886075d484cddb6f6ef49ae73af1f784507ae9.
+  Full local suite: 85 tests pass; all 18 cells compile; both reviews clear.
+  Workflow syntax passes; full actionlint retains the unchanged pre-existing
+  SC2155 checkpoint export warning. Compatibility scan and three separate
+  startup/validation/docs reviews find no scoped blocker. Updated README to
+  distinguish compile-only validation from actual smoke execution, and HANDOVER
+  with cause and proof. Next: push PR, require green real forecast/CI checks,
+  merge and verify live picker mode without rendering/uploading a video.
 - 2026-12-29 (UTC), Codex, codex/fdr-fresh-forecast-recovery: production
   attempt 2 is running, reusing successful tests. Independent live-FPL proof
   reproduces old-edition rejection and accepts upstream 52399909936, calculated
