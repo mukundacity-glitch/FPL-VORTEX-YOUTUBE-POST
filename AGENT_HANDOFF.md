@@ -11,6 +11,13 @@
    production workflows, schedules or uploads without the owner's approval.
 
 ## Planned
+- 2026-12-29 (UTC), Codex, codex/fdr-fresh-forecast-recovery: owner requests
+  recovery of FDR-XG failure 52397160302. Confirmed source forecast calculated
+  06:45 UTC was over 15 hours old at 22:24 UTC; unchanged 12-hour analysis gate
+  rejected it before pack assembly or Drive presentation writes. Upstream forecast
+  52399909936 and metrics publication now succeeded. Rerun failed jobs using that
+  fresh source, verify actual pack delivery, and record proof. No code, freshness
+  threshold, schedule, credentials or publishing-contract changes planned.
 - 2026-12-28 (UTC), Codex, codex/obsolete-year-folder-cleanup: owner asks
   for pushed/merged confirmation, stable replacement confirmation and deletion
   of2026Drive folder if obsolete. Verified PR288-291merged and production
@@ -111,6 +118,20 @@
 - Later: Day 1, Day 2, Day 3 with the same style.
 
 ## In Progress
+- 2026-12-29 (UTC), Codex, codex/fdr-fresh-forecast-recovery: production
+  attempt 2 is running, reusing successful tests. Independent live-FPL proof
+  reproduces old-edition rejection and accepts upstream 52399909936, calculated
+  28 Dec 22:33:35 UTC (GW18, deadline 29 Dec 18:00 UTC). Forecast SHA-256:
+  3927be0efda731af442e53b9c0bf53965a9e921a9c1be83919cf65bdb8944716.
+  Attempt 2 succeeded, including all 19 reports and 40-file Drive delivery.
+  Artifact checks independently verify every local byte checksum against Drive
+  readback, 19 PNGs/captions and a 29-sheet workbook. Live connector inventory is
+  exactly 40 unique files plus FORECAST-EVIDENCE, with no annual folder. All 40
+  IDs are newly created: prior entries are absent from the live root, and an old
+  direct file lookup returns 404. Reason for that earlier disappearance is not
+  established; do not claim IDs were preserved. No application/workflow changes.
+  Updated HANDOVER.md with cause, recovery, proof and file-link limitation.
+  Next: documentation PR/checks/merge; no additional production run required.
 - 2026-12-28 (UTC), Codex, codex/obsolete-year-folder-cleanup: completed.
   Old2026folder and its18obsolete presentation files moved to recoverable Trash
   via Drive UI. Connector readback verifies exactly40unchanged current files
