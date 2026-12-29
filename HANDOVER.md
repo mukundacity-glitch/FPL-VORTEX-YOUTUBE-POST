@@ -1,3 +1,27 @@
+## FDR-XG stale-source recovery (29 Dec 2026, delivered)
+- Scheduled run 52397160302 attempt 1 rejected the 28 Dec 06:45 UTC forecast
+  at 22:24 UTC because it exceeded the existing 12-hour analysis limit. Tests
+  passed; assembly and presentation delivery were skipped. Drive cleanup was
+  not the cause of this error. No forecast math, freshness threshold, workflow,
+  schedule, credential, notebook or application code changed for this recovery.
+- Upstream MY-FPL-DATA run 52399909936 published a valid GW18 forecast calculated
+  28 Dec 22:33:35 UTC. Independent checks against live FPL reproduced the old
+  edition rejection and accepted this fresh edition under unchanged guards.
+- Reran only failed jobs. Attempt 2 succeeded, including all 19 reports, pack
+  assembly and all 40 checksum-verified Drive files. Actual production artifact
+  matches every Drive-readback checksum; PNGs, all caption contracts and the
+  29-sheet workbook pass independent checks. Forecast SHA-256 matches the new
+  source. Run: https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/actions/runs/52397160302/attempts/2
+- Connector readback confirms exactly 40 uniquely named presentation files plus
+  FORECAST-EVIDENCE in the original output root; no duplicates or annual folder.
+  These 40 file IDs are new, rather than reused from run 52333433050. Earlier
+  entries are absent from the live root, and a direct old-file lookup returns
+  404; why they became unavailable is not established. Do not claim this attempt
+  preserved previous file links. Existing exact-name replacement logic remains
+  unchanged. Current FORECAST-EVIDENCE ID: 1boPN8O5Ks14sYQZLPCc3JFxPMBbPfFYD.
+- Recovery is complete. If the 12-hour guard fails again, complete a fresh
+  MY-FPL-DATA forecast before retrying FDR-XG; do not bypass freshness validation.
+
 ## Obsolete annual presentation cleanup (28 Dec 2026, completed)
 - Owner asked whether all changes were pushed/merged, whether output files are
   replaced in place, and to delete the 2026 folder if unused. PRs #288–291 were
