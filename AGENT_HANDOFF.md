@@ -131,7 +131,9 @@
   direct file lookup returns 404. Reason for that earlier disappearance is not
   established; do not claim IDs were preserved. No application/workflow changes.
   Updated HANDOVER.md with cause, recovery, proof and file-link limitation.
-  Next: documentation PR/checks/merge; no additional production run required.
+  Recovery receipt pushed in documentation-only PR #293. Its final-head GitHub
+  checks and merge state are authoritative for release status; production
+  recovery is already complete. No additional production run is required.
 - 2026-12-28 (UTC), Codex, codex/obsolete-year-folder-cleanup: completed.
   Old2026folder and its18obsolete presentation files moved to recoverable Trash
   via Drive UI. Connector readback verifies exactly40unchanged current files
