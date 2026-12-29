@@ -11,6 +11,10 @@
    production workflows, schedules or uploads without the owner's approval.
 
 ## Planned
+- 2026-12-29 (UTC), Codex, codex/wcfh-validation-receipt: continue the
+  authorized WC/FH repair after PR #294 merged with green checks. Record live
+  main picker-only run 52421640775 and actual outcome in the handover. Do not
+  dispatch a video render/upload or change runtime code in this receipt branch.
 - 2026-12-29 (UTC), Codex, codex/wc-fh-runtime-repair: owner requests fix
   for latest WC/FH failure 52301498433. Exact failure is Cell 6 AttributeError
   through smoke.py:72, contracts.py:43 and vortex_wildcard_visuals.py:348.
@@ -140,8 +144,22 @@
   SC2155 checkpoint export warning. Compatibility scan and three separate
   startup/validation/docs reviews find no scoped blocker. Updated README to
   distinguish compile-only validation from actual smoke execution, and HANDOVER
-  with cause and proof. Next: push PR, require green real forecast/CI checks,
-  merge and verify live picker mode without rendering/uploading a video.
+  with cause and proof. PR #294 is pushed; all security checks and Python 3.12
+  regression step pass, with live forecast validation still running. Compared
+  actual prepared normalizers on the 691-player official roster and canonical
+  forecast: all 3,455 displayed fixture rows and card values are identical before
+  and after (historical-stat extension outside this fixture-filter proof).
+  Notebook bytes remain unchanged. PR #294 merged as 0d8a763 after every final
+  GitHub check passed, including all 85 tests on Python 3.12 and live forecasts.
+  Main picker-only run 52421640775 (Both / Auto / Refresh player picker) is
+  externally queued with zero jobs. CLI and connected provider agree; no other
+  active run or pending environment approval exists. Cancellation attempts are
+  rejected inconsistently (completed/not yet queued), so no retry or duplicate
+  was created. No video render/upload selected. Record this limitation in the
+  documentation-only receipt branch; PR #294 already verifies the code fix.
+  Receipt PR final-head checks/merge state are authoritative for documentation
+  release. Additional run remains pending until GitHub actually starts it.
+  Do not mark a production video verified.
 - 2026-12-29 (UTC), Codex, codex/fdr-fresh-forecast-recovery: production
   attempt 2 is running, reusing successful tests. Independent live-FPL proof
   reproduces old-edition rejection and accepts upstream 52399909936, calculated
