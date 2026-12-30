@@ -53,3 +53,15 @@ class ThemeTests(unittest.TestCase):
         for colour in ('#00F578','#FFD83D','#FF5252'):
             self.assertIn(f'--chapter-text:{colour}',CSS)
         self.assertIn('verdict-label{display:block;color:var(--chapter-text)',CSS)
+
+    def test_analysis_headings_are_subject_not_repeated_player_name(self):
+        from day2.script_video import slide
+        from day2.test_script_presentation import schedule
+        row=schedule(1,1,2.5)
+        v=dict(name='Example Player',total_points=123,ownership=12.3,price=4.5,
+               form=5, last5_starts=5,last5_ga=2,last5_xgi=3.0,xg=2,xa=1,defcon90=8,
+               next_mins=80,next_xpts=4.5,next5_xpts=22.5)
+        for tag in ('stats','chart','xgdc','fixtures','xpts','forecast','verdict'):
+            title,body=slide(tag,'',{},'BUY',v,row)
+            self.assertNotIn(v['name'],title)
+        self.assertEqual(slide('fixtures','',{},'BUY',v,row)[0],'Fixture difficulty')

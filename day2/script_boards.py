@@ -54,7 +54,7 @@ def fixture_chart(row, ctx, name):
         columns.append(f'<div class="forecast-column" {focus("gw"+str(week["gw"]),aliases)}>'
             f'<label>GW{week["gw"]}</label>{point_bar(week["xpts"],points,decimals=1)}{games}</div>')
     double=' double-fixture-chart' if any(len(w['fixtures'])>1 for w in weeks) else ''
-    return (f'<div class="evidence-board"><div class="evidence-title">{esc(name)} · next six gameweeks</div>'
+    return (f'<div class="evidence-board"><div class="evidence-title">Next six gameweeks · projected points</div>'
         f'<div class="fixture-chart{double}">{"".join(columns)}</div><div class="evidence-note">Expected points are estimates · H home / A away · lower FDR = easier</div></div>')
 
 

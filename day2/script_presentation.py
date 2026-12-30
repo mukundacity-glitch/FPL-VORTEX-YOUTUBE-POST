@@ -221,6 +221,44 @@ body[data-chapter=hold]{--chapter-text:#FFD83D}
 .fdr-table td{font-size:29px}
 .fdr-table th{font-size:29px}
 .fdr-guide{font-size:26px}
+
+/* Larger broadcast text, with an expanded fixture column and protected caption lane. */
+h1{font-size:52px}
+.brand-header small{font-size:24px}
+.player-panel{width:645px;padding-left:14px;padding-right:14px}
+.caption--player{right:735px;font-size:28px}
+.player-panel .panel-label{font-size:25px}
+.five-weeks{gap:4px}
+.week label{font-size:29px}
+.fixture{min-height:100px;padding:5px 2px;gap:2px}
+.fixture b{font-size:28px;line-height:1.1}
+.fixture span{font-size:26px;line-height:1.1;white-space:nowrap}
+.fixture strong{font-size:27px;line-height:1.1;white-space:nowrap}
+.panel-key{font-size:22px}
+.evidence-title{font-size:44px;line-height:1}
+.evidence-metric span{font-size:50px;line-height:1.08}
+.evidence-metric b{font-size:85px}
+.evidence-note{font-size:26px;line-height:1.15}
+.forecast-column>label,.recent-column>label{font-size:36px}
+.chart-value{font-size:50px}
+.bar-track{padding-top:54px}
+.plot-area{top:54px}
+.chart-fixture b{font-size:29px}
+.chart-fixture span{font-size:25px;line-height:1.05}
+.double-fixture-chart .chart-fixture b{font-size:27px}
+.double-fixture-chart .chart-fixture span{font-size:24px}
+.recent-column>strong{font-size:29px}
+.recent-summary span{font-size:28px}
+.compact-board .evidence-metric span{font-size:40px}
+.forecast-summary .evidence-metric span{font-size:40px}
+.forecast-summary .evidence-metric b{font-size:56px}
+.forecast-summary .evidence-note{font-size:23px}
+.peer-board .evidence-title{font-size:35px}
+.peer-table{font-size:30px}
+.peer-table th{font-size:27px}
+.fdr-table td{font-size:31px}
+.fdr-table th{font-size:32px}
+.fdr-guide{font-size:29px}
 '''
 
 
@@ -249,7 +287,7 @@ def check_layout(tab):
       const failures = [];
       for (const image of document.images) if (!image.complete || !image.naturalWidth) failures.push('image');
       const main = document.querySelector('main').getBoundingClientRect();
-      for (const element of document.querySelectorAll('.analysis, .player-panel, .five-weeks, .evidence-board, .forecast-stack, h1, h2')) {
+      for (const element of document.querySelectorAll('.analysis, .player-panel, .five-weeks, .fixture, .chart-fixture, .evidence-metric, .recent-summary>div, .evidence-board, .forecast-stack, h1, h2')) {
         const r = element.getBoundingClientRect();
         if (r.x < 0 || r.right > 1921 || r.y < 0 || r.bottom > 975 ||
             element.scrollWidth > element.clientWidth + 2) failures.push(element.className || element.tagName);

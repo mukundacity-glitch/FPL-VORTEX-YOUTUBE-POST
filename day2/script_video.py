@@ -281,23 +281,23 @@ def slide(tag, say, ctx, key, v, row):
         return 'Buy · Sell · Hold', table(['BUY', 'SELL', 'HOLD'], rows).replace('<table class=""', '<table class="decision-board"', 1)
     from day2.script_boards import metrics, recent_chart, fixture_chart, forecast_board
     if tag == 'stats':
-        return name, metrics('Season snapshot', [
+        return 'Season performance', metrics('Season snapshot', [
             ('points', 'Total FPL points', v['total_points'], 'total points|points tally|points so far|points'),
             ('ownership', 'Selected by', f"{v['ownership']}%", 'owned|ownership|selected'),
             ('price', 'Current price', f"£{v['price']}m", 'price|costs|million|pounds')])
     if tag == 'chart':
-        return f'{name} · recent form', recent_chart(row, ctx, v)
+        return 'Recent form', recent_chart(row, ctx, v)
     if tag == 'xgdc':
-        return f'{name} · xG & DefCon', metrics('Season underlying numbers', [
+        return 'Underlying statistics', metrics('Season underlying numbers', [
             ('xg', 'Expected goals', v['xg'], 'expected goals|xg'),
             ('xa', 'Expected assists', v['xa'], 'expected assists|xa'),
             ('defcon', 'Defensive contributions / 90', v['defcon90'], 'defensive contribution|defensive contributions|defcon')])
     if tag in ('fixtures', 'xpts'):
-        return f"{name} · {'next 6 xPts' if tag == 'xpts' else 'fixtures'}", fixture_chart(row, ctx, name)
+        return ("Expected points" if tag == "xpts" else "Fixture difficulty"), fixture_chart(row, ctx, name)
     if tag == 'forecast':
-        return f'{name} · forecast', forecast_board(row, ctx, key, v)
+        return 'Projection and comparison', forecast_board(row, ctx, key, v)
     if tag == 'verdict':
-        return name or 'Verdict', f'<div class="big verdict"><span class="verdict-label">{ {"BUY": "Buy", "SELL": "Sell", "HOLD": "Hold"}.get(key, "Verdict") }</span><span class="verdict-name">{html.escape(name)}</span></div>'
+        return 'Transfer verdict', f'<div class="big verdict"><span class="verdict-label">{ {"BUY": "Buy", "SELL": "Sell", "HOLD": "Hold"}.get(key, "Verdict") }</span><span class="verdict-name">{ {"BUY":"Transfer target","SELL":"Consider selling","HOLD":"Keep this player"}.get(key,"Decision") }</span></div>'
     titles = {'deadline': (f"Gameweek {ctx['gw']}", f"Deadline<br>{ctx['deadline']}"), 'agenda': ('Today', '5 Buys<br>5 Sells<br>5 Holds'),
               'section': ('FPL VORTEX', {2: 'Buys', 4: 'Sells', 6: 'Holds'}.get(ctx['section'], 'FPL VORTEX')),
               'subscribe': ('FPL VORTEX', 'Like · Share<br>Subscribe')}
@@ -513,7 +513,7 @@ def render(display, sections, data, design, root, work, profile):
                             observed=observed(p, data['history'][p['id']]), bar_start=1., bar_duration=1.5,
                             heatmap_start=2., heatmap_duration=1.5, fill_portrait=True, text_scale=1.13, xpts_decimals=1, palette=CARD_PALETTE)
                         frames.append(Path(f'{stem}-{i:04d}.png'))
-                        brand_card(image, root, f"{scene['key']} / {player_name(p)}", data['gw'], files[0]).save(frames[-1])
+                        brand_card(image, root, f"{scene['key']} / PLAYER ANALYSIS", data['gw'], files[0]).save(frames[-1])
                 else:
                     ctx = {**data, 'names': display, 'section': section['number']}
                     title, content = slide(scene['tag'], scene['say'], ctx, scene['key'], scene['v'], scene['row'])
