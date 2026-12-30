@@ -278,7 +278,7 @@ def slide(tag, say, ctx, key, v, row):
     if tag == 'board':
         n = ctx['names']
         rows = [[(n[k][i] if i < len(n[k]) else '', None) for k in ('BUY', 'SELL', 'HOLD')] for i in range(max(map(len, n.values())))]
-        return 'Buy · Sell · Hold', table(['BUY', 'SELL', 'HOLD'], rows)
+        return 'Buy · Sell · Hold', table(['BUY', 'SELL', 'HOLD'], rows).replace('<table class=""', '<table class="decision-board"', 1)
     from day2.script_boards import metrics, recent_chart, fixture_chart, forecast_board
     if tag == 'stats':
         return name, metrics('Season snapshot', [
@@ -437,14 +437,15 @@ def render(display, sections, data, design, root, work, profile):
     from day2.script_motion import WELCOME, logo_ident
     from day2.script_packager import assemble_script
     from video_studio.narration_settings import narration_contract
-    from video_studio.production_preflight import approved_font, checked_asset
+    from video_studio.production_preflight import checked_asset
+    from day2.script_theme import script_fonts, CARD_PALETTE
     from video_studio.render_contract import render_profile
     from vortex.day1_club_palette import club_colour
     spec = render_profile(profile)
     w, h, fps = spec['width'], spec['height'], spec['fps']
     lock = narration_contract()
     voice = {'voice': lock['voice'], **lock['profiles']['standard']}
-    files = [approved_font(design, 'barlowcondensed/BarlowCondensed-Bold.ttf'), approved_font(design, 'barlow/Barlow-SemiBold.ttf')]
+    files = script_fonts()
     fonts = [base64.b64encode(f.read_bytes()).decode() for f in files]
     welcome_audio = work / 'welcome.mp3'
     asyncio.run(speech(WELCOME, voice, welcome_audio))
@@ -501,7 +502,7 @@ def render(display, sections, data, design, root, work, profile):
                             name_font=files[0], body_font=files[1], club_color=club_colour(data['clubs'][row['team_id']]),
                             club_abbreviation=data['clubs'][row['team_id']], elapsed=(i + 1) / fps + max(0, 4 - seconds),
                             observed=observed(p, data['history'][p['id']]), bar_start=1., bar_duration=1.5,
-                            heatmap_start=2., heatmap_duration=1.5, fill_portrait=True, text_scale=1.08, xpts_decimals=1)
+                            heatmap_start=2., heatmap_duration=1.5, fill_portrait=True, text_scale=1.08, xpts_decimals=1, palette=CARD_PALETTE)
                         frames.append(Path(f'{stem}-{i:04d}.png'))
                         brand_card(image, root, f"{scene['key']} / {player_name(p)}", data['gw'], files[0]).save(frames[-1])
                 else:
@@ -511,7 +512,7 @@ def render(display, sections, data, design, root, work, profile):
                     # Full narration drives audio; a concise excerpt keeps the lower third readable.
                     limit = 140 if panel else 180
                     caption = scene['say'] if len(scene['say']) <= limit else scene['say'][:limit-3].rsplit(' ', 1)[0] + '…'
-                    tab.set_content(page(title, content, caption, fonts, brand, data['gw'], panel))
+                    tab.set_content(page(title, content, caption, fonts, brand, data['gw'], panel, chapter=CHAPTERS[section['number']]))
                     tab.evaluate('document.fonts.ready')
                     tab.evaluate('Promise.all(Array.from(document.images, i => i.decode()))')
                     check_layout(tab)

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from day2.script_presentation import branding, check_layout, page, player_panel
 from day2.script_video import slide
+from day2.script_theme import script_fonts
 from day2.script_narration import fixture_ranking, fixture_commentary
 from day2.test_script_presentation import schedule
 
@@ -13,8 +14,7 @@ def main():
     from playwright.sync_api import sync_playwright
     root = Path(__file__).resolve().parents[1]
     brand = branding(root)
-    fonts = [base64.b64encode((root / path).read_bytes()).decode() for path in
-             ('day3/assets/fonts/BarlowCondensed-Bold.ttf', 'day2/assets/Inter.ttf')]
+    fonts = [base64.b64encode(path.read_bytes()).decode() for path in script_fonts()]
     record = dict(path=str(root / '1.png'), sha256=hashlib.sha256((root / '1.png').read_bytes()).hexdigest())
     p = dict(id=1, first_name='Alexanderson', second_name='Longname Example', web_name='A.Longname Example')
     row = schedule(1, 1, 4.5, double=True)
@@ -40,7 +40,7 @@ def main():
                 for key in ('BUY','SELL','HOLD'):
                     for tag in tags:
                         title, content = slide(tag, '', ctx, key, values, fixture_row)
-                        tab.set_content(page(title,content,'Forecast estimates for layout testing only.',fonts,brand,20,panel))
+                        tab.set_content(page(title,content,'Forecast estimates for layout testing only.',fonts,brand,20,panel,chapter=key.lower()))
                         tab.evaluate('document.fonts.ready')
                         tab.evaluate('Promise.all(Array.from(document.images,i=>i.decode()))')
                         try:
