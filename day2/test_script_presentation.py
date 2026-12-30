@@ -39,9 +39,9 @@ class NarrationTests(unittest.TestCase):
                                          dict(id=2, code=36, name='Brighton', short_name='BHA')])
         text = 'Leeds United host Brighton and Hove Albion. Leeds visit Brighton.'
         output = spoken(text, roster)
-        self.assertIn('Leeds United host Brighton and Hove Albion.', output)
+        self.assertIn('Leeds United host Brighton.', output)
         self.assertEqual(output, spoken(output, roster))
-        self.assertEqual(spoken('Brighton & Hove Albion are next.',roster),'Brighton and Hove Albion are next.')
+        self.assertEqual(spoken('Brighton & Hove Albion are next.',roster),'Brighton are next.')
 
     def test_repetition_cleanup_preserves_numbers_and_direction(self):
         self.assertEqual(polish('Sell at 5.2. Sell at 5.2.'), 'Sell at 5.2.')

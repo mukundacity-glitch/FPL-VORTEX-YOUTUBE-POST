@@ -30,8 +30,8 @@ SOUND_CUES = {
 WELCOME = 'Welcome to F P L Vortex.'
 ASSETS = Path(__file__).with_name('assets')
 # Coordinates on the 1920x1080 design canvas. Player panels end at y=926.
-SOCIAL_BOX = (784, 976, 1884, 1072)
-CTA_BOX = (1454, 932, 1884, 974)
+SOCIAL_BOX = (36, 974, 930, 1072)
+CTA_BOX = (950, 932, 1884, 1072)
 
 
 def ease(value):
@@ -173,36 +173,43 @@ def popup_frame(kind, root, font, size, t):
         mark=ImageOps.contain(footer_artwork(root),size,Image.Resampling.LANCZOS)
         canvas.alpha_composite(mark,((size[0]-mark.width)//2,(size[1]-mark.height)//2))
     else:
-        # Draw at design resolution then scale, including at the small draft profile.
-        design=Image.new('RGBA',(860,84));d=ImageDraw.Draw(design)
-        d.rounded_rectangle((1,1,858,82),radius=18,fill=INK,outline=VIOLET,width=2)
+        # Larger white broadcast strip, still wholly in the reserved bottom lane.
+        design=Image.new('RGBA',(900,134));d=ImageDraw.Draw(design)
+        d.rounded_rectangle((1,1,898,132),radius=22,fill='white',outline=VIOLET,width=3)
+        title=ImageFont.truetype(str(font),40)
+        small=ImageFont.truetype(str(font),24)
         if kind=='engagement':
-            # Icons only: a clean activation and a separately timed bell ring.
             liked=t>=THUMB_SECONDS
-            color='#77d9aa' if liked else 'white'
-            d.rounded_rectangle((196,32,210,65),radius=3,fill=color)
-            d.polygon([(217,64),(217,32),(228,22),(233,8),(242,8),(246,16),(243,33),(268,33),(273,39),(266,64)],fill=color)
+            blue='#087AF1' if liked else '#367ED5'
+            d.rounded_rectangle((16,13,435,121),radius=18,fill='#E7F2FF')
+            d.rounded_rectangle((34,55,57,101),radius=5,fill=blue)
+            d.polygon([(65,101),(65,52),(83,40),(92,14),(106,14),(113,27),(106,51),
+                       (145,51),(154,62),(144,100)],fill=blue)
             if THUMB_SECONDS<=t<THUMB_SECONDS+.35:
-                r=round(31+35*(t-THUMB_SECONDS));d.ellipse((235-r,42-r,235+r,42+r),outline='#77d9aa',width=2)
-            bell=Image.new('RGBA',(100,84));bd=ImageDraw.Draw(bell)
-            gold='#f4ce81' if t>=BELL_SECONDS else 'white'
-            bd.ellipse((27,14,73,61),fill=gold)
-            bd.rectangle((26,37,74,58),fill=gold)
-            bd.polygon([(26,52),(18,64),(82,64),(74,52)],fill=gold)
-            bd.ellipse((43,65,57,76),fill=gold);bd.ellipse((45,7,55,19),fill=gold)
+                r=round(24+42*(t-THUMB_SECONDS));d.ellipse((99-r,61-r,99+r,61+r),outline='#087AF1',width=3)
+            d.text((177,36),'LIKED' if liked else 'LIKE',font=title,fill='#095AB5')
+            d.text((177,81),'SUPPORT THE CHANNEL',font=small,fill=INK)
+            d.rounded_rectangle((451,13,884,121),radius=18,fill='#FFF5D5')
+            bell=Image.new('RGBA',(116,112));bd=ImageDraw.Draw(bell)
+            gold='#D8A111' if t>=BELL_SECONDS else '#E2AF25'
+            bd.ellipse((28,18,88,82),fill=gold);bd.rectangle((27,48,89,80),fill=gold)
+            bd.polygon([(27,72),(17,89),(99,89),(89,72)],fill=gold)
+            bd.ellipse((50,91,66,104),fill=gold);bd.ellipse((51,8,65,24),fill=gold)
             if BELL_SECONDS<=t<BELL_SECONDS+.9:
                 bell=bell.rotate(12*math.sin((t-BELL_SECONDS)*28),resample=Image.Resampling.BICUBIC)
-            design.alpha_composite(bell,(550,0))
+            design.alpha_composite(bell,(465,9))
+            d.text((594,34),'BELL ON' if t>=BELL_SECONDS else 'NOTIFY',font=title,fill='#916200')
+            d.text((594,81),'NEVER MISS A GW',font=small,fill=INK)
         else:
             clicked=t>=CTA_CLICK_SECONDS
-            face=ImageFont.truetype(str(font),43)
-            d.rounded_rectangle((170,12,822,71),radius=12,fill='#006A4B' if clicked else '#9636F2')
-            d.text((496,42),'SUBSCRIBED' if clicked else 'SUBSCRIBE',font=face,fill='white',anchor='mm')
+            face=ImageFont.truetype(str(font),54)
+            d.rounded_rectangle((38,14,862,120),radius=18,fill='#006A4B' if clicked else '#9636F2')
+            d.text((450,67),'SUBSCRIBED' if clicked else 'SUBSCRIBE',font=face,fill='white',anchor='mm')
             if .9<t<2.65:
-                x=790-round(160*ease((t-.9)/1.2));y=62-round(12*ease((t-.9)/1.2))
+                x=815-round(165*ease((t-.9)/1.2));y=97-round(27*ease((t-.9)/1.2))
                 if CTA_CLICK_SECONDS<=t<CTA_CLICK_SECONDS+.3:
-                    r=round(12+65*(t-CTA_CLICK_SECONDS));d.ellipse((x-r,y-r,x+r,y+r),outline='#f4ce81',width=3)
-                d.polygon([(x,y),(x+5,y+33),(x+13,y+24),(x+23,y+25)],fill='white',outline='#070D1F',width=2)
+                    r=round(12+65*(t-CTA_CLICK_SECONDS));d.ellipse((x-r,y-r,x+r,y+r),outline='#F4CE81',width=4)
+                d.polygon([(x,y),(x+7,y+40),(x+16,y+27),(x+30,y+30)],fill='white',outline=INK,width=3)
         canvas=design.resize(size,Image.Resampling.LANCZOS)
     alpha=visibility(t,seconds)
     canvas.putalpha(canvas.getchannel('A').point(lambda a:round(a*alpha)))

@@ -65,3 +65,28 @@ class ThemeTests(unittest.TestCase):
             title,body=slide(tag,'',{},'BUY',v,row)
             self.assertNotIn(v['name'],title)
         self.assertEqual(slide('fixtures','',{},'BUY',v,row)[0],'Fixture difficulty')
+
+    def test_chart_bands_and_day2_only_voice_rate(self):
+        from day2.script_theme import relative_band
+        from day2.script_video import script_voice_settings, keeper_narration
+        from video_studio.narration_settings import narration_contract
+        lock=narration_contract()
+        before=dict(lock['profiles']['standard'])
+        voice=script_voice_settings(lock)
+        self.assertEqual(voice['rate'],'+14%')
+        self.assertEqual(voice['pitch'],before['pitch'])
+        self.assertEqual(voice['volume'],before['volume'])
+        self.assertEqual(lock['profiles']['standard'],before)
+        self.assertEqual([relative_band(v,[1,3,5]) for v in [1,3,5]],['low','mid','high'])
+        self.assertEqual(relative_band(2,[2,2]),'level')
+        self.assertEqual(relative_band(-1,[-2,-1]),'low')
+        keeper={'name':'Example Keeper','position':'goalkeeper','keeper_saves':25,
+                'keeper_cs':3,'keeper_gc':8,'last5_saves':12,'last5_cs':2,'last5_gc':4,'recent_matches':5}
+        text=keeper_narration('xgdc','Expected goals and assists',keeper)
+        self.assertIn('25 saves',text)
+        self.assertIn('3 clean sheets',text)
+        self.assertNotIn('Expected goals',text)
+        recent=keeper_narration('chart','He has zero xG. His minutes are secure.',keeper)
+        self.assertIn('12 saves',recent)
+        self.assertNotIn('zero xG',recent)
+        self.assertIn('His minutes are secure.',recent)

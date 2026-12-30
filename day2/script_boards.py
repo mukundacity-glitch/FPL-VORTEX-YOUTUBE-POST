@@ -6,6 +6,7 @@ import unicodedata
 from html.parser import HTMLParser
 
 from day2.script_presentation import image_uri
+from day2.script_theme import relative_band
 from video_studio.production_preflight import checked_asset
 
 
@@ -34,9 +35,18 @@ def point_bar(value, values, *, decimals=None):
     height=abs(value)/span*100
     bottom=baseline if value>=0 else baseline-height
     label = f'{value:.1f}' if decimals == 1 else f'{value:g}'
+    band = relative_band(value, values)
     return (f'<div class="bar-track"><strong class="chart-value">{label}</strong><div class="plot-area">'
         f'<div class="zero-line" style="bottom:{baseline:.2f}%"></div>'
-        f'<div class="forecast-bar{" negative" if value<0 else ""}" style="height:{height:.2f}%;bottom:{bottom:.2f}%"></div></div></div>')
+        f'<div class="forecast-bar{" negative" if value<0 else ""}" data-band="{band}" style="height:{height:.2f}%;bottom:{bottom:.2f}%"></div></div></div>')
+
+
+def chart_key():
+    return '<span class="bar-key"><i data-band="high"></i> HIGH <i data-band="mid"></i> MID <i data-band="low"></i> LOW <i data-band="level"></i> LEVEL</span>'
+
+
+def shown(value):
+    return 'N/A' if value is None else value
 
 
 def fixture_chart(row, ctx, name):
@@ -55,15 +65,21 @@ def fixture_chart(row, ctx, name):
             f'<label>GW{week["gw"]}</label>{point_bar(week["xpts"],points,decimals=1)}{games}</div>')
     double=' double-fixture-chart' if any(len(w['fixtures'])>1 for w in weeks) else ''
     return (f'<div class="evidence-board"><div class="evidence-title">Next six gameweeks · projected points</div>'
-        f'<div class="fixture-chart{double}">{"".join(columns)}</div><div class="evidence-note">Expected points are estimates · H home / A away · lower FDR = easier</div></div>')
+        f'<div class="fixture-chart{double}">{"".join(columns)}</div><div class="evidence-note">{chart_key()} · Relative to this series · H home / A away</div></div>')
 
 
 def recent_chart(row, ctx, values):
     history=sorted(ctx.get('history',{}).get(row['player_id'],[]),key=lambda h:h['kickoff_time'])[-5:]
+    keeper=values.get('position') == 'goalkeeper' or row.get('position') == 1
+    role_metrics=(
+        ('last5_saves','Saves · last 5','saves'),
+        ('last5_cs','Clean sheets · last 5','clean sheets')) if keeper else (
+        ('last5_ga','Goals + assists · last 5','goals and assists|goal involvements'),
+        ('last5_xgi','xG + xA · last 5','expected goal involvements|expected goals and assists|expected involvement'))
     if not history:
-        return metrics('Recent performance',[(k,label,values[k],cues) for k,label,cues in (
-            ('form','Form · last three gameweeks','form|last three'),('last5_starts','Starts · last five matches','starts'),
-            ('last5_ga','Goals + assists · last five matches','goals and assists'),('last5_xgi','xG + xA · last five matches','expected goal involvement|expected goals and assists'))]).replace('evidence-board','evidence-board compact-board',1)
+        return metrics('Recent performance',[(k,label,shown(values.get(k)),cues) for k,label,cues in (
+            ('form','Form · last three gameweeks','form|last three'),
+            ('last5_starts','Starts · last five matches','starts'), *role_metrics)]).replace('evidence-board','evidence-board compact-board',1)
     all_points=[h['total_points'] for h in history]
     teams={t['id']:t for t in ctx.get('roster',{}).get('teams',[])}
     bars=[]
@@ -75,12 +91,11 @@ def recent_chart(row, ctx, values):
         bars.append(f'<div class="recent-column" {focus("match"+str(i),aliases)}><label>GW{h["round"]}</label>'
             f'{point_bar(points,all_points)}'
             f'{crest(ctx,team.get("code"))}<strong>{esc(label)}</strong></div>')
+    summaries=''.join(f'<div {focus(k,cues)}><b>{esc(shown(values.get(k)))}</b><span>{esc(label)}</span></div>'
+                      for k,label,cues in (('form','Form · last 3 GWs','form|last three gameweeks'),*role_metrics))
     return (f'<div class="evidence-board"><div class="evidence-title">Last five matches · actual FPL points</div>'
-        f'<div class="recent-chart">{"".join(bars)}</div><div class="recent-summary">'
-        f'<div {focus("form","form|last three gameweeks")}><b>{esc(values["form"])}</b><span>Form · last 3 GWs</span></div>'
-        f'<div {focus("last5_ga","goals and assists|goal involvements")}><b>{esc(values["last5_ga"])}</b><span>Goals + assists · last 5</span></div>'
-        f'<div {focus("last5_xgi","expected goal involvements|expected goals and assists|expected involvement")}><b>{esc(values["last5_xgi"])}</b><span>xG + xA · last 5</span></div></div>'
-        '<div class="evidence-note">Finished matches only · separate bars for double-gameweek fixtures</div></div>')
+        f'<div class="recent-chart">{"".join(bars)}</div><div class="recent-summary">{summaries}</div>'
+        f'<div class="evidence-note">{chart_key()} · Relative to these completed matches</div></div>')
 
 
 def forecast_board(row, ctx, key, values):
@@ -102,6 +117,57 @@ def forecast_board(row, ctx, key, values):
         '<div class="peer-board"><div class="evidence-title">This episode’s '+esc(key.lower())+' selections</div>'
         '<table class="peer-table"><tr><th>Player</th><th>Price</th><th>Next GW</th><th>Next 5</th></tr>'
         +''.join(rows)+'</table></div></div>')
+
+
+def selection_assets(ctx, player):
+    """All chapter/review cards use the same identity-checked official assets."""
+    row=ctx['rows'][player['id']]
+    entry=ctx['assets']['players'][player['id']]
+    if (entry['player_id'],entry['player_code'],entry['team_id'],entry['club_code']) != (
+            row['player_id'],row['player_code'],row['team_id'],row['club_code']):
+        raise ValueError('Chapter player image identity mismatch')
+    return row, image_uri(checked_asset(entry['portrait']),trim=True), image_uri(checked_asset(entry['crest']))
+
+
+def chapter_board(ctx, category=None, *, closing=False):
+    """Useful full-page chapter introduction and final visual verdict shortlist."""
+    from day2.script_narration import player_name
+    from math import fsum
+    labels={'BUY':'BUY TARGETS','HOLD':'HOLD WATCH','SELL':'SELL ALERTS'}
+    groups=[]
+    for key in ('BUY','HOLD','SELL') if closing else (category,):
+        players=ctx['picked'][key]
+        if not 1<=len(players)<=5:raise ValueError('Invalid chapter selection count')
+        cards=[]
+        for i,player in enumerate(players,1):
+            row,portrait,badge=selection_assets(ctx,player)
+            name=player_name(player);price=player['now_cost']/10
+            display_name = player.get('web_name') or name
+            next_points=row['weeks'][0]['xpts'];total=fsum(w['xpts'] for w in row['weeks'][:5])
+            club=ctx.get('clubs',{}).get(row['team_id'],'')
+            pos={1:'GK',2:'DEF',3:'MID',4:'FWD'}.get(row['position'],row['position'])
+            cards.append(f'<div class="chapter-player" {focus(key+str(i),name)}>'
+                         f'<div class="chapter-photo"><img class="chapter-portrait" src="{portrait}" alt="{esc(name)}">'
+                         f'<img class="chapter-crest" src="{badge}" alt="Club crest"></div>'
+                         f'<div class="chapter-details"><b class="chapter-name">{esc(display_name)}</b>'
+                         f'<small>{esc(club)} · {esc(pos)} · £{price:.1f}m</small>'
+                         f'<div class="chapter-projections"><span><b>{next_points:.1f}</b> NEXT GW</span>'
+                         f'<span><b>{total:.1f}</b> NEXT 5</span></div></div></div>')
+        groups.append(f'<div class="chapter-group" data-category="{key.lower()}" data-count="{len(players)}">'
+                      f'<div class="chapter-group-title">{labels[key]}</div><div class="chapter-cards">{"".join(cards)}</div></div>')
+    mode=' closing-board' if closing else ''
+    return f'<div class="chapter-board{mode}">{"".join(groups)}<div class="chapter-note">Current selections · verified expected points (estimates) · £m current price</div></div>'
+
+
+def verdict_board(key, values):
+    label={'BUY':'BUY','SELL':'SELL','HOLD':'HOLD'}.get(key,'VERDICT')
+    advice={'BUY':'Transfer target','SELL':'Consider selling','HOLD':'Keep this player'}.get(key,'Decision')
+    return (f'<div class="verdict-board"><div class="big verdict"><span class="verdict-label">{label}</span>'
+            f'<span class="verdict-name">{advice}</span></div><div class="verdict-metrics">'
+            f'<div><b>£{esc(values.get("price","N/A"))}m</b><span>CURRENT PRICE</span></div>'
+            f'<div><b>{esc(values["next_xpts"])}</b><span>NEXT GW xPts</span></div>'
+            f'<div><b>{esc(values["next5_xpts"])}</b><span>NEXT FIVE xPts</span></div>'
+            f'</div><div class="evidence-note">Projected returns are estimates. Decide against your own squad and transfer budget.</div></div>')
 
 
 def tokens(text):

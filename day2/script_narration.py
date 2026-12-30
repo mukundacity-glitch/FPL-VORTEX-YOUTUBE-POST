@@ -16,6 +16,13 @@ def player_name(player):
     return web
 
 
+def spoken_club_name(team):
+    """Owner prefers the familiar Brighton name rather than the formal long name."""
+    if team.get('short_name') == 'BHA':
+        return 'Brighton'
+    return full_club_name(team, speech=True)
+
+
 def spoken(text, roster):
     """Replace entire aliases once, avoiding cascades and collisions with normal words."""
     aliases = {}
@@ -27,7 +34,8 @@ def spoken(text, roster):
             aliases[re.sub(r'\.\s*', '. ', web)] = name
             aliases[re.sub(r'\.\s*', ' ', web)] = name
     for t in roster['teams']:
-        full = full_club_name(t, speech=True)
+        full = spoken_club_name(t)
+        aliases[full_club_name(t, speech=True)] = full
         aliases[full] = full  # Protect an already-expanded name from a shorter prefix alias.
         aliases[full_club_name(t)] = full
         for alias in (t['name'], t['short_name']):
@@ -81,7 +89,7 @@ def fixture_ranking(rows, teams):
             raise ValueError('Five resolved Gameweeks required for fixture commentary')
         fx = [f for w in weeks for f in w['fixtures']]
         score = mean(mean(f['fdr'] for f in w['fixtures']) if w['fixtures'] else 5 for w in weeks)
-        ranked.append({'team_id': team['id'], 'name': full_club_name(team, speech=True),
+        ranked.append({'team_id': team['id'], 'name': spoken_club_name(team), 'club_code': team['code'],
                        'short': team['short_name'], 'weeks': weeks, 'score': score,
                        'blanks': sum(not w['fixtures'] for w in weeks),
                        'easy': sum(f['band'] == 'green' for f in fx),

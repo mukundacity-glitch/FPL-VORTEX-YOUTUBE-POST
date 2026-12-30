@@ -39,3 +39,14 @@ def _gradient(size):
 
 def gradient_background(size):
     return _gradient(size).copy()
+
+# Relative within each displayed series, not a claim about absolute player quality.
+BAR_COLOURS = {'high':'#007D5A','mid':'#D28B05','low':'#B92B49','level':'#5475DB'}
+def relative_band(value, values):
+    if value < 0:
+        return 'low'
+    lo, hi = min(values), max(values)
+    if hi == lo:
+        return 'level'
+    fraction = (value - lo) / (hi - lo)
+    return 'high' if fraction >= 2/3 else 'low' if fraction < 1/3 else 'mid'

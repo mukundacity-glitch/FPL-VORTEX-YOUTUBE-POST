@@ -48,13 +48,16 @@ def main():
     # recent matches that were absent from the original synthetic fixture.
     peers = [{**p, 'id':i, 'second_name':f'Longname Example {i}', 'web_name':f'A.Longname Example {i}'} for i in range(1,6)]
     rows = {i:schedule(i,i,4.5) for i in range(1,6)}
+    chapter_assets = {'players':{i:dict(player_id=i,player_code=100+i,team_id=i,club_code=100+i,
+                                      portrait=record,crest=record) for i in range(1,6)},
+                      'crests':{100+i:record for i in range(1,21)}}
     ctx = dict(gw=20, weeks=list(range(20,26)), fixture_ranking=ranked,
                names={k:[f'Alexanderson Longname Example {i}' for i in range(1,6)] for k in ('BUY','SELL','HOLD')},
                picked={k:peers for k in ('BUY','SELL','HOLD')}, rows=rows,
                roster={'teams':[dict(id=1,code=101,name='Example Athletic',short_name='ABC')]},
                history={1:[dict(kickoff_time=f'2026-12-{10+i:02d}',total_points=i-2,opponent_team=1,
                                 was_home=not i%2,round=15+i) for i in range(5)]},
-               assets={'crests':{101:record}}, section=1, deadline='2027-01-01 18:30 UTC')
+               assets=chapter_assets, clubs={i:f'C{i}' for i in range(1,21)}, section=1, deadline='2027-01-01 18:30 UTC')
     tags = ('stats','chart','xgdc','fixtures','xpts','forecast','verdict')
     checks = 0
     with sync_playwright() as pw:
@@ -65,7 +68,7 @@ def main():
                 for week in fixture_row['weeks']:
                     for fixture in week['fixtures']:
                         fixture['opponent_club_code']=101
-                panel=player_panel(p,fixture_row,assets)
+                panel=player_panel(p,fixture_row,{**assets,'crests':chapter_assets['crests']})
                 for key in ('BUY','SELL','HOLD'):
                     for tag in tags:
                         title, content = slide(tag, '', ctx, key, values, fixture_row)
@@ -79,6 +82,8 @@ def main():
                         tab.evaluate('document.getAnimations().forEach(a=>{a.pause();a.currentTime=2000})')
                         assert tab.locator('.portrait').is_visible() and tab.locator('.crest').is_visible()
                         assert tab.locator('.week').count()==5
+                        assert tab.locator('.crest').bounding_box()['width'] >= 110
+                        assert tab.locator('.opponent-crest').count() >= 4
                         if tag == 'forecast':
                             assert tab.locator('.peer-table tr').count()==6
                             assert tab.locator('.forecast-summary .evidence-metric').count()==3
@@ -89,7 +94,7 @@ def main():
                         }''')
                         self_right=geometry['panel']
                         assert self_right['x']>=1200 and self_right['bottom']<=geometry['footer']['y']
-                        assert geometry['portrait']['height']==(270 if fixture_row is row else 330)
+                        assert geometry['portrait']['height']==(328 if fixture_row is row else 388)
                         assert geometry['crest']['x']>=geometry['portrait']['right']
                         assert geometry['crest']['y']>=geometry['portrait']['y']
                         assert geometry['crest']['bottom']<=geometry['portrait']['bottom']
@@ -105,6 +110,37 @@ def main():
                 tab.evaluate('Promise.all(Array.from(document.images,i=>i.decode()))')
                 check_layout(tab)
                 checks += 1
+            # Real chapter intros have every selected portrait, crest and xPts.
+            for number,key in ((2,'buy'),(4,'sell'),(6,'hold')):
+                title,content=slide('section','',dict(ctx,section=number),None,None,None)
+                tab.set_content(page(title,content,'The next transfer targets and evidence.',fonts,brand,20,chapter=key))
+                tab.evaluate('document.fonts.ready')
+                tab.evaluate('Promise.all(Array.from(document.images,i=>i.decode()))')
+                check_layout(tab)
+                assert tab.locator('.chapter-player').count()==5
+                assert tab.locator('.chapter-portrait').count()==5
+                assert tab.locator('.chapter-crest').count()==5
+                checks += 1
+            title,content=slide('board','',ctx,None,None,None)
+            tab.set_content(page(title,content,'The complete episode verdict.',fonts,brand,20,chapter='closing'))
+            tab.evaluate('document.fonts.ready')
+            tab.evaluate('Promise.all(Array.from(document.images,i=>i.decode()))')
+            check_layout(tab)
+            assert tab.locator('.closing-board .chapter-player').count()==15
+            assert tab.locator('.closing-board .chapter-crest').count()==15
+            checks += 1
+            keeper_row={**row,'position':1}
+            keeper_values={**values,'position':'goalkeeper','keeper_saves':32,'keeper_cs':4,'keeper_gc':17,
+                           'last5_saves':12,'last5_cs':2,'last5_gc':5}
+            keeper_panel=player_panel(p,keeper_row,{**assets,'crests':chapter_assets['crests']})
+            for tag in ('chart','xgdc'):
+                title,content=slide(tag,'',ctx,'BUY',keeper_values,keeper_row)
+                assert 'Expected goals' not in content and 'Goals + assists' not in content and 'xG + xA' not in content
+                assert 'Clean sheets' in content and ('Saves' in content or 'saves' in content)
+                tab.set_content(page(title,content,'Goalkeeper evidence only.',fonts,brand,20,keeper_panel,chapter='buy'))
+                tab.evaluate('document.fonts.ready')
+                tab.evaluate('Promise.all(Array.from(document.images,i=>i.decode()))')
+                check_layout(tab);checks+=1
             example = dict(tag='forecast',say='Verified forecast and comparison. '*4,key='BUY',v=values,row=row,p=p)
             count=preflight_html_scenes(tab,[dict(number=3,scenes=[example,dict(tag='card')])],
                                         ctx,ctx['names'],{1:panel},fonts,brand)
