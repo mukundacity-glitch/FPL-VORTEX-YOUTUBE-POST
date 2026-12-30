@@ -441,7 +441,7 @@ def plan(names, sections, data):
 def render(display, sections, data, design, root, work, profile):
     from playwright.sync_api import sync_playwright
     from video_studio.episode_video import speech
-    from video_studio.master_player_card import draw_master_card
+    from day2.script_hero import draw_script_card
     from video_studio.media_packager import concatenate, probe, duration
     from day2.script_motion import WELCOME, logo_ident
     from day2.script_packager import assemble_script
@@ -505,7 +505,7 @@ def render(display, sections, data, design, root, work, profile):
                     row = {**row, 'name': player_name(p)}
                     asset = data['assets']['players'][p['id']]
                     for i in range(int(min(4, seconds) * fps)):
-                        image = draw_master_card(
+                        image = draw_script_card(
                             row, profile=profile, portrait=checked_asset(asset['portrait']), crest=checked_asset(asset['crest']),
                             logo=root / '1.png', opponent_crests={k: checked_asset(v) for k, v in data['assets']['crests'].items()},
                             name_font=files[0], body_font=files[1], club_color=club_colour(data['clubs'][row['team_id']]),

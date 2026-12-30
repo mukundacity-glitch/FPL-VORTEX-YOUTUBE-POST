@@ -27,7 +27,9 @@ class ThemeTests(unittest.TestCase):
     def test_palette_is_opt_in(self):
         from inspect import signature
         from video_studio.master_player_card import draw_master_card
-        self.assertIsNone(signature(draw_master_card).parameters['palette'].default)
+        from day2.script_hero import draw_script_card
+        self.assertNotIn('palette',signature(draw_master_card).parameters)
+        self.assertIsNone(signature(draw_script_card).parameters['palette'].default)
         self.assertEqual(CARD_PALETTE['white'],'#37003C')
 
     def test_native_uhd_frames_cannot_be_upscaled_from_draft(self):
