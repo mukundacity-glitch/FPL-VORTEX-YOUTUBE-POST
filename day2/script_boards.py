@@ -48,13 +48,14 @@ def fixture_chart(row, ctx, name):
         # Each fixture remains distinct in double gameweeks; blanks retain a zero bar.
         games=''.join(f'<div class="chart-fixture" style="background:{f["fill"]};color:{f["foreground"]}">'
             f'{crest(ctx,f.get("opponent_club_code"))}<b>{esc(f["opponent"])} ({esc(f["venue"])})</b>'
-            f'<span>FDR {esc(f["fdr_text"])} · {f["xpts"]:.1f} xPts</span></div>' for f in fx)
-        if not fx:games='<div class="chart-fixture chart-blank"><b>BLANK</b><span>No fixture · 0.0 xPts</span></div>'
+            f'<span>FDR {esc(f["fdr_text"])}</span><span>{f["xpts"]:.1f} xPts</span></div>' for f in fx)
+        if not fx:games='<div class="chart-fixture chart-blank"><b>BLANK</b><span>No fixture</span><span>0.0 xPts</span></div>'
         aliases='|'.join([f'gameweek {week["gw"]}',f'GW{week["gw"]}']+[f.get('name',f['opponent']) for f in fx])
         columns.append(f'<div class="forecast-column" {focus("gw"+str(week["gw"]),aliases)}>'
             f'<label>GW{week["gw"]}</label>{point_bar(week["xpts"],points,decimals=1)}{games}</div>')
-    return (f'<div class="evidence-board"><div class="evidence-title">{esc(name)} · next six gameweeks</div>'
-        f'<div class="fixture-chart">{"".join(columns)}</div><div class="evidence-note">Expected points are estimates · H home / A away · lower FDR = easier</div></div>')
+    double=' double-fixture-chart' if any(len(w['fixtures'])>1 for w in weeks) else ''
+    return (f'<div class="evidence-board"><div class="evidence-title">Next six gameweeks · projected points</div>'
+        f'<div class="fixture-chart{double}">{"".join(columns)}</div><div class="evidence-note">Expected points are estimates · H home / A away · lower FDR = easier</div></div>')
 
 
 def recent_chart(row, ctx, values):

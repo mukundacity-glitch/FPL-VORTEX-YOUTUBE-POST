@@ -278,26 +278,26 @@ def slide(tag, say, ctx, key, v, row):
     if tag == 'board':
         n = ctx['names']
         rows = [[(n[k][i] if i < len(n[k]) else '', None) for k in ('BUY', 'SELL', 'HOLD')] for i in range(max(map(len, n.values())))]
-        return 'Buy · Sell · Hold', table(['BUY', 'SELL', 'HOLD'], rows)
+        return 'Buy · Sell · Hold', table(['BUY', 'SELL', 'HOLD'], rows).replace('<table class=""', '<table class="decision-board"', 1)
     from day2.script_boards import metrics, recent_chart, fixture_chart, forecast_board
     if tag == 'stats':
-        return name, metrics('Season snapshot', [
+        return 'Season performance', metrics('Season snapshot', [
             ('points', 'Total FPL points', v['total_points'], 'total points|points tally|points so far|points'),
             ('ownership', 'Selected by', f"{v['ownership']}%", 'owned|ownership|selected'),
             ('price', 'Current price', f"£{v['price']}m", 'price|costs|million|pounds')])
     if tag == 'chart':
-        return f'{name} · recent form', recent_chart(row, ctx, v)
+        return 'Recent form', recent_chart(row, ctx, v)
     if tag == 'xgdc':
-        return f'{name} · xG & DefCon', metrics('Season underlying numbers', [
+        return 'Underlying statistics', metrics('Season underlying numbers', [
             ('xg', 'Expected goals', v['xg'], 'expected goals|xg'),
             ('xa', 'Expected assists', v['xa'], 'expected assists|xa'),
             ('defcon', 'Defensive contributions / 90', v['defcon90'], 'defensive contribution|defensive contributions|defcon')])
     if tag in ('fixtures', 'xpts'):
-        return f"{name} · {'next 6 xPts' if tag == 'xpts' else 'fixtures'}", fixture_chart(row, ctx, name)
+        return ("Expected points" if tag == "xpts" else "Fixture difficulty"), fixture_chart(row, ctx, name)
     if tag == 'forecast':
-        return f'{name} · forecast', forecast_board(row, ctx, key, v)
+        return 'Projection and comparison', forecast_board(row, ctx, key, v)
     if tag == 'verdict':
-        return name or 'Verdict', f'<div class="big">{ {"BUY": "Buy", "SELL": "Sell", "HOLD": "Hold"}.get(key, "Verdict") }<br>{html.escape(name)}</div>'
+        return 'Transfer verdict', f'<div class="big verdict"><span class="verdict-label">{ {"BUY": "Buy", "SELL": "Sell", "HOLD": "Hold"}.get(key, "Verdict") }</span><span class="verdict-name">{ {"BUY":"Transfer target","SELL":"Consider selling","HOLD":"Keep this player"}.get(key,"Decision") }</span></div>'
     titles = {'deadline': (f"Gameweek {ctx['gw']}", f"Deadline<br>{ctx['deadline']}"), 'agenda': ('Today', '5 Buys<br>5 Sells<br>5 Holds'),
               'section': ('FPL VORTEX', {2: 'Buys', 4: 'Sells', 6: 'Holds'}.get(ctx['section'], 'FPL VORTEX')),
               'subscribe': ('FPL VORTEX', 'Like · Share<br>Subscribe')}
@@ -317,8 +317,17 @@ def encode(frames, audio, out, fps, w, h, seconds, *, frame_times=None):
     edges = [*times, seconds]
     rows = [f"file '{f.name}'\nduration {edges[i+1]-edges[i]:.8f}" for i, f in enumerate(frames)]
     listing.write_text('\n'.join(rows) + f"\nfile '{frames[-1].name}'\n")
+    if (w, h) == (3840, 2160):
+        from PIL import Image
+        for frame in frames:
+            with Image.open(frame) as source:
+                if source.size != (w, h):
+                    raise ValueError('Final Day 2 frame is not native 3840x2160')
+        video_filter = f'fps={fps},setsar=1,format=yuv420p'
+    else:
+        video_filter = f'fps={fps},scale={w}:{h},setsar=1,format=yuv420p'
     subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'concat', '-safe', '1', '-i', str(listing), '-i', str(audio),
-                    '-vf', f'fps={fps},scale={w}:{h},setsar=1,format=yuv420p', '-af', 'aresample=48000,apad', '-t', f'{seconds:.6f}',
+                    '-vf', video_filter, '-af', 'aresample=48000,apad', '-t', f'{seconds:.6f}',
                     '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-c:a', 'aac', '-ar', '48000', '-ac', '2', str(out)], check=True)
     for f in [*frames, listing]:
         f.unlink()
@@ -432,19 +441,20 @@ def plan(names, sections, data):
 def render(display, sections, data, design, root, work, profile):
     from playwright.sync_api import sync_playwright
     from video_studio.episode_video import speech
-    from video_studio.master_player_card import draw_master_card
+    from day2.script_hero import draw_script_card
     from video_studio.media_packager import concatenate, probe, duration
     from day2.script_motion import WELCOME, logo_ident
     from day2.script_packager import assemble_script
     from video_studio.narration_settings import narration_contract
-    from video_studio.production_preflight import approved_font, checked_asset
+    from video_studio.production_preflight import checked_asset
+    from day2.script_theme import script_fonts, CARD_PALETTE
     from video_studio.render_contract import render_profile
     from vortex.day1_club_palette import club_colour
     spec = render_profile(profile)
     w, h, fps = spec['width'], spec['height'], spec['fps']
     lock = narration_contract()
     voice = {'voice': lock['voice'], **lock['profiles']['standard']}
-    files = [approved_font(design, 'barlowcondensed/BarlowCondensed-Bold.ttf'), approved_font(design, 'barlow/Barlow-SemiBold.ttf')]
+    files = script_fonts()
     fonts = [base64.b64encode(f.read_bytes()).decode() for f in files]
     welcome_audio = work / 'welcome.mp3'
     asyncio.run(speech(WELCOME, voice, welcome_audio))
@@ -495,15 +505,15 @@ def render(display, sections, data, design, root, work, profile):
                     row = {**row, 'name': player_name(p)}
                     asset = data['assets']['players'][p['id']]
                     for i in range(int(min(4, seconds) * fps)):
-                        image = draw_master_card(
+                        image = draw_script_card(
                             row, profile=profile, portrait=checked_asset(asset['portrait']), crest=checked_asset(asset['crest']),
                             logo=root / '1.png', opponent_crests={k: checked_asset(v) for k, v in data['assets']['crests'].items()},
                             name_font=files[0], body_font=files[1], club_color=club_colour(data['clubs'][row['team_id']]),
                             club_abbreviation=data['clubs'][row['team_id']], elapsed=(i + 1) / fps + max(0, 4 - seconds),
                             observed=observed(p, data['history'][p['id']]), bar_start=1., bar_duration=1.5,
-                            heatmap_start=2., heatmap_duration=1.5, fill_portrait=True, text_scale=1.08, xpts_decimals=1)
+                            heatmap_start=2., heatmap_duration=1.5, fill_portrait=True, text_scale=1.13, xpts_decimals=1, palette=CARD_PALETTE)
                         frames.append(Path(f'{stem}-{i:04d}.png'))
-                        brand_card(image, root, f"{scene['key']} / {player_name(p)}", data['gw'], files[0]).save(frames[-1])
+                        brand_card(image, root, f"{scene['key']} / PLAYER ANALYSIS", data['gw'], files[0]).save(frames[-1])
                 else:
                     ctx = {**data, 'names': display, 'section': section['number']}
                     title, content = slide(scene['tag'], scene['say'], ctx, scene['key'], scene['v'], scene['row'])
@@ -511,7 +521,7 @@ def render(display, sections, data, design, root, work, profile):
                     # Full narration drives audio; a concise excerpt keeps the lower third readable.
                     limit = 140 if panel else 180
                     caption = scene['say'] if len(scene['say']) <= limit else scene['say'][:limit-3].rsplit(' ', 1)[0] + '…'
-                    tab.set_content(page(title, content, caption, fonts, brand, data['gw'], panel))
+                    tab.set_content(page(title, content, caption, fonts, brand, data['gw'], panel, chapter=CHAPTERS[section['number']]))
                     tab.evaluate('document.fonts.ready')
                     tab.evaluate('Promise.all(Array.from(document.images, i => i.decode()))')
                     check_layout(tab)

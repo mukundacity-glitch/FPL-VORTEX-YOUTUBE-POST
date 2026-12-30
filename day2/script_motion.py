@@ -9,6 +9,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 from day2.script_presentation import artwork, footer_artwork
+from day2.script_theme import gradient_background, INK, VIOLET
 from video_studio.media_packager import duration, encode, probe
 
 TRANSITION_SECONDS = 1.2
@@ -43,14 +44,14 @@ def visibility(t, seconds):
 
 def pitch_background(size):
     w, h = size
-    frame = Image.new('RGBA', size, '#070D1F')
+    frame = gradient_background(size)
     draw = ImageDraw.Draw(frame)
     # Quiet football-pitch geometry, kept behind the logo and below full brightness.
-    draw.rounded_rectangle((w*.09,h*.12,w*.91,h*.88),radius=int(h*.025),outline='#14263d',width=max(1,int(h*.002)))
-    draw.line((w*.5,h*.12,w*.5,h*.88),fill='#14263d',width=max(1,int(h*.002)))
-    draw.ellipse((w*.5-h*.17,h*.33,w*.5+h*.17,h*.67),outline='#14263d',width=max(1,int(h*.002)))
-    draw.rectangle((w*.09,h*.32,w*.19,h*.68),outline='#14263d',width=max(1,int(h*.002)))
-    draw.rectangle((w*.81,h*.32,w*.91,h*.68),outline='#14263d',width=max(1,int(h*.002)))
+    draw.rounded_rectangle((w*.09,h*.12,w*.91,h*.88),radius=int(h*.025),outline='#45C9BB',width=max(1,int(h*.002)))
+    draw.line((w*.5,h*.12,w*.5,h*.88),fill='#45C9BB',width=max(1,int(h*.002)))
+    draw.ellipse((w*.5-h*.17,h*.33,w*.5+h*.17,h*.67),outline='#45C9BB',width=max(1,int(h*.002)))
+    draw.rectangle((w*.09,h*.32,w*.19,h*.68),outline='#45C9BB',width=max(1,int(h*.002)))
+    draw.rectangle((w*.81,h*.32,w*.91,h*.68),outline='#45C9BB',width=max(1,int(h*.002)))
     return frame
 
 
@@ -104,7 +105,7 @@ def thank_you_frame(logo, font, size, t, seconds=6.):
         face=ImageFont.truetype(str(font),font_size)
         if draw.textlength('THANK YOU FOR WATCHING',font=face)<=w*.90:break
         font_size-=1
-    draw.text((w//2,round(h*.70)),'THANK YOU FOR WATCHING',font=face,fill='#f4ce81',anchor='mm')
+    draw.text((w//2,round(h*.70)),'THANK YOU FOR WATCHING',font=face,fill=INK,anchor='mm')
     overlay.putalpha(overlay.getchannel('A').point(lambda a:round(a*visibility(t,seconds))))
     return Image.alpha_composite(frame,overlay)
 
@@ -174,7 +175,7 @@ def popup_frame(kind, root, font, size, t):
     else:
         # Draw at design resolution then scale, including at the small draft profile.
         design=Image.new('RGBA',(860,84));d=ImageDraw.Draw(design)
-        d.rounded_rectangle((1,1,858,82),radius=18,fill='#13263b',outline='#f4ce81',width=2)
+        d.rounded_rectangle((1,1,858,82),radius=18,fill=INK,outline=VIOLET,width=2)
         if kind=='engagement':
             # Icons only: a clean activation and a separately timed bell ring.
             liked=t>=THUMB_SECONDS
@@ -195,7 +196,7 @@ def popup_frame(kind, root, font, size, t):
         else:
             clicked=t>=CTA_CLICK_SECONDS
             face=ImageFont.truetype(str(font),43)
-            d.rounded_rectangle((170,12,822,71),radius=12,fill='#274a46' if clicked else '#d92344')
+            d.rounded_rectangle((170,12,822,71),radius=12,fill='#006A4B' if clicked else '#9636F2')
             d.text((496,42),'SUBSCRIBED' if clicked else 'SUBSCRIBE',font=face,fill='white',anchor='mm')
             if .9<t<2.65:
                 x=790-round(160*ease((t-.9)/1.2));y=62-round(12*ease((t-.9)/1.2))

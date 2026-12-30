@@ -1,5 +1,6 @@
 """Script-route timing and assembly; shared Day 1/automatic defaults are untouched."""
 import math
+from fractions import Fraction
 import tempfile
 from pathlib import Path
 
@@ -121,6 +122,8 @@ def assemble_script(root, scenes, output, *, opening, transition, font, w, h, fp
         info=probe(final);video=stream(info,'video')
         if (video['width'],video['height'])!=(w,h) or not stream(info,'audio'):
             raise RuntimeError('Final script media profile mismatch')
+        if (w,h)==(3840,2160) and (Fraction(video['r_frame_rate'])!=30 or video.get('sample_aspect_ratio')!='1:1'):
+            raise RuntimeError('Final Day 2 delivery must be native UHD 16:9 at 30fps')
         run('ffmpeg','-nostdin','-v','error','-xerror','-i',str(final),'-f','null','-')
         final.replace(output)
     return {'duration_seconds':duration(info),'width':w,'height':h,'fps':fps,
