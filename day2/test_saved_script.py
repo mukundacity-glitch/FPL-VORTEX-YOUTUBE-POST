@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch, Mock
@@ -25,6 +26,16 @@ class SavedScriptTests(unittest.TestCase):
     def prepare(self, fresh='', saved='', token='test-save-token', run_id=None):
         return saved_script.prepare(fresh, saved, token=token,
                                     repository='example/owner-repo', output=self.output, run_id=run_id)
+
+    def test_preinstall_script_entrypoint_uses_only_standard_library(self):
+        # Production saves the paste BEFORE installing media dependencies.
+        result = subprocess.run(
+            [sys.executable, '-S', '-m', 'day2.saved_script', '--help'],
+            cwd=Path(__file__).resolve().parents[1],
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('--output', result.stdout)
 
     def test_new_paste_blank_reuse_and_replacement_lifecycle(self):
         remote = {'script': ''}

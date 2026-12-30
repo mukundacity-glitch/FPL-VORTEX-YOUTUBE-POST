@@ -2,7 +2,6 @@
 from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
-from PIL import Image
 
 INK = '#37003C'
 GREEN = '#00F578'
@@ -30,6 +29,8 @@ def script_fonts():
 @lru_cache(maxsize=4)
 def _gradient(size):
     """Render once per resolution; cached frame is never mutated by callers."""
+    # Script saving imports this module before Pillow is installed.
+    from PIL import Image
     w,h = size
     gradient = Image.new('RGB',(256,1))
     gradient.putdata([(0, round(245+(221-245)*i/255), round(120+(235-120)*i/255))
