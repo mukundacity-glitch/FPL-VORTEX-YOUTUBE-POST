@@ -43,7 +43,7 @@ root.querySelectorAll('[data-panel] table').forEach(table=>{
       }
       col+=span;
       if(document.body.classList.contains('capture'))return;
-      header.tabIndex=0;header.setAttribute('aria-sort',/AVG\s*FDR/.test(header.textContent.trim())?'ascending':'none');
+      header.classList.add('sort-ready');header.tabIndex=0;header.setAttribute('aria-sort',/AVG\s*FDR/.test(header.textContent.trim())?'ascending':'none');
       const sort=()=>{
         const key=header.textContent.trim();
         const isClub=start===0, isGoals=/GOALS/.test(key)&&!/FDR/.test(key), isCS=/CS/.test(key)&&!/FDR/.test(key)&&!isGoals;

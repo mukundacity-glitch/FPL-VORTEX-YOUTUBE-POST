@@ -66,6 +66,9 @@ class FixtureSwingTests(unittest.TestCase):
             self.assertEqual(doc.count('data-swing-club='),20)
             self.assertEqual(doc.count('data-swing-target='),len(d['targets']))
             self.assertIn('Updated weekly',doc)
+            first=max(d['first'],d['start'])
+            head=doc.split('class="swing-grid"',1)[1].split('</thead>',1)[0]
+            self.assertEqual([int(x) for x in __import__('re').findall(r'<th>GW(\d+)</th>',head)],list(range(first,d['last']+1)))
             self.assertIn('#006400',doc)
             self.assertIn('#D1D5DB',doc)
             self.assertIn('#DC2626',doc)

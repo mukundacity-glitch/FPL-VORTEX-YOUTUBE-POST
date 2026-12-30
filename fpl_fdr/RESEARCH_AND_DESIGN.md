@@ -64,3 +64,32 @@ The initial all-completed-fixture reconstructed replay (130 fixtures, GW1–13) 
 The report includes MAE/RMSE, CS Brier/log loss, reliability bins/curve, home/away residual means, attack/defence correlations with goals and league points, expected-v-actual league points Spearman, and paired GW-block bootstrap intervals. FPL player-points scored/conceded cannot be substituted with league points: a historical player-level points aggregation joined by fixture is still required. Historical odds/news/lineups are unavailable for an odds/availability before-after experiment. Source xG may be revised retrospectively, another limitation of replay.
 
 A less-than-three-day flag is schedule information, not a fitted goal penalty. Do not add a congestion coefficient without timestamped all-competition history and out-of-sample validation. The current evidence does not support an aggressive manager-change reset, a press-conference scraper or a rank claim.
+
+## Complete Analytics interactive refresh — 30 Dec 2026
+
+Owner-supplied transparent 600×200 FPL VORTEX lion logo (SHA-256
+`0d11f13e3f3c08aa967897d673dabaf5abf45e2fca19e9f75775f407d674464e`).
+The shared offline HTML header uses the approved emerald/cyan/plum colour
+family and compact brand taglines. All nineteen report tabs remain available;
+wide displays present one row of labelled buttons, portrait displays use a
+one-row accessible report selector with previous/next controls. The full FDR
+table defaults to the first unfinished gameweek and six displayed weeks, with
+independent inclusive From/To selectors; all historic and future data stays
+in the document and the existing **remaining-fixture average** is unchanged.
+Dense selections reflow into per-club cards rather than introducing horizontal
+or nested vertical scrolling. The entire document remains naturally scrollable
+where the content cannot fit a small physical display without unreadable type.
+
+Legend sits beside controls, model notes below the table, and compact social
+handles below notes. Standard, market and swing table headers have keyboard-
+accessible grey direction indicators; fixture swing HTML hides past weeks and
+shows the existing verified club badges next to ranked transfer targets.
+Image-only report tabs retain their original approved PNGs, captions and
+sharing; no fabricated interactive metrics are extracted from raster images.
+
+Scope is presentation only. Canonical model, fixture ratings, ranking and
+probability maths, official data joins, original fixed-aspect PNG capturers,
+Excel, file inventory, Drive replacement, credentials and every workflow
+remain unchanged. Local representative 20-club/38-GW browser tests checked
+all nineteen tabs at 1440×900 and 390×844, four FDR modes, range selection,
+sorting, long windows, blank/double fixtures and no horizontal overflow.

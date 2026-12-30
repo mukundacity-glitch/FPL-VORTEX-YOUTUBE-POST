@@ -34,15 +34,22 @@ def build(documents, output, captions):
         payload[slug]={"filename":slug+".png","caption":captions[slug],
                        "png":base64.b64encode(png).decode("ascii")}
     # Escape '<' in JSON even if a future caption includes a closing script tag.
+    logo=base64.b64encode((root/'dashboard-logo.png').read_bytes()).decode('ascii')
     data=json.dumps(payload,ensure_ascii=True,separators=(",",":")).replace("<","\\u003c")
     share_icon='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 12v8h16v-8"/></svg>'
     script=(root/"table.js").read_text()+"\n"+(root/"dashboard.js").read_text()
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>FPL VORTEX · FDR dashboard</title><style>'+css+'</style></head><body class="dashboard">'
-            '<div class="dashboard-bar"><div class="dashboard-brand">FPL VORTEX <span>FDR DASHBOARD</span></div>'
+            '<div class="dashboard-bar"><div class="dashboard-brand">'
+            '<img src="data:image/png;base64,'+logo+'" alt="FPL VORTEX">'
+            '<div class="brand-motto"><span class="guess">Less Guess work</span><span class="arrow">More Green Arrow</span></div>'
+            '<div class="brand-sub">Premier League Analytics. FPL Intelligence.</div></div>'
+            '<h1 class="dashboard-title">COMPLETE <span>ANALYTICS</span></h1>'
             '<button type="button" id="share-board" class="share-board" aria-label="Share active FDR board">'+share_icon+' Share</button>'
             '<nav class="dashboard-tabs" role="tablist" aria-label="FDR boards">'+''.join(nav)+'</nav></div>'
+            '<div class="dashboard-mobile-tabs" aria-label="Choose report"><button type="button" id="previous-board" aria-label="Previous report">‹</button>'
+            '<select id="board-picker" aria-label="Select analytics report"></select><button type="button" id="next-board" aria-label="Next report">›</button></div>'
             +''.join(panels)+'<dialog id="tooltip"><p></p><button id="close-tip">Close</button></dialog>'
             '<dialog id="share-dialog" aria-labelledby="share-title"><h2 id="share-title">Share this board</h2>'
             '<p id="share-caption"></p><p id="share-status" role="status"></p><div class="share-actions">'
