@@ -55,7 +55,7 @@ def branding(root):
 def rails(brand, title, gw, position='', chapter='intro'):
     chapter_label = {'buy':'BUY TARGETS','sell':'SELL ALERTS','hold':'HOLD WATCH','closing':'FINAL VERDICT','intro':'BUY · HOLD · SELL'}[chapter]
     return (f'<header class="brand-header"><img class="channel-logo" src="{brand["logo"]}" alt="FPL VORTEX">'
-            f'<div><small>{html.escape(position)}{" · " if position else ""}{chapter_label} / GW{gw}</small><h1>{html.escape(title)}</h1></div>'
+            f'<div><small>{html.escape(position)}{" · " if position else ""}<span class="chapter-label">{chapter_label}</span> / GW{gw}</small><h1>{html.escape(title)}</h1></div>'
             f'<img class="league-logo" src="{brand["league"]}" alt="Premier League"></header>'
             '<div class="footer-safe-area" aria-hidden="true"></div>')
 
@@ -153,7 +153,7 @@ body:before{content:"";position:absolute;inset:0;pointer-events:none;background:
   radial-gradient(ellipse at 92% 0%,#9636F250 0%,transparent 37%),
   repeating-linear-gradient(132deg,transparent 0 285px,#9636F217 285px 294px,transparent 294px 320px)}
 .brand-header{background:linear-gradient(108deg,#00F578,#00E8AE,#00DDEB);border:2px solid #FFFFFF90;border-radius:22px;border-bottom:4px solid var(--accent);box-shadow:0 8px 24px #37003C20}
-.channel-logo,.league-logo{background:#37003C;border-radius:12px;padding:8px 12px}
+.channel-logo,.league-logo{height:92px;background:transparent;border:0;border-radius:0;padding:0;object-fit:contain;filter:none}
 .brand-header small{color:#37003C;letter-spacing:2px;font-size:23px}
 .player-panel{background:#FFFFFF;border:2px solid #FFFFFF;border-top:6px solid var(--accent);box-shadow:0 10px 24px #37003C20}
 .identity{background:linear-gradient(138deg,#00F578,#00DDEB);border-radius:16px}
@@ -180,6 +180,47 @@ tr.speaking td{box-shadow:inset 0 4px var(--accent),inset 0 -4px var(--accent)}
 th{color:#37003C}.decision-board th{padding:14px;font-size:34px;border-radius:10px;color:white}.decision-board th:nth-child(1){background:#006A4B}.decision-board th:nth-child(2){background:#B92B49}.decision-board th:nth-child(3){background:#815000}.decision-board td{padding:22px 10px;font-size:36px}.fdr-guide{color:#37003C}
 .peer-table .selected-player td{background:var(--chapter-surface);color:#37003C}
 @keyframes reveal{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+body{--chapter-text:#F6F8FD}
+body[data-chapter=buy]{--chapter-text:#00F578}
+body[data-chapter=sell]{--chapter-text:#FF5252}
+body[data-chapter=hold]{--chapter-text:#FFD83D}
+.chapter-label{display:inline-block;background:#37003C;color:var(--chapter-text);padding:4px 12px;border-radius:7px;letter-spacing:1px}
+.big.verdict{background:#37003C;color:#FFFFFF;font-size:90px}
+.verdict-label{display:block;color:var(--chapter-text);font-size:112px;line-height:1.08}
+.verdict-name{display:block;color:#FFFFFF;font-size:70px;line-height:1.1;margin-top:16px}
+.decision-board th:nth-child(1),.decision-board th:nth-child(2),.decision-board th:nth-child(3){background:#37003C;border-bottom:5px solid currentColor}
+.decision-board th:nth-child(1){color:#00F578}
+.decision-board th:nth-child(2){color:#FF5252}
+.decision-board th:nth-child(3){color:#FFD83D}
+.evidence-title{font-size:38px;line-height:1.1}
+.evidence-metric span{font-size:43px}
+.evidence-metric b{font-size:84px}
+.evidence-note{font-size:23px}
+.forecast-column>label,.recent-column>label{font-size:32px}
+.chart-value{font-size:46px}
+.chart-fixture b{font-size:27px}
+.chart-fixture span{font-size:22px;line-height:1.05;white-space:nowrap}
+.chart-fixture{min-height:138px;gap:3px;padding:5px 2px}
+.double-fixture-chart .bar-track{height:176px}
+.double-fixture-chart .chart-fixture{min-height:116px;gap:2px;padding:3px 2px}
+.double-fixture-chart .fixture-crest{height:32px}
+.double-fixture-chart .chart-fixture b{font-size:25px}
+.double-fixture-chart .chart-fixture span{font-size:21px}
+.recent-column>strong{font-size:28px}
+.recent-summary b{font-size:52px}
+.recent-summary span{font-size:24px}
+.compact-board .evidence-metric span{font-size:35px}
+.compact-board .evidence-metric b{font-size:65px}
+.forecast-summary .evidence-metric span{font-size:34px}
+.forecast-summary .evidence-metric b{font-size:52px}
+.forecast-summary .evidence-note{font-size:20px}
+.peer-board .evidence-title{font-size:32px}
+.peer-table{font-size:28px}
+.peer-table th{font-size:25px}
+.fdr-table td{font-size:29px}
+.fdr-table th{font-size:29px}
+.fdr-guide{font-size:26px}
 '''
 
 
@@ -228,7 +269,7 @@ def brand_card(image, root, title, gw, font):
     canvas = gradient_background((w, h)).convert('RGB')
     x, y = lambda v: round(v * w / 1920), lambda v: round(v * h / 1080)
     draw = ImageDraw.Draw(canvas)
-    draw.rounded_rectangle((x(40), y(16), x(1880), y(128)), radius=y(14), fill='#F7F8FC', outline=VIOLET, width=max(1,y(2)))
+    draw.rounded_rectangle((x(40), y(16), x(1880), y(128)), radius=y(14), outline=VIOLET, width=max(1,y(2)))
     def asset(filename, box):
         im = artwork(Path(root)/filename).copy()
         im.thumbnail((x(box[2]-box[0]),y(box[3]-box[1])), Image.Resampling.LANCZOS)
@@ -240,6 +281,8 @@ def brand_card(image, root, title, gw, font):
         size-=1
     draw.text((x(990),y(72)),label,font=ImageFont.truetype(str(font),y(size)),fill=INK,anchor='mm')
     content=image.crop((x(40),y(86),x(1880),y(985)))
-    fitted=ImageOps.contain(content,(x(1830),y(800)),Image.Resampling.LANCZOS)
-    canvas.paste(fitted,((w-fitted.width)//2,y(156)))
+    # Keep the hero fully inside the native 16:9 canvas, clear of reminders at y=932.
+    top, bottom = y(134), y(926)
+    fitted=ImageOps.contain(content,(x(1840),bottom-top),Image.Resampling.LANCZOS)
+    canvas.paste(fitted,((w-fitted.width)//2,top+(bottom-top-fitted.height)//2))
     return canvas

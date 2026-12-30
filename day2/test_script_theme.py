@@ -29,3 +29,25 @@ class ThemeTests(unittest.TestCase):
         from video_studio.master_player_card import draw_master_card
         self.assertIsNone(signature(draw_master_card).parameters['palette'].default)
         self.assertEqual(CARD_PALETTE['white'],'#37003C')
+
+    def test_native_uhd_frames_cannot_be_upscaled_from_draft(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from PIL import Image
+        from day2.script_video import encode
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp); frame=root/'low.png'
+            Image.new('RGB',(1920,1080),'white').save(frame)
+            with self.assertRaisesRegex(ValueError,'not native 3840x2160'):
+                encode([frame],root/'unused.wav',root/'out.mp4',30,3840,2160,1.)
+            self.assertFalse((root/'out.mp4').exists())
+
+    def test_transparent_header_logo_style(self):
+        from day2.script_presentation import CSS
+        self.assertIn('.channel-logo,.league-logo{height:92px;background:transparent',CSS)
+
+    def test_decision_colours_are_applied_to_text(self):
+        from day2.script_presentation import CSS
+        for colour in ('#00F578','#FFD83D','#FF5252'):
+            self.assertIn(f'--chapter-text:{colour}',CSS)
+        self.assertIn('verdict-label{display:block;color:var(--chapter-text)',CSS)

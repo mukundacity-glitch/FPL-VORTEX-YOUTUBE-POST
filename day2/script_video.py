@@ -297,7 +297,7 @@ def slide(tag, say, ctx, key, v, row):
     if tag == 'forecast':
         return f'{name} · forecast', forecast_board(row, ctx, key, v)
     if tag == 'verdict':
-        return name or 'Verdict', f'<div class="big">{ {"BUY": "Buy", "SELL": "Sell", "HOLD": "Hold"}.get(key, "Verdict") }<br>{html.escape(name)}</div>'
+        return name or 'Verdict', f'<div class="big verdict"><span class="verdict-label">{ {"BUY": "Buy", "SELL": "Sell", "HOLD": "Hold"}.get(key, "Verdict") }</span><span class="verdict-name">{html.escape(name)}</span></div>'
     titles = {'deadline': (f"Gameweek {ctx['gw']}", f"Deadline<br>{ctx['deadline']}"), 'agenda': ('Today', '5 Buys<br>5 Sells<br>5 Holds'),
               'section': ('FPL VORTEX', {2: 'Buys', 4: 'Sells', 6: 'Holds'}.get(ctx['section'], 'FPL VORTEX')),
               'subscribe': ('FPL VORTEX', 'Like · Share<br>Subscribe')}
@@ -317,8 +317,17 @@ def encode(frames, audio, out, fps, w, h, seconds, *, frame_times=None):
     edges = [*times, seconds]
     rows = [f"file '{f.name}'\nduration {edges[i+1]-edges[i]:.8f}" for i, f in enumerate(frames)]
     listing.write_text('\n'.join(rows) + f"\nfile '{frames[-1].name}'\n")
+    if (w, h) == (3840, 2160):
+        from PIL import Image
+        for frame in frames:
+            with Image.open(frame) as source:
+                if source.size != (w, h):
+                    raise ValueError('Final Day 2 frame is not native 3840x2160')
+        video_filter = f'fps={fps},setsar=1,format=yuv420p'
+    else:
+        video_filter = f'fps={fps},scale={w}:{h},setsar=1,format=yuv420p'
     subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'concat', '-safe', '1', '-i', str(listing), '-i', str(audio),
-                    '-vf', f'fps={fps},scale={w}:{h},setsar=1,format=yuv420p', '-af', 'aresample=48000,apad', '-t', f'{seconds:.6f}',
+                    '-vf', video_filter, '-af', 'aresample=48000,apad', '-t', f'{seconds:.6f}',
                     '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-c:a', 'aac', '-ar', '48000', '-ac', '2', str(out)], check=True)
     for f in [*frames, listing]:
         f.unlink()
@@ -502,7 +511,7 @@ def render(display, sections, data, design, root, work, profile):
                             name_font=files[0], body_font=files[1], club_color=club_colour(data['clubs'][row['team_id']]),
                             club_abbreviation=data['clubs'][row['team_id']], elapsed=(i + 1) / fps + max(0, 4 - seconds),
                             observed=observed(p, data['history'][p['id']]), bar_start=1., bar_duration=1.5,
-                            heatmap_start=2., heatmap_duration=1.5, fill_portrait=True, text_scale=1.08, xpts_decimals=1, palette=CARD_PALETTE)
+                            heatmap_start=2., heatmap_duration=1.5, fill_portrait=True, text_scale=1.13, xpts_decimals=1, palette=CARD_PALETTE)
                         frames.append(Path(f'{stem}-{i:04d}.png'))
                         brand_card(image, root, f"{scene['key']} / {player_name(p)}", data['gw'], files[0]).save(frames[-1])
                 else:
