@@ -215,7 +215,7 @@ def player_values(p, row, history, rank):
     fixtures = [f for w in weeks[:5] for f in w['fixtures']]
     spoken = ', '.join(f"{f['name']} {'at home' if f['venue'] == 'H' else 'away'}" for f in fixtures)
     one = lambda v: f'{v:.1f}'
-    return {
+    values = {
         'rank': rank, 'name': player_name(p), 'position': POSITIONS[p['element_type']],
         'price': one(p['now_cost'] / 10), 'total_points': p['total_points'], 'ownership': p['selected_by_percent'],
         'form': one(sum(h['total_points'] for h in history if h['round'] in rounds) / max(1, len(rounds))),
@@ -227,6 +227,42 @@ def player_values(p, row, history, rank):
         'next_mins': round(weeks[0]['xmins']), 'next_xpts': one(weeks[0]['xpts']),
         'next5_xpts': one(sum(w['xpts'] for w in weeks[:5])), 'next6_xpts': one(sum(w['xpts'] for w in weeks[:6])),
     }
+    if p['element_type'] == 1:
+        # Season fields and completed-match observations only; missing is not zero.
+        def total(field):
+            return sum(h[field] for h in last5) if last5 and all(type(h.get(field)) is int for h in last5) else None
+        values.update(keeper_saves=p.get('saves'), keeper_cs=p.get('clean_sheets'),
+                      keeper_gc=p.get('goals_conceded'), recent_matches=len(last5), last5_saves=total('saves'),
+                      last5_cs=total('clean_sheets'), last5_gc=total('goals_conceded'))
+    return values
+
+
+def keeper_narration(tag, say, v):
+    if v.get('position') != 'goalkeeper':
+        return say
+    def phrase(pairs):
+        singular = {'saves': 'save', 'clean sheets': 'clean sheet', 'goals conceded': 'goal conceded'}
+        return ', '.join(f'{v[k]} {singular.get(label, label) if v[k] == 1 else label}'
+                         for k, label in pairs if v.get(k) is not None)
+    if tag == 'xgdc':
+        facts = phrase([('keeper_saves','saves'), ('keeper_cs','clean sheets'), ('keeper_gc','goals conceded')])
+        return (f"For {v['name']}, the goalkeeper evidence this season is {facts}. "
+                "Watch minutes security, save points and clean-sheet chances.") if facts else (
+                f"Verified goalkeeper season statistics are unavailable for {v['name']}. Focus on minutes and clean-sheet prospects.")
+    import re
+    attack = re.compile(r'\b(?:xg|xa|xgi|expected assists|expected goal involvements?|defcon)\b|goals\s*(?:\+|and)\s*assists|expected goals(?!\s+(?:conceded|against))', re.I)
+    if tag in ('chart', 'stats', 'card') and attack.search(say):
+        facts = phrase([('last5_saves','saves'),('last5_cs','clean sheets'),('last5_gc','goals conceded')])
+        remaining = ' '.join(sentence for sentence in re.split(r'(?<=[.!?])\s+',say) if not attack.search(sentence))
+        return ((f"Across his last {v.get('recent_matches',5)} completed matches, {facts}. " if facts else
+                 "Recent goalkeeper statistics are not available. ") + remaining).strip()
+    return say
+
+
+def script_voice_settings(lock):
+    # Explicit owner-requested, Day 2-only modest acceleration. Pitch/volume and
+    # voice identity remain exactly the approved standard; other routes unchanged.
+    return {'voice': lock['voice'], **lock['profiles']['standard'], 'rate': '+14%'}
 
 
 def observed(p, history):
@@ -237,12 +273,12 @@ def observed(p, history):
             'average_minutes': sum(mins) / len(mins) if mins else None}
 
 
-def table(heads, rows, *, cues=None):
+def table(heads, rows, *, cues=None, badges=None):
     """rows: list of rows of (text, background or None)."""
     head = ''.join(f'<th>{html.escape(h)}</th>' for h in heads)
     body = ''
     for i, row in enumerate(rows):
-        cells = ''.join(f'<td style="{f"background:{bg};color:" + ("#fff" if bg == "#da265c" else "#000") if bg else ""}">{html.escape(str(t))}</td>' for t, bg in row)
+        cells = ''.join(f'<td style="{f"background:{bg};color:" + ("#fff" if bg == "#da265c" else "#000") if bg else ""}">{badges[i] if badges and j == 0 else ""}{html.escape(str(t))}</td>' for j, (t, bg) in enumerate(row))
         attrs = f' data-focus="row{i}" data-cue="{html.escape(cues[i], quote=True)}"' if cues else ''
         body += f'<tr{attrs} style="animation-delay:{.15 + i * .05:.2f}s">{cells}</tr>'
     return f'<table class="{"dense" if len(rows) > 10 else ""}"><tr>{head}</tr>{body}</table>'
@@ -269,12 +305,17 @@ def slide(tag, say, ctx, key, v, row):
                               fx[0]['fill'] if len(fx) == 1 else None))
             cells.extend([(f"{club['score']:.1f}", None), (club['reason'], None)])
             rows.append(cells)
-        content = table(['Rank / club'] + [f'GW{w["gw"]}' for w in selected[0]['weeks']] + ['Score', 'Why'], rows, cues=[club['name'] for club in selected])
+        from day2.script_boards import crest
+        badges=[crest(ctx, club.get('club_code')) for club in selected]
+        content = table(['Rank / club'] + [f'GW{w["gw"]}' for w in selected[0]['weeks']] + ['Score', 'Why'], rows, cues=[club['name'] for club in selected], badges=badges)
         content = content.replace('<table class="">', '<table class="fdr-table">')
         content += '<div class="fdr-guide">Attacking FDR · five-week mean · lower = easier · blank week = 5 · schedule targets, not player guarantees</div>'
         return ('Top five schedules to target' if tag == 'fdr_targets' else 'Three schedules to avoid buying into'), content
     if tag == 'fdr':
         return 'Fixture ticker', table(['Team'] + [f'GW{w}' for w in ctx['weeks']], ctx['ticker'])
+    if tag in ('board', 'agenda') and ctx.get('picked'):
+        from day2.script_boards import chapter_board
+        return ('Today’s selections' if tag == 'agenda' else 'Buy · Sell · Hold'), chapter_board(ctx, closing=True)
     if tag == 'board':
         n = ctx['names']
         rows = [[(n[k][i] if i < len(n[k]) else '', None) for k in ('BUY', 'SELL', 'HOLD')] for i in range(max(map(len, n.values())))]
@@ -287,6 +328,11 @@ def slide(tag, say, ctx, key, v, row):
             ('price', 'Current price', f"£{v['price']}m", 'price|costs|million|pounds')])
     if tag == 'chart':
         return 'Recent form', recent_chart(row, ctx, v)
+    if tag == 'xgdc' and v.get('position') == 'goalkeeper':
+        return 'Goalkeeping performance', metrics('Season goalkeeper evidence', [
+            ('saves','Total saves',v.get('keeper_saves') if v.get('keeper_saves') is not None else 'N/A','saves'),
+            ('cs','Clean sheets',v.get('keeper_cs') if v.get('keeper_cs') is not None else 'N/A','clean sheets'),
+            ('gc','Goals conceded',v.get('keeper_gc') if v.get('keeper_gc') is not None else 'N/A','goals conceded')])
     if tag == 'xgdc':
         return 'Underlying statistics', metrics('Season underlying numbers', [
             ('xg', 'Expected goals', v['xg'], 'expected goals|xg'),
@@ -296,8 +342,15 @@ def slide(tag, say, ctx, key, v, row):
         return ("Expected points" if tag == "xpts" else "Fixture difficulty"), fixture_chart(row, ctx, name)
     if tag == 'forecast':
         return 'Projection and comparison', forecast_board(row, ctx, key, v)
+    if tag == 'verdict' and v is None:
+        return 'Transfer verdict', '<div class="big verdict"><span class="verdict-label">Decision</span></div>'
     if tag == 'verdict':
-        return 'Transfer verdict', f'<div class="big verdict"><span class="verdict-label">{ {"BUY": "Buy", "SELL": "Sell", "HOLD": "Hold"}.get(key, "Verdict") }</span><span class="verdict-name">{ {"BUY":"Transfer target","SELL":"Consider selling","HOLD":"Keep this player"}.get(key,"Decision") }</span></div>'
+        from day2.script_boards import verdict_board
+        return 'Transfer verdict', verdict_board(key, v)
+    if tag == 'section' and ctx.get('picked') and ctx.get('section') in (2,4,6):
+        from day2.script_boards import chapter_board
+        category={2:'BUY',4:'SELL',6:'HOLD'}[ctx['section']]
+        return f'{category} SELECTIONS', chapter_board(ctx, category)
     titles = {'deadline': (f"Gameweek {ctx['gw']}", f"Deadline<br>{ctx['deadline']}"), 'agenda': ('Today', '5 Buys<br>5 Sells<br>5 Holds'),
               'section': ('FPL VORTEX', {2: 'Buys', 4: 'Sells', 6: 'Holds'}.get(ctx['section'], 'FPL VORTEX')),
               'subscribe': ('FPL VORTEX', 'Like · Share<br>Subscribe')}
@@ -376,7 +429,8 @@ def load_data(names, master, design, work):
         raise Bad('Fewer than six verified Gameweeks in the forecast.')
     done = {e['id'] for e in bootstrap['events'] if e['finished']}
     history = {pid: [h for h in fetch(f'element-summary/{pid}/')['history'] if h['round'] in done] for pid in ids}
-    assets = stage_assets([rows[i] for i in ids], bootstrap, work / 'assets')
+    assets = stage_assets([rows[i] for i in ids], bootstrap, work / 'assets',
+                          report_teams=[t['id'] for t in bootstrap['teams']])
     # Ticker: each club's own attacking FDR, taken from one of its players' forecast fixtures.
     ticker = []
     for team in sorted(bootstrap['teams'], key=lambda t: t['name']):
@@ -428,6 +482,8 @@ def plan(names, sections, data):
                     continue
                 say = polish(fill(line['say'], values), wording_index)
                 say = spoken(say, data['roster'])
+                if v is not None:
+                    say = keeper_narration(line['tag'], say, v)
                 scenes.append({'tag': line['tag'], 'say': say, 'key': key, 'v': v, 'row': row, 'p': p})
             wording_index += 1
         if scenes:
@@ -489,7 +545,7 @@ def render(display, sections, data, design, root, work, profile):
     spec = render_profile(profile)
     w, h, fps = spec['width'], spec['height'], spec['fps']
     lock = narration_contract()
-    voice = {'voice': lock['voice'], **lock['profiles']['standard']}
+    voice = script_voice_settings(lock)
     files = script_fonts()
     fonts = [base64.b64encode(f.read_bytes()).decode() for f in files]
     brand = branding(root)

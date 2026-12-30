@@ -75,8 +75,11 @@ def player_panel(player, row, assets):
         fixtures = ''
         for f in w['fixtures']:
             style = fdr_style(f['fdr'])
+            opponent_record=assets.get('crests',{}).get(f.get('opponent_club_code'))
+            opponent=(f'<img class="opponent-crest" src="{image_uri(checked_asset(opponent_record))}" alt="">'
+                      if opponent_record else '')
             fixtures += (f'<div class="fixture" style="background:{style["fill"]};color:{style["foreground"]}">'
-                         f'<b>{html.escape(f["opponent"])} {f["venue"]}</b><span>FDR {style["fdr_text"]}</span>'
+                         f'<b>{opponent}{html.escape(f["opponent"])} {f["venue"]}</b><span>FDR {style["fdr_text"]}</span>'
                          f'<strong>{f["xpts"]:.1f} xPts</strong></div>')
         if not fixtures:
             fixtures = '<div class="fixture blank"><b>BLANK</b><span>—</span><strong>0.0 xPts</strong></div>'
@@ -281,6 +284,84 @@ h1{font-size:52px}
 .forecast-stack.compact-peers .forecast-summary .evidence-metric{min-height:108px;padding:5px;gap:4px}
 .forecast-stack.compact-peers .forecast-summary .evidence-title{padding:10px 18px}
 .caption{padding:3px 18px}
+
+/* Day 2 review refinements: actual native 16:9 canvas, expanded content,
+   exactly one player identity panel, and semantic category contrast. */
+.brand-header{left:24px;right:24px;top:12px;border-radius:18px}
+main{left:24px;right:24px;gap:20px}
+.caption{left:24px;right:24px}.caption--player{right:704px}
+body[data-chapter=buy] .brand-header h1,body[data-chapter=hold] .brand-header h1,body[data-chapter=sell] .brand-header h1{
+  color:var(--chapter-text);background:#37003C;border-radius:9px;padding:4px 10px;font-size:48px
+}
+body[data-chapter=buy] .evidence-title,body[data-chapter=hold] .evidence-title,body[data-chapter=sell] .evidence-title{color:var(--chapter-text)}
+.identity{height:410px}
+.portrait{height:388px;width:calc(100% - 136px)}
+.crest{width:116px;height:116px;top:38px;right:12px;padding:8px}
+.double-week .identity{height:350px}.double-week .portrait{height:328px}
+.fixture b{display:flex;align-items:center;justify-content:center;font-size:24px;gap:3px}
+.opponent-crest{width:28px;height:28px;object-fit:contain;flex:none;background:#fff;border-radius:5px;padding:2px}
+.fixture-crest{height:52px;width:62px}
+.fdr-table .fixture-crest{height:48px;width:48px;display:inline-block;vertical-align:middle;margin-right:6px}
+.fdr-table td:first-child{text-align:left;padding:6px 4px}
+.fdr-table td:first-child img{max-width:48px}
+.forecast-bar[data-band=high],.bar-key i[data-band=high]{background:#007D5A}
+.forecast-bar[data-band=mid],.bar-key i[data-band=mid]{background:#D28B05}
+.forecast-bar[data-band=low],.bar-key i[data-band=low]{background:#B92B49}
+.forecast-bar[data-band=level],.bar-key i[data-band=level]{background:#5475DB}
+.bar-key{font:20px H;white-space:nowrap}
+.bar-key i{width:16px;height:16px;display:inline-block;border-radius:3px;vertical-align:middle;margin:0 2px 2px 6px}
+.bar-track{height:211px}
+.recent-column .bar-track{height:205px}
+.double-fixture-chart .bar-track{height:164px}
+.double-fixture-chart .fixture-crest{height:38px;width:48px}
+.recent-summary{margin-top:12px}
+.recent-summary span{font-size:26px}
+.chapter-board{width:100%;display:flex;flex-direction:column;gap:12px}
+.chapter-group{--group-colour:#00F578;--group-surface:#E5FAF3;border-radius:17px;background:white;padding:10px;border-top:5px solid var(--group-colour)}
+.chapter-group[data-category=hold]{--group-colour:#FFD83D;--group-surface:#FFF5D1}
+.chapter-group[data-category=sell]{--group-colour:#FF5252;--group-surface:#FFE7ED}
+.chapter-group-title{background:#37003C;color:var(--group-colour);border-radius:10px;text-align:center;padding:9px 12px;font:42px H;margin-bottom:10px}
+.chapter-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.chapter-group[data-count="1"] .chapter-cards{grid-template-columns:minmax(0,1fr)}
+.chapter-group[data-count="2"] .chapter-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+.chapter-group[data-count="3"] .chapter-cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+.chapter-group[data-count="4"] .chapter-cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+.chapter-player{min-width:0;background:var(--group-surface);padding:9px;border-radius:13px;border:1px solid #37003c25;animation:reveal .5s both}
+.chapter-photo{height:290px;position:relative;background:linear-gradient(140deg,#00E7A8,#00DDEB);border-radius:10px;overflow:hidden}
+.chapter-portrait{position:absolute;left:0;bottom:0;width:100%;height:100%;object-fit:contain;object-position:center bottom}
+.chapter-crest{position:absolute;top:9px;right:9px;width:85px;height:85px;object-fit:contain;background:white;padding:5px;border-radius:12px}
+.chapter-details{min-width:0;padding:8px 2px;text-align:center}
+.chapter-name{display:block;font:31px/1.08 H;overflow-wrap:normal;word-break:normal}
+.chapter-details small{font:21px H;letter-spacing:0;color:#4E3150}
+.chapter-projections{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:8px}
+.chapter-projections span{border-radius:9px;background:#FFFFFF;color:#37003C;padding:8px 2px;font:18px/1.1 H}
+.chapter-projections b{display:block;font:40px/1.1 H;color:#007D5A}
+.chapter-group[data-count="1"] .chapter-player{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:22px}
+.chapter-group[data-count="1"] .chapter-photo{height:365px}
+.chapter-note{text-align:center;color:#37003C;font:24px H;background:#FFFFFFD9;border-radius:10px;padding:8px}
+.closing-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+.closing-board .chapter-note{grid-column:1/-1}
+.closing-board .chapter-cards{display:flex;flex-direction:column;gap:5px}
+.closing-board .chapter-group{padding:8px}
+.closing-board .chapter-group-title{font-size:32px;line-height:1.05;margin-bottom:5px;padding:7px}
+.closing-board .chapter-player{display:grid!important;grid-template-columns:118px minmax(0,1fr);align-items:center;gap:8px;padding:5px;min-height:92px}
+.closing-board .chapter-photo{height:82px!important;max-width:118px}
+.closing-board .chapter-crest{width:40px;height:40px;top:3px;right:3px;padding:3px;border-radius:6px}
+.closing-board .chapter-details{padding:2px;text-align:left}
+.closing-board .chapter-name{font-size:25px;line-height:1.04}
+.closing-board .chapter-details small{font-size:18px;line-height:1;display:block;margin:3px 0 2px}
+.closing-board .chapter-projections{margin-top:3px;gap:4px}
+.closing-board .chapter-projections span{font-size:14px;line-height:1;padding:2px 4px;display:flex;align-items:center;justify-content:space-between;gap:3px}
+.closing-board .chapter-projections b{font-size:25px;display:inline;line-height:1}
+.verdict-board{width:100%;display:flex;flex-direction:column;gap:15px}
+.verdict-board .big.verdict{padding:38px 32px}
+.verdict-board .verdict-label{font-size:114px}
+.verdict-board .verdict-name{font-size:58px}
+.verdict-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+.verdict-metrics>div{border-radius:14px;background:var(--chapter-surface);padding:20px 8px;text-align:center;border:2px solid #fff}
+.verdict-metrics b{display:block;color:#007D5A;font:62px H}
+.verdict-metrics span{font:25px H;color:#37003C}
+.verdict-board .evidence-note{background:#ffffffed;border-radius:10px;padding:10px;color:#4E3150}
 '''
 
 
@@ -332,12 +413,12 @@ def check_layout(tab):
       for (const image of document.images) if (!image.complete || !image.naturalWidth) failures.push('image');
       const main = document.querySelector('main').getBoundingClientRect();
       const analysis = document.querySelector('.analysis').getBoundingClientRect();
-      for (const element of document.querySelectorAll('.analysis, .analysis > *, .player-panel, .five-weeks, .fixture, .chart-fixture, .evidence-metric, .recent-summary>div, .evidence-board, .forecast-stack, .peer-board, .peer-table, .peer-table td, .peer-table th, .caption, h1, h2')) {
+      for (const element of document.querySelectorAll('.analysis, .analysis > *, .player-panel, .five-weeks, .fixture, .chart-fixture, .evidence-metric, .recent-summary>div, .evidence-board, .forecast-stack, .peer-board, .peer-table, .peer-table td, .peer-table th, .chapter-board, .chapter-group, .chapter-player, .chapter-name, .chapter-photo, .chapter-details, .chapter-projections span, .verdict-board, .verdict-metrics>div, .caption, h1, h2')) {
         const r = element.getBoundingClientRect();
         if (r.x < 0 || r.right > 1921 || r.y < 0 || r.bottom > 975 ||
             element.scrollWidth > element.clientWidth + 2) failures.push(element.className || element.tagName);
         if ((element.matches('.analysis') && (r.y < main.y - 1 || r.bottom > main.bottom + 1)) ||
-            (element.matches('.analysis,.player-panel,.caption,.evidence-board,.peer-board') && element.scrollHeight > element.clientHeight + 2)) failures.push('content-height');
+            (element.matches('.analysis,.player-panel,.caption,.evidence-board,.peer-board,.chapter-board,.chapter-group,.chapter-player,.chapter-details') && element.scrollHeight > element.clientHeight + 2)) failures.push('content-height');
         if (element.matches('.analysis > *, .forecast-stack > *') &&
             (r.y < analysis.y - 1 || r.bottom > analysis.bottom + 1)) failures.push('analysis-boundary');
       }
@@ -361,10 +442,14 @@ def brand_card(image, root, title, gw, font):
         canvas.paste(im,(x((box[0]+box[2])/2)-im.width//2,y((box[1]+box[3])/2)-im.height//2),im)
     asset('1.png',(64,24,364,116)); asset('2.png',(1616,24,1856,116))
     label = f'{title} · GW{gw}'
+    category=title.split()[0].upper() if title.split() else ''
+    category_colour={'BUY':'#00F578','HOLD':'#FFD83D','SELL':'#FF5252'}.get(category)
+    if category_colour:
+        draw.rounded_rectangle((x(390),y(27),x(1570),y(116)),radius=y(10),fill=INK)
     size=52
     while draw.textlength(label, font=ImageFont.truetype(str(font), y(size))) > x(1150):
         size-=1
-    draw.text((x(990),y(72)),label,font=ImageFont.truetype(str(font),y(size)),fill=INK,anchor='mm')
+    draw.text((x(990),y(72)),label,font=ImageFont.truetype(str(font),y(size)),fill=category_colour or INK,anchor='mm')
     content=image.crop((x(40),y(86),x(1880),y(985)))
     # Keep the hero fully inside the native 16:9 canvas, clear of reminders at y=932.
     top, bottom = y(134), y(926)

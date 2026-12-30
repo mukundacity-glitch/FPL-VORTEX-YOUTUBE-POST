@@ -66,7 +66,9 @@ class TimingTests(unittest.TestCase):
 
     def test_reserved_boxes_clear_player_panels_and_each_other(self):
         self.assertGreater(CTA_BOX[1],926)
-        self.assertGreater(SOCIAL_BOX[1],CTA_BOX[3])
+        self.assertGreater(SOCIAL_BOX[1],926)
+        self.assertLess(SOCIAL_BOX[2],CTA_BOX[0])
+        self.assertGreaterEqual(CTA_BOX[3]-CTA_BOX[1],130)
         for box in (CTA_BOX,SOCIAL_BOX):
             self.assertLessEqual(box[2],1920);self.assertLessEqual(box[3],1080)
 
@@ -81,10 +83,16 @@ class MotionTests(unittest.TestCase):
             pixels=im.load();xs=[x for x in range(im.width) if any(pixels[x,y]==(244,25,209) for y in range(im.height))]
             positions.append(sum(xs)/len(xs))
         self.assertTrue(all(a>=b for a,b in zip(positions,positions[1:])))
-        for kind,seconds,size in (('subscribe',5.,(430,42)),('engagement',5.,(430,42)),('social',6.,(1100,96))):
+        for kind,seconds,size in (('subscribe',5.,(934,140)),('engagement',5.,(934,140)),('social',6.,(894,98))):
             for t in (0.,seconds):
                 self.assertIsNone(popup_frame(kind,ROOT,FONT,size,t).getchannel('A').getbbox())
             self.assertIsNotNone(popup_frame(kind,ROOT,FONT,size,2.5).getchannel('A').getbbox())
+        # Both requested icon colours exist on a clearly visible white strip.
+        icon=popup_frame('engagement',ROOT,FONT,(900,134),2.5).convert('RGB')
+        colours=icon.getcolors(maxcolors=900*134)
+        self.assertTrue(any(n>300 and c==(255,255,255) for n,c in colours))
+        self.assertTrue(any(n>300 and c==(8,122,241) for n,c in colours))
+        self.assertTrue(any(n>300 and c==(216,161,17) for n,c in colours))
         # Full-page text is drawn beneath the logo rather than in the footer lane.
         self.assertIsNotNone(ImageChops.difference(thank_you_frame(logo,FONT,(640,360),1.).convert('RGB'),
                                                 thank_you_frame(logo,FONT,(640,360),0.).convert('RGB')).getbbox())

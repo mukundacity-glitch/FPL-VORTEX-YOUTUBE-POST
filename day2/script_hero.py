@@ -19,6 +19,7 @@ BLUE = '#4688A2'
 
 
 from video_studio.master_player_card import reveal_progress
+from day2.script_theme import relative_band, BAR_COLOURS
 
 
 def draw_script_card(row, *, profile, portrait, crest, logo, opponent_crests,
@@ -129,7 +130,7 @@ def draw_script_card(row, *, profile, portrait, crest, logo, opponent_crests,
         if p>0:
             tip=zero-bar_height*v*p/span
             if v:
-                rect((x+12,min(zero,tip),x+step-12,max(zero,tip)),green if v>=6 else blue,14)
+                rect((x+12,min(zero,tip),x+step-12,max(zero,tip)),BAR_COLOURS[relative_band(v,values)],14)
             text(cx, min(zero,tip)-52 if v>=0 else max(zero,tip)+9,value_text(v*p),54,ink,True,anchor='mt')
         text(cx,1340,f"GW{w['gw']}",50,muted,anchor='mt')
         if heat[i] <= 0:
