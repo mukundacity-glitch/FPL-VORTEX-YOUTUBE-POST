@@ -52,6 +52,9 @@ def get_bytes(url):
             "Sec-Fetch-Site": "same-origin", "Cache-Control": "no-cache",
             "Pragma": "no-cache",
         })
+    token = os.environ.get("FPL_DATA_READ_TOKEN")
+    if token and url.startswith("https://raw.githubusercontent.com/mukundacity-glitch/MY-FPL-DATA/"):
+        headers["Authorization"] = "token " + token
     opener = build_opener(NoRedirect())
     for attempt in range(3):
         try:
@@ -82,7 +85,12 @@ LIVE_PLAYER_FIELDS = ("status", "news", "news_added", "chance_of_playing_this_ro
 HUB_ORIGIN = "https://github.com/mukundacity-glitch/MY-FPL-DATA"
 
 def hub_revision():
-    result = subprocess.check_output(["git", "ls-remote", HUB_ORIGIN, "refs/heads/main"],
+    token = os.environ.get("FPL_DATA_READ_TOKEN")
+    auth = []
+    if token:
+        basic = base64.b64encode(("x-access-token:" + token).encode()).decode()
+        auth = ["-c", "http.extraHeader=Authorization: Basic " + basic]
+    result = subprocess.check_output(["git", *auth, "ls-remote", HUB_ORIGIN, "refs/heads/main"],
                                      text=True, timeout=30).strip().split()
     if len(result)!=2 or result[1]!="refs/heads/main" or not re.fullmatch(r"[0-9a-f]{40}",result[0]):
         raise ValueError("Canonical MY-FPL-DATA main revision unavailable")

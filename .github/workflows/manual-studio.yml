@@ -23,6 +23,9 @@ permissions:
 concurrency:
   group: vortex-manual-studio-input-${{ github.event_name == 'pull_request' && github.ref || 'manual' }}
   cancel-in-progress: false
+env:
+  FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN || github.token }}
+
 jobs:
   prepare:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/vortex-manual-studio'
@@ -104,6 +107,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: mukundacity-glitch/MY-FPL-DATA
+          token: ${{ secrets.FPL_DATA_READ_TOKEN || github.token }}
           ref: main
           path: .studio-master-data
           sparse-checkout: |
@@ -115,6 +119,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: mukundacity-glitch/MY-FPL-DATA
+          token: ${{ secrets.FPL_DATA_READ_TOKEN || github.token }}
           ref: master-engine/phase-1-scaffold
           path: .studio-master-observations
           sparse-checkout: |

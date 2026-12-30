@@ -32,6 +32,9 @@ on:
 permissions:
   contents: read
 
+env:
+  FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN || github.token }}
+
 jobs:
   day2:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'automatic'
@@ -107,6 +110,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: mukundacity-glitch/MY-FPL-DATA
+          token: ${{ secrets.FPL_DATA_READ_TOKEN || github.token }}
           ref: main
           path: .day2-master-data
           sparse-checkout: |
@@ -436,6 +440,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: mukundacity-glitch/MY-FPL-DATA
+          token: ${{ secrets.FPL_DATA_READ_TOKEN || github.token }}
           ref: main
           path: .day2-master-data
           sparse-checkout: |
@@ -508,6 +513,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: mukundacity-glitch/MY-FPL-DATA
+          token: ${{ secrets.FPL_DATA_READ_TOKEN || github.token }}
           ref: main
           path: .studio-master-data
           sparse-checkout: |

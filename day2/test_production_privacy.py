@@ -72,7 +72,7 @@ class Day2PrivacyTests(unittest.TestCase):
             self.assertNotIn(prohibited, source)
         self.assertIn("DAY2_QUALITY:", source)
         self.assertIn("DAY2_PROFILE_KEY", source)
-        self.assertNotIn("FPL_DATA_READ_TOKEN", source)
+        self.assertIn("FPL_DATA_READ_TOKEN", source)  # read-only token for MY-FPL-DATA
         self.assertNotIn("gh run download", source)
         self.assertIn("python -m day2.master", source)
         self.assertIn("python -m day2.model.fdr.live", source)

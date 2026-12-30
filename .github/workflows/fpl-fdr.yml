@@ -23,6 +23,9 @@ concurrency:
   group: fpl-fdr-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
   cancel-in-progress: false
 
+env:
+  FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN || github.token }}
+
 jobs:
   tests:
     runs-on: ubuntu-24.04

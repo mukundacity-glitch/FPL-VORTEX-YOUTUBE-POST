@@ -3119,6 +3119,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN || github.token }}
   PYTHONUNBUFFERED: "1"
   MPLBACKEND: Agg
   WC_FH_TASK: ${{ inputs.task || 'Render and upload' }}
