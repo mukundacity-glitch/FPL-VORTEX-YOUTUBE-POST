@@ -259,6 +259,28 @@ h1{font-size:52px}
 .fdr-table td{font-size:31px}
 .fdr-table th{font-size:32px}
 .fdr-guide{font-size:29px}
+
+/* The real forecast scene includes up to five comparison players. Keep the
+   three headline metrics prominent in a compact row, leaving room for names. */
+.forecast-stack{gap:12px;flex:none}
+.forecast-stack .forecast-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:14px}
+.forecast-stack .forecast-summary .evidence-title{grid-column:1/-1;margin:-14px -14px 2px;padding:14px 18px}
+.forecast-stack .forecast-summary .evidence-metric{min-width:0;min-height:128px;flex-direction:column;align-items:center;justify-content:center;gap:6px;margin:0;padding:8px;text-align:center;background:#E7F9F3}
+.forecast-stack .forecast-summary .evidence-metric span{font-size:32px;line-height:1.1;overflow-wrap:anywhere}
+.forecast-stack .forecast-summary .evidence-metric b{font-size:56px;line-height:1.05}
+.forecast-stack .forecast-summary .evidence-note{grid-column:1/-1;padding:3px 0 0}
+.forecast-stack .peer-board{padding:14px}
+.forecast-stack .peer-board .evidence-title{margin:-14px -14px 4px;padding:12px 16px;font-size:32px}
+.forecast-stack .peer-table{table-layout:fixed}
+.forecast-stack .peer-table td{line-height:1.12;padding:5px 8px}
+.forecast-stack .peer-table td:first-child{overflow-wrap:anywhere}
+.forecast-stack.compact-peers .peer-table td{font-size:27px;padding:3px 7px}
+.forecast-stack.compact-peers .peer-table th:first-child{width:53%}
+.forecast-stack.compact-peers .peer-table th:not(:first-child){font-size:24px}
+.forecast-stack.compact-peers .peer-board .evidence-title{padding:10px 14px}
+.forecast-stack.compact-peers .forecast-summary .evidence-metric{min-height:108px;padding:5px;gap:4px}
+.forecast-stack.compact-peers .forecast-summary .evidence-title{padding:10px 18px}
+.caption{padding:3px 18px}
 '''
 
 
@@ -276,23 +298,48 @@ def page(title, content, caption, fonts, brand, gw, panel='', *, chapter='intro'
 
 
 def check_layout(tab):
-    """Fit names, then reject clipped analysis or failed images before encoding."""
+    """Fit long labels and verify settled geometry before any frame is encoded."""
     tab.evaluate('''() => {
+      // Measure the complete layout, not transient transforms during entry motion.
+      for (const animation of document.getAnimations()) {
+        animation.pause();
+        animation.currentTime = 2000;
+      }
       for (const element of document.querySelectorAll('h1,h2')) {
         let size = parseFloat(getComputedStyle(element).fontSize);
         while (element.scrollWidth > element.clientWidth && size > 26) element.style.fontSize = `${--size}px`;
       }
+      // Longer official player names may wrap. Compact whitespace before ever
+      // considering a smaller label, and preserve every row and statistic.
+      const stack = document.querySelector('.forecast-stack');
+      const analysis = document.querySelector('.analysis');
+      if (stack && stack.getBoundingClientRect().height > analysis.clientHeight) {
+        stack.classList.add('compact-peers');
+        for (const cell of stack.querySelectorAll('.peer-table td:first-child')) {
+          cell.style.whiteSpace = 'nowrap';
+          let size = parseFloat(getComputedStyle(cell).fontSize);
+          while (cell.scrollWidth > cell.clientWidth + 1 && size > 24) cell.style.fontSize = `${--size}px`;
+          if (cell.scrollWidth > cell.clientWidth + 1) cell.style.whiteSpace = 'normal';
+        }
+      }
+      // Keep all caption words in the reserved lane; never hide overflow.
+      const caption = document.querySelector('.caption');
+      let size = parseFloat(getComputedStyle(caption).fontSize);
+      while (caption.scrollHeight > caption.clientHeight + 2 && size > 24) caption.style.fontSize = `${--size}px`;
     }''')
     failures = tab.evaluate('''() => {
       const failures = [];
       for (const image of document.images) if (!image.complete || !image.naturalWidth) failures.push('image');
       const main = document.querySelector('main').getBoundingClientRect();
-      for (const element of document.querySelectorAll('.analysis, .player-panel, .five-weeks, .fixture, .chart-fixture, .evidence-metric, .recent-summary>div, .evidence-board, .forecast-stack, h1, h2')) {
+      const analysis = document.querySelector('.analysis').getBoundingClientRect();
+      for (const element of document.querySelectorAll('.analysis, .analysis > *, .player-panel, .five-weeks, .fixture, .chart-fixture, .evidence-metric, .recent-summary>div, .evidence-board, .forecast-stack, .peer-board, .peer-table, .peer-table td, .peer-table th, .caption, h1, h2')) {
         const r = element.getBoundingClientRect();
         if (r.x < 0 || r.right > 1921 || r.y < 0 || r.bottom > 975 ||
             element.scrollWidth > element.clientWidth + 2) failures.push(element.className || element.tagName);
         if ((element.matches('.analysis') && (r.y < main.y - 1 || r.bottom > main.bottom + 1)) ||
-            (element.matches('.analysis,.player-panel') && element.scrollHeight > element.clientHeight + 2)) failures.push('content-height');
+            (element.matches('.analysis,.player-panel,.caption,.evidence-board,.peer-board') && element.scrollHeight > element.clientHeight + 2)) failures.push('content-height');
+        if (element.matches('.analysis > *, .forecast-stack > *') &&
+            (r.y < analysis.y - 1 || r.bottom > analysis.bottom + 1)) failures.push('analysis-boundary');
       }
       return failures;
     }''')
