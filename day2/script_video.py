@@ -438,6 +438,42 @@ def plan(names, sections, data):
     return display, out
 
 
+def prepare_html_scene(tab, scene, section, data, display, panels, fonts, brand):
+    """Use the identical settled-layout gate for preflight and actual rendering."""
+    ctx = {**data, 'names': display, 'section': section['number']}
+    title, content = slide(scene['tag'], scene['say'], ctx, scene['key'], scene['v'], scene['row'])
+    panel = panels[scene['p']['id']] if scene['p'] else ''
+    limit = 140 if panel else 180
+    say = scene['say']
+    caption = say if len(say) <= limit else say[:limit-3].rsplit(' ', 1)[0] + '…'
+    tab.set_content(page(title, content, caption, fonts, brand, data['gw'], panel,
+                         chapter=CHAPTERS[section['number']]))
+    tab.evaluate('document.fonts.ready')
+    tab.evaluate('Promise.all(Array.from(document.images, i => i.decode()))')
+    check_layout(tab)
+    return content
+
+
+def preflight_html_scenes(tab, sections, data, display, panels, fonts, brand):
+    """Check every real selected scene before spending hours on media encoding."""
+    count = 0
+    index = 0
+    for section in sections:
+        for scene in section['scenes']:
+            index += 1
+            if scene['tag'] == 'card':
+                continue  # PIL hero frames use their existing separate render checks.
+            try:
+                prepare_html_scene(tab, scene, section, data, display, panels, fonts, brand)
+            except Exception as exc:
+                # Log position and tag, never narration or script contents.
+                detail = str(exc) if isinstance(exc, ValueError) and str(exc).startswith('Day 2 slide layout failed:') else type(exc).__name__
+                raise Bad(f"Scene {index} [{scene['tag']}] preflight failed: {detail}") from None
+            count += 1
+    print(f'{count} HTML scenes passed layout preflight before video encoding', flush=True)
+    return count
+
+
 def render(display, sections, data, design, root, work, profile):
     from playwright.sync_api import sync_playwright
     from video_studio.episode_video import speech
@@ -456,10 +492,6 @@ def render(display, sections, data, design, root, work, profile):
     voice = {'voice': lock['voice'], **lock['profiles']['standard']}
     files = script_fonts()
     fonts = [base64.b64encode(f.read_bytes()).decode() for f in files]
-    welcome_audio = work / 'welcome.mp3'
-    asyncio.run(speech(WELCOME, voice, welcome_audio))
-    opening_ident = logo_ident(root, work, 'welcome', w, h, fps, narration=welcome_audio)
-    transition_ident = logo_ident(root, work, 'bridge', w, h, fps)
     brand = branding(root)
     panels = {p['id']: player_panel(p, data['rows'][p['id']], data['assets'])
               for group in data['picked'].values() for p in group}
@@ -488,6 +520,11 @@ def render(display, sections, data, design, root, work, profile):
             else:
                 raise Bad('Fixture commentary exceeds 40 seconds; no video uploaded.')
             print(f'Five targets / three avoids narration: {fdr_seconds:.2f}s (maximum 40s)', flush=True)
+        preflight_html_scenes(tab, sections, data, display, panels, fonts, brand)
+        welcome_audio = work / 'welcome.mp3'
+        voices.submit(asyncio.run, speech(WELCOME, voice, welcome_audio)).result()
+        opening_ident = logo_ident(root, work, 'welcome', w, h, fps, narration=welcome_audio)
+        transition_ident = logo_ident(root, work, 'bridge', w, h, fps)
         for section in sections:
             parts = []
             for scene in section['scenes']:
@@ -515,16 +552,7 @@ def render(display, sections, data, design, root, work, profile):
                         frames.append(Path(f'{stem}-{i:04d}.png'))
                         brand_card(image, root, f"{scene['key']} / PLAYER ANALYSIS", data['gw'], files[0]).save(frames[-1])
                 else:
-                    ctx = {**data, 'names': display, 'section': section['number']}
-                    title, content = slide(scene['tag'], scene['say'], ctx, scene['key'], scene['v'], scene['row'])
-                    panel = panels[scene['p']['id']] if scene['p'] else ''
-                    # Full narration drives audio; a concise excerpt keeps the lower third readable.
-                    limit = 140 if panel else 180
-                    caption = scene['say'] if len(scene['say']) <= limit else scene['say'][:limit-3].rsplit(' ', 1)[0] + '…'
-                    tab.set_content(page(title, content, caption, fonts, brand, data['gw'], panel, chapter=CHAPTERS[section['number']]))
-                    tab.evaluate('document.fonts.ready')
-                    tab.evaluate('Promise.all(Array.from(document.images, i => i.decode()))')
-                    check_layout(tab)
+                    content = prepare_html_scene(tab, scene, section, data, display, panels, fonts, brand)
                     from day2.script_boards import narration_focus, frame_clock, apply_focus
                     events = narration_focus(content, word_cues)
                     frame_times = frame_clock(seconds, fps, events)

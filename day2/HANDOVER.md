@@ -1,5 +1,26 @@
 # FPL VORTEX Day 2 handover
 
+## Pasted-script layout failure repair (30 Dec 2026)
+- Production run 52769666373 passed private script saving and failed after scene
+  10/114 at the Chromium content-height check. A production-shaped test of five
+  comparison players reproduced a 773px forecast stack in the 690px analysis
+  lane. The old browser fixture omitted the selected comparison cohort.
+- Keep the approved colours, fonts, logos, 4K output, narration and source data.
+  The forecast summary now uses three compact headline metric tiles above a
+  full peer table, with bounded spacing/name fitting for longer official names.
+  Neither rows nor data are removed; the strict layout gate remains active.
+- Preflight all HTML scenes from the selected script and current inputs before
+  media encoding, including settled animation geometry, with scene index/tag
+  diagnostics only. The original hero frame checks and private upload contract
+  remain unchanged. No workflow or other day is modified.
+- Local targeted current-generation tests: 27 dependency-free startup/parser
+  tests and 33 presentation, animation, board and typography tests passed.
+  Browser regressions now include five-player peers, long names, real chart
+  structure, ordinary/double/blank fixtures, and no-history fallback; production
+  CI and a fresh final upload must be verified separately.
+- The private saved script succeeded; new runs may use blank paste to reuse it.
+  Do not retry an old commit. No public upload or duplicate dispatch.
+
 ## Current pasted-script route (27 Dec 2026; PR #278)
 - The owner explicitly authorised merge, branch cleanup, a final-mode rerun and a
   Private YouTube upload for this task. Older task-specific "manual only" notes
