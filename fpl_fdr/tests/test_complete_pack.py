@@ -159,7 +159,7 @@ class CompletePack(unittest.TestCase):
         files, _ = build(self.fdr, self.reports, self.output)
         with sync_playwright() as p:
             browser = p.chromium.launch()
-            page = browser.new_page(viewport={'width': 390, 'height': 844})
+            page = browser.new_page(viewport={'width': 1920, 'height': 1080})
             errors = []
             page.on('pageerror', lambda e: errors.append(str(e)))
             page.goto(files[NAME+'.html'].as_uri())
@@ -176,6 +176,14 @@ class CompletePack(unittest.TestCase):
             page.locator('#close-share').click()
             tabs.nth(18).focus(); page.keyboard.press('Home')
             self.assertEqual(tabs.nth(0).get_attribute('aria-selected'), 'true')
+            page.set_viewport_size({'width':390,'height':844})
+            picker=page.locator('#board-picker')
+            self.assertTrue(picker.is_visible())
+            self.assertEqual(picker.locator('option').count(),19)
+            for option in picker.locator('option').all():
+                picker.select_option(option.get_attribute('value'))
+                self.assertEqual(page.locator('[role="tabpanel"]:visible').count(),1)
+            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),390)
             self.assertEqual(errors, [])
             browser.close()
 

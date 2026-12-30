@@ -99,7 +99,7 @@ def caption(data,config):
 def page(data,assets,capture=False):
     e=lambda v:escape(str(v),quote=True)
     rows=[]
-    weeks=range(data["first"],data["last"]+1)
+    weeks=range(data["first"] if capture else max(data["first"],data["start"]),data["last"]+1)
     for record in data["grid"]:
         t=record["team"];cells=[]
         badge=assets.get("badges",{}).get(str(t["id"]))
@@ -118,7 +118,9 @@ def page(data,assets,capture=False):
     ranked=[]
     for i,r in enumerate(data["targets"],1):
         bg,fg=color(r["average"])
-        ranked.append(f'<tr data-swing-target="{r["team_id"]}"><td>{i:02}</td><th>{e(r["team"])}</th><td>GW{r["start"]}–{r["end"]}</td><td><b>{r["length"]} GWs</b> / {r["fixtures"]} FX</td><td style="background:{bg};color:{fg}">{r["average"]:.2f}</td><td class="swing-opps">{e(r["opponents"])}</td></tr>')
+        badge=assets.get("badges",{}).get(str(r["team_id"])) if not capture else None
+        mark=f'<img src="{e(badge)}" alt=""> ' if badge else ""
+        ranked.append(f'<tr data-swing-target="{r["team_id"]}"><td>{i:02}</td><th>{mark}{e(r["team"])}</th><td>GW{r["start"]}–{r["end"]}</td><td><b>{r["length"]} GWs</b> / {r["fixtures"]} FX</td><td style="background:{bg};color:{fg}">{r["average"]:.2f}</td><td class="swing-opps">{e(r["opponents"])}</td></tr>')
     if not ranked:ranked=['<tr><td colspan="6">No qualifying teams in the selected window.</td></tr>']
     css=__import__("pathlib").Path(__file__).with_name("swing.css").read_text()
     return f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body class="{"swing-capture" if capture else ""}"><main class="swing-board{" swing-print" if capture else ""}"><header><div>FPL VORTEX · GW{data["first"]}–{data["last"]}</div><h1>{e(data["headline"])}</h1><p>{data["qualifying_teams"]} qualifying clubs · {len(data["all_runs"])} runs · Active from GW{data["start"]} · {data["minimum"]}+ consecutive GWs · FDR ≤{data["cutoff"]:g}</p></header><div class="swing-scroll"><table class="swing-targets"><thead><tr><th>RANK</th><th>TEAM</th><th>WINDOW</th><th>STREAK</th><th>AVG FDR</th><th>OPPONENTS</th></tr></thead><tbody>{"".join(ranked)}</tbody></table><table class="swing-grid"><thead><tr><th>CLUB</th>{"".join(f"<th>GW{w}</th>" for w in weeks)}</tr></thead><tbody>{"".join(rows)}</tbody></table></div><footer><div><span style="background:{GREEN[0]};color:{GREEN[1]}">≤2.0</span> <span style="background:{GREY[0]};color:{GREY[1]}">2.01–3.0</span> <span style="background:{RED[0]};color:{RED[1]}">&gt;3.0</span> · Gold outline = qualifying run · ≤3.5 planning cutoff includes some red fixtures · DGW: all fixtures must qualify · BGW breaks run</div><div>{e(FOOTER)} · Forecast as of {e(data["as_of"])}</div></footer></main></body></html>'
