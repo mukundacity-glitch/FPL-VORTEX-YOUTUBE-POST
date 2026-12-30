@@ -120,7 +120,10 @@ jobs:
           token: ${{ secrets.FPL_DATA_READ_TOKEN }}
           path: _forecast_consumer
           persist-credentials: false
-          sparse-checkout: consumer
+          sparse-checkout: |
+            consumer
+            exports/metrics_current
+          fetch-depth: 50
       - name: Download and validate current forecast edition
         env:
           FPL_DATA_READ_TOKEN: ${{ secrets.FPL_DATA_READ_TOKEN }}

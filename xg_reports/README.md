@@ -27,3 +27,27 @@ Opta: optional OPTA_FORECAST_URL must point to an authorised HTTPS JSON feed con
 Opponent exploit history is validated separately from the live FPL period. If the shot/appearance provider has not processed the newest completed/provisional round, the runner retries with exactly one earlier round, using the original strict archive validator. The matrix heading and metadata identify its actual verified history cutoff; the current next-gameweek fixture target is retained. The metadata records requested and verified rounds, deferred fixture IDs and the reason. Older incomplete, corrupt or insufficiently linked histories still fail closed; no thresholds, ranking formulae or other reports are changed. The next run automatically tries the latest round again.
 
 Canonical download compatibility: the upstream workflow also exports optional `scenarios.json` and `validated_snapshot.json` sidecars, which these reports do not consume. `python -m xg_reports.current_edition` removes only those exact unused entries before calling the canonical extractor. All original archive-wide duplicate, size and symlink checks apply first, including to sidecars. Unknown paths still reach the unchanged extractor and are rejected. Forecast/receipt bytes, metric manifest coverage/checksums, run provenance and freshness validation are unchanged. No forecast fallback or forced freshness is introduced.
+
+## Current verified metrics-only edition (30 Dec 2026)
+
+Production run 52791752098 downloaded the prior GW18 full decision artifact;
+the official next deadline was GW19. The GW19 metrics-only publication was
+already available, even though the separate generic decision job had failed.
+The editorial boards need canonical team/player metric tables, not wildcard,
+lineup or transfer decision products. The existing read-only checkout now also
+includes `exports/metrics_current` and sufficient Git history to authenticate
+its publication. The report adapter first verifies the exact compressed
+edition using the established master Git provenance, receipt checksum, schema,
+scope, official roster and fixtures, twelve-hour freshness and upcoming
+deadline gates; it stages unchanged JSON and receipt bytes and calls the exact
+downstream loader. A full artifact can still be used only if independently
+verified for the current official deadline. No stale retained edition can
+reach the renderer. Never copy or regenerate forecasts locally.
+
+Live read-only verification: official GW19 deadline 2027-01-01 18:30 UTC;
+metrics publication 14dfd1c2739ab45bccd82c1bfac00640f9f5dc09, run 52696103923,
+digest 94aa918ada6f47d3db2260521bdb884c080dccac142b54740c89efa096e73f73.
+Validated all 13,840 player-fixture and 13,840 player-gameweek rows, 692
+player horizons, 200 team fixtures; the actual report selector returned all
+20 upcoming club sides and 166 eligible player candidates. No change to
+MY-FPL-DATA, calculations, graphics, schedules, publishers or Drive identity.
