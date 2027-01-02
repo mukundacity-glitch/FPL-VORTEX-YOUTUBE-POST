@@ -1,7 +1,7 @@
 ## FDR deadline rollover and shared forecast repair (2 Jan 2027, prepared for review)
 - Owner requested a dynamic rollover fix with no hardcoded gameweek. Run
-  53189584641 used GW19 after its deadline; required GW20 was published nine
-  minutes after the failure. No match-completion condition is needed for the
+  53189584641 used GW19 after its deadline; required GW20 was published at
+  19:58:54 UTC, eleven minutes after the failure. No match-completion condition is needed for the
   forecast target: select the earliest future official deadline.
 - New run 53235622969 accepted GW20 but later failed Next6 xPts and Chip Strategy
   because both invoked the original notebook's older embedded forecast engine,
