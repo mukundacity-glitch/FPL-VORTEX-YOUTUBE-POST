@@ -1,3 +1,35 @@
+## FDR deadline rollover and shared forecast repair (2 Jan 2027, prepared for review)
+- Owner requested a dynamic rollover fix with no hardcoded gameweek. Run
+  53189584641 used GW19 after its deadline; required GW20 was published nine
+  minutes after the failure. No match-completion condition is needed for the
+  forecast target: select the earliest future official deadline.
+- New run 53235622969 accepted GW20 but later failed Next6 xPts and Chip Strategy
+  because both invoked the original notebook's older embedded forecast engine,
+  which rejects provider penalty outcome `save`. The source notebook is preserved.
+- Branch codex/fdr-deadline-handoff adds a bounded thirty-minute publication
+  wait, trusted read-only checkout refresh and live official context per attempt.
+  Typed temporal failures retry; invalid input remains rejected. Existing
+  schedules, secrets, permissions, publishers and Drive identities are unchanged.
+- Production `generate --edition` binds those two report builders to the same
+  canonical, verified forecast already used by the three analysis boards. Full
+  canonical coverage/reconciliation gates remain. Report/chip math and layouts
+  are retained; provenance labels now identify Vortex FPL Data accurately.
+- Current local evidence: 33 XG tests including all three board renders pass;
+  all 164 FDR tests pass, including all three Chromium browser checks. Boundary
+  tests cover before/at/after deadline, unfinished current round and zero
+  finished matches. Live source publication 3fe60a3 verified GW20, 435 ranked
+  next-six players and 695 chip-pool players, with identical canonical digest
+  bcad5d6e570527ca294ecbc19f0c3eb9c31ce2bd887238b4880569a76cffbd1f.
+  Trusted checkout refresh and both actual 2160x3840 Next6/Chip renders pass;
+  PNGs, captions and matching metadata digests were verified. A standalone
+  harness initially expected run_all's status.json; standalone entry points do
+  not emit it, so their actual image/caption/metadata contracts were checked
+  directly. No dummy status was created. actionlint and compile/diff checks pass.
+- Scoped manual correctness/security/compatibility review found no blocker.
+  Cursor Team Kit, Thermos, Agent Compatibility and BugHunter were unavailable;
+  no plugin-based review is claimed. PR/remote CI are pending at preparation.
+  No production run, Drive delivery or upstream workflow was triggered.
+
 ## WC/FH shared-check failure repair (29 Dec 2026, merged)
 - Latest manual run 52301498433 stopped in Cell 6 before forecasts, rendering or
   uploads: AttributeError at smoke.py:72, contracts.py:43 and visuals.py:348.

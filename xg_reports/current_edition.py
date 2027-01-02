@@ -1,5 +1,6 @@
 """Use the canonical consumer with compatibility for documented unused sidecars."""
 import argparse
+import base64
 import gzip
 import tempfile
 from datetime import datetime, timezone
@@ -7,7 +8,10 @@ import importlib.util
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -66,27 +70,79 @@ def stage_metrics(directory, output, boot, fixtures, now):
     """
     from vortex.day1_master_xpts import (MAX_FORECAST_BYTES, canonical_view,
                                         verify_master_checkout)
-    from xg_reports.analysis import load_edition, stamp
+    from xg_reports.analysis import load_edition
 
     receipt_raw = (directory / "receipt.json").read_bytes()
     receipt = json.loads(receipt_raw)
     publication = verify_master_checkout(directory, receipt)
     with gzip.open(directory / "current-predictions.json.gz", "rb") as source:
         raw = source.read(MAX_FORECAST_BYTES + 1)
-    event = min((e for e in boot["events"] if not e.get("finished")
-                 and stamp(e["deadline_time"]) > now),
-                key=lambda e: stamp(e["deadline_time"]), default=None)
-    if event is None:
-        raise ValueError("No official upcoming gameweek")
-    canonical_view(raw, receipt, boot, fixtures, event["id"], now=now)
+    if len(raw) > MAX_FORECAST_BYTES:
+        raise ValueError("Canonical master forecast exceeds size limit")
     output.mkdir()
-    (output / "current-predictions.json").write_bytes(raw)
-    (output / "receipt.json").write_bytes(receipt_raw)
-    # Execute the exact downstream gate before expensive rendering.
-    _, verified = load_edition(output, boot, fixtures, now)
+    try:
+        (output / "current-predictions.json").write_bytes(raw)
+        (output / "receipt.json").write_bytes(receipt_raw)
+        # Classify publication delays using the exact downstream deadline gate.
+        # Both validators must pass before the staging directory can be promoted.
+        _, verified = load_edition(output, boot, fixtures, now)
+        canonical_view(raw, receipt, boot, fixtures, verified["start_gameweek"], now=now)
+    except Exception:
+        shutil.rmtree(output)
+        raise
     print("Verified current metrics-only export: GW", verified["start_gameweek"],
           "publication", publication, flush=True)
     return verified
+
+
+def refresh_consumer(consumer, token):
+    """Refresh the dedicated trusted checkout with the existing read token."""
+    from vortex.day1_master_xpts import MASTER_ORIGIN
+    root = Path(consumer).resolve().parent
+
+    def git(*args, env=None):
+        try:
+            return subprocess.check_output(["git", "-C", str(root), *args], env=env,
+                                           text=True, stderr=subprocess.DEVNULL, timeout=90).strip()
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            raise ValueError("Cannot refresh the FPL Data checkout: " + args[0]) from None
+
+    if (Path(git("rev-parse", "--show-toplevel")).resolve() != root
+            or git("remote", "get-url", "origin").removesuffix(".git") != MASTER_ORIGIN):
+        raise ValueError("Expected a dedicated trusted FPL Data checkout")
+    if git("status", "--porcelain"):
+        raise ValueError("Refusing to refresh a modified FPL Data checkout")
+    # The credential is scoped to the trusted repository, passed through the
+    # process environment only, and never persisted in Git configuration.
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_CONFIG_COUNT="1",
+               GIT_CONFIG_KEY_0=f"http.{MASTER_ORIGIN}.extraheader",
+               GIT_CONFIG_VALUE_0="AUTHORIZATION: basic " +
+               base64.b64encode(("x-access-token:" + token).encode()).decode())
+    git("fetch", "--no-tags", "--depth=50", "origin",
+        "+refs/heads/main:refs/remotes/origin/main", env=env)
+    git("checkout", "--detach", "refs/remotes/origin/main", env=env)
+
+
+def wait_for_current(consumer, output, token, *, wait_seconds=1800, poll_seconds=60):
+    """Wait only for a late/stale publication; never accept a retained edition."""
+    from xg_reports.analysis import EditionPending
+    if wait_seconds < 0 or poll_seconds <= 0:
+        raise ValueError("Wait must be nonnegative and poll interval positive")
+    until = time.monotonic() + wait_seconds
+    while True:
+        try:
+            # Each attempt fetches official context anew, including any deadline
+            # crossed while waiting. fetch() promotes only a fully verified pack.
+            return fetch(consumer, output, token)
+        except EditionPending as exc:
+            if wait_seconds == 0:
+                raise
+            remaining = until - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Timed out waiting for a current FPL Data forecast: " + str(exc)) from exc
+            print(f"Waiting for FPL Data publication ({remaining:.0f}s remaining): {exc}", flush=True)
+            time.sleep(min(poll_seconds, remaining))
+            refresh_consumer(consumer, token)
 
 
 def fetch(consumer, output, token):
@@ -125,11 +181,18 @@ def main():
         epilog='Example: python -m xg_reports.current_edition --consumer _forecast_consumer/consumer --output current-edition')
     parser.add_argument('--consumer', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--wait-seconds', type=int, default=1800,
+                        help='Maximum publication wait (default: 1800; 0 fails immediately)')
+    parser.add_argument('--poll-seconds', type=int, default=60,
+                        help='Interval between source refreshes (default: 60)')
     args = parser.parse_args()
+    if args.wait_seconds < 0 or args.poll_seconds <= 0:
+        parser.error('Wait must be nonnegative and poll interval positive')
     token = os.getenv('FPL_DATA_READ_TOKEN')
     if not token:
         parser.error('FPL_DATA_READ_TOKEN is required for the canonical consumer')
-    receipt = fetch(args.consumer, args.output, token)
+    receipt = wait_for_current(args.consumer, args.output, token,
+                               wait_seconds=args.wait_seconds, poll_seconds=args.poll_seconds)
     print(json.dumps({k: receipt[k] for k in ('season', 'start_gameweek', 'calculated_at', 'forecast_sha256')}))
 
 

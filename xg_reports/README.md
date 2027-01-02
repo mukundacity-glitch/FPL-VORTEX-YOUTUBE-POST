@@ -51,3 +51,26 @@ Validated all 13,840 player-fixture and 13,840 player-gameweek rows, 692
 player horizons, 200 team fixtures; the actual report selector returned all
 20 upcoming club sides and 166 eligible player candidates. No change to
 MY-FPL-DATA, calculations, graphics, schedules, publishers or Drive identity.
+
+## Deadline rollover and shared forecast inputs (2 Jan 2027)
+
+The forecast target is the official event with the earliest deadline strictly
+after the current UTC time. It advances at the deadline even if the previous
+round is unfinished or no match has finished; no gameweek number is configured.
+The producer publishes forecasts separately from this report workflow. If its
+edition still targets the previous round or exceeds the twelve-hour freshness
+limit, `current_edition` now waits up to thirty minutes, refreshing the trusted
+read-only FPL Data checkout every minute and reloading official FPL context on
+each attempt. `--wait-seconds 0` retains immediate failure. An exhausted wait
+still fails; no retained forecast is passed to rendering. Invalid hashes,
+provenance and other validation failures remain errors. The existing schedules,
+permissions, secret and delivery destination are unchanged.
+
+When `generate --edition` runs, Next6 xPts and Chip Strategy now consume that
+same verified Vortex FPL Data edition as the three analysis boards. The adapter
+keeps original forecast/receipt bytes, checks the live deadline, roster and
+fixtures, and reconciles full-season fixture and weekly totals before exposing
+inputs to the original notebook report calculations. It does not run the older
+embedded forecast engine or change the notebook archive, rankings, chip-planning
+math or layouts. Source labels and metadata identify the actual canonical
+edition. The standalone `notebook` command retains its existing behavior.

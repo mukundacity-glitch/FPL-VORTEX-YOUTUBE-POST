@@ -95,6 +95,9 @@ def main(output, edition=None):
         install_ledger(n)
         from xg_reports.data_export import install as install_export
         install_export(n)
+        if edition is not None:
+            from xg_reports.forecast_inputs import install as install_forecast
+            install_forecast(n, edition)
         results=n.run_all(force=True)
         if not isinstance(results,dict):
             raise RuntimeError("Original notebook returned no current results")

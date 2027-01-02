@@ -108,7 +108,7 @@ class MetricsSelection(unittest.TestCase):
             (metrics/'current-predictions.json.gz').write_bytes(gzip.compress(b'corrupt'))
             boot={"events":[{"id":19,"deadline_time":"2027-01-01T18:30:00Z"}]}
             with patch('vortex.day1_master_xpts.verify_master_checkout',return_value='verified-pub'):
-                with self.assertRaisesRegex(ValueError,'checksum mismatch'):
+                with self.assertRaisesRegex(ValueError,'digest mismatch'):
                     stage_metrics(metrics,root/'out',boot,[],datetime(2026,12,30,tzinfo=timezone.utc))
             self.assertFalse((root/'out').exists())
 

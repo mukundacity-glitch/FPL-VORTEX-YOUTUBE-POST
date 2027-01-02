@@ -17,6 +17,9 @@ RED="#A62C40"
 MUTED="#42536A"
 ROOT=Path(__file__).resolve().parent
 
+class EditionPending(ValueError):
+    """The published forecast has not caught up with official time yet."""
+
 def stamp(v):
     t=datetime.fromisoformat(v.replace("Z","+00:00"))
     if t.utcoffset() is None:
@@ -31,10 +34,10 @@ def valid_number(v, lo, hi):
 def load_edition(edition, boot, fixtures, now):
     raw=(edition/"current-predictions.json").read_bytes()
     receipt=json.loads((edition/"receipt.json").read_text())
-    doc=json.loads(raw)
-    m=doc["metadata"]
     if receipt["forecast_sha256"]!=hashlib.sha256(raw).hexdigest():
         raise ValueError("Edition digest mismatch")
+    doc=json.loads(raw)
+    m=doc["metadata"]
     if receipt["scope"]!="verified_live_draft_no_consumer_activation" or m["scope"]!="fresh_draft_forecast_no_model_promotion":
         raise ValueError("Wrong edition scope")
     for k in ("season","start_gameweek","target_deadline","calculated_at","selected_math"):
@@ -42,10 +45,15 @@ def load_edition(edition, boot, fixtures, now):
             raise ValueError("Edition receipt mismatch: "+k)
     event=min((e for e in boot["events"] if stamp(e["deadline_time"])>now and not e.get("finished")),
               key=lambda e:stamp(e["deadline_time"]),default=None)
-    if not event or event["id"]!=m["start_gameweek"] or stamp(event["deadline_time"])!=stamp(m["target_deadline"]):
-        raise ValueError("Edition is for the wrong official upcoming GW")
-    if not stamp(m["calculated_at"])<=now<stamp(m["target_deadline"]) or now-stamp(m["calculated_at"])>timedelta(hours=12):
-        raise ValueError("Edition stale or post-deadline")
+    if event is None:
+        raise ValueError("No official upcoming gameweek")
+    if event["id"]!=m["start_gameweek"] or stamp(event["deadline_time"])!=stamp(m["target_deadline"]):
+        raise EditionPending(f"Edition is for the wrong official upcoming GW: published GW{m['start_gameweek']} "
+                             f"({m['target_deadline']}), required GW{event['id']} ({event['deadline_time']})")
+    if stamp(m["calculated_at"])>now:
+        raise ValueError("Edition calculation is in the future")
+    if now-stamp(m["calculated_at"])>timedelta(hours=12):
+        raise EditionPending(f"Edition stale or post-deadline: GW{event['id']}, calculated {m['calculated_at']}")
     season_year=stamp(next(e["deadline_time"] for e in boot["events"] if e["id"]==1)).year
     if m["season"]!=f"{season_year}-{(season_year+1)%100:02d}":
         raise ValueError("Edition season differs from official FPL")
