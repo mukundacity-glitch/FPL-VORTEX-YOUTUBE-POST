@@ -27,7 +27,10 @@
   directly. No dummy status was created. actionlint and compile/diff checks pass.
 - Scoped manual correctness/security/compatibility review found no blocker.
   Cursor Team Kit, Thermos, Agent Compatibility and BugHunter were unavailable;
-  no plugin-based review is claimed. PR/remote CI are pending at preparation.
+  no plugin-based review is claimed. PR #302 is the review/release record:
+  https://github.com/mukundacity-glitch/FPL-VORTEX-YOUTUBE-POST/pull/302
+  Its final-head GitHub checks and merge state are authoritative; do not claim
+  this branch is deployed until the PR is merged and production is verified.
   No production run, Drive delivery or upstream workflow was triggered.
 
 ## WC/FH shared-check failure repair (29 Dec 2026, merged)
